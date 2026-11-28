@@ -1069,7 +1069,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["answer_1"];
+        post: operations["answer_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1565,7 +1565,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["answer"];
+        post: operations["answer_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1582,6 +1582,22 @@ export interface paths {
         get: operations["catalog"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/change-requests/{changeRequestId}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["answer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4634,6 +4650,9 @@ export interface components {
         CatalogView: {
             categories: components["schemas"]["CatalogCategory"][];
         };
+        ChangeAnswerRequest: {
+            agree: boolean;
+        };
         ChangeCriterionView: {
             checkSteps: string;
             /** Format: uuid */
@@ -4690,7 +4709,13 @@ export interface components {
         };
         ChangeRequestView: {
             /** Format: int32 */
+            agreed?: number;
+            /** Format: int32 */
             agreementVersionNo?: number;
+            /** Format: date-time */
+            answerBy?: string;
+            /** Format: int32 */
+            asked?: number;
             changes: components["schemas"]["ChangeSetView"];
             /** Format: date-time */
             closedAt?: string;
@@ -4703,9 +4728,11 @@ export interface components {
             id: string;
             impact?: string;
             items: components["schemas"]["ChangeItemView"][];
+            mayAnswer: boolean;
             /** Format: date-time */
             mentorConfirmedAt?: string;
             mine: boolean;
+            myAnswer?: string;
             proposer: string;
             status: string;
             /** Format: int64 */
@@ -4720,6 +4747,7 @@ export interface components {
             milestones: components["schemas"]["ChangeMilestoneView"][];
             open?: components["schemas"]["ChangeRequestView"];
             scope?: string;
+            selfMentored: boolean;
             /** Format: int64 */
             version: number;
         };
@@ -9489,7 +9517,7 @@ export interface operations {
             };
         };
     };
-    answer_1: {
+    answer_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -10355,7 +10383,7 @@ export interface operations {
             };
         };
     };
-    answer: {
+    answer_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -10400,6 +10428,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogView"];
+                };
+            };
+        };
+    };
+    answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                changeRequestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequestsView"];
                 };
             };
         };
