@@ -7,19 +7,23 @@ import vn.vibefix.job.CrewMemberRemoved;
 import vn.vibefix.shared.ProcessedEvents;
 
 /**
- * A member who leaves a Self-mentored Job, or is locked, no longer counts for its open cancellation proposal (AD-47
- * exception 6, R56, Story 25.7): their answer to-do closes, and when those who still count have all agreed the
- * cancellation applies then, not only at the proposal's date. Replay-safe through {@link ProcessedEvents}.
+ * A member who leaves a Self-mentored Job, or is locked, no longer counts for its open cancellation proposal or Change
+ * Request (AD-47 exceptions 3 and 6, R56, Story 25.7): their answer to-do closes, and when those who still count have
+ * all agreed the proposal takes effect then, not only at its date. Replay-safe through {@link ProcessedEvents}: the two
+ * run in transactions of their own, and each does nothing the second time, its to-do closed and its proposal decided.
  */
 @Component
 class CancellationListeners {
 
 	private final Cancellations cancellations;
 
+	private final ChangeRequests changeRequests;
+
 	private final ProcessedEvents processedEvents;
 
-	CancellationListeners(Cancellations cancellations, ProcessedEvents processedEvents) {
+	CancellationListeners(Cancellations cancellations, ChangeRequests changeRequests, ProcessedEvents processedEvents) {
 		this.cancellations = cancellations;
+		this.changeRequests = changeRequests;
 		this.processedEvents = processedEvents;
 	}
 
@@ -29,6 +33,7 @@ class CancellationListeners {
 			return;
 		}
 		this.cancellations.memberGone(event.jobId(), event.studentId());
+		this.changeRequests.memberGone(event.jobId(), event.studentId());
 	}
 
 }

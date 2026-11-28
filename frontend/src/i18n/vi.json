@@ -4869,6 +4869,7 @@
       "NO_CANCELLATION_OPEN": "Không có đề nghị hủy nào đang mở.",
       "NOT_ASKED": "Đề nghị này không hỏi bạn.",
       "PROPOSAL_ANSWERED": "Bạn đã trả lời đề nghị này rồi.",
+      "NO_MEMBER_TO_ASK": "Công việc chưa có thành viên nào để đồng ý với thay đổi này. Hiện chỉ có thể dời hạn muộn hơn.",
       "CANCELLATION_PROPOSER": "Bên kia xác nhận đề nghị hủy; người đề nghị có thể rút lại.",
       "HAS_ACCEPTED_WORK": "Công việc đã có giai đoạn được nghiệm thu nên kết thúc qua bước đóng công việc.",
       "IDENTIFIER_LOOKS_LIKE_SECRET": "Đây giống một mật khẩu hoặc secret. Chỉ nhập tài khoản để khách hàng mời bạn, ví dụ email của bạn.",

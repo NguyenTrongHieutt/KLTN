@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -47,6 +48,9 @@ import vn.vibefix.notification.Todos;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 import vn.vibefix.shared.IdGenerator;
+import vn.vibefix.timers.DeadlineOutcome;
+import vn.vibefix.timers.DeadlineRequest;
+import vn.vibefix.timers.Deadlines;
 
 /**
  * Change Requests (FR-36, AD-29, UX-DR57): the Customer or the Mentor proposes new due dates, and in the
@@ -142,10 +146,18 @@ class ChangeRequests {
 
 	}
 
+	/** @param answerBy in a Self-mentored Job, the end of the period in which the members asked agree (R57) */
 	record ChangeRequest(UUID id, UUID jobId, Party proposer, @Nullable String description, @Nullable String impact,
 			List<Item> items, String status, @Nullable Instant customerApprovedAt, @Nullable Instant mentorConfirmedAt,
 			@Nullable Integer agreementVersionNo, Instant createdAt, @Nullable Instant closedAt, Changes changes,
-			@Nullable Long topUpVnd, @Nullable UUID topUpMilestoneId) {
+			@Nullable Long topUpVnd, @Nullable UUID topUpMilestoneId, @Nullable Instant answerBy) {
+
+		/** Only due dates, each later than the date it replaces: what takes effect at once in a Self-mentored Job. */
+		boolean laterDueDatesOnly() {
+			return this.changes.isEmpty() && !this.items.isEmpty() && this.items.stream()
+				.allMatch(item -> item.oldDueOn() != null && item.newDueOn().isAfter(item.oldDueOn()));
+		}
+
 	}
 
 	/** One live Milestone as the form lists it. */
@@ -180,9 +192,16 @@ class ChangeRequests {
 
 	private final AgreementReads reads;
 
+	private final ProposalAnswers answers;
+
+	private final Deadlines deadlines;
+
 	ChangeRequests(JdbcClient jdbc, Jobs jobs, AgreementReviews reviews, Notifications notifications, Todos todos,
 			AuditLog auditLog, IdGenerator ids, Clock clock, DueDates dueDates, Agreements agreements, JobLifecycle lifecycle,
-			ApplicationEventPublisher events, CrewService crews, AgreementReads reads) {
+			ApplicationEventPublisher events, CrewService crews, AgreementReads reads, ProposalAnswers answers,
+			Deadlines deadlines) {
+		this.answers = answers;
+		this.deadlines = deadlines;
 		this.reads = reads;
 		this.crews = crews;
 		this.agreements = agreements;
@@ -246,11 +265,15 @@ class ChangeRequests {
 					Map.of("problems", problems.stream().map(problem -> problem.code().name()).distinct().toList()));
 		}
 		UUID id = this.ids.newId();
+		Instant now = this.clock.instant();
+		// In a Self-mentored Job the proposer is both sides: their proposal is their approval, and the members have the
+		// period of a cancellation's confirmation to agree (AD-47 exception 3, R57).
+		Instant answerBy = job.selfMentored() ? now.plus(Duration.ofDays(answerDays(jobId))) : null;
 		this.jdbc.sql("""
 				INSERT INTO job.change_request (id, job_id, proposer, proposer_account_id, description, impact, items, changes,
-				    status, created_at)
+				    status, created_at, customer_approved_at, customer_account_id, answer_by)
 				VALUES (:id, :job, :proposer, :account, :description, :impact, CAST(:items AS JSONB), CAST(:changes AS JSONB),
-				    'OPEN', :now)
+				    'OPEN', :now, :approved, :approver, :answerBy)
 				""")
 			.param("id", id)
 			.param("job", jobId)
@@ -260,10 +283,16 @@ class ChangeRequests {
 			.param("impact", effect)
 			.param("items", JSON.writeValueAsString(items))
 			.param("changes", JSON.writeValueAsString(changes))
-			.param("now", Timestamp.from(this.clock.instant()))
+			.param("now", Timestamp.from(now))
+			.param("approved", job.selfMentored() ? Timestamp.from(now) : null)
+			.param("approver", job.selfMentored() ? account : null)
+			.param("answerBy", answerBy == null ? null : Timestamp.from(answerBy))
 			.update();
 		audit(account, "job.change_request_proposed", id, jobId);
 		String link = "/cong-viec/" + jobId + "/thoa-thuan";
+		if (job.selfMentored()) {
+			return proposedByTheCustomerWhoMentors(job, find(id).orElseThrow(), Objects.requireNonNull(answerBy));
+		}
 		UUID mentor = Objects.requireNonNull(job.mentorId());
 		if (party == Party.CUSTOMER) {
 			this.notifications.send(new NotificationRequest(PROPOSED, id, List.of(new Recipient(mentor, Audience.MENTOR)),
@@ -278,6 +307,185 @@ class ChangeRequests {
 					null, jobId));
 		}
 		return find(id).orElseThrow();
+	}
+
+	/**
+	 * A Self-mentored Job's proposal (AD-47 exception 3, R19, R56, R57): a later due date takes effect at once; any other
+	 * change asks every member who counts now, who answer through {@link #answer} by {@code answerBy}.
+	 * @throws ApiException {@code GUARD_FAILED NO_MEMBER_TO_ASK} when nobody counts, which rolls the proposal back;
+	 * for a change applied at once, what {@link #applyAgreed} refuses
+	 */
+	private ChangeRequest proposedByTheCustomerWhoMentors(Job job, ChangeRequest request, Instant answerBy) {
+		if (request.laterDueDatesOnly()) {
+			return applyAgreed(job, request);
+		}
+		List<Recipient> members = this.answers.ask(job.id(), ProposalAnswers.Kind.CHANGE_REQUEST, request.id())
+			.stream()
+			.map(member -> new Recipient(member, Audience.CREW_ACTIVE))
+			.toList();
+		if (members.isEmpty()) {
+			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.NO_MEMBER_TO_ASK);
+		}
+		this.deadlines.schedule(new DeadlineRequest(ChangeRequestAnswer.KEY, request.id(), request.id().toString(), job.id(),
+				answerBy));
+		String link = "/cong-viec/" + job.id() + "/thoa-thuan";
+		// The other side is the members who count, never the proposer's own account (B-05 a).
+		this.notifications.send(new NotificationRequest(PROPOSED, request.id(), members, Map.of("job", job.title()), link,
+				job.id(), null));
+		for (Recipient member : members) {
+			this.todos.open(new TodoRequest(ANSWER, member.accountId(), member.audience(), request.id(),
+					Map.of("job", job.title()), link, answerBy, job.id()));
+		}
+		return find(request.id()).orElseThrow();
+	}
+
+	/**
+	 * A member of a Self-mentored Job answers the Customer's Change Request (AD-47 exception 3, R56, B-04): once, and
+	 * only a member who was asked and still counts. When every such member has agreed the request takes effect (or waits
+	 * for the Customer's top-up); a refusal makes the agreement impossible, so the request lapses then.
+	 * @throws ApiException {@code NOT_FOUND} in a normal Job; {@code CONFLICT CHANGE_REQUEST_NOT_AWAITING};
+	 * {@code FORBIDDEN NOT_ASKED}; {@code CONFLICT PROPOSAL_ANSWERED}; for the last agreement, what
+	 * {@link #applyAgreed} refuses, which leaves the answer unrecorded
+	 */
+	@Transactional
+	ChangeRequest answer(UUID requestId, UUID account, boolean agree) {
+		Job job = this.jobs.lock(existing(requestId).jobId()).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+		if (!job.selfMentored()) {
+			throw new ApiException(ErrorCode.NOT_FOUND);
+		}
+		ChangeRequest request = openOne(requestId);
+		if (!this.answers.asked(job.id(), requestId, account)) {
+			throw new ApiException(ErrorCode.FORBIDDEN, JobReason.NOT_ASKED);
+		}
+		if (!this.answers.record(requestId, account, agree)) {
+			throw new ApiException(ErrorCode.CONFLICT, JobReason.PROPOSAL_ANSWERED);
+		}
+		this.todos.close(ANSWER, account, requestId);
+		audit(account, agree ? "job.change_request_agreed" : "job.change_request_refused", requestId, job.id());
+		if (!agree) {
+			lapseNow(job, request);
+		}
+		else if (this.answers.tally(job.id(), requestId).agreedByAll()) {
+			applyAgreed(job, request);
+		}
+		return find(requestId).orElseThrow();
+	}
+
+	/**
+	 * The request every side agreed to takes effect, as the Mentor's confirmation makes it in a normal Job: refused
+	 * while the Job is busy (AD-28) or a Milestone it touches is Submitted, and waiting for the top-up when it raises a
+	 * Held Milestone's price. The Customer who mentors is recorded as both sides. The caller holds the Job lock.
+	 */
+	private ChangeRequest applyAgreed(Job job, ChangeRequest request) {
+		if (JobBusyMarkers.isBusy(this.jdbc, job.id())) {
+			throw new ApiException(ErrorCode.JOB_BUSY);
+		}
+		notSubmitted(request);
+		Confirmed confirmed = this.reviews.confirmed(job.id())
+			.orElseThrow(() -> new ApiException(ErrorCode.GUARD_FAILED, JobReason.NO_CONFIRMED_AGREEMENT));
+		TopUpNeed need = topUpNeed(job.id(), confirmed.content(), request.changes());
+		return need != null ? awaitTopUp(job, request, job.customerId(), need)
+				: apply(job, request, job.customerId(), confirmed);
+	}
+
+	/**
+	 * The request's Deadline: at {@code answerBy}, or at once when a member's leave scheduled it. A request every member
+	 * who still counts agreed to takes effect; while the Job is busy the Deadline comes again (AD-28). Any other request
+	 * lapses once its date has come, and waits until then.
+	 */
+	@Transactional
+	DeadlineOutcome atDate(UUID requestId) {
+		UUID jobId = find(requestId).map(ChangeRequest::jobId).orElse(null);
+		Job job = jobId == null ? null : this.jobs.lock(jobId).orElse(null);
+		// Read again under the Job lock: an answer or a withdrawal may have ended it since.
+		ChangeRequest request = job == null ? null : find(requestId).orElse(null);
+		if (request == null || !job.selfMentored() || !"OPEN".equals(request.status()) || request.answerBy() == null) {
+			return DeadlineOutcome.OBSOLETE;
+		}
+		boolean due = !this.clock.instant().isBefore(request.answerBy());
+		if (this.answers.tally(job.id(), requestId).agreedByAll()) {
+			if (JobBusyMarkers.isBusy(this.jdbc, job.id())) {
+				return DeadlineOutcome.REARM;
+			}
+			try {
+				// Its refusals come before any write: a Submitted Milestone, or a removal the lifecycle refuses.
+				applyAgreed(job, request);
+				return DeadlineOutcome.FIRED;
+			}
+			catch (ApiException refused) {
+				if (!due) {
+					return DeadlineOutcome.OBSOLETE;
+				}
+			}
+		}
+		if (!due) {
+			return DeadlineOutcome.OBSOLETE;
+		}
+		lapseNow(job, request);
+		return DeadlineOutcome.FIRED;
+	}
+
+	/**
+	 * A member left the Self-mentored Job or was locked (R56): they no longer count for its open request, so their to-do
+	 * closes, and when those who still count have all agreed a Deadline due at once applies the agreement they left
+	 * complete, coming again while the Job is busy. Nothing in a normal Job.
+	 */
+	@Transactional
+	void memberGone(UUID jobId, UUID memberId) {
+		Job job = this.jobs.lock(jobId).orElse(null);
+		ChangeRequest request = job == null || !job.selfMentored() ? null
+				: open(jobId).filter(found -> "OPEN".equals(found.status())).orElse(null);
+		if (request == null) {
+			return;
+		}
+		this.todos.close(ANSWER, memberId, request.id());
+		if (this.answers.tally(jobId, request.id()).agreedByAll()) {
+			this.deadlines.schedule(new DeadlineRequest(ChangeRequestAnswer.KEY, request.id(),
+					request.id() + ":agreed:" + memberId, jobId, this.clock.instant()));
+		}
+	}
+
+	/** The Job's own period for a cancellation's confirmation, which the members' answer to a request shares (R57). */
+	private int answerDays(UUID jobId) {
+		Integer days = this.jdbc.sql("SELECT (rules ->> 'CANCELLATION_CONFIRMATION_DAYS')::int FROM job.job WHERE id = :id")
+			.param("id", jobId)
+			.query(Integer.class)
+			.optional()
+			.orElse(null);
+		return days == null ? Cancellations.DEFAULT_DAYS : days;
+	}
+
+	/** Where the members' answers to a Self-mentored Job's request stand; {@code null} where nobody was asked. */
+	ProposalAnswers.@Nullable Tally tally(Job job, ChangeRequest request) {
+		return job.selfMentored() && request.answerBy() != null && !request.laterDueDatesOnly()
+				? this.answers.tally(job.id(), request.id()) : null;
+	}
+
+	/** Whether the member is asked about the open request, still counts, and has not answered. */
+	boolean mayAnswer(Job job, ChangeRequest request, UUID account) {
+		return job.selfMentored() && "OPEN".equals(request.status()) && this.answers.asked(job.id(), request.id(), account)
+				&& this.answers.answerOf(request.id(), account) == null;
+	}
+
+	/** The member's own answer to the request, if they gave one. */
+	@Nullable String answerOf(ChangeRequest request, UUID account) {
+		return this.answers.answerOf(request.id(), account);
+	}
+
+	/** The request lapses now: a refusal, or its date. The caller holds the Job lock. */
+	private void lapseNow(Job job, ChangeRequest request) {
+		int lapsed = this.jdbc.sql("""
+				UPDATE job.change_request SET status = 'LAPSED', closed_at = :now
+				WHERE id = :id AND status IN ('OPEN', 'AWAITING_TOP_UP')
+				""").param("id", request.id()).param("now", Timestamp.from(this.clock.instant())).update();
+		if (lapsed == 0) {
+			return;
+		}
+		this.auditLog.record(AuditEntry.of(AuditActor.system(), "job.change_request_lapsed",
+				AuditObject.of("job.change_request", request.id())).forJob(job.id()));
+		closeTodos(request.id());
+		this.notifications.send(new NotificationRequest(LAPSED, request.id(), told(job), Map.of("job", job.title()),
+				"/cong-viec/" + job.id() + "/thoa-thuan", job.id(), null));
 	}
 
 	/**
@@ -511,7 +719,7 @@ class ChangeRequests {
 				""").param("id", requestId).param("mentor", mentor).param("next", next).param("now", Timestamp.from(now)).update();
 		audit(mentor, "job.change_request_applied", requestId, job.id());
 		this.todos.closeAll(ANSWER, requestId);
-		this.notifications.send(new NotificationRequest(APPLIED, requestId, both(job), Map.of("job", job.title()),
+		this.notifications.send(new NotificationRequest(APPLIED, requestId, told(job), Map.of("job", job.title()),
 				"/cong-viec/" + job.id() + "/thoa-thuan", job.id(), null));
 		// FR-75, Story 25.1b: the Crew reads every confirmed version, so whoever read an earlier one is told.
 		this.reads.newer(job.id(), job.title(), new AgreementReads.Mark(true, next));
@@ -561,7 +769,7 @@ class ChangeRequests {
 				AuditObject.of("job.change_request", request.id())).forJob(jobId));
 		closeTodos(request.id());
 		if (job.mentorId() != null) {
-			this.notifications.send(new NotificationRequest(LAPSED, request.id(), both(job), Map.of("job", job.title()),
+			this.notifications.send(new NotificationRequest(LAPSED, request.id(), told(job), Map.of("job", job.title()),
 					"/cong-viec/" + jobId + "/thoa-thuan", jobId, null));
 		}
 	}
@@ -885,9 +1093,22 @@ class ChangeRequests {
 		return String.format(java.util.Locale.ROOT, "%,d", amount).replace(',', '.') + " VND";
 	}
 
-	private static List<Recipient> both(Job job) {
-		return List.of(new Recipient(job.customerId(), Audience.CUSTOMER),
-				new Recipient(Objects.requireNonNull(job.mentorId()), Audience.MENTOR));
+	/**
+	 * Who hears that a request took effect or lapsed: both sides, and in a Self-mentored Job the Customer once and the
+	 * active members (AD-47 exception 12, B-04).
+	 */
+	private List<Recipient> told(Job job) {
+		List<Recipient> told = new ArrayList<>(List.of(new Recipient(job.customerId(), Audience.CUSTOMER)));
+		if (job.selfMentored()) {
+			this.crews.rows(job.id())
+				.stream()
+				.filter(CrewService.Row::active)
+				.forEach(row -> told.add(new Recipient(row.studentId(), Audience.CREW_ACTIVE)));
+		}
+		else {
+			told.add(new Recipient(Objects.requireNonNull(job.mentorId()), Audience.MENTOR));
+		}
+		return told;
 	}
 
 	private void audit(UUID account, String action, UUID requestId, UUID jobId) {
@@ -908,7 +1129,8 @@ class ChangeRequests {
 				Party.valueOf(rs.getString("proposer")), rs.getString("description"), rs.getString("impact"), items,
 				rs.getString("status"), instant(rs, "customer_approved_at"), instant(rs, "mentor_confirmed_at"), version,
 				rs.getTimestamp("created_at").toInstant(), instant(rs, "closed_at"), changes,
-				rs.getObject("top_up_vnd", Long.class), rs.getObject("top_up_milestone_id", UUID.class));
+				rs.getObject("top_up_vnd", Long.class), rs.getObject("top_up_milestone_id", UUID.class),
+				instant(rs, "answer_by"));
 	}
 
 	private static @Nullable Instant instant(ResultSet rs, String column) throws SQLException {

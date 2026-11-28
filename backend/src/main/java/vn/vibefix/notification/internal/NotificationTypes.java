@@ -847,8 +847,8 @@ class NotificationTypes implements NotificationCatalog {
 
 	/** FR-36: a due-date Change Request reaches the other side. */
 	static final NotificationType JOB_CHANGE_REQUEST_PROPOSED = new NotificationType("job.change_request_proposed",
-			Set.of(Audience.CUSTOMER, Audience.MENTOR), Channel.IN_APP_AND_EMAIL, EmailClass.TRANSACTIONAL, "alert",
-			Set.of("job"));
+			Set.of(Audience.CUSTOMER, Audience.MENTOR, Audience.CREW_ACTIVE), Channel.IN_APP_AND_EMAIL,
+			EmailClass.TRANSACTIONAL, "alert", Set.of("job"));
 
 	/** FR-36: the Mentor added the time impact; the Customer may decide. */
 	static final NotificationType JOB_CHANGE_REQUEST_IMPACT_ADDED = new NotificationType(
@@ -857,12 +857,13 @@ class NotificationTypes implements NotificationCatalog {
 
 	/** FR-36: both sides agreed; the new due dates and Agreement version are in force. */
 	static final NotificationType JOB_CHANGE_REQUEST_APPLIED = new NotificationType("job.change_request_applied",
-			Set.of(Audience.CUSTOMER, Audience.MENTOR), Channel.IN_APP_AND_EMAIL, EmailClass.TRANSACTIONAL, "check",
-			Set.of("job"));
+			Set.of(Audience.CUSTOMER, Audience.MENTOR, Audience.CREW_ACTIVE), Channel.IN_APP_AND_EMAIL,
+			EmailClass.TRANSACTIONAL, "check", Set.of("job"));
 
 	/** FR-36: the request lapsed with the Milestone's acceptance or the Job's end. */
 	static final NotificationType JOB_CHANGE_REQUEST_LAPSED = new NotificationType("job.change_request_lapsed",
-			Set.of(Audience.CUSTOMER, Audience.MENTOR), Channel.IN_APP, EmailClass.TRANSACTIONAL, "info", Set.of("job"));
+			Set.of(Audience.CUSTOMER, Audience.MENTOR, Audience.CREW_ACTIVE), Channel.IN_APP, EmailClass.TRANSACTIONAL, "info",
+			Set.of("job"));
 
 	/** FR-40: the other side is asked to confirm a cancellation, with the full refund of held money. */
 	static final NotificationType JOB_CANCELLATION_PROPOSED = new NotificationType("job.cancellation_proposed",
@@ -988,7 +989,7 @@ class NotificationTypes implements NotificationCatalog {
 
 	/** A Change Request waits for this side's answer: the Customer's approval, then the Mentor's confirmation. */
 	static final TodoType JOB_ANSWER_CHANGE_REQUEST = new TodoType("job.answer_change_request",
-			Set.of(Audience.CUSTOMER, Audience.MENTOR), 2, Set.of("job"));
+			Set.of(Audience.CUSTOMER, Audience.MENTOR, Audience.CREW_ACTIVE), 2, Set.of("job"));
 
 	/** N-8 per External Access item of the confirmed Agreement (FR-66): until the Customer ticks "Đã cấp quyền". */
 	static final TodoType JOB_GRANT_EXTERNAL_ACCESS = new TodoType("job.grant_external_access", Set.of(Audience.CUSTOMER), 3,
