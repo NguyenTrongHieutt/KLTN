@@ -351,6 +351,7 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 		UUID second = second("2026-11-30");
 		String retitle = "\"items\":[],\"milestones\":[{\"milestoneId\":\"" + second
 				+ "\",\"title\":\"Nhắc lịch qua email\",\"remove\":false}]";
+		long versions = count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'");
 		String request = proposed(retitle);
 		answer(this.vy, request, true).andExpect(status().isOk());
 		this.clock.advance(Duration.ofHours(1));
@@ -359,7 +360,7 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 		answer(this.minh, request, true).andExpect(status().isOk())
 			.andExpect(jsonPath("$.open").doesNotExist())
 			.andExpect(jsonPath("$.history[0].status").value("LAPSED"));
-		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'")).isOne();
+		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'")).isEqualTo(versions);
 
 		// The funding's own listener lapses one still waiting.
 		UUID third = second("2026-12-15");
@@ -540,7 +541,7 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 		this.jdbc.sql("UPDATE job.milestone SET due_on = DATE '2026-11-20' WHERE job_id = :id").param("id", jobId).update();
 	}
 
-	/** A second Milestone, Planned, after the Held one, in the Agreement and live. */
+	/** One more Milestone, Planned, after the others: live, and in a next Agreement version confirmed now. */
 	private UUID second(String dueOn) {
 		UUID second = UUID.randomUUID();
 		int position = (int) count("SELECT count(*) FROM job.milestone WHERE job_id = '" + this.job + "'");
@@ -548,12 +549,21 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 				{"id":"%s","title":"Nhắc lịch %d","priceVnd":500000,"dueOn":"%s","revisionRounds":2,
 				 "criteria":[{"id":"%s","statement":"Tiêu chí","checkSteps":"Cách kiểm tra"}]}
 				""".formatted(second, position, dueOn, UUID.randomUUID());
-		for (String table : List.of("job.confirmed_agreement", "job.agreement_version")) {
-			this.jdbc.sql("UPDATE " + table + " SET content = jsonb_set(jsonb_set(content, '{milestones}', "
-					+ "(content -> 'milestones') || CAST(:milestone AS JSONB)), '{priceVnd}', "
-					+ "to_jsonb((content ->> 'priceVnd')::bigint + 500000)) WHERE job_id = :job")
-				.param("milestone", milestone).param("job", this.job).update();
-		}
+		// A confirmed version is never changed, so the Milestone comes with the next one.
+		this.jdbc.sql("""
+				INSERT INTO job.confirmed_agreement (job_id, version_no, draft_version_no, content, crew_usernames,
+				    freeze_committed, customer_account_id, approved_at, mentor_account_id, confirmed_at)
+				SELECT job_id, version_no + 1, draft_version_no,
+				       jsonb_set(jsonb_set(content, '{milestones}', (content -> 'milestones') || CAST(:milestone AS JSONB)),
+				           '{priceVnd}', to_jsonb(CAST(content ->> 'priceVnd' AS BIGINT) + 500000)),
+				       crew_usernames, freeze_committed, customer_account_id, :now, mentor_account_id, :now
+				FROM job.confirmed_agreement WHERE job_id = :job ORDER BY version_no DESC LIMIT 1
+				""").param("milestone", milestone).param("job", this.job).param("now", Timestamp.from(this.clock.instant()))
+			.update();
+		this.jdbc.sql("""
+				UPDATE job.job SET agreement_version_no = (SELECT max(version_no) FROM job.confirmed_agreement
+				    WHERE job_id = :job) WHERE id = :job
+				""").param("job", this.job).update();
 		this.jdbc.sql("""
 				INSERT INTO job.milestone (id, job_id, position, title, price_vnd, due_on, revision_rounds, created_at, state)
 				VALUES (:id, :job, :position, :title, 500000, CAST(:due AS DATE), 2, :now, 'PLANNED')
