@@ -310,8 +310,9 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 				+ "' AND version_no = 2")).isEqualTo(1_200_000);
 	}
 
+	/** R49's rule for a change: members who left keep a claim on the Held Milestone, so nothing but a later date applies. */
 	@Test
-	void withNoMemberToAskOnlyALaterDateIsPossible() throws Exception {
+	void withNoMemberToAskAndAHeldClaimOnlyALaterDateIsPossible() throws Exception {
 		for (UUID member : List.of(this.vy, this.minh)) {
 			leave(member);
 		}
@@ -322,6 +323,20 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 		assertThat(count("SELECT count(*) FROM job.proposal_answer")).isZero();
 
 		propose(dueDate(LATER)).andExpect(status().isCreated()).andExpect(jsonPath("$.history[0].status").value("APPLIED"));
+	}
+
+	/** Nobody ever joined: no one else has a claim, so the Customer's change takes effect at once. */
+	@Test
+	void withNoMemberAndNoClaimTheCustomerChangesAlone() throws Exception {
+		this.jdbc.sql("DELETE FROM job.crew_row WHERE job_id = :job").param("job", this.job).update();
+
+		propose(scope()).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.open").doesNotExist())
+			.andExpect(jsonPath("$.history[0].status").value("APPLIED"));
+		assertThat(text("SELECT content ->> 'scope' FROM job.confirmed_agreement WHERE job_id = '" + this.job
+				+ "' AND version_no = 2")).isEqualTo("Đánh giá và sửa lỗi");
+		assertThat(count("SELECT count(*) FROM job.proposal_answer")).isZero();
+		assertThat(count("SELECT count(*) FROM timers.deadline WHERE kind = 'job.change_request_answer'")).isZero();
 	}
 
 	@Test

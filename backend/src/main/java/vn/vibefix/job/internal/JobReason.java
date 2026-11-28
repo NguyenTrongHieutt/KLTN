@@ -172,8 +172,9 @@ enum JobReason {
 	PROPOSAL_ANSWERED,
 
 	/**
-	 * A Change Request of a Self-mentored Job that needs the members' agreement, with no member who counts to ask
-	 * (AD-47 exception 3, R56): nobody's agreement is taken by default.
+	 * A Change Request of a Self-mentored Job that needs the members' agreement, with no member who counts to ask and a
+	 * Held Milestone a member who left has a claim on (AD-47 exception 3, R49, R56): nobody's agreement is taken by
+	 * default.
 	 */
 	NO_MEMBER_TO_ASK,
 

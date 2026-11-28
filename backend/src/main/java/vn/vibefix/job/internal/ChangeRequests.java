@@ -311,9 +311,11 @@ class ChangeRequests {
 
 	/**
 	 * A Self-mentored Job's proposal (AD-47 exception 3, R19, R56, R57): a later due date takes effect at once; any other
-	 * change asks every member who counts now, who answer through {@link #answer} by {@code answerBy}.
-	 * @throws ApiException {@code GUARD_FAILED NO_MEMBER_TO_ASK} when nobody counts, which rolls the proposal back;
-	 * for a change applied at once, what {@link #applyAgreed} refuses
+	 * change asks every member who counts now, who answer through {@link #answer} by {@code answerBy}. With no member
+	 * who counts, Story 25.4's rule for a cancellation holds here too (R49): the change takes effect at once where
+	 * nobody else has a claim, and is refused where a Held Milestone has a would-be split party who left.
+	 * @throws ApiException {@code GUARD_FAILED NO_MEMBER_TO_ASK}, which rolls the proposal back; for a change applied
+	 * at once, what {@link #applyAgreed} refuses
 	 */
 	private ChangeRequest proposedByTheCustomerWhoMentors(Job job, ChangeRequest request, Instant answerBy) {
 		if (request.laterDueDatesOnly()) {
@@ -324,7 +326,10 @@ class ChangeRequests {
 			.map(member -> new Recipient(member, Audience.CREW_ACTIVE))
 			.toList();
 		if (members.isEmpty()) {
-			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.NO_MEMBER_TO_ASK);
+			if (formerMemberHasAClaim(job.id())) {
+				throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.NO_MEMBER_TO_ASK);
+			}
+			return applyAgreed(job, request);
 		}
 		this.deadlines.schedule(new DeadlineRequest(ChangeRequestAnswer.KEY, request.id(), request.id().toString(), job.id(),
 				answerBy));
@@ -443,6 +448,19 @@ class ChangeRequests {
 			this.deadlines.schedule(new DeadlineRequest(ChangeRequestAnswer.KEY, request.id(),
 					request.id() + ":agreed:" + memberId, jobId, this.clock.instant()));
 		}
+	}
+
+	/**
+	 * Whether a Held Milestone of the Job has a would-be split party (AD-33's one definition), asked where no member
+	 * counts now: someone who was active since its funding and left, whose share a change could cut unasked.
+	 */
+	private boolean formerMemberHasAClaim(UUID jobId) {
+		// A Held Milestone always records when it was funded (the table's milestone_funded_check).
+		Instant funded = this.jdbc.sql("""
+				SELECT min(funded_at) FROM job.milestone WHERE job_id = :job AND removed_at IS NULL
+				    AND state IN ('FUNDED', 'REVISION_REQUESTED', 'SUBMITTED')
+				""").param("job", jobId).query(Timestamp.class).optional().map(Timestamp::toInstant).orElse(null);
+		return funded != null && !this.crews.wouldBeParties(jobId, funded, this.clock.instant()).isEmpty();
 	}
 
 	/** The Job's own period for a cancellation's confirmation, which the members' answer to a request shares (R57). */

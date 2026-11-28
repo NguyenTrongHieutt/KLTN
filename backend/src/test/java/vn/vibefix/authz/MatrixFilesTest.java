@@ -128,7 +128,11 @@ class MatrixFilesTest {
 			"POST /api/v1/boards/{boardId}/cancellation/answer",
 			"a member answers a cancellation only in a Self-mentored Job (AD-47 exception 6, Story 25.7): the crew Job"
 					+ " is a normal Job, where the command finds nothing for anyone; the mode world's member passes its"
-					+ " policy on selfJob=asking");
+					+ " policy on selfJob=asking",
+			"POST /api/v1/change-requests/{changeRequestId}/answer",
+			"a member answers a Change Request only in a Self-mentored Job (AD-47 exception 3, Story 25.7): the crew"
+					+ " Job's request is a normal Job's, where the command finds nothing for anyone; the mode world's"
+					+ " active members pass its policy on job=self");
 
 	/**
 	 * The four reads of a Crew Chat (review iteration 3, G5): every grant caller runs each, so a grant that reads more

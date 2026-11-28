@@ -168,19 +168,31 @@ public class SelfMentoredFixture implements MatrixFixture {
 		UUID held = agreementAndMilestones(world, job, product);
 		put(world, "disputeId", dispute(job, product, held));
 		ratingsAndIssues(world, job, product);
-		// The Customer's open due-date Change Request (FR-34), which the members answer from Story 25.7 on.
+		// The Customer's open Change Request to an earlier due date (FR-36, AD-47 exception 3, Story 25.7): their proposal
+		// is their approval, and it waits for the answers of the members who counted then. A later date would have taken
+		// effect at once and left nothing open.
 		UUID changeRequest = UUID.randomUUID();
 		this.jdbc.sql("""
-				INSERT INTO job.change_request (id, job_id, proposer, proposer_account_id, description, items, status, created_at)
-				VALUES (:id, :job, 'CUSTOMER', :customer, 'Cần thêm thời gian', CAST(:items AS JSONB), 'OPEN', :at)
+				INSERT INTO job.change_request (id, job_id, proposer, proposer_account_id, description, items, status, created_at,
+				    customer_approved_at, customer_account_id, answer_by)
+				VALUES (:id, :job, 'CUSTOMER', :customer, 'Cần xong sớm hơn', CAST(:items AS JSONB), 'OPEN', :at, :at, :customer,
+				    :by)
 				""")
 			.param("id", changeRequest)
 			.param("job", job)
 			.param("customer", this.customer)
 			.param("items", "[{\"milestoneId\":\"" + held + "\",\"number\":2,\"title\":\"Sửa lỗi trùng giờ\","
-					+ "\"oldDueOn\":\"2026-11-20\",\"newDueOn\":\"2027-01-20\"}]")
+					+ "\"oldDueOn\":\"2026-11-20\",\"newDueOn\":\"2026-11-10\"}]")
 			.param("at", Timestamp.from(WRITTEN))
+			.param("by", Timestamp.from(MutableClock.DEFAULT_INSTANT.plus(Duration.ofDays(4))))
 			.update();
+		for (UUID member : List.of(this.active, this.activeParty, this.canaryMember)) {
+			this.jdbc.sql("""
+					INSERT INTO job.proposal_answer (id, job_id, proposal_kind, proposal_id, member_account_id, created_at)
+					VALUES (:id, :job, 'CHANGE_REQUEST', :proposal, :member, :at)
+					""").param("id", UUID.randomUUID()).param("job", job).param("proposal", changeRequest).param("member", member)
+				.param("at", Timestamp.from(WRITTEN)).update();
+		}
 		put(world, "changeRequestId", changeRequest);
 		this.resolutionAdmin = IdentityTestSupport.insertAccount(this.jdbc, Role.ADMINISTRATOR, null);
 		enrol(this.resolutionAdmin, "phan-chia-tu-huong-dan");
