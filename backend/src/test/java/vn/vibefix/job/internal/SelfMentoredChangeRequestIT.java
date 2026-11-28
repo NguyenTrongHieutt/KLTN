@@ -310,11 +310,14 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 		command(this.lan, proposed(both.formatted("%s", "2026-12-02")), "withdraw", "{}").andExpect(status().isOk());
 		command(this.lan, proposed(both.formatted("%s", "2026-11-28")), "withdraw", "{}").andExpect(status().isOk());
 
+		// The history lists the newest first, by the time each was proposed.
+		this.clock.advance(Duration.ofMinutes(1));
 		propose(both.formatted("%s", "2026-12-05")).andExpect(status().isCreated())
 			.andExpect(jsonPath("$.open").doesNotExist())
 			.andExpect(jsonPath("$.history[0].status").value("APPLIED"));
 		assertThat(text("SELECT due_on::text FROM job.milestone WHERE id = '" + second + "'")).isEqualTo("2026-12-05");
 		// The last Milestone alone moves later at once.
+		this.clock.advance(Duration.ofMinutes(1));
 		propose("\"items\":[{\"milestoneId\":\"" + second + "\",\"newDueOn\":\"2026-12-20\"}]").andExpect(status().isCreated())
 			.andExpect(jsonPath("$.history[0].status").value("APPLIED"));
 	}
