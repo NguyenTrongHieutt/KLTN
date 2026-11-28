@@ -987,7 +987,10 @@ class NotificationTypes implements NotificationCatalog {
 	static final TodoType JOB_ADD_CHANGE_IMPACT = new TodoType("job.add_change_impact", Set.of(Audience.MENTOR), 2,
 			Set.of("job"));
 
-	/** A Change Request waits for this side's answer: the Customer's approval, then the Mentor's confirmation. */
+	/**
+	 * A Change Request waits for this side's answer: the Customer's approval, then the Mentor's confirmation; in a
+	 * Self-mentored Job, each member asked (AD-47 exception 3).
+	 */
 	static final TodoType JOB_ANSWER_CHANGE_REQUEST = new TodoType("job.answer_change_request",
 			Set.of(Audience.CUSTOMER, Audience.MENTOR, Audience.CREW_ACTIVE), 2, Set.of("job"));
 

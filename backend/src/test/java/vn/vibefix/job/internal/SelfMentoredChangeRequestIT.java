@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -28,6 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import vn.vibefix.identity.internal.IdentityTestSupport;
 import vn.vibefix.identity.internal.Role;
+import vn.vibefix.job.MilestoneFunding;
 import vn.vibefix.support.HeldCrewJob;
 import vn.vibefix.support.IntegrationTest;
 import vn.vibefix.timers.internal.DeadlinePoller;
@@ -63,6 +65,9 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 	@Autowired
 	private ChangeRequests requests;
 
+	@Autowired
+	private MilestoneFunding funding;
+
 	private HeldCrewJob world;
 
 	private UUID job;
@@ -92,6 +97,7 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 			.andExpect(jsonPath("$.canPropose").value(true))
 			.andExpect(jsonPath("$.history[0].status").value("APPLIED"))
 			.andExpect(jsonPath("$.history[0].agreementVersionNo").value(2))
+			.andExpect(jsonPath("$.history[0].answerBy").doesNotExist())
 			.andExpect(jsonPath("$.history[0].asked").doesNotExist());
 		awaitListeners();
 
@@ -262,14 +268,13 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 		String request = proposed(scope());
 		answer(this.vy, request, true).andExpect(status().isOk());
 		busy(true);
-		// The last answer would apply the request: refused, and not recorded.
-		answer(this.minh, request, true).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("JOB_BUSY"));
+		// The last answer cannot apply the request just now: it is recorded, never dropped, and a Deadline comes again.
+		answer(this.minh, request, true).andExpect(status().isOk())
+			.andExpect(jsonPath("$.open.status").value("OPEN"))
+			.andExpect(jsonPath("$.open.agreed").value(2))
+			.andExpect(jsonPath("$.open.myAnswer").value("AGREED"));
 		assertThat(count("SELECT count(*) FROM job.proposal_answer WHERE proposal_id = '" + request
-				+ "' AND answer IS NOT NULL")).isOne();
-
-		// Minh leaves instead; the Deadline their leave schedules comes again while the Job is busy.
-		leave(this.minh);
-		awaitListeners();
+				+ "' AND answer = 'AGREED'")).isEqualTo(2);
 		this.poller.runDue();
 		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).as("still busy").isEqualTo("OPEN");
 		this.clock.advance(Duration.ofDays(5).plusMinutes(1));
@@ -286,6 +291,146 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 		busy(true);
 		propose(dueDate(LATER)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("JOB_BUSY"));
 		assertThat(count("SELECT count(*) FROM job.change_request WHERE job_id = '" + this.job + "'")).isOne();
+	}
+
+	/**
+	 * FR-87 (review S1): a Milestone's work is planned from the due date before it, so a later date that leaves the next
+	 * Milestone where it was takes time from it and asks the members; moving both as far takes effect at once.
+	 */
+	@Test
+	void aLaterDateThatShortensTheNextMilestoneAsksTheMembers() throws Exception {
+		UUID second = second("2026-11-30");
+		String both = "\"items\":[{\"milestoneId\":\"%s\",\"newDueOn\":\"2026-11-25\"},{\"milestoneId\":\"" + second
+				+ "\",\"newDueOn\":\"%s\"}]";
+
+		String request = proposed(dueDate("2026-11-25"));
+		read(this.lan).andExpect(jsonPath("$.open.asked").value(2));
+		command(this.lan, request, "withdraw", "{}").andExpect(status().isOk());
+		// The second moves less far than the first, or earlier: the members are asked.
+		command(this.lan, proposed(both.formatted("%s", "2026-12-02")), "withdraw", "{}").andExpect(status().isOk());
+		command(this.lan, proposed(both.formatted("%s", "2026-11-28")), "withdraw", "{}").andExpect(status().isOk());
+
+		propose(both.formatted("%s", "2026-12-05")).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.open").doesNotExist())
+			.andExpect(jsonPath("$.history[0].status").value("APPLIED"));
+		assertThat(text("SELECT due_on::text FROM job.milestone WHERE id = '" + second + "'")).isEqualTo("2026-12-05");
+		// The last Milestone alone moves later at once.
+		propose("\"items\":[{\"milestoneId\":\"" + second + "\",\"newDueOn\":\"2026-12-20\"}]").andExpect(status().isCreated())
+			.andExpect(jsonPath("$.history[0].status").value("APPLIED"));
+	}
+
+	/**
+	 * FR-87 (review S1): the version a later date wrote alone restates no other date, so a Milestone funded late still
+	 * gets its late days from the Agreement the members worked under.
+	 */
+	@Test
+	void aLaterDateAppliedAloneTakesNoLateFundingDays() throws Exception {
+		UUID second = second("2026-11-30");
+		accepted();
+		// 15 days after the first Milestone's due date, the second is still unfunded.
+		this.clock.setInstant(Instant.parse("2026-12-05T03:00:00Z"));
+
+		propose("\"items\":[{\"milestoneId\":\"" + second + "\",\"newDueOn\":\"2026-12-06\"}]").andExpect(status().isCreated())
+			.andExpect(jsonPath("$.history[0].status").value("APPLIED"));
+		assertThat(count("SELECT count(*) FROM job.change_request WHERE job_id = '" + this.job + "' AND dates_moved_alone"))
+			.isOne();
+		assertThat(this.transactions.execute(status -> this.funding.tryFund(this.job, second, UUID.randomUUID()).isPresent()))
+			.isTrue();
+
+		// Planned from 20/11 and funded on 05/12: 15 days late, on top of the date the Customer gave.
+		assertThat(text("SELECT due_on::text FROM job.milestone WHERE id = '" + second + "'")).isEqualTo("2026-12-21");
+	}
+
+	/**
+	 * Review M3: the members were asked to drop a Milestone that held no money. Funded since, its removal would refund
+	 * Held money, so the request lapses when the last of them agrees, and on the funding itself.
+	 */
+	@Test
+	void aMilestoneFundedSinceTheProposalLapsesTheRequest() throws Exception {
+		UUID second = second("2026-11-30");
+		String retitle = "\"items\":[],\"milestones\":[{\"milestoneId\":\"" + second
+				+ "\",\"title\":\"Nhắc lịch qua email\",\"remove\":false}]";
+		String request = proposed(retitle);
+		answer(this.vy, request, true).andExpect(status().isOk());
+		this.clock.advance(Duration.ofHours(1));
+		funded(second);
+
+		answer(this.minh, request, true).andExpect(status().isOk())
+			.andExpect(jsonPath("$.open").doesNotExist())
+			.andExpect(jsonPath("$.history[0].status").value("LAPSED"));
+		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'")).isOne();
+
+		// The funding's own listener lapses one still waiting.
+		UUID third = second("2026-12-15");
+		String again = proposed("\"items\":[],\"milestones\":[{\"milestoneId\":\"" + third
+				+ "\",\"title\":\"Báo cáo tuần\",\"remove\":false}]");
+		this.transactions.executeWithoutResult(status -> this.requests.funded(this.job, this.world.milestone()));
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + again + "'")).as("another Milestone")
+			.isEqualTo("OPEN");
+		this.transactions.executeWithoutResult(status -> this.requests.funded(this.job, third));
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + again + "'")).isEqualTo("LAPSED");
+	}
+
+	/** Review M1: an agreement completed after the Job stopped running changes nothing. */
+	@Test
+	void aJobThatNoLongerRunsAppliesNothing() throws Exception {
+		String request = proposed(scope());
+		answer(this.vy, request, true).andExpect(status().isOk());
+		this.jdbc.sql("UPDATE job.job SET state = 'CLOSING' WHERE id = :id").param("id", this.job).update();
+
+		answer(this.minh, request, true).andExpect(status().isOk())
+			.andExpect(jsonPath("$.history[0].status").value("LAPSED"));
+		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'")).isOne();
+	}
+
+	/** R56: every member asked left, so nobody's agreement is taken by default and the request lapses at its date. */
+	@Test
+	void aRequestWhoseAskedMembersAllLeftLapsesAtItsDate() throws Exception {
+		String request = proposed(scope());
+		answer(this.vy, request, true).andExpect(status().isOk());
+		// A lock takes Vy out as a leave does; Minh leaves.
+		this.jdbc.sql("UPDATE identity.account SET locked_at = :at, lock_reason = 'Vi phạm quy tắc' WHERE id = :id")
+			.param("at", Timestamp.from(this.clock.instant())).param("id", this.vy).update();
+		read(this.lan).andExpect(jsonPath("$.open.asked").value(1)).andExpect(jsonPath("$.open.agreed").value(0));
+		leave(this.minh);
+		awaitListeners();
+
+		read(this.lan).andExpect(jsonPath("$.open.asked").value(0));
+		this.poller.runDue();
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).isEqualTo("OPEN");
+		this.clock.advance(Duration.ofDays(5).plusMinutes(1));
+		this.poller.runDue();
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).isEqualTo("LAPSED");
+	}
+
+	/** A complete agreement that a Submitted Milestone holds back applies once it is sent back, and lapses at the date. */
+	@Test
+	void aSubmittedMilestoneHoldsACompleteAgreementUntilItsDate() throws Exception {
+		String request = proposed(dueDate(EARLIER));
+		answer(this.vy, request, true).andExpect(status().isOk());
+		submitted(true);
+		answer(this.minh, request, true).andExpect(status().isOk()).andExpect(jsonPath("$.open.status").value("OPEN"));
+		this.poller.runDue();
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).isEqualTo("OPEN");
+
+		submitted(false);
+		this.clock.advance(Duration.ofMinutes(10));
+		this.poller.runDue();
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).isEqualTo("APPLIED");
+
+		// Still Submitted at the date: the request lapses.
+		String second = proposed(scope());
+		submitted(true);
+		answer(this.vy, second, true).andExpect(status().isOk());
+		answer(this.minh, second, true).andExpect(status().isOk());
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + second + "'")).as("scope touches no Milestone")
+			.isEqualTo("APPLIED");
+		String third = proposed(dueDate("2026-10-10"));
+		answer(this.vy, third, true).andExpect(status().isOk());
+		answer(this.minh, third, true).andExpect(status().isOk()).andExpect(jsonPath("$.open.status").value("OPEN"));
+		this.clock.advance(Duration.ofDays(5).plusMinutes(1));
+		this.poller.runDue();
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + third + "'")).isEqualTo("LAPSED");
 	}
 
 	@Test
@@ -392,6 +537,56 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 				    mentor_account_id = customer_account_id, selected_application_id = NULL WHERE id = :id
 				""").param("id", jobId).update();
 		this.jdbc.sql("UPDATE job.milestone SET due_on = DATE '2026-11-20' WHERE job_id = :id").param("id", jobId).update();
+	}
+
+	/** A second Milestone, Planned, after the Held one, in the Agreement and live. */
+	private UUID second(String dueOn) {
+		UUID second = UUID.randomUUID();
+		int position = (int) count("SELECT count(*) FROM job.milestone WHERE job_id = '" + this.job + "'");
+		String milestone = """
+				{"id":"%s","title":"Nhắc lịch %d","priceVnd":500000,"dueOn":"%s","revisionRounds":2,
+				 "criteria":[{"id":"%s","statement":"Tiêu chí","checkSteps":"Cách kiểm tra"}]}
+				""".formatted(second, position, dueOn, UUID.randomUUID());
+		for (String table : List.of("job.confirmed_agreement", "job.agreement_version")) {
+			this.jdbc.sql("UPDATE " + table + " SET content = jsonb_set(jsonb_set(content, '{milestones}', "
+					+ "(content -> 'milestones') || CAST(:milestone AS JSONB)), '{priceVnd}', "
+					+ "to_jsonb((content ->> 'priceVnd')::bigint + 500000)) WHERE job_id = :job")
+				.param("milestone", milestone).param("job", this.job).update();
+		}
+		this.jdbc.sql("""
+				INSERT INTO job.milestone (id, job_id, position, title, price_vnd, due_on, revision_rounds, created_at, state)
+				VALUES (:id, :job, :position, :title, 500000, CAST(:due AS DATE), 2, :now, 'PLANNED')
+				""").param("id", second).param("job", this.job).param("position", position).param("title", "Nhắc lịch " + position)
+			.param("due", dueOn).param("now", Timestamp.from(this.clock.instant())).update();
+		return second;
+	}
+
+	/** The Held Milestone as accepted work. */
+	private void accepted() {
+		this.jdbc.sql("""
+				UPDATE job.milestone SET state = 'ACCEPTED', submitted_at = :at, handover_id = :handover, accepted_at = :at
+				WHERE id = :id
+				""").param("at", Timestamp.from(this.clock.instant())).param("handover", UUID.randomUUID())
+			.param("id", this.world.milestone()).update();
+	}
+
+	/** The Milestone funded now, as M1 leaves its row. */
+	private void funded(UUID milestone) {
+		this.jdbc.sql("UPDATE job.milestone SET state = 'FUNDED', funded_at = :at WHERE id = :id")
+			.param("at", Timestamp.from(this.clock.instant())).param("id", milestone).update();
+	}
+
+	/** The Held Milestone handed over, or sent back for a revision. */
+	private void submitted(boolean submitted) {
+		if (!submitted) {
+			this.jdbc.sql("UPDATE job.milestone SET state = 'REVISION_REQUESTED' WHERE id = :id")
+				.param("id", this.world.milestone()).update();
+			return;
+		}
+		this.jdbc.sql("""
+				UPDATE job.milestone SET state = 'SUBMITTED', submitted_at = :at, handover_id = :handover WHERE id = :id
+				""").param("at", Timestamp.from(this.clock.instant())).param("handover", UUID.randomUUID())
+			.param("id", this.world.milestone()).update();
 	}
 
 	private void busy(boolean busy) {

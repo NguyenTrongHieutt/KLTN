@@ -255,7 +255,10 @@ class DueDates {
 	 * <li>The Job's first funding: the day the first of its counted Crew members signed, before which the Customer
 	 * could not pay (J6 needs a signed member), so the wait for a Crew is never counted as late funding.</li>
 	 * <li>Never earlier than the day the Agreement in force was confirmed: a Change Request confirmed after the
-	 * previous Milestone's due date stated the dates again, knowing the calendar, so only the days after it count.</li>
+	 * previous Milestone's due date stated the dates again, knowing the calendar, so only the days after it count. A
+	 * version that a Self-mentored Job's Customer wrote alone by moving due dates later (R19, Story 25.7) is passed
+	 * over, back to the last version the members worked under: nobody agreed to its other dates again, so it must not
+	 * take the late days from them.</li>
 	 * <li>A Milestone that is first only because a Change Request removed the ones before it has no planned start,
 	 * and is not moved.</li>
 	 * </ul>
@@ -277,13 +280,19 @@ class DueDates {
 		if (start == null) {
 			return Optional.empty();
 		}
-		LocalDate confirmed = this.jdbc
-			.sql("SELECT confirmed_at FROM job.confirmed_agreement WHERE job_id = :job AND version_no = :version")
+		LocalDate confirmed = this.jdbc.sql("""
+				SELECT a.confirmed_at FROM job.confirmed_agreement a
+				WHERE a.job_id = :job AND a.version_no <= :version
+				    AND NOT EXISTS (SELECT 1 FROM job.change_request r WHERE r.job_id = a.job_id
+				        AND r.agreement_version_no = a.version_no AND r.dates_moved_alone)
+				ORDER BY a.version_no DESC LIMIT 1
+				""")
 			.param("job", jobId)
 			.param("version", inForce.agreementVersionNo())
 			.query((rs, n) -> LocalDate.ofInstant(rs.getTimestamp(1).toInstant(), VIETNAM))
-			.single();
-		return Optional.of(start.isBefore(confirmed) ? confirmed : start);
+			.optional()
+			.orElse(null);
+		return Optional.of(confirmed != null && start.isBefore(confirmed) ? confirmed : start);
 	}
 
 	/**

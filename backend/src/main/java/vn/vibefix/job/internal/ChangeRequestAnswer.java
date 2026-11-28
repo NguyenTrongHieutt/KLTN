@@ -11,9 +11,10 @@ import vn.vibefix.timers.DueDeadline;
 /**
  * {@value #KEY} (FR-36, AD-7, AD-47 exception 3, R57): the end of the period in which the members of a Self-mentored
  * Job agree to the Customer's Change Request. A request every member who still counts agreed to takes effect, and comes
- * again while the Job is busy (AD-28); any other lapses at the date. A member's leave schedules one due at once, which
- * applies an agreement the leaver left complete. Pausable: a frozen Job pauses it. The generation is the request; a
- * request that moved on leaves it {@code OBSOLETE}. Collaborators are looked up on use.
+ * again while the Job is busy (AD-28); any other lapses at the date. A member's leave, or a last agreement that could
+ * not take effect just then, schedules one due at once, which applies the complete agreement as soon as it can.
+ * Pausable: a frozen Job pauses it. The date's own Deadline has the request as its generation; the others name the
+ * member after it. A request that moved on leaves each {@code OBSOLETE}. Collaborators are looked up on use.
  */
 @Component
 class ChangeRequestAnswer implements DeadlineHandler {
@@ -42,7 +43,8 @@ class ChangeRequestAnswer implements DeadlineHandler {
 			.orElse(false)) {
 			return DeadlineOutcome.REPAUSE;
 		}
-		return this.requests.getObject().atDate(deadline.subjectId());
+		return this.requests.getObject()
+			.atDate(deadline.subjectId(), deadline.subjectId().toString().equals(deadline.generation()));
 	}
 
 }

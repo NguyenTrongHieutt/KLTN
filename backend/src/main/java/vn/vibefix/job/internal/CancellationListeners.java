@@ -10,7 +10,8 @@ import vn.vibefix.shared.ProcessedEvents;
  * A member who leaves a Self-mentored Job, or is locked, no longer counts for its open cancellation proposal or Change
  * Request (AD-47 exceptions 3 and 6, R56, Story 25.7): their answer to-do closes, and when those who still count have
  * all agreed the proposal takes effect then, not only at its date. Replay-safe through {@link ProcessedEvents}: the two
- * run in transactions of their own, and each does nothing the second time, its to-do closed and its proposal decided.
+ * run in the listener's one transaction, and each does nothing the second time, its to-do closed and its proposal
+ * decided.
  */
 @Component
 class CancellationListeners {
