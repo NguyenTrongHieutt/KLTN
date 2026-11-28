@@ -18,6 +18,7 @@ import { formatDayMonth, formatDayMonthTime } from '@/lib/dates'
 import { isNotFound } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { AgreementContentView } from './AgreementContent'
+import { ChangeRequestSection } from './ChangeRequestSection'
 import {
   useCrewAgreement,
   useMarkCrewAgreementRead,
@@ -30,9 +31,13 @@ import {
  * thuận" in the Commitment panel, and an active member read the Agreement they sign for and work under. Until the
  * Agreement is confirmed that is the latest draft the Mentor shared with the Customer, or in a Self-mentored Job the
  * Customer's current draft as it was last saved (Story 25.3); then every confirmed version.
- * Never a comment, the quote, or a Change Request in progress, and nothing to act on. The page says which version it
- * shows, and tells a reader who opened an earlier one that the Agreement changed since. A member who left, and anyone
- * else, sees the not-found screen, as the API answers.
+ * Never a comment or the quote, and nothing to act on in the Agreement. The page says which version it shows, and tells a
+ * reader who opened an earlier one that the Agreement changed since. A member who left, and anyone else, sees the
+ * not-found screen, as the API answers.
+ *
+ * Once the Agreement is confirmed an active member also reads the Change Request section below it (Story 25.7b): in a
+ * Self-mentored Job it shows the request waiting for the members and lets them answer it; in a normal Job the API
+ * answers a member not-found and the section renders nothing.
  */
 export function CrewAgreement({ jobId, kind }: { jobId: string; kind?: CrewKind }) {
   const [pick, setPick] = useState<CrewAgreementOption>()
@@ -93,6 +98,9 @@ export function CrewAgreement({ jobId, kind }: { jobId: string; kind?: CrewKind 
           />
         )}
       </RegionState>
+      {kind === 'ACTIVE' && agreement.data?.versions.some((version) => version.confirmed) && (
+        <ChangeRequestSection jobId={jobId} />
+      )}
     </Page>
   )
 }

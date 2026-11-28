@@ -5,7 +5,7 @@ import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
 import { t, type MessageKey } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
-import { formatCalendarDate, formatDayMonthTime } from '@/lib/dates'
+import { formatCalendarDate, formatDayMonthTime, formatDeadlineDay } from '@/lib/dates'
 import { formatVnd } from '@/lib/money'
 import { problemMessage } from '@/lib/problemMessage'
 import { redirectTo } from '@/lib/redirect'
@@ -28,6 +28,11 @@ import { Card } from '@/components/ui/card'
  * with their steps, and added Milestones, never a share; the Mentor states the cost and time impact; the
  * Customer approves and the Mentor confirms, each through the Confirmation dialog on the loaded Job
  * version; then the new Agreement version is in force. Every confirmed version stays listed (AD-29).
+ *
+ * In a Self-mentored Job (Story 25.7b, R14, R56, R57) the Customer is also the Mentor and proposes alone: a request that
+ * only moves due dates later takes effect at once; anything else waits for every active member asked, each of whom
+ * answers once until the date it lapses, and one refusal ends it. No impact, approval or confirmation exists there. A
+ * member reads the request and answers it; in a normal Job the read answers not-found to a member, and nothing shows.
  */
 export function ChangeRequestSection({ jobId }: { jobId: string }) {
   const requests = useChangeRequests(jobId)
@@ -42,12 +47,19 @@ function due(date: string | null | undefined): string {
 function failure(error: unknown): string {
   return error instanceof ApiError && error.problem.code === 'STALE'
     ? t('screen.changeRequest.stale')
-    : problemMessage(error, { module: 'job' }).text
+    : problemMessage(error, { module: 'job', operation: t('screen.changeRequest.busyOperation') }).text
 }
 
 function Content({ jobId, data }: { jobId: string; data: ChangeRequests }) {
   const ids = useId()
   const [proposing, setProposing] = useState(false)
+  // A member of a Self-mentored Job only reads and answers; the Customer there is also the Mentor.
+  const member = data.audience === 'CREW'
+  const lead = member
+    ? 'screen.changeRequest.self.leadMember'
+    : data.selfMentored
+      ? 'screen.changeRequest.self.lead'
+      : 'screen.changeRequest.lead'
   return (
     <Card as="section"
       id="doi-han"
@@ -57,9 +69,9 @@ function Content({ jobId, data }: { jobId: string; data: ChangeRequests }) {
       <h2 id={`${ids}-title`} className="text-h3">
         {t('screen.changeRequest.heading')}
       </h2>
-      <p className="text-body-sm text-muted-foreground">{t('screen.changeRequest.lead')}</p>
+      <p className="text-body-sm text-muted-foreground">{t(lead)}</p>
       {data.open && <OpenRequest jobId={jobId} data={data} request={data.open} />}
-      {data.canPropose &&
+      {data.canPropose && !member &&
         (proposing ? (
           <ProposalForm jobId={jobId} data={data} onDone={() => setProposing(false)} />
         ) : (
@@ -86,7 +98,8 @@ function Content({ jobId, data }: { jobId: string; data: ChangeRequests }) {
           </ul>
         </div>
       )}
-      <Versions jobId={jobId} />
+      {/* A member picks a version in the Agreement's own selector above this section. */}
+      {!member && <Versions jobId={jobId} />}
     </Card>
   )
 }
@@ -175,22 +188,28 @@ function OpenRequest({ jobId, data, request }: { jobId: string; data: ChangeRequ
   const command = useChangeRequestCommand(jobId)
   const [impact, setImpact] = useState('')
   const [asking, setAsking] = useState<'approve' | 'confirm'>()
+  const [refusing, setRefusing] = useState(false)
   const [error, setError] = useState<string>()
   const customer = data.audience === 'CUSTOMER'
-  const run = (action: Parameters<typeof command.mutate>[0]) => {
+  // Self-mentored: no impact, approval or confirmation exist; the members answer, and the Customer withdraws.
+  const alone = data.selfMentored
+  const member = data.audience === 'CREW'
+  const run = (action: Parameters<typeof command.mutate>[0], success: MessageKey = 'screen.changeRequest.sent') => {
     setError(undefined)
     command.mutate(action, {
       onSuccess: () => {
         setAsking(undefined)
-        toasts.success(t('screen.changeRequest.sent'))
+        setRefusing(false)
+        toasts.success(t(success))
       },
       onError: (error) => {
         setAsking(undefined)
+        setRefusing(false)
         setError(failure(error))
       },
     })
   }
-  const needsImpact = request.impact == null
+  const needsImpact = !alone && request.impact == null
   const approved = request.customerApprovedAt != null
   if (request.status === 'AWAITING_TOP_UP') {
     return <AwaitingTopUp jobId={jobId} data={data} request={request} />
@@ -198,6 +217,7 @@ function OpenRequest({ jobId, data, request }: { jobId: string; data: ChangeRequ
   return (
     <div className="flex flex-col gap-2 rounded-md border border-border bg-background p-3 text-body-sm">
       <Changes request={request} />
+      {alone && <MembersAnswers request={request} member={member} />}
       {needsImpact &&
         (customer ? (
           <p className="text-muted-foreground">{t('screen.changeRequest.waitingImpact')}</p>
@@ -224,17 +244,17 @@ function OpenRequest({ jobId, data, request }: { jobId: string; data: ChangeRequ
             </div>
           </div>
         ))}
-      {!needsImpact && !approved && !customer && (
+      {!alone && !needsImpact && !approved && !customer && (
         <p className="text-muted-foreground">{t('screen.changeRequest.waitingCustomer')}</p>
       )}
-      {approved && customer && <p className="text-muted-foreground">{t('screen.changeRequest.approved')}</p>}
+      {!alone && approved && customer && <p className="text-muted-foreground">{t('screen.changeRequest.approved')}</p>}
       {error && (
         <p role="alert" className="text-destructive">
           {error}
         </p>
       )}
       <div className="flex flex-wrap justify-end gap-3">
-        {request.mine && (
+        {request.mine && !member && (
           <Button
             type="button"
             variant="ghost"
@@ -244,38 +264,118 @@ function OpenRequest({ jobId, data, request }: { jobId: string; data: ChangeRequ
             {t('screen.changeRequest.withdraw')}
           </Button>
         )}
-        {customer && !approved && !needsImpact && (
+        {!alone && customer && !approved && !needsImpact && (
           <Button type="button" disabled={command.isPending} onClick={() => setAsking('approve')}>
             {t('screen.changeRequest.approve')}
           </Button>
         )}
-        {!customer && approved && (
+        {!alone && !customer && approved && (
           <Button type="button" disabled={command.isPending} onClick={() => setAsking('confirm')}>
             {t('screen.changeRequest.confirm')}
           </Button>
         )}
+        {alone && member && request.mayAnswer && (
+          <>
+            <Button type="button" variant="secondary" disabled={command.isPending} onClick={() => setRefusing(true)}>
+              {t('screen.changeRequest.self.refuse')}
+            </Button>
+            <Button
+              type="button"
+              disabled={command.isPending}
+              onClick={() =>
+                run({ action: 'answer', requestId: request.id, agree: true }, 'screen.changeRequest.self.agreedToast')
+              }
+            >
+              {t('screen.changeRequest.self.agree')}
+            </Button>
+          </>
+        )}
       </div>
-      <Dialog.Root open={asking !== undefined} onOpenChange={(next) => !next && setAsking(undefined)}>
-        <Dialog.Portal>
-          <DialogBackdrop className="z-[60]" />
-          <DialogPopup size="sm" className="z-[70]">
-            <Dialog.Title className="text-h2">{t('screen.changeRequest.confirmTitle')}</Dialog.Title>
-            <Dialog.Description className="text-body-sm">{t('screen.changeRequest.confirmBody')}</Dialog.Description>
-            <div className="flex flex-wrap justify-end gap-3">
-              <Button type="button" variant="secondary" onClick={() => setAsking(undefined)}>
-                {t('screen.changeRequest.cancel')}
-              </Button>
-              <Button
-                type="button"
-                disabled={command.isPending}
-                onClick={() => asking && run({ action: asking, requestId: request.id, version: data.version })}
-              >
-                {t(asking === 'confirm' ? 'screen.changeRequest.confirm' : 'screen.changeRequest.approve')}
-              </Button>
-            </div>
-          </DialogPopup>
-        </Dialog.Portal>
-      </Dialog.Root>
+      {!alone && (
+        <Dialog.Root open={asking !== undefined} onOpenChange={(next) => !next && setAsking(undefined)}>
+          <Dialog.Portal>
+            <DialogBackdrop className="z-[60]" />
+            <DialogPopup size="sm" className="z-[70]">
+              <Dialog.Title className="text-h2">{t('screen.changeRequest.confirmTitle')}</Dialog.Title>
+              <Dialog.Description className="text-body-sm">{t('screen.changeRequest.confirmBody')}</Dialog.Description>
+              <div className="flex flex-wrap justify-end gap-3">
+                <Button type="button" variant="secondary" onClick={() => setAsking(undefined)}>
+                  {t('screen.changeRequest.cancel')}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={command.isPending}
+                  onClick={() => asking && run({ action: asking, requestId: request.id, version: data.version })}
+                >
+                  {t(asking === 'confirm' ? 'screen.changeRequest.confirm' : 'screen.changeRequest.approve')}
+                </Button>
+              </div>
+            </DialogPopup>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
+      {alone && member && (
+        // One refusal ends the request for everybody, and the answer cannot be changed: the member confirms first.
+        <Dialog.Root open={refusing} onOpenChange={(next) => !next && setRefusing(false)}>
+          <Dialog.Portal>
+            <DialogBackdrop className="z-[60]" />
+            <DialogPopup size="sm" className="z-[70]">
+              <Dialog.Title className="text-h2">{t('screen.changeRequest.self.refuseTitle')}</Dialog.Title>
+              <Dialog.Description className="flex flex-col gap-2 text-body-sm">
+                <span>{t('screen.changeRequest.self.refuseBody')}</span>
+                <span>{t('screen.changeRequest.self.answerFinal')}</span>
+              </Dialog.Description>
+              <div className="flex flex-wrap justify-end gap-3">
+                <Button type="button" variant="secondary" onClick={() => setRefusing(false)}>
+                  {t('screen.changeRequest.cancel')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={command.isPending}
+                  onClick={() =>
+                    run({ action: 'answer', requestId: request.id, agree: false }, 'screen.changeRequest.self.refusedToast')
+                  }
+                >
+                  {t('screen.changeRequest.self.refuse')}
+                </Button>
+              </div>
+            </DialogPopup>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
+    </div>
+  )
+}
+
+/**
+ * What an open request of a Self-mentored Job says about the members' answers (Story 25.7b): how many of those asked
+ * agreed and by when it lapses, or that nobody is left to ask; to a member also the question, or their own answer.
+ */
+function MembersAnswers({ request, member }: { request: ChangeRequest; member: boolean }) {
+  const asked = request.asked
+  const agreed = request.agreed ?? 0
+  const own = member
+    ? request.mayAnswer
+      ? t('screen.changeRequest.self.memberAsk')
+      : request.myAnswer === 'AGREED'
+        ? t('screen.changeRequest.self.youAgreed')
+        : request.myAnswer === 'REFUSED'
+          ? t('screen.changeRequest.self.youRefused')
+          : t('screen.changeRequest.self.notAsked')
+    : undefined
+  return (
+    <div className="flex flex-col gap-0.5">
+      {asked === 0 && !member && <p className="text-label">{t('screen.changeRequest.self.nobody')}</p>}
+      {asked != null && asked > 0 && (
+        <p className="text-label">{t('screen.changeRequest.self.waiting', { agreed, asked })}</p>
+      )}
+      {request.answerBy && (
+        <p className="text-caption text-muted-foreground">
+          {t('screen.changeRequest.self.answerBy', { date: formatDeadlineDay(request.answerBy) })}
+        </p>
+      )}
+      {own && <p className="text-muted-foreground">{own}</p>}
     </div>
   )
 }
@@ -444,8 +544,9 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
         },
       },
       {
-        onSuccess: () => {
-          toasts.success(t('screen.changeRequest.sent'))
+        onSuccess: (sent) => {
+          // A Self-mentored Job's request that only moves due dates later is in force at once: nothing is left open.
+          toasts.success(t(data.selfMentored && !sent.open ? 'screen.changeRequest.self.appliedToast' : 'screen.changeRequest.sent'))
           onDone()
         },
         onError: (error) => setError(failure(error)),

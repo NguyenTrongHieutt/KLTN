@@ -584,6 +584,77 @@ describe('JOB-6 read-only for the Crew (FR-75, FR-81, UX-DR125, Story 25.1b)', (
     expect(opened[2]).toEqual({ confirmed: true, versionNo: 2 })
   })
 
+  // Story 25.7b: the Change Request section follows the confirmed Agreement for an active member, and only where the API
+  // lets a member read it (a Self-mentored Job); a normal Job answers not-found and nothing shows, not even an error.
+  const confirmedOne = { confirmed: true, versionNo: 1, at: '2026-10-21T03:00:00Z' }
+  const CHANGES = 'GET /api/v1/boards/j1/change-requests'
+
+  it('shows an active member nothing of Change Requests in a normal Job', { timeout: 20_000 }, async () => {
+    const asked = fakeBackend(signedInUser, {
+      ...inEveryJob('CREW'),
+      'GET /api/v1/crew/jobs/j1/agreement': () => json(read({ versions: [confirmedOne], shown: confirmedOne })),
+      [READ]: async () => noted(),
+      [CHANGES]: () => json({ status: 404, code: 'NOT_FOUND' }, 404),
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    expect(await screen.findByText('Thỏa thuận · phiên bản 1')).toBeInTheDocument()
+    await waitFor(() => expect(asked.some((request) => request.url.endsWith('/boards/j1/change-requests'))).toBe(true))
+    expect(screen.queryByRole('heading', { name: 'Đề nghị thay đổi' })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull()
+  })
+
+  it('shows an active member the Change Request section of a Self-mentored Job below the Agreement', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CREW'),
+      'GET /api/v1/crew/jobs/j1/agreement': () => json(read({ versions: [confirmedOne], shown: confirmedOne })),
+      [READ]: async () => noted(),
+      [CHANGES]: () =>
+        json({
+          jobId: 'j1',
+          audience: 'CREW',
+          selfMentored: true,
+          version: 7,
+          canPropose: false,
+          history: [],
+          milestones: [],
+          open: {
+            id: 'cr1',
+            proposer: 'CUSTOMER',
+            mine: false,
+            description: 'Khách cần thêm thời gian kiểm tra',
+            items: [],
+            status: 'OPEN',
+            createdAt: '2026-10-20T03:00:00Z',
+            changes: { milestones: [], addedMilestones: [], criteria: [] },
+            answerBy: '2026-12-05T03:00:00Z',
+            asked: 2,
+            agreed: 0,
+            mayAnswer: true,
+          },
+        }),
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
+    expect(within(section).getByText('Chờ thành viên đồng ý: 0/2')).toBeInTheDocument()
+    expect(within(section).getByRole('button', { name: 'Đồng ý' })).toBeInTheDocument()
+    expect(within(section).getByRole('button', { name: 'Từ chối' })).toBeInTheDocument()
+  })
+
+  it('does not ask for Change Requests before the Agreement is confirmed', { timeout: 20_000 }, async () => {
+    const asked = fakeBackend(signedInUser, {
+      ...inEveryJob('CREW'),
+      'GET /api/v1/crew/jobs/j1/agreement': () => json(read()),
+      [READ]: async () => noted(),
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    expect(await screen.findByText(/^Bản nháp 2, người hướng dẫn gửi cho khách hàng/)).toBeInTheDocument()
+    expect(asked.some((request) => request.url.includes('change-requests'))).toBe(false)
+  })
+
   it('shows a member who left the not-found screen', { timeout: 15_000 }, async () => {
     fakeBackend(signedInUser, { ...inEveryJob('CREW', 'FORMER') })
     renderAt('/cong-viec/j1/thoa-thuan')

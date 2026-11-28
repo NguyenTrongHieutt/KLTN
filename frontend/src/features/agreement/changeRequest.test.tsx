@@ -314,3 +314,200 @@ describe('JOB-6 due-date Change Requests (FR-36, UX-DR57)', () => {
     ).toBeInTheDocument()
   })
 })
+
+describe('JOB-6 Change Requests of a Self-mentored Job (FR-36, R14, R56, R57, Story 25.7b)', () => {
+  const answerBy = '2026-12-05T03:00:00Z'
+  const waiting = (overrides: object = {}) =>
+    open({ impact: null, status: 'OPEN', answerBy, asked: 3, agreed: 1, mayAnswer: false, ...overrides })
+  const selfView = (overrides: object = {}) => view({ selfMentored: true, ...overrides })
+  const memberView = (overrides: object = {}) =>
+    selfView({ audience: 'CREW', canPropose: false, open: waiting({ mine: false, mayAnswer: true }), ...overrides })
+
+  function renderSection(
+    role: 'CUSTOMER_MENTOR' | 'CREW',
+    answers: Record<string, (request: Request) => Response | Promise<Response>>,
+  ) {
+    fakeBackend(signedInUser, {
+      ...inEveryJob(role),
+      'GET /api/v1/boards/j1/agreement-versions': () => json({ jobId: 'j1', versions: [] }),
+      ...answers,
+    })
+    const router = createMemoryRouter([{ path: '/', element: <ChangeRequestSection jobId="j1" /> }])
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Toaster>
+          <RouterProvider router={router} />
+        </Toaster>
+      </QueryClientProvider>,
+    )
+  }
+  const sectionOf = async () =>
+    (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
+
+  it('tells the combined role the mode rule and shows no impact, approval or confirmation', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    renderSection('CUSTOMER_MENTOR', {
+      'GET /api/v1/boards/j1/change-requests': () => json(selfView({ canPropose: true, open: waiting() })),
+    })
+
+    const section = await sectionOf()
+    expect(within(section).getByText(/Đề nghị chỉ dời hạn muộn hơn có hiệu lực ngay\. Mọi thay đổi khác/)).toBeInTheDocument()
+    expect(within(section).getByText('Chờ thành viên đồng ý: 1/3')).toBeInTheDocument()
+    expect(within(section).getByText('Hạn trả lời: 05/12')).toBeInTheDocument()
+    expect(within(section).getByRole('button', { name: 'Rút đề nghị' })).toBeInTheDocument()
+    for (const name of ['Duyệt hạn mới', 'Xác nhận hạn mới', 'Gửi ảnh hưởng']) {
+      expect(within(section).queryByRole('button', { name })).toBeNull()
+    }
+    expect(within(section).queryByText(/Đang chờ người hướng dẫn nêu ảnh hưởng/)).toBeNull()
+    expect(within(section).queryByText(/Đang chờ khách hàng duyệt/)).toBeNull()
+    expect(within(section).queryByLabelText('Ảnh hưởng về thời gian')).toBeNull()
+    // The proposal form asks for the Customer's own words only, with no impact field.
+    await user.click(within(section).getByRole('button', { name: 'Đề nghị hạn mới' }))
+    expect(within(section).getByLabelText(/Bạn muốn thay đổi gì/)).toBeInTheDocument()
+    expect(within(section).queryByLabelText('Ảnh hưởng về thời gian')).toBeNull()
+  })
+
+  it('says nobody is left to ask, and that the request lapses unless it is withdrawn', { timeout: 20_000 }, async () => {
+    renderSection('CUSTOMER_MENTOR', {
+      'GET /api/v1/boards/j1/change-requests': () =>
+        json(selfView({ canPropose: false, open: waiting({ asked: 0, agreed: 0 }) })),
+    })
+
+    const section = await sectionOf()
+    expect(
+      await within(section).findByText(/Không còn thành viên nào được hỏi\. Đề nghị sẽ hết hiệu lực khi đến hạn trả lời/),
+    ).toBeInTheDocument()
+    expect(within(section).getByText('Hạn trả lời: 05/12')).toBeInTheDocument()
+    expect(within(section).queryByText(/Chờ thành viên đồng ý/)).toBeNull()
+    expect(within(section).getByRole('button', { name: 'Rút đề nghị' })).toBeInTheDocument()
+  })
+
+  it('says a later due date took effect at once, with nothing left open', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    const sent: unknown[] = []
+    const applied = open({ status: 'APPLIED', agreementVersionNo: 2, closedAt: '2026-10-20T03:00:01Z' })
+    renderSection('CUSTOMER_MENTOR', {
+      'GET /api/v1/boards/j1/change-requests': () => json(selfView({ canPropose: true })),
+      'POST /api/v1/boards/j1/change-requests': async (request) => {
+        sent.push(await request.json())
+        return json(selfView({ canPropose: true, open: null, history: [applied] }), 201)
+      },
+    })
+
+    const section = await sectionOf()
+    await user.click(await within(section).findByRole('button', { name: 'Đề nghị hạn mới' }))
+    fireEvent.change(within(section).getByLabelText('Hạn mới 1'), { target: { value: '2027-01-20' } })
+    await user.type(within(section).getByLabelText(/Bạn muốn thay đổi gì/), 'Khách cần thêm thời gian kiểm tra')
+    await user.click(within(section).getByRole('button', { name: 'Gửi đề nghị' }))
+
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(await screen.findByText('Đã có hiệu lực: các hạn mới được áp dụng ngay.')).toBeInTheDocument()
+    expect(screen.queryByText('Đã gửi đề nghị.')).toBeNull()
+    expect(await within(section).findByText('Đã có hiệu lực (phiên bản 2)')).toBeInTheDocument()
+    expect(within(section).queryByRole('button', { name: 'Rút đề nghị' })).toBeNull()
+    expect(within(section).queryByLabelText(/Bạn muốn thay đổi gì/)).toBeNull()
+  })
+
+  it('lets a member read the request and agree, with no way to propose or withdraw', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    const sent: unknown[] = []
+    renderSection('CREW', {
+      'GET /api/v1/boards/j1/change-requests': () => json(memberView()),
+      'POST /api/v1/change-requests/cr1/answer': async (request) => {
+        sent.push(await request.json())
+        return json(memberView({ open: waiting({ mine: false, mayAnswer: false, myAnswer: 'AGREED', agreed: 2 }) }))
+      },
+    })
+
+    const section = await sectionOf()
+    expect(await within(section).findByText(/Công việc này do khách hàng tự hướng dẫn/)).toBeInTheDocument()
+    expect(within(section).getByText('Khách cần thêm thời gian kiểm tra')).toBeInTheDocument()
+    expect(within(section).getByText('Giai đoạn 1: 20/11/2026 → 20/01/2027')).toBeInTheDocument()
+    expect(within(section).getByText('Chờ thành viên đồng ý: 1/3')).toBeInTheDocument()
+    expect(within(section).getByText('Hạn trả lời: 05/12')).toBeInTheDocument()
+    expect(within(section).queryByRole('button', { name: 'Đề nghị hạn mới' })).toBeNull()
+    expect(within(section).queryByRole('button', { name: 'Rút đề nghị' })).toBeNull()
+    await user.click(within(section).getByRole('button', { name: 'Đồng ý' }))
+
+    await waitFor(() => expect(sent).toEqual([{ agree: true }]))
+    expect(await within(section).findByText('Bạn đã đồng ý với thay đổi này.')).toBeInTheDocument()
+    expect(within(section).getByText('Chờ thành viên đồng ý: 2/3')).toBeInTheDocument()
+    expect(within(section).queryByRole('button', { name: 'Đồng ý' })).toBeNull()
+    expect(within(section).queryByRole('button', { name: 'Từ chối' })).toBeNull()
+  })
+
+  it('asks a member to confirm a refusal, which ends the request for everybody', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    const sent: unknown[] = []
+    renderSection('CREW', {
+      'GET /api/v1/boards/j1/change-requests': () => json(memberView()),
+      'POST /api/v1/change-requests/cr1/answer': async (request) => {
+        sent.push(await request.json())
+        return json(
+          memberView({ open: null, history: [open({ status: 'LAPSED', mine: false, closedAt: '2026-10-21T03:00:00Z' })] }),
+        )
+      },
+    })
+
+    const section = await sectionOf()
+    await user.click(await within(section).findByRole('button', { name: 'Từ chối' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Từ chối thay đổi này?' })
+    expect(within(dialog).getByText(/Chỉ cần một thành viên từ chối là đề nghị kết thúc với mọi người/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/không đổi được câu trả lời/)).toBeInTheDocument()
+    expect(sent).toEqual([])
+    await user.click(within(dialog).getByRole('button', { name: 'Từ chối' }))
+
+    await waitFor(() => expect(sent).toEqual([{ agree: false }]))
+    expect(await screen.findByText('Đã ghi nhận: bạn từ chối.')).toBeInTheDocument()
+    expect(await within(section).findByText('Không còn hiệu lực')).toBeInTheDocument()
+    expect(within(section).queryByRole('button', { name: 'Từ chối' })).toBeNull()
+  })
+
+  it('shows a member who answered their own answer, and no buttons', { timeout: 20_000 }, async () => {
+    renderSection('CREW', {
+      'GET /api/v1/boards/j1/change-requests': () =>
+        json(memberView({ open: waiting({ mine: false, mayAnswer: false, myAnswer: 'REFUSED' }) })),
+    })
+
+    const section = await sectionOf()
+    expect(await within(section).findByText('Bạn đã không đồng ý với thay đổi này.')).toBeInTheDocument()
+    expect(within(section).queryByRole('button')).toBeNull()
+  })
+
+  it('tells a member who joined later that they were not asked', { timeout: 20_000 }, async () => {
+    renderSection('CREW', {
+      'GET /api/v1/boards/j1/change-requests': () => json(memberView({ open: waiting({ mine: false, mayAnswer: false }) })),
+    })
+
+    const section = await sectionOf()
+    expect(
+      await within(section).findByText('Bạn không được hỏi vì vào nhóm sau khi khách hàng gửi đề nghị.'),
+    ).toBeInTheDocument()
+    expect(within(section).queryByRole('button')).toBeNull()
+  })
+
+  it('shows the reason when an answer is refused', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    renderSection('CREW', {
+      'GET /api/v1/boards/j1/change-requests': () => json(memberView()),
+      'POST /api/v1/change-requests/cr1/answer': () =>
+        json({ status: 409, code: 'CONFLICT', reason: 'PROPOSAL_ANSWERED' }, 409),
+    })
+
+    const section = await sectionOf()
+    await user.click(await within(section).findByRole('button', { name: 'Đồng ý' }))
+    expect(await within(section).findByRole('alert')).toHaveTextContent('Bạn đã trả lời đề nghị này rồi.')
+  })
+
+  it('leaves a normal Job as before: no mode lead, the impact and approval steps stay', { timeout: 20_000 }, async () => {
+    renderSection('CUSTOMER_MENTOR', {
+      'GET /api/v1/boards/j1/change-requests': () =>
+        json(view({ selfMentored: false, canPropose: false, open: open({ impact: 'Thêm hai tuần' }) })),
+    })
+
+    const section = await sectionOf()
+    expect(within(section).getByText(/Đề nghị hạn mới cho các giai đoạn\. Hạn chỉ đổi khi cả hai bên đồng ý/)).toBeInTheDocument()
+    expect(within(section).getByRole('button', { name: 'Duyệt hạn mới' })).toBeInTheDocument()
+    expect(within(section).queryByText(/Chờ thành viên đồng ý/)).toBeNull()
+  })
+})

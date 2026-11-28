@@ -36,6 +36,8 @@ type Command =
   | { action: 'impact'; requestId: string; impact: string }
   | { action: 'approve' | 'confirm'; requestId: string; version: number }
   | { action: 'withdraw'; requestId: string }
+  /** A member's answer to a request of a Self-mentored Job (Story 25.7b): each member asked answers once. */
+  | { action: 'answer'; requestId: string; agree: boolean }
 
 /** "Thanh toán thêm" (FR-36, Story 14.2): the top-up order and the sandbox page to open in the same tab. */
 export function useTopUpOrder(jobId: string) {
@@ -70,6 +72,8 @@ export function useChangeRequestCommand(jobId: string) {
           return unwrap(
             apiClient.POST('/api/v1/change-requests/{changeRequestId}/confirm', { ...path, body: { version: command.version } }),
           )
+        case 'answer':
+          return unwrap(apiClient.POST('/api/v1/change-requests/{changeRequestId}/answer', { ...path, body: { agree: command.agree } }))
         default:
           return unwrap(apiClient.POST('/api/v1/change-requests/{changeRequestId}/withdraw', path))
       }
