@@ -3,10 +3,7 @@
 -- member who counted when it was proposed (job.proposal_answer, proposal_kind CHANGE_REQUEST), within the period that
 -- already sets a cancellation's confirmation, and lapses otherwise. answer_by is that period's end, set when the request
 -- asks the members and empty in a normal Job, whose request has no date.
--- dates_moved_alone marks a request that only moved due dates later and took effect at once with nobody asked (R19):
--- the Agreement version it wrote restates no other date, so FR-87's late-funding days are not counted from it.
--- Personal data: none. A date and a mark beside rows the Job's deletion already takes.
+-- Personal data: none. A date beside rows the Job's deletion already takes.
 
 ALTER TABLE job.change_request
-    ADD COLUMN answer_by TIMESTAMPTZ,
-    ADD COLUMN dates_moved_alone BOOLEAN NOT NULL DEFAULT FALSE;
+    ADD COLUMN answer_by TIMESTAMPTZ;

@@ -270,7 +270,7 @@ class ChangeRequests {
 		// In a Self-mentored Job the proposer is both sides: their proposal is their approval. Later dates that shorten
 		// nobody's time take effect at once; any other change gives the members who count the period of a cancellation's
 		// confirmation to agree (AD-47 exception 3, R19, R57).
-		boolean datesAlone = job.selfMentored() && laterDatesThatShortenNothing(live.values(), items, changes);
+		boolean datesAlone = job.selfMentored() && laterDatesThatShortenNothing(live.values(), current, items, changes);
 		boolean asks = job.selfMentored() && !datesAlone && !this.crews.countedActive(jobId).isEmpty();
 		Instant answerBy = asks ? now.plus(Duration.ofDays(answerDays(jobId))) : null;
 		this.jdbc.sql("""
@@ -315,24 +315,39 @@ class ChangeRequests {
 	}
 
 	/**
-	 * Whether a request only moves due dates later and shortens no Milestone's time (R19, FR-87): every date it names is
-	 * later than the one in force, and each Milestone still to finish that follows a moved one moves at least as far,
-	 * because a Milestone's work is planned from the due date before it ({@link DueDates}). Such a request takes effect
-	 * at once in a Self-mentored Job; one that moves a date and leaves the next where it was asks the members.
+	 * Whether a request only moves due dates later and shortens no Milestone's time (R19, FR-87, FR-68). Such a request
+	 * takes effect at once in a Self-mentored Job; any other asks the members.
+	 * <ul>
+	 * <li>Every date it names is later than the one in force, and ends later than that date really does, a freeze's
+	 * time included ({@link DueDates#endsLater}).</li>
+	 * <li>Each Milestone still to finish that follows a moved one moves at least as far, because a Milestone's work is
+	 * planned from the due date before it. The distance is measured between agreed dates, as {@link DueDates} plans
+	 * from the agreed date: a date in force that late funding or a rework moved is later than the agreed one, so the
+	 * new agreed date moves further than the date in force does.</li>
+	 * </ul>
 	 */
-	private static boolean laterDatesThatShortenNothing(Collection<LiveMilestone> live, List<Item> items, Changes changes) {
+	private boolean laterDatesThatShortenNothing(Collection<LiveMilestone> live, Content agreement, List<Item> items,
+			Changes changes) {
 		if (!changes.isEmpty() || items.isEmpty()) {
 			return false;
 		}
+		Map<UUID, LocalDate> agreed = new HashMap<>();
+		agreement.milestones().forEach(milestone -> agreed.put(milestone.id(), milestone.dueOn()));
 		Map<UUID, Long> moved = new HashMap<>();
 		for (Item item : items) {
-			if (item.oldDueOn() == null || !item.newDueOn().isAfter(item.oldDueOn())) {
+			if (item.oldDueOn() == null || !item.newDueOn().isAfter(item.oldDueOn())
+					|| !this.dueDates.endsLater(item.milestoneId(), item.newDueOn())) {
 				return false;
 			}
-			moved.put(item.milestoneId(), ChronoUnit.DAYS.between(item.oldDueOn(), item.newDueOn()));
+			LocalDate from = agreed.get(item.milestoneId());
+			moved.put(item.milestoneId(), ChronoUnit.DAYS.between(from == null ? item.oldDueOn() : from, item.newDueOn()));
 		}
 		long before = 0;
 		for (LiveMilestone milestone : live.stream().sorted(Comparator.comparingInt(LiveMilestone::number)).toList()) {
+			if (milestone.dueOn() == null) {
+				// No date to shorten, and nothing is planned from it.
+				continue;
+			}
 			long days = moved.getOrDefault(milestone.id(), 0L);
 			if (days < before && !FINAL.contains(milestone.state())) {
 				return false;
@@ -450,14 +465,7 @@ class ChangeRequests {
 			}
 			submitted |= "SUBMITTED".equals(state);
 		}
-		if (!touched.isEmpty() && this.jdbc.sql("""
-				SELECT EXISTS (SELECT 1 FROM job.milestone WHERE job_id = :job AND id IN (:ids) AND funded_at > :proposed)
-				""")
-			.param("job", job.id())
-			.param("ids", touched)
-			.param("proposed", Timestamp.from(request.createdAt()))
-			.query(Boolean.class)
-			.single()) {
+		if (fundedSince(request, touched)) {
 			return new Readiness(When.NEVER, new ApiException(ErrorCode.STALE, JobReason.STATE_CHANGED));
 		}
 		if (JobBusyMarkers.isBusy(this.jdbc, job.id())) {
@@ -534,9 +542,30 @@ class ChangeRequests {
 		Job job = this.jobs.lock(jobId).orElse(null);
 		ChangeRequest request = job == null || !job.selfMentored() ? null
 				: open(jobId).filter(found -> "OPEN".equals(found.status()) && found.answerBy() != null).orElse(null);
-		if (request != null && touched(request).contains(milestoneId)) {
+		// The event may come late: a request proposed after the funding asked the members about the Held Milestone.
+		if (request != null && touched(request).contains(milestoneId) && fundedSince(request, Set.of(milestoneId))) {
 			lapseNow(job, request);
 		}
+	}
+
+	/** Whether the Job has an open request its members are answering: only a Self-mentored Job's can be. No lock. */
+	boolean awaitsMembers(UUID jobId) {
+		return open(jobId).filter(found -> "OPEN".equals(found.status()) && found.answerBy() != null).isPresent();
+	}
+
+	/**
+	 * Whether one of the Milestones was funded since the request was proposed. A Milestone funded before it was funded
+	 * strictly earlier, both under the Job lock, so the same instant counts as since.
+	 */
+	private boolean fundedSince(ChangeRequest request, Set<UUID> milestones) {
+		return !milestones.isEmpty() && this.jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM job.milestone WHERE job_id = :job AND id IN (:ids) AND funded_at >= :proposed)
+				""")
+			.param("job", request.jobId())
+			.param("ids", milestones)
+			.param("proposed", Timestamp.from(request.createdAt()))
+			.query(Boolean.class)
+			.single();
 	}
 
 	/**

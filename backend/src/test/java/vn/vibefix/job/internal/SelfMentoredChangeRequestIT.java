@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -32,6 +33,8 @@ import vn.vibefix.identity.internal.Role;
 import vn.vibefix.job.MilestoneFunding;
 import vn.vibefix.support.HeldCrewJob;
 import vn.vibefix.support.IntegrationTest;
+import vn.vibefix.timers.DeadlineRequest;
+import vn.vibefix.timers.Deadlines;
 import vn.vibefix.timers.internal.DeadlinePoller;
 
 /**
@@ -67,6 +70,9 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 
 	@Autowired
 	private MilestoneFunding funding;
+
+	@Autowired
+	private Deadlines deadlines;
 
 	private HeldCrewJob world;
 
@@ -365,15 +371,66 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 			.andExpect(jsonPath("$.history[0].status").value("LAPSED"));
 		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'")).isEqualTo(versions);
 
-		// The funding's own listener lapses one still waiting.
+		// A funding's event that comes late changes nothing: this request asked the members about the Held Milestone.
+		this.clock.advance(Duration.ofMinutes(1));
+		String held = proposed(retitle);
+		this.transactions.executeWithoutResult(status -> this.requests.funded(this.job, second));
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + held + "'")).as("funded before it")
+			.isEqualTo("OPEN");
+		command(this.lan, held, "withdraw", "{}").andExpect(status().isOk());
+
+		// The funding's own listener lapses one still waiting, and only for a Milestone it touches.
 		UUID third = second("2026-12-15");
 		String again = proposed("\"items\":[],\"milestones\":[{\"milestoneId\":\"" + third
 				+ "\",\"title\":\"Báo cáo tuần\",\"remove\":false}]");
-		this.transactions.executeWithoutResult(status -> this.requests.funded(this.job, this.world.milestone()));
+		this.transactions.executeWithoutResult(status -> this.requests.funded(this.job, second));
 		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + again + "'")).as("another Milestone")
 			.isEqualTo("OPEN");
+		this.clock.advance(Duration.ofMinutes(1));
+		funded(third);
 		this.transactions.executeWithoutResult(status -> this.requests.funded(this.job, third));
 		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + again + "'")).isEqualTo("LAPSED");
+	}
+
+	/**
+	 * The second review's S1: late funding or a rework leaves the date in force later than the agreed one, and the next
+	 * Milestone is planned from the agreed one, so the distance a request moves is measured between agreed dates.
+	 */
+	@Test
+	void aDateInForceLaterThanTheAgreedOneIsMeasuredFromTheAgreedDate() throws Exception {
+		UUID second = second("2026-11-30");
+		// Agreed for 20/11, in force until 25/11.
+		this.jdbc.sql("UPDATE job.milestone SET due_on = DATE '2026-11-25' WHERE id = :id")
+			.param("id", this.world.milestone()).update();
+		String both = "\"items\":[{\"milestoneId\":\"%s\",\"newDueOn\":\"2026-11-26\"},{\"milestoneId\":\"" + second
+				+ "\",\"newDueOn\":\"%s\"}]";
+
+		// One day later in force is six days later than agreed, and the second moves only one: the members are asked.
+		String request = proposed(both.formatted("%s", "2026-12-01"));
+		read(this.lan).andExpect(jsonPath("$.open.asked").value(2));
+		command(this.lan, request, "withdraw", "{}").andExpect(status().isOk());
+
+		this.clock.advance(Duration.ofMinutes(1));
+		propose(both.formatted("%s", "2026-12-06")).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.open").doesNotExist())
+			.andExpect(jsonPath("$.history[0].status").value("APPLIED"));
+	}
+
+	/** FR-68 (the second review's M1): a date that ends before the time a freeze gave back is no later date. */
+	@Test
+	void aLaterDateNeverTakesBackTheTimeAFreezeGave() throws Exception {
+		// A freeze pushed the Held Milestone's overdue Deadline ten days past the end of its due date, 20/11.
+		Instant ends = DueDates.dueAt(LocalDate.parse("2026-11-20")).plus(Duration.ofDays(10));
+		this.transactions.executeWithoutResult(status -> this.deadlines.schedule(
+				new DeadlineRequest(MilestoneOverdue.KEY, this.world.milestone(), "2026-11-20", this.job, ends)));
+
+		String request = proposed(dueDate("2026-11-25"));
+		read(this.lan).andExpect(jsonPath("$.open.asked").value(2));
+		command(this.lan, request, "withdraw", "{}").andExpect(status().isOk());
+
+		this.clock.advance(Duration.ofMinutes(1));
+		propose(dueDate("2026-12-05")).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.history[0].status").value("APPLIED"));
 	}
 
 	/** Review M1: an agreement completed after the Job stopped running changes nothing. */

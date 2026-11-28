@@ -32,7 +32,9 @@ class ChangeRequestListeners {
 
 	@ApplicationModuleListener
 	void onJobTransitioned(JobTransitioned event) {
-		boolean funded = "M1".equals(event.transition());
+		// A funding matters only to a request the members of a Self-mentored Job are answering: asked first, with no
+		// lock, so the funding of any other Job costs one read.
+		boolean funded = "M1".equals(event.transition()) && this.requests.awaitsMembers(event.jobId());
 		boolean milestone = funded || MILESTONE_ENDS.contains(event.transition());
 		if ((!milestone && !JOB_ENDS.contains(event.transition()))
 				|| !this.processedEvents.markProcessed("job.ChangeRequestListeners.onJobTransitioned", event.eventId())) {

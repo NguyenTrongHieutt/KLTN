@@ -145,6 +145,17 @@ class DueDates {
 	}
 
 	/**
+	 * Whether a due date of {@code dueOn} ends later than the Milestone's date in force really does (FR-68), the time a
+	 * freeze gave back included; {@code true} for a Milestone with no date in force. A later date a Self-mentored Job's
+	 * Customer gives alone must pass it, so that it never shortens that time (Story 25.7).
+	 */
+	boolean endsLater(UUID milestoneId, LocalDate dueOn) {
+		Row row = row(milestoneId);
+		return row == null || row.dueOn() == null
+				|| dueAt(dueOn).isAfter(effectiveDueAt(milestoneId, row.dueOn(), row.overdueSince()));
+	}
+
+	/**
 	 * FR-87, AD-48: the due date a rework at {@code event} moves the Milestone to, which is the event's day in Vietnam
 	 * time plus the Job's {@code REWORK_DAYS}; empty when the Milestone has no due date, or when that day does not end
 	 * later than its due date in force does ({@link #effectiveDueAt}), so that a rework never shortens the time a
