@@ -334,8 +334,9 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 			.andExpect(jsonPath("$.history[0].status").value("APPLIED"));
 		assertThat(count("SELECT count(*) FROM job.change_request WHERE job_id = '" + this.job + "' AND dates_moved_alone"))
 			.isOne();
-		assertThat(this.transactions.execute(status -> this.funding.tryFund(this.job, second, UUID.randomUUID()).isPresent()))
-			.isTrue();
+		Boolean funded = this.transactions
+			.execute(status -> this.funding.tryFund(this.job, second, UUID.randomUUID()).isPresent());
+		assertThat(funded).isTrue();
 
 		// Planned from 20/11 and funded on 05/12: 15 days late, on top of the date the Customer gave.
 		assertThat(text("SELECT due_on::text FROM job.milestone WHERE id = '" + second + "'")).isEqualTo("2026-12-21");

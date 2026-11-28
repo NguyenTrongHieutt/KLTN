@@ -3167,10 +3167,11 @@
       "version": "Phiên bản {n} · {date}",
       "busyOperation": "việc khác của công việc này",
       "self": {
-        "lead": "Công việc này do bạn tự hướng dẫn. Đề nghị chỉ dời hạn muộn hơn có hiệu lực ngay. Mọi thay đổi khác cần mọi thành viên đang hoạt động đồng ý trước hạn trả lời; chỉ một thành viên không đồng ý là đề nghị kết thúc.",
-        "leadMember": "Công việc này do khách hàng tự hướng dẫn. Đề nghị chỉ dời hạn muộn hơn có hiệu lực ngay. Thay đổi khác chỉ có hiệu lực khi mọi thành viên được hỏi đều đồng ý.",
+        "lead": "Công việc này do bạn tự hướng dẫn. Đề nghị chỉ dời hạn muộn hơn có hiệu lực ngay, miễn là các giai đoạn chưa xong phía sau cũng được dời ít nhất bằng ấy ngày. Mọi thay đổi khác cần mọi thành viên đang hoạt động đồng ý trước hạn trả lời; chỉ một thành viên không đồng ý là đề nghị kết thúc.",
+        "leadMember": "Công việc này do khách hàng tự hướng dẫn. Đề nghị chỉ dời hạn muộn hơn, không làm ngắn thời gian của giai đoạn nào, có hiệu lực ngay. Thay đổi khác chỉ có hiệu lực khi mọi thành viên được hỏi đều đồng ý.",
         "appliedToast": "Đã có hiệu lực: các hạn mới được áp dụng ngay.",
         "waiting": "Chờ thành viên đồng ý: {agreed}/{asked}",
+        "allAgreed": "Mọi thành viên được hỏi đã đồng ý. Thay đổi sẽ có hiệu lực ngay khi công việc xong việc đang chạy.",
         "answerBy": "Hạn trả lời: {date}",
         "nobody": "Không còn thành viên nào được hỏi. Đề nghị sẽ hết hiệu lực khi đến hạn trả lời, trừ khi bạn rút lại.",
         "memberAsk": "Khách hàng đề nghị thay đổi này. Hãy trả lời trước hạn.",

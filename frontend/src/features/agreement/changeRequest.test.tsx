@@ -351,7 +351,7 @@ describe('JOB-6 Change Requests of a Self-mentored Job (FR-36, R14, R56, R57, St
     })
 
     const section = await sectionOf()
-    expect(within(section).getByText(/Đề nghị chỉ dời hạn muộn hơn có hiệu lực ngay\. Mọi thay đổi khác/)).toBeInTheDocument()
+    expect(within(section).getByText(/Đề nghị chỉ dời hạn muộn hơn có hiệu lực ngay, miễn là .* Mọi thay đổi khác/)).toBeInTheDocument()
     expect(within(section).getByText('Chờ thành viên đồng ý: 1/3')).toBeInTheDocument()
     expect(within(section).getByText('Hạn trả lời: 05/12')).toBeInTheDocument()
     expect(within(section).getByRole('button', { name: 'Rút đề nghị' })).toBeInTheDocument()

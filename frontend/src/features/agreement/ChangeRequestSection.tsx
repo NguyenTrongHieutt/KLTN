@@ -370,6 +370,10 @@ function MembersAnswers({ request, member }: { request: ChangeRequest; member: b
       {asked != null && asked > 0 && (
         <p className="text-label">{t('screen.changeRequest.self.waiting', { agreed, asked })}</p>
       )}
+      {/* Agreed by all and still open: the Job is busy or a Milestone is handed over, and it applies as soon as it can. */}
+      {asked != null && asked > 0 && agreed === asked && (
+        <p className="text-muted-foreground">{t('screen.changeRequest.self.allAgreed')}</p>
+      )}
       {request.answerBy && (
         <p className="text-caption text-muted-foreground">
           {t('screen.changeRequest.self.answerBy', { date: formatDeadlineDay(request.answerBy) })}
