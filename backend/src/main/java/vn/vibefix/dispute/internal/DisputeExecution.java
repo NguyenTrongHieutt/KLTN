@@ -142,7 +142,8 @@ class DisputeExecution {
 						AuditObject.of("dispute.dispute", dispute.id())).forJob(dispute.jobId()));
 				DisputedJob job = this.freezes.lock(dispute.jobId()).orElseThrow();
 				List<Recipient> sides = new ArrayList<>(List.of(new Recipient(job.customerId(), Audience.CUSTOMER)));
-				if (job.mentorId() != null) {
+				// In a Self-mentored Job the other side is the Crew, told below as everyone who was ever active (AD-47).
+				if (job.mentorId() != null && !job.selfMentored()) {
 					sides.add(new Recipient(job.mentorId(), Audience.MENTOR));
 				}
 				this.crews.crewOf(dispute.jobId(), Selection.EVER_ACTIVE)

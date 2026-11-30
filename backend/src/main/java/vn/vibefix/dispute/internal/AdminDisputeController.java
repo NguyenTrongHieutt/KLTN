@@ -84,12 +84,17 @@ class AdminDisputeController {
 	 * @param decidable a statement arrived or the period passed, so the decision form is offered
 	 * @param evidenceReadable the viewer is the assignee and reads the Evidence Package (Story 15.2)
 	 * @param evidenceSnapshot what the decision was based on, kept after the Job's data is retired (Story 15.3)
+	 * @param openedBy {@code CUSTOMER}, {@code MENTOR}, {@code SYSTEM}, or {@code CREW} for a member of a Self-mentored
+	 * Job
+	 * @param selfMentored the Job was self-mentored when the Dispute opened (AD-47 exception 7): its sides are the
+	 * Customer and the Crew, and its Evidence Package holds the Crew Chat in place of the Job Chat
+	 * @param crewSide how many members the Crew side fixed at the opening holds; 0 for a normal Job
 	 */
 	record AdminDisputeDetail(UUID id, UUID jobId, String jobTitle, String openedBy, String reason, String concern,
 			Instant openedAt, String status, boolean assigned, boolean assignedToMe, @Nullable HeldMilestoneView held,
 			boolean plannedRemains, @Nullable DecisionView decision, @Nullable ExecutionView execution,
 			List<AdminStatementView> statements, Instant statementDueAt, boolean decidable, boolean evidenceReadable,
-			@Nullable EvidenceSnapshot evidenceSnapshot) {
+			@Nullable EvidenceSnapshot evidenceSnapshot, boolean selfMentored, int crewSide) {
 	}
 
 	/** How long a Dispute waits before the list flags it (FR-52). */
@@ -230,7 +235,7 @@ class AdminDisputeController {
 					.map(statement -> new AdminStatementView(statement.side().name(), statement.text(), statement.submittedAt()))
 					.toList(),
 				dispute.statementDueAt(), this.statements.decidable(dispute), this.decisions.evidenceReadable(disputeId, me),
-				this.snapshots.of(disputeId).orElse(null));
+				this.snapshots.of(disputeId).orElse(null), dispute.selfMentored(), this.disputes.crewSide(disputeId).size());
 	}
 
 	private String title(UUID jobId) {

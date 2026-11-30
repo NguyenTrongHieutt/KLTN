@@ -31,11 +31,18 @@ class JobFreezing implements JobFreezes {
 	@Transactional
 	public Optional<DisputedJob> lock(UUID jobId) {
 		return this.jobs.lock(jobId).map(job -> new DisputedJob(job.id(), job.productId(), job.customerId(), job.mentorId(),
-				job.title(), job.state().name(), job.frozenAt() != null, this.jdbc.sql("""
-						SELECT id FROM job.milestone WHERE job_id = :job AND removed_at IS NULL
-						    AND state IN ('FUNDED', 'REVISION_REQUESTED', 'SUBMITTED')
-						ORDER BY position LIMIT 1
-						""").param("job", jobId).query(UUID.class).optional().orElse(null)));
+				job.title(), job.state().name(), job.frozenAt() != null, heldMilestone(jobId).orElse(null),
+				job.selfMentored()));
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Optional<UUID> heldMilestone(UUID jobId) {
+		return this.jdbc.sql("""
+				SELECT id FROM job.milestone WHERE job_id = :job AND removed_at IS NULL
+				    AND state IN ('FUNDED', 'REVISION_REQUESTED', 'SUBMITTED')
+				ORDER BY position LIMIT 1
+				""").param("job", jobId).query(UUID.class).optional();
 	}
 
 	@Override

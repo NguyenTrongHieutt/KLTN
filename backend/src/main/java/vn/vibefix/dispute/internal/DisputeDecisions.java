@@ -171,7 +171,8 @@ class DisputeDecisions implements DisputeQueue {
 		}
 		UUID grant = this.ids.newId();
 		this.grants.forEach(
-				module -> module.grantAdminRead(grant, administrator, dispute.jobId(), AdminReadItem.forDispute(), disputeId));
+				module -> module.grantAdminRead(grant, administrator, dispute.jobId(),
+						dispute.selfMentored() ? AdminReadItem.forSelfMentoredDispute() : AdminReadItem.forDispute(), disputeId));
 		this.jdbc.sql("UPDATE dispute.dispute SET assigned_admin_id = :admin, assigned_at = :now, grant_id = :grant WHERE id = :id")
 			.param("id", disputeId)
 			.param("admin", administrator)

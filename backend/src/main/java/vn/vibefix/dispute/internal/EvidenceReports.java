@@ -2,6 +2,7 @@ package vn.vibefix.dispute.internal;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -44,18 +45,28 @@ final class EvidenceReports {
 	 * @param preview absent when the Mentor gave a reason instead
 	 * @param noPreviewReason why a preview was impossible, in the Mentor's words
 	 * @param daysLate how many days after the Milestone's due date in force the handover came (FR-87, AD-48)
+	 * @param handedOverByName who handed it over, where the package names them: the member, in the Evidence Package of
+	 * a Self-mentored Job's Dispute (AD-31, AD-47, R15); else {@code null}
+	 * @param returned the Customer of a Self-mentored Job returned it (FR-86)
+	 * @param returnReason the Customer's reason for the return
 	 */
 	record EvidenceReport(UUID handoverId, int milestoneNumber, String milestoneTitle, int round, String status,
 			Instant submittedAt, @Nullable Instant decidedAt, boolean auto, @Nullable String handoverCommit,
 			List<EvidenceReportCriterion> criteria, @Nullable EvidencePreview preview, @Nullable String noPreviewReason,
-			List<EvidenceImage> images, List<EvidenceLink> links, @Nullable Integer daysLate) {
+			List<EvidenceImage> images, List<EvidenceLink> links, @Nullable Integer daysLate,
+			@Nullable String handedOverByName, boolean returned, @Nullable String returnReason) {
 	}
 
 	private EvidenceReports() {
 	}
 
-	/** The view of {@code report}. */
+	/** The view of {@code report}, naming nobody. */
 	static EvidenceReport of(Report report) {
+		return of(report, Map.of());
+	}
+
+	/** The view of {@code report}, with who handed it over where {@code names} holds their account. */
+	static EvidenceReport of(Report report, Map<UUID, String> names) {
 		return new EvidenceReport(report.handoverId(), report.milestoneNumber(), report.milestoneTitle(), report.round(),
 				report.status(), report.submittedAt(), report.decidedAt(), report.auto(), report.handoverCommit(),
 				report.criteria()
@@ -73,7 +84,8 @@ final class EvidenceReports {
 					.stream()
 					.map(link -> new EvidenceLink(link.kind(), link.label(), link.url(), link.domain()))
 					.toList(),
-				report.daysLate());
+				report.daysLate(), report.handedOverBy() == null ? null : names.get(report.handedOverBy()), report.returned(),
+				report.returnReason());
 	}
 
 	private static @Nullable EvidencePreview preview(Report report) {

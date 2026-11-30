@@ -49,6 +49,7 @@ class DisputePersonalData implements PersonalDataParticipant {
 	@Override
 	public Set<String> tables() {
 		return Set.of("dispute.dispute", "dispute.decision", "dispute.execution", "dispute.team_issue", "dispute.statement",
+				"dispute.crew_side",
 				"dispute.split_resolution", "dispute.split_resolution_statement");
 	}
 
@@ -127,6 +128,10 @@ class DisputePersonalData implements PersonalDataParticipant {
 			.param("id", accountId)
 			.update();
 		this.jdbc.sql("UPDATE dispute.statement SET account_id = NULL WHERE account_id = :id").param("id", accountId).update();
+		// The Dispute keeps that it had a Crew side, without the person.
+		this.jdbc.sql("UPDATE dispute.crew_side SET member_account_id = NULL WHERE member_account_id = :id")
+			.param("id", accountId)
+			.update();
 		this.jdbc.sql("UPDATE dispute.team_issue SET raiser_account_id = NULL WHERE raiser_account_id = :id")
 			.param("id", accountId)
 			.update();
@@ -148,7 +153,7 @@ class DisputePersonalData implements PersonalDataParticipant {
 
 	@Override
 	public void deleteProduct(UUID productId) {
-		for (String table : List.of("dispute.execution", "dispute.decision", "dispute.statement")) {
+		for (String table : List.of("dispute.execution", "dispute.decision", "dispute.statement", "dispute.crew_side")) {
 			this.jdbc.sql("DELETE FROM %s WHERE dispute_id IN (SELECT id FROM dispute.dispute WHERE product_id = :id)"
 				.formatted(table)).param("id", productId).update();
 		}

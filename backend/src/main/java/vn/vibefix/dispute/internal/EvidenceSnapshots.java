@@ -43,7 +43,10 @@ class EvidenceSnapshots {
 			int checkedMet, int images, int links) {
 	}
 
-	/** @param lastMessageId the newest Job Chat message when the decision was made */
+	/**
+	 * @param lastMessageId the newest message when the decision was made, of the Job Chat or, for a Self-mentored Job,
+	 * of the Crew Chat the package held in its place
+	 */
 	record SnapshotChat(int messageCount, @Nullable UUID lastMessageId, @Nullable Instant lastSentAt) {
 	}
 
@@ -111,7 +114,8 @@ class EvidenceSnapshots {
 					(int) report.criteria().stream().filter(criterion -> Boolean.TRUE.equals(criterion.customerMet())).count(),
 					report.images().size(), report.links().size()))
 			.toList();
-		ChatExtent extent = this.chat.jobChat(job);
+		// A Self-mentored Job's package holds the Crew Chat in place of the Job Chat (AD-31, AD-47, R15).
+		ChatExtent extent = dispute.selfMentored() ? this.chat.crewChat(job, null, at) : this.chat.jobChat(job);
 		List<SnapshotPayment> payments = this.jobs.job(job)
 			.map(JobOversight.JobLine::milestones)
 			.orElse(List.of())

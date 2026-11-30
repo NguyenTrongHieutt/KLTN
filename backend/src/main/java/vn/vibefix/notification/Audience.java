@@ -30,6 +30,13 @@ public enum Audience {
 	 */
 	SPLIT_PARTY(true, true),
 
+	/**
+	 * A member of the Crew side of a Self-mentored Job's Dispute (AD-47 exception 7, B-08), in any Crew state: the side
+	 * is fixed and stored when the Dispute opens. It needs the Dispute, given as the request's subject record, and
+	 * {@code dispute} confirms it from the stored side ({@link RecipientLookup#holdsOnRecord}).
+	 */
+	DISPUTE_SIDE(false, false),
+
 	/** A named invitee, requester, applicant, reporter, or account owner. */
 	SUBJECT(false, false),
 

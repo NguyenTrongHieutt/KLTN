@@ -26,6 +26,14 @@ public interface RecipientLookup {
 	}
 
 	/**
+	 * Whether the account holds a class that one record fixes, such as {@link Audience#DISPUTE_SIDE} on a Dispute. Only
+	 * the module that owns the record knows, so every other lookup answers no.
+	 */
+	default boolean holdsOnRecord(UUID accountId, Audience audience, UUID recordId) {
+		return false;
+	}
+
+	/**
 	 * Whether the account holds the combined role of the Job (AD-47): the Customer of a Self-mentored Job, who is its
 	 * Mentor too. A to-do opened to them as {@link Audience#CUSTOMER} or {@link Audience#MENTOR} records that one role
 	 * (exception 12 c). Only {@code job} knows the mode, so every other lookup answers no.

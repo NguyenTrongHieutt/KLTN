@@ -15,12 +15,16 @@ import org.jspecify.annotations.Nullable;
 public interface JobFreezes {
 
 	/** The Job as a Dispute or a pausable Deadline's handler reads it, under its row lock (AD-4). */
+	/** @param selfMentored the Customer is the Mentor (AD-47): a Dispute's sides are the Customer and the Crew */
 	record DisputedJob(UUID jobId, UUID productId, UUID customerId, @Nullable UUID mentorId, String title, String state,
-			boolean frozen, @Nullable UUID heldMilestoneId) {
+			boolean frozen, @Nullable UUID heldMilestoneId, boolean selfMentored) {
 	}
 
 	/** Locks the Job row first, so {@code frozen} holds until the caller's transaction ends; empty for an unknown Job. */
 	Optional<DisputedJob> lock(UUID jobId);
+
+	/** The Job's Held Milestone as {@link DisputedJob#heldMilestoneId} names it, read with no lock: what a page offers. */
+	Optional<UUID> heldMilestone(UUID jobId);
 
 	/** Freezes the Job; a frozen Job stays as it is. */
 	void freeze(UUID jobId);

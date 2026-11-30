@@ -102,6 +102,11 @@ class DisputeStatements {
 			throw new ApiException(ErrorCode.CONFLICT, DisputeReason.STATEMENT_ALREADY_SENT);
 		}
 		this.todos.close(Disputes.SUBMIT_STATEMENT, account, dispute.id());
+		if (side == Side.CREW) {
+			// The first member of the Crew side to answer wrote its one statement (AD-47 exception 7).
+			this.disputes.crewSide(dispute.id())
+				.forEach(member -> this.todos.close(Disputes.SUBMIT_STATEMENT, member, dispute.id()));
+		}
 		this.auditLog.record(AuditEntry.of(AuditActor.user(account), "dispute.statement_submitted",
 				AuditObject.of("dispute.dispute", dispute.id())).forJob(jobId));
 		String title = this.posts.post(jobId).map(JobPosts.JobPostState::title).orElse("");

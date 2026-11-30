@@ -32,7 +32,7 @@ enum TodoRole {
 		return switch (audience) {
 			case CUSTOMER -> CUSTOMER;
 			case MENTOR -> MENTOR;
-			case CREW_ASSIGNED, CREW_ACTIVE, CREW_EVER_ACTIVE, SPLIT_PARTY -> CREW;
+			case CREW_ASSIGNED, CREW_ACTIVE, CREW_EVER_ACTIVE, SPLIT_PARTY, DISPUTE_SIDE -> CREW;
 			case SUBJECT, ADMIN -> null;
 		};
 	}

@@ -69,7 +69,7 @@ class NotificationTypes implements NotificationCatalog {
 
 	/** FR-52, Story 15.1: the other side's statement, until it is sent or its period ends. */
 	static final TodoType DISPUTE_SUBMIT_STATEMENT = new TodoType("dispute.submit_statement",
-			Set.of(Audience.CUSTOMER, Audience.MENTOR), 2, Set.of());
+			Set.of(Audience.CUSTOMER, Audience.MENTOR, Audience.DISPUTE_SIDE), 2, Set.of());
 
 	/** FR-83: the Mentor drafts the split of a release with Crew parties, until it is sent or the default applies. */
 	static final TodoType JOB_DRAFT_SPLIT = new TodoType("job.draft_split", Set.of(Audience.MENTOR), 1, Set.of("n", "job"));
@@ -904,8 +904,8 @@ class NotificationTypes implements NotificationCatalog {
 
 	/** FR-52: a Dispute froze the Job; the other side and every Administrator learn it. */
 	static final NotificationType DISPUTE_DISPUTE_OPENED = new NotificationType("dispute.dispute_opened",
-			Set.of(Audience.CUSTOMER, Audience.MENTOR, Audience.ADMIN), Channel.IN_APP_AND_EMAIL, EmailClass.TRANSACTIONAL,
-			"alert", Set.of("job"));
+			Set.of(Audience.CUSTOMER, Audience.MENTOR, Audience.DISPUTE_SIDE, Audience.ADMIN), Channel.IN_APP_AND_EMAIL,
+			EmailClass.TRANSACTIONAL, "alert", Set.of("job"));
 
 	/** AD-31: a decision's execution failed at a step; the Job stays frozen until a retry succeeds. */
 	static final NotificationType DISPUTE_EXECUTION_FAILED = new NotificationType("dispute.execution_failed",

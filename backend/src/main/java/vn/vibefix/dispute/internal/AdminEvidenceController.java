@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -184,7 +185,14 @@ class AdminEvidenceController {
 	@GetMapping("/criteria")
 	List<EvidenceReport> criteria(@PathVariable UUID disputeId) {
 		Dispute dispute = view(disputeId, Tab.CRITERIA);
-		return this.deliveries.reports(dispute.jobId()).stream().map(EvidenceReports::of).toList();
+		List<Report> reports = this.deliveries.reports(dispute.jobId());
+		// In a Self-mentored Job a member hands over, and the package says which one (AD-31, AD-47, R15).
+		Set<UUID> members = new HashSet<>();
+		if (dispute.selfMentored()) {
+			reports.stream().map(Report::handedOverBy).filter(Objects::nonNull).forEach(members::add);
+		}
+		Map<UUID, String> names = members.isEmpty() ? Map.of() : this.accounts.names(members);
+		return reports.stream().map(report -> EvidenceReports.of(report, names)).toList();
 	}
 
 	/** "Duyệt và yêu cầu sửa": Agreement approvals and confirmations, and how each handover was decided. */
