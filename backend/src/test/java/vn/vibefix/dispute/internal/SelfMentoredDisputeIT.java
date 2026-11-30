@@ -1,6 +1,7 @@
 package vn.vibefix.dispute.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -34,6 +35,7 @@ import vn.vibefix.identity.internal.AdministratorTestSupport;
 import vn.vibefix.identity.internal.AdministratorTestSupport.Administrator;
 import vn.vibefix.identity.internal.IdentityTestSupport;
 import vn.vibefix.identity.internal.Role;
+import vn.vibefix.shared.ApiException;
 import vn.vibefix.support.HeldCrewJob;
 import vn.vibefix.support.IntegrationTest;
 
@@ -202,6 +204,24 @@ class SelfMentoredDisputeIT extends IntegrationTest {
 		state(this.vy).andExpect(status().isOk()).andExpect(jsonPath("$.open.statements[0].side").value("CREW"));
 	}
 
+	/**
+	 * The second review's M1: the opener is judged again under the Job lock. With nobody counted the side falls back to
+	 * those who were active since the funding, and a member who left in between is on that list: they still open none.
+	 */
+	@Test
+	void aMemberWhoLeftSinceTheirRoleWasReadOpensNoDispute() throws Exception {
+		released(this.vy);
+		released(this.minh);
+
+		assertThatThrownBy(() -> this.transactions
+			.execute(status -> this.disputes.open(this.job, this.vy, Disputes.Side.CREW, "Khách không nghiệm thu")))
+			.isInstanceOf(ApiException.class)
+			.hasMessageContaining("ACTIVE_MEMBER_ONLY");
+		assertThat(count("SELECT count(*) FROM dispute.dispute WHERE job_id = '" + this.job + "'")).isZero();
+		assertThat(count("SELECT count(*) FROM dispute.crew_side")).isZero();
+		assertThat(text("SELECT (frozen_at IS NULL)::text FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("true");
+	}
+
 	/** B-08: with a member who counts, the side is the counted members only; one who left since the funding is not on it. */
 	@Test
 	void aLeaverIsNotOnTheSideWhileAMemberCounts() throws Exception {
@@ -221,12 +241,18 @@ class SelfMentoredDisputeIT extends IntegrationTest {
 		UUID first = dispute();
 		this.jdbc.sql("UPDATE dispute.dispute SET status = 'DECIDED', decided_at = :at WHERE id = :id")
 			.param("at", Timestamp.from(this.clock.instant())).param("id", first).update();
+		this.jdbc.sql("""
+				INSERT INTO dispute.decision (dispute_id, next_state, reasoning, decided_at)
+				VALUES (:id, 'CONTINUE', 'Hai bên tiếp tục theo thỏa thuận', :at)
+				""").param("id", first).param("at", Timestamp.from(this.clock.instant())).update();
 		this.jdbc.sql("UPDATE job.job SET frozen_at = NULL WHERE id = :id").param("id", this.job).update();
 		this.jdbc.sql("DELETE FROM timers.frozen_job WHERE job_id = :id").param("id", this.job).update();
 		released(this.vy);
 
 		read(this.vy).andExpect(status().isOk())
 			.andExpect(jsonPath("$.open").doesNotExist())
+			.andExpect(jsonPath("$.decided.id").value(first.toString()))
+			.andExpect(jsonPath("$.decided.reasoning").value("Hai bên tiếp tục theo thỏa thuận"))
 			.andExpect(jsonPath("$.canOpen").value(false));
 		// A newer Dispute has its own side: Minh, who still counts.
 		this.clock.advance(Duration.ofMinutes(1));

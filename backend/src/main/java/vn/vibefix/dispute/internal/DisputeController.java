@@ -50,7 +50,8 @@ class DisputeController {
 	/**
 	 * @param reason the opener's reason; empty for a member of a Self-mentored Job who is not on the Dispute's Crew side
 	 * @param concern {@code HELD_MILESTONE} or {@code NEXT_STATE}
-	 * @param statements what each side sent; the Crew reads none
+	 * @param statements what each side sent; the Crew of a normal Job reads none, nor does a member of a Self-mentored
+	 * Job who is not on the Dispute's Crew side
 	 * @param canState the reader is the other side and has not sent one yet
 	 */
 	record OpenDisputeView(UUID id, String openedBy, boolean mine, String reason, String concern,
@@ -189,8 +190,13 @@ class DisputeController {
 		throw new ApiException(ErrorCode.NOT_FOUND);
 	}
 
-	private JobDisputeView view(Viewer viewer) {
-		Dispute open = this.disputes.open(viewer.job().jobId()).orElse(null);
+	private JobDisputeView view(Viewer reader) {
+		Dispute open = this.disputes.open(reader.job().jobId()).orElse(null);
+		// The reader's place on the Crew side was read for the Dispute open then; it is read again for the one shown, so
+		// that a Dispute opened in between is never shown to the side of an earlier one.
+		Viewer viewer = reader.side() == Side.CREW && reader.party()
+				&& (open == null || !this.disputes.onCrewSide(open.id(), reader.accountId()))
+						? new Viewer(reader.job(), reader.accountId(), Side.CREW, false, reader.active()) : reader;
 		boolean canOpen = viewer.side() != null && open == null && Disputes.DISPUTABLE.contains(viewer.job().state())
 				// A member of a Self-mentored Job opens one only while active and a Milestone is Held.
 				&& (viewer.side() != Side.CREW

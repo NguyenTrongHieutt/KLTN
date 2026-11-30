@@ -107,6 +107,10 @@ class DisputeDecisionIT extends IntegrationTest {
 			.andExpect(jsonPath("$.execution.step").value(4))
 			.andExpect(jsonPath("$.decision.releaseVnd").value(500000))
 			.andExpect(jsonPath("$.decision.refundVnd").value(300000));
+		// The Mentor had not sent a statement through the page: the decision leaves no statement to-do behind.
+		assertThat(count("SELECT count(*) FROM notification.todo WHERE todo_key = 'dispute.submit_statement'")).isOne();
+		assertThat(count("SELECT count(*) FROM notification.todo WHERE todo_key = 'dispute.submit_statement'"
+				+ " AND closed_at IS NULL")).isZero();
 		assertThat(text("SELECT state || ':' || settled_release_vnd || ':' || settled_refund_vnd FROM job.milestone WHERE id = '"
 				+ this.held + "'")).isEqualTo("SETTLED:500000:300000");
 		assertThat(this.ledger.releasable(this.held)).isZero();

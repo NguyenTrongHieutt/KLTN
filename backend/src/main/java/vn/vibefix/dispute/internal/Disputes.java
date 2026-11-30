@@ -126,7 +126,8 @@ class Disputes {
 	/**
 	 * @param side the opener's: {@code CREW} for a member of a Self-mentored Job
 	 * @throws ApiException {@code GUARD_FAILED JOB_NOT_DISPUTABLE}; {@code CONFLICT DISPUTE_ALREADY_OPEN};
-	 * {@code GUARD_FAILED NO_HELD_MILESTONE} for a member with no Milestone Held; {@code VALIDATION}
+	 * {@code GUARD_FAILED NO_HELD_MILESTONE} for a member with no Milestone Held; {@code FORBIDDEN ACTIVE_MEMBER_ONLY}
+	 * for a member who no longer counts; {@code VALIDATION}
 	 */
 	@Transactional
 	Dispute open(UUID jobId, UUID account, Side side, String reason) {
@@ -203,17 +204,17 @@ class Disputes {
 
 	/**
 	 * Fixes and stores the Crew side of a Self-mentored Job's Dispute as it opens (AD-47 exception 7, B-08): what
-	 * {@code job.disputeCrewSideOf} answers now, under the Job lock; nothing in a normal Job. A member who opens it is
-	 * one of the counted active members, so they are on it.
+	 * {@code job.disputeCrewSideOf} answers now, under the Job lock; nothing in a normal Job. A member who opens it must
+	 * be one of the counted active members, so the side is then those members and holds the opener.
 	 * @throws ApiException {@code FORBIDDEN ACTIVE_MEMBER_ONLY} when the opener is not: they left or were locked since
-	 * the controller read their role
+	 * the controller read their role, also where nobody counts and the side falls back to those who left
 	 */
 	private List<UUID> fixCrewSide(UUID disputeId, DisputedJob job, @Nullable UUID opener, Instant now) {
 		if (!job.selfMentored()) {
 			return List.of();
 		}
 		List<UUID> side = this.crews.disputeCrewSideOf(job.jobId());
-		if (opener != null && !side.contains(opener)) {
+		if (opener != null && (!this.crews.hasCountedMember(job.jobId()) || !side.contains(opener))) {
 			throw new ApiException(ErrorCode.FORBIDDEN, DisputeReason.ACTIVE_MEMBER_ONLY);
 		}
 		for (UUID member : side) {

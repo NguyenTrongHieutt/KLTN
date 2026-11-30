@@ -20,10 +20,11 @@ import vn.vibefix.shared.PersonalDataSection;
 
 /**
  * {@code dispute}'s part in exports, erasure, and Product deletion (AD-24): a person exports the Disputes
- * they opened and the Team Issues they raised; erasure clears them as the opener, the raiser, or the
- * Mentor; an open Dispute on a Job whose Customer or Mentor the person is blocks it, since its decision needs
- * both parties (Story 20.4), and so does a Team Issue not ended, since its ending names both parties; deleting a
- * Product deletes its Disputes and Team Issues. The Job's parties and title come from {@code job}.
+ * they opened and the Team Issues they raised; erasure clears them as the opener, the raiser, the
+ * Mentor, or a member of a Self-mentored Job's Crew side (AD-47 exception 7); an open Dispute on a Job whose Customer
+ * or Mentor the person is, or on whose stored Crew side they are, blocks it, since its decision needs both parties
+ * (Story 20.4), and so does a Team Issue not ended, since its ending names both parties; deleting a Product deletes
+ * its Disputes, their Crew sides and its Team Issues. The Job's parties and title come from {@code job}.
  * <p>
  * Split Resolutions are financial records under NFR-10's legal retention (AD-24, A-01): a Product deletion and the retention
  * run never delete them or their statements, an erasure only clears the people, and a person exports their own reasons and
