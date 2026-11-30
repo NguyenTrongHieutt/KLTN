@@ -162,18 +162,26 @@ class DisputePersonalData implements PersonalDataParticipant {
 	}
 
 	/**
-	 * Each open Dispute on a Job whose Customer or Mentor the account is ({@code DISPUTE_OPEN}), and each Job with a
+	 * Each open Dispute on a Job whose Customer or Mentor the account is, or on whose Crew side it is
+	 * ({@code DISPUTE_OPEN}), and each Job with a
 	 * Team Issue not ended that the account raised or answers ({@code TEAM_ISSUE_OPEN}), each with its Job's title.
 	 */
 	@Override
 	public List<ErasureBlocker> erasureBlockers(UUID accountId) {
 		List<ErasureBlocker> blockers = new ArrayList<>();
+		// A side of an open Dispute: the Job's Customer or Mentor, or in a Self-mentored Job a member of the Crew side
+		// stored on it (AD-47 exception 7), who may still have to state.
+		Set<UUID> onCrewSide = Set.copyOf(this.jdbc.sql("""
+				SELECT d.job_id FROM dispute.dispute d JOIN dispute.crew_side s ON s.dispute_id = d.id
+				WHERE d.status = 'OPEN' AND s.member_account_id = :id
+				""").param("id", accountId).query(UUID.class).list());
 		this.jdbc.sql("SELECT job_id FROM dispute.dispute WHERE status = 'OPEN' ORDER BY job_id")
 			.query(UUID.class)
 			.list()
 			.forEach(jobId -> this.jobs.getObject()
 				.job(jobId)
-				.filter(job -> accountId.equals(job.customerId()) || accountId.equals(job.mentorId()))
+				.filter(job -> accountId.equals(job.customerId()) || accountId.equals(job.mentorId())
+						|| onCrewSide.contains(jobId))
 				.ifPresent(job -> blockers.add(new ErasureBlocker("dispute", DISPUTE_OPEN, jobId, job.title()))));
 		this.jdbc.sql("""
 				SELECT DISTINCT job_id FROM dispute.team_issue

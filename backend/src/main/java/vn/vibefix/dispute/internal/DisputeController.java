@@ -63,9 +63,15 @@ class DisputeController {
 			@Nullable Long refundVnd, Instant decidedAt) {
 	}
 
-	/** @param canOpen the viewer may open one now */
+	/**
+	 * @param audience {@code CUSTOMER}, {@code MENTOR}, or {@code CREW}
+	 * @param canOpen the viewer may open one now
+	 * @param selfMentored a Self-mentored Job (AD-47 exception 7): the sides are the Customer and the Crew
+	 * @param onSide the reader acts on the open Dispute as their side and reads its statements: the Customer, the
+	 * Mentor, or in a Self-mentored Job a member of the Crew side fixed when it opened; never the Crew of a normal Job
+	 */
 	record JobDisputeView(UUID jobId, String audience, boolean canOpen, @Nullable OpenDisputeView open,
-			@Nullable DecidedDisputeView decided) {
+			@Nullable DecidedDisputeView decided, boolean selfMentored, boolean onSide) {
 	}
 
 	record OpenDisputeRequest(@NotBlank @Size(max = 2000) String reason) {
@@ -201,10 +207,11 @@ class DisputeController {
 		boolean canState = open != null && viewer.party() && DisputeStatements.mayState(open, viewer.side())
 				&& statements.stream().noneMatch(DisputeStatementView::mine);
 		return new JobDisputeView(viewer.job().jobId(), viewer.side() == null ? "CREW" : viewer.side().name(), canOpen,
-				open == null ? null : new OpenDisputeView(open.id(), open.openedBy().name(), open.openedBy() == viewer.side(),
+				open == null ? null : new OpenDisputeView(open.id(), open.openedBy().name(),
+						viewer.party() && open.openedBy() == viewer.side(),
 						open.reason(), open.concern(), open.milestoneId(), open.openedAt(), open.statementDueAt(), statements,
 						canState),
-				decided);
+				decided, viewer.job().selfMentored(), open != null && viewer.side() != null && viewer.party());
 	}
 
 }

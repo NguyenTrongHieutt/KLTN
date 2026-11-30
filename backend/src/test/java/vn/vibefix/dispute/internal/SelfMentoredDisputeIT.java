@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +29,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import vn.vibefix.identity.AccountAdministration;
 import vn.vibefix.identity.internal.AdministratorTestSupport;
 import vn.vibefix.identity.internal.AdministratorTestSupport.Administrator;
 import vn.vibefix.identity.internal.IdentityTestSupport;
@@ -63,6 +65,9 @@ class SelfMentoredDisputeIT extends IntegrationTest {
 
 	@Autowired
 	private Disputes disputes;
+
+	@Autowired
+	private AccountAdministration accounts;
 
 	private HeldCrewJob world;
 
@@ -112,6 +117,8 @@ class SelfMentoredDisputeIT extends IntegrationTest {
 		// The whole Crew side reads the Dispute; none of it states again, and a second Dispute is refused.
 		read(this.minh).andExpect(status().isOk())
 			.andExpect(jsonPath("$.audience").value("CREW"))
+			.andExpect(jsonPath("$.selfMentored").value(true))
+			.andExpect(jsonPath("$.onSide").value(true))
 			.andExpect(jsonPath("$.open.mine").value(true))
 			.andExpect(jsonPath("$.open.reason").value("Khách không nghiệm thu giai đoạn 1"))
 			.andExpect(jsonPath("$.open.canState").value(false));
@@ -174,6 +181,8 @@ class SelfMentoredDisputeIT extends IntegrationTest {
 		UUID an = joined();
 		read(an).andExpect(status().isOk())
 			.andExpect(jsonPath("$.audience").value("CREW"))
+			.andExpect(jsonPath("$.onSide").value(false))
+			.andExpect(jsonPath("$.open.mine").value(false))
 			.andExpect(jsonPath("$.open.canState").value(false))
 			.andExpect(jsonPath("$.open.statements").isEmpty());
 		state(an).andExpect(status().isNotFound());
@@ -262,7 +271,8 @@ class SelfMentoredDisputeIT extends IntegrationTest {
 			.contains("CREW_CHAT").doesNotContain("JOB_CHAT");
 		this.mvc.perform(get("/api/v1/admin/disputes/" + dispute + "/evidence/criteria").with(admin))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$[0].handedOverByName").value("Trần Thảo Vy"))
+			// The member's name as an Administrator reads any account's.
+			.andExpect(jsonPath("$[0].handedOverByName").value(this.accounts.names(Set.of(this.vy)).get(this.vy)))
 			.andExpect(jsonPath("$[0].returned").value(true))
 			.andExpect(jsonPath("$[0].returnReason").value("Chưa chạy được trên máy của tôi"))
 			.andExpect(jsonPath("$[0].daysLate").value(2));
@@ -296,6 +306,8 @@ class SelfMentoredDisputeIT extends IntegrationTest {
 		this.mvc.perform(post(address + "/dispute/statement").with(as(normal.vy())).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"Bên nhóm\"}")).andExpect(status().isNotFound());
 		this.mvc.perform(get(address + "/dispute").with(as(normal.vy()))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.selfMentored").value(false))
+			.andExpect(jsonPath("$.onSide").value(false))
 			.andExpect(jsonPath("$.open.statements").isEmpty());
 	}
 
