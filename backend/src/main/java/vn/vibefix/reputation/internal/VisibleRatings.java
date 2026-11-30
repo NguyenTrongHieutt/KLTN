@@ -128,7 +128,7 @@ class VisibleRatings implements Reputation {
 					&& !hiddenProducts.contains(productOf.get(entry.jobId())) ? entry.productName() : null;
 			return new PortfolioEntry(entry.jobTitle(), entry.role(), entry.jobTypes(), this.skills.namesOf(entry.skillIds()),
 					entry.closedAt(), entry.milestones(), entry.commitsAuthored(), entry.milestonesHandedOver(),
-					ratings.get(entry.jobId()), approved ? summary.text() : null, product);
+					ratings.get(entry.jobId()), approved ? summary.text() : null, product, entry.selfMentored());
 		}).toList();
 	}
 

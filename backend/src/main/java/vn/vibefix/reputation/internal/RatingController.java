@@ -59,13 +59,17 @@ class RatingController {
 	}
 
 	/**
+	 * @param audience {@code CUSTOMER}, {@code MENTOR}, {@code CREW}, or {@code CUSTOMER_MENTOR} for the Customer of a
+	 * Self-mentored Job, who rates the members only
 	 * @param hiddenUntil when the Ratings the viewer waits for are shown at the latest: the window's end
 	 * @param feedbackDue a Crew member may still give private feedback
 	 * @param feedbackGiven a Crew member gave it; never sent to anyone else
+	 * @param selfMentored the Job's mode (AD-47): a member's Rating comes from the Customer, and their private feedback
+	 * is about the Customer
 	 */
 	record RatingsView(UUID jobId, String audience, @Nullable Instant openedAt, @Nullable Instant endsAt, boolean open,
 			List<RateeView> toRate, List<RatingView> ratings, @Nullable Instant hiddenUntil, @Nullable Boolean feedbackDue,
-			@Nullable Boolean feedbackGiven) {
+			@Nullable Boolean feedbackGiven, boolean selfMentored) {
 	}
 
 	record RatingRequest(@NotNull UUID rateeId, @NotNull @Min(1) @Max(5) Integer stars,
@@ -114,7 +118,10 @@ class RatingController {
 		return view(viewer);
 	}
 
-	/** Private feedback about the Mentor (FR-78): only a Crew member who was ever active; others find nothing. */
+	/**
+	 * Private feedback about the Mentor (FR-78), or in a Self-mentored Job about the Customer who led it: only a Crew
+	 * member who was ever active; others find nothing.
+	 */
 	@PostMapping("/api/v1/boards/{boardId}/private-feedback")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void giveFeedback(@PathVariable("boardId") UUID jobId, @Valid @RequestBody PrivateFeedbackRequest body) {
@@ -129,7 +136,8 @@ class RatingController {
 		Window window = this.ratings.window(viewer.jobId()).orElse(null);
 		if (window == null) {
 			return new RatingsView(viewer.jobId(), viewer.role().name(), null, null, false, List.of(), List.of(), null,
-					viewer.role() == ViewerRole.CREW ? false : null, viewer.role() == ViewerRole.CREW ? false : null);
+					viewer.role() == ViewerRole.CREW ? false : null, viewer.role() == ViewerRole.CREW ? false : null,
+					this.viewers.selfMentored(viewer.jobId()));
 		}
 		boolean open = window.open(this.clock.instant()) && window.crewPublishedAt() == null;
 		List<Rating> visible = this.ratings.visibleTo(viewer.jobId(), viewer.accountId())
@@ -148,11 +156,14 @@ class RatingController {
 			.map(id -> new RateeView(id, names.getOrDefault(id, ""),
 					id.equals(window.mentorId()) ? "MENTOR" : id.equals(window.customerId()) ? "CUSTOMER" : "CREW"))
 			.toList();
-		boolean waiting = viewer.role() == ViewerRole.CREW ? window.crewPublishedAt() == null : window.pairPublishedAt() == null;
+		// The Ratings a Customer who mentors gave are the Crew's: they wait for the end like a member's own.
+		boolean waiting = viewer.role() == ViewerRole.CREW || viewer.role() == ViewerRole.CUSTOMER_MENTOR
+				? window.crewPublishedAt() == null : window.pairPublishedAt() == null;
 		boolean crew = viewer.role() == ViewerRole.CREW;
 		boolean given = crew && this.ratings.feedbackGiven(viewer.jobId(), viewer.accountId());
 		return new RatingsView(viewer.jobId(), viewer.role().name(), window.openedAt(), window.endsAt(), open, toRate, ratings,
-				waiting ? window.endsAt() : null, crew ? open && !given : null, crew ? given : null);
+				waiting ? window.endsAt() : null, crew ? open && !given : null, crew ? given : null,
+				window.selfMentored());
 	}
 
 	private Map<UUID, String> names(Window window, Viewer viewer) {
@@ -160,7 +171,7 @@ class RatingController {
 		if (window.customerId() != null) {
 			names.put(window.customerId(), this.customers.displayName(window.customerId()));
 		}
-		if (window.mentorId() != null) {
+		if (window.mentorId() != null && !window.selfMentored()) {
 			this.mentors.cards(List.of(window.mentorId())).stream().findFirst()
 				.ifPresent(card -> names.put(window.mentorId(), card.displayName()));
 		}

@@ -46,6 +46,12 @@ class ReputationCounts implements PlatformCounts {
 			counts.add(new Count("privateFeedback", "AVERAGE_TENTHS",
 					statistics.average().multiply(BigDecimal.TEN).longValue(), Unit.AVERAGE_TENTHS));
 		});
+		// Feedback on Customers who led their own Jobs, under the same thresholds and never mixed in above (R60).
+		this.feedback.customerStatistics().ifPresent(statistics -> {
+			counts.add(new Count("privateFeedbackOnCustomers", "COUNT", statistics.count()));
+			counts.add(new Count("privateFeedbackOnCustomers", "AVERAGE_TENTHS",
+					statistics.average().multiply(BigDecimal.TEN).longValue(), Unit.AVERAGE_TENTHS));
+		});
 		return counts;
 	}
 

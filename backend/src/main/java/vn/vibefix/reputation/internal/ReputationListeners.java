@@ -41,7 +41,8 @@ class ReputationListeners {
 		String days = event.facts().get("ratingWindowDays");
 		this.posts.post(event.jobId()).filter(post -> post.mentorId() != null).ifPresent(post -> {
 			this.ratings.open(post.jobId(), post.productId(), post.customerId(), post.mentorId(), post.title(),
-					days == null ? Ratings.DEFAULT_DAYS : Integer.parseInt(days), event.transitionId());
+					days == null ? Ratings.DEFAULT_DAYS : Integer.parseInt(days), event.transitionId(),
+					post.selfMentored());
 			// Closed or Cancelled (Story 21.3): J10 refuses a Job with Accepted work, which reaches Cancelled through
 			// Closing and J9; a Job without Accepted work gets no entry.
 			this.portfolios.create(post.jobId());

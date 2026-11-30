@@ -35,10 +35,13 @@ import vn.vibefix.shared.Gate;
 @Access(Gate.SIGNED_IN)
 class PortfolioController {
 
-	/** The viewer's own entry, frozen at J9. */
+	/**
+	 * The viewer's own entry, frozen at J9.
+	 * @param selfMentored a member's entry from a Self-mentored Job, shown with the tag "Tự hướng dẫn"
+	 */
 	record EntryView(String role, String title, List<String> jobTypes, List<String> skills, int milestones,
 			@Nullable Integer commitsAuthored, @Nullable Integer milestonesHandedOver,
-			@Nullable Instant publishedAt) {
+			@Nullable Instant publishedAt, boolean selfMentored) {
 	}
 
 	/**
@@ -47,13 +50,17 @@ class PortfolioController {
 	 * or {@code LAPSED}
 	 * @param productName for the Customer's "Cho phép hiện tên sản phẩm" and the Mentor
 	 * @param open the summary may still be drafted or decided
+	 * @param audience {@code CUSTOMER}, {@code MENTOR}, {@code CREW}, or {@code CUSTOMER_MENTOR} for the Customer of a
+	 * Self-mentored Job, who writes the summary in one step and holds no entry
+	 * @param selfMentored the Job's mode (AD-47)
 	 */
 	record PortfolioView(UUID jobId, String audience, boolean exists, @Nullable String summaryStatus,
 			@Nullable String summaryText, @Nullable Boolean showProductName, @Nullable String productName,
-			@Nullable Instant decideBy, boolean open, @Nullable EntryView mine) {
+			@Nullable Instant decideBy, boolean open, @Nullable EntryView mine, boolean selfMentored) {
 	}
 
-	record SummaryRequest(@NotBlank @Size(max = 600) String text) {
+	/** @param showProductName read only from the Customer of a Self-mentored Job, whose summary takes one step */
+	record SummaryRequest(@NotBlank @Size(max = 600) String text, @Nullable Boolean showProductName) {
 	}
 
 	record ApprovalRequest(@NotBlank @Size(max = 600) String text, @NotNull Boolean showProductName) {
@@ -86,11 +93,11 @@ class PortfolioController {
 		return view(this.viewers.viewer(jobId, this.callers.get()));
 	}
 
-	/** The Mentor drafts the summary once (FR-50). */
+	/** The Mentor drafts the summary once (FR-50); the Customer of a Self-mentored Job writes it in one step. */
 	@PostMapping("/api/v1/boards/{boardId}/portfolio/summary")
 	PortfolioView draft(@PathVariable("boardId") UUID jobId, @Valid @RequestBody SummaryRequest body) {
 		Viewer viewer = this.viewers.viewer(jobId, this.callers.get());
-		this.portfolios.draft(viewer, body.text());
+		this.portfolios.draft(viewer, body.text(), body.showProductName());
 		return view(viewer);
 	}
 
@@ -112,27 +119,40 @@ class PortfolioController {
 
 	private PortfolioView view(Viewer viewer) {
 		Summary summary = this.portfolios.summary(viewer.jobId()).orElse(null);
+		boolean selfMentored = this.viewers.selfMentored(viewer.jobId());
 		if (summary == null) {
-			return new PortfolioView(viewer.jobId(), viewer.role().name(), false, null, null, null, null, null, false, null);
+			return new PortfolioView(viewer.jobId(), viewer.role().name(), false, null, null, null, null, null, false, null,
+					selfMentored);
 		}
 		boolean crew = viewer.role() == ViewerRole.CREW;
+		boolean alone = viewer.role() == ViewerRole.CUSTOMER_MENTOR;
 		Window window = this.ratings.window(viewer.jobId()).orElse(null);
 		boolean open = summary.pending() && window != null && window.open(this.clock.instant());
-		Entry mine = viewer.role() == ViewerRole.CUSTOMER ? null
+		// Neither a Customer nor a Customer who mentors holds an entry of the Job (AD-47 exception 8).
+		Entry mine = viewer.role() == ViewerRole.CUSTOMER || alone ? null
 				: this.portfolios.entry(viewer.jobId(), viewer.accountId()).orElse(null);
-		String product = crew ? null
-				: this.portfolios.entry(viewer.jobId(), window != null && window.mentorId() != null ? window.mentorId()
-						: viewer.accountId()).map(Entry::productName).orElse(null);
+		String product;
+		if (crew) {
+			product = null;
+		}
+		else if (alone) {
+			// No Mentor entry holds the name in the mode: any member's entry froze the same one.
+			product = this.portfolios.productName(viewer.jobId()).orElse(null);
+		}
+		else {
+			product = this.portfolios.entry(viewer.jobId(), window != null && window.mentorId() != null ? window.mentorId()
+					: viewer.accountId()).map(Entry::productName).orElse(null);
+		}
 		String text = crew && summary.status() != Status.APPROVED ? null : summary.text();
 		return new PortfolioView(viewer.jobId(), viewer.role().name(), true, summary.status().name(), text,
 				crew ? null : summary.showProductName(), product, window == null ? null : window.endsAt(), open,
-				mine == null ? null : entryView(mine));
+				mine == null ? null : entryView(mine), selfMentored);
 	}
 
 	private EntryView entryView(Entry entry) {
 		return new EntryView(entry.role(), entry.jobTitle(), entry.jobTypes(), this.skills.namesOf(entry.skillIds()),
 				entry.milestones(), entry.commitsAuthored(), entry.milestonesHandedOver(),
-				entry.publishedAt());
+				entry.publishedAt(), entry.selfMentored());
 	}
 
 }

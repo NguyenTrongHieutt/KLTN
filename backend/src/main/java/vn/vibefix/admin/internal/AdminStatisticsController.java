@@ -25,7 +25,7 @@ class AdminStatisticsController {
 
 	static final List<String> ORDER = List.of("usersByVerification", "usersByJobRole", "lockedAccounts", "crewsBySize",
 			"jobsByState", "jobsByType", "rates", "acceptedMilestones", "milestones", "acceptances", "ratings",
-			"privateFeedback", "disputesByOutcome", "teamIssuesByOutcome");
+			"privateFeedback", "privateFeedbackOnCustomers", "disputesByOutcome", "teamIssuesByOutcome");
 
 	record StatisticView(String key, long value, Unit unit) {
 	}
