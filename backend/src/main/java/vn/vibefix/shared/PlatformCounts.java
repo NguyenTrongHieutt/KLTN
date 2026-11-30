@@ -19,8 +19,11 @@ public interface PlatformCounts {
 		/** A rate in tenths of a percent: 755 reads "75,5 %". */
 		PERCENT_TENTHS,
 
-		/** An average in tenths, of stars out of 5 or of days: 45 reads "4,5". */
-		AVERAGE_TENTHS
+		/** An average of stars out of 5, in tenths: 45 reads "4,5". */
+		AVERAGE_TENTHS,
+
+		/** An average number of days, in tenths: 32 reads "3,2 ngày"; it has no upper bound (Story 25.8). */
+		DAYS_TENTHS
 
 	}
 

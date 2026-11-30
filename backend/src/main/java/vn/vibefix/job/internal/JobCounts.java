@@ -79,7 +79,7 @@ class JobCounts implements PlatformCounts {
 			.query((rs, n) -> Optional.ofNullable(rs.getBigDecimal("average")))
 			.single()
 			.ifPresent(average -> counts.add(new Count("milestones", "AVERAGE_DAYS_LATE",
-					average.multiply(BigDecimal.TEN).setScale(0, RoundingMode.HALF_UP).longValue(), Unit.AVERAGE_TENTHS)));
+					average.multiply(BigDecimal.TEN).setScale(0, RoundingMode.HALF_UP).longValue(), Unit.DAYS_TENTHS)));
 		grouped(counts, "acceptances", """
 				SELECT CASE WHEN auto_accepted THEN 'AUTOMATIC' ELSE 'MANUAL' END AS key, count(*) AS value FROM job.milestone
 				WHERE removed_at IS NULL AND accepted_at IS NOT NULL GROUP BY 1

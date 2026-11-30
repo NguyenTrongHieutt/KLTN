@@ -116,7 +116,7 @@ class StatisticsIT extends IntegrationTest {
 			.andExpect(jsonPath(milestones.formatted("RETURNS") + ".value").value(2))
 			.andExpect(jsonPath(milestones.formatted("LATE") + ".value").value(1))
 			.andExpect(jsonPath(milestones.formatted("AVERAGE_DAYS_LATE") + ".value").value(30))
-			.andExpect(jsonPath(milestones.formatted("AVERAGE_DAYS_LATE") + ".unit").value("AVERAGE_TENTHS"));
+			.andExpect(jsonPath(milestones.formatted("AVERAGE_DAYS_LATE") + ".unit").value("DAYS_TENTHS"));
 	}
 
 	@Test
