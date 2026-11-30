@@ -1844,7 +1844,7 @@
           "required" : false,
           "schema" : {
             "type" : "string",
-            "enum" : [ "LOCKED", "VERIFIED", "LOW_FEEDBACK" ]
+            "enum" : [ "LOCKED", "VERIFIED", "LOW_FEEDBACK", "LOW_CUSTOMER_FEEDBACK" ]
           }
         }, {
           "in" : "query",
@@ -12189,6 +12189,9 @@
           "role" : {
             "type" : "string"
           },
+          "selfMentored" : {
+            "type" : "boolean"
+          },
           "skills" : {
             "type" : "array",
             "items" : {
@@ -12199,7 +12202,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "jobTypes", "milestones", "role", "skills", "title" ]
+        "required" : [ "jobTypes", "milestones", "role", "selfMentored", "skills", "title" ]
       },
       "EnvironmentResponse" : {
         "type" : "object",
@@ -13142,6 +13145,9 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "selfMentored" : {
+            "type" : "boolean"
+          },
           "skillIds" : {
             "type" : "array",
             "items" : {
@@ -13153,7 +13159,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "audience", "available", "followUps", "jobId", "skillIds", "submitted" ]
+        "required" : [ "audience", "available", "followUps", "jobId", "selfMentored", "skillIds", "submitted" ]
       },
       "FundingMilestoneView" : {
         "type" : "object",
@@ -15684,6 +15690,9 @@
           "failedOperations" : {
             "$ref" : "#/components/schemas/Queue"
           },
+          "lowCustomerFeedback" : {
+            "$ref" : "#/components/schemas/Queue"
+          },
           "lowFeedback" : {
             "$ref" : "#/components/schemas/Queue"
           },
@@ -15700,7 +15709,7 @@
             "$ref" : "#/components/schemas/Queue"
           }
         },
-        "required" : [ "activeAdministrators", "disputes", "failedExecutions", "failedOperations", "lowFeedback", "skillSuggestions", "splitResolutions", "stalledEvents", "teamIssues" ]
+        "required" : [ "activeAdministrators", "disputes", "failedExecutions", "failedOperations", "lowCustomerFeedback", "lowFeedback", "skillSuggestions", "splitResolutions", "stalledEvents", "teamIssues" ]
       },
       "PageResponseJobPostSummaryView" : {
         "type" : "object",
@@ -15973,6 +15982,9 @@
           "role" : {
             "type" : "string"
           },
+          "selfMentored" : {
+            "type" : "boolean"
+          },
           "skills" : {
             "type" : "array",
             "items" : {
@@ -15986,7 +15998,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "closedAt", "jobTypes", "milestones", "role", "skills", "title" ]
+        "required" : [ "closedAt", "jobTypes", "milestones", "role", "selfMentored", "skills", "title" ]
       },
       "PortfolioView" : {
         "type" : "object",
@@ -16014,6 +16026,9 @@
           "productName" : {
             "type" : "string"
           },
+          "selfMentored" : {
+            "type" : "boolean"
+          },
           "showProductName" : {
             "type" : "boolean"
           },
@@ -16024,7 +16039,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "audience", "exists", "jobId", "open" ]
+        "required" : [ "audience", "exists", "jobId", "open", "selfMentored" ]
       },
       "PostCustomerRatingView" : {
         "type" : "object",
@@ -16645,6 +16660,9 @@
               "$ref" : "#/components/schemas/RatingView"
             }
           },
+          "selfMentored" : {
+            "type" : "boolean"
+          },
           "toRate" : {
             "type" : "array",
             "items" : {
@@ -16652,7 +16670,7 @@
             }
           }
         },
-        "required" : [ "audience", "jobId", "open", "ratings", "toRate" ]
+        "required" : [ "audience", "jobId", "open", "ratings", "selfMentored", "toRate" ]
       },
       "ReasonRequest" : {
         "type" : "object",
@@ -18822,6 +18840,9 @@
       "SummaryRequest" : {
         "type" : "object",
         "properties" : {
+          "showProductName" : {
+            "type" : "boolean"
+          },
           "text" : {
             "type" : "string",
             "maxLength" : 600,
@@ -19098,6 +19119,9 @@
           "createdAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "customerFeedback" : {
+            "$ref" : "#/components/schemas/FeedbackView"
           },
           "deletionRequest" : {
             "$ref" : "#/components/schemas/DeletionRequestView"

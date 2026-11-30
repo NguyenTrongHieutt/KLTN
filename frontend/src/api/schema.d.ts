@@ -5287,6 +5287,7 @@ export interface components {
             /** Format: date-time */
             publishedAt?: string;
             role: string;
+            selfMentored: boolean;
             skills: string[];
             title: string;
         };
@@ -5616,6 +5617,7 @@ export interface components {
             followUps: components["schemas"]["FollowUpView"][];
             /** Format: uuid */
             jobId: string;
+            selfMentored: boolean;
             skillIds: string[];
             submitted: boolean;
         };
@@ -6533,6 +6535,7 @@ export interface components {
             disputes: components["schemas"]["Queue"];
             failedExecutions: components["schemas"]["Queue"];
             failedOperations: components["schemas"]["Queue"];
+            lowCustomerFeedback: components["schemas"]["Queue"];
             lowFeedback: components["schemas"]["Queue"];
             skillSuggestions: components["schemas"]["Queue"];
             splitResolutions: components["schemas"]["Queue"];
@@ -6647,6 +6650,7 @@ export interface components {
             /** Format: int32 */
             rating?: number;
             role: string;
+            selfMentored: boolean;
             skills: string[];
             summary?: string;
             title: string;
@@ -6661,6 +6665,7 @@ export interface components {
             mine?: components["schemas"]["EntryView"];
             open: boolean;
             productName?: string;
+            selfMentored: boolean;
             showProductName?: boolean;
             summaryStatus?: string;
             summaryText?: string;
@@ -6871,6 +6876,7 @@ export interface components {
             /** Format: date-time */
             openedAt?: string;
             ratings: components["schemas"]["RatingView"][];
+            selfMentored: boolean;
             toRate: components["schemas"]["RateeView"][];
         };
         ReasonRequest: {
@@ -7657,6 +7663,7 @@ export interface components {
             name: string;
         };
         SummaryRequest: {
+            showProductName?: boolean;
             text: string;
         };
         TeamIssueDecisionRequest: {
@@ -7764,6 +7771,7 @@ export interface components {
         UserDetailView: {
             /** Format: date-time */
             createdAt: string;
+            customerFeedback?: components["schemas"]["FeedbackView"];
             deletionRequest?: components["schemas"]["DeletionRequestView"];
             email?: string;
             feedback?: components["schemas"]["FeedbackView"];
@@ -9289,7 +9297,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
-                status?: "LOCKED" | "VERIFIED" | "LOW_FEEDBACK";
+                status?: "LOCKED" | "VERIFIED" | "LOW_FEEDBACK" | "LOW_CUSTOMER_FEEDBACK";
                 page?: number;
             };
             header?: never;
