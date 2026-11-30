@@ -243,6 +243,51 @@ class AccountAdministrationIT extends IntegrationTest {
 		assertThat(audits("admin.private_feedback_viewed")).isEqualTo(3);
 	}
 
+	/**
+	 * R60, AD-47 exception 8 (Story 25.8): the members of a Self-mentored Job give their private feedback about the
+	 * Customer who led it. The Administrator reads it apart, under the same thresholds, and no figure about the person
+	 * as a Mentor counts it.
+	 */
+	@Test
+	void feedbackOnACustomerWhoMentorsIsReadApartFromFeedbackOnMentors() throws Exception {
+		Administrator ha = AdministratorTestSupport.create(this.context, "ha.phuong@vibefix.test", "Hà Phương");
+		UUID lan = IdentityTestSupport.insertGoogleAccount(this.jdbc, "google-lan", "3.1");
+		UUID job = window(lan);
+		this.jdbc.sql("UPDATE reputation.rating_window SET self_mentored = TRUE, customer_account_id = :lan WHERE job_id = :job")
+			.param("job", job).param("lan", lan).update();
+		feedback(job, lan, UUID.randomUUID(), 2, "Hay đổi yêu cầu");
+		feedback(job, lan, UUID.randomUUID(), 1, null);
+		this.jdbc.sql("UPDATE reputation.private_feedback SET subject_role = 'CUSTOMER' WHERE job_id = :job")
+			.param("job", job).update();
+
+		this.mvc.perform(get("/api/v1/admin/users/" + lan).with(admin(ha))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.feedback").doesNotExist())
+			.andExpect(jsonPath("$.customerFeedback.count").value(2))
+			.andExpect(jsonPath("$.customerFeedback.comments[0]").value("Hay đổi yêu cầu"));
+		assertThat(audits("admin.private_feedback_viewed")).isEqualTo(1);
+		this.mvc.perform(get("/api/v1/admin/overview").with(admin(ha)))
+			.andExpect(jsonPath("$.lowFeedback.count").value(0))
+			.andExpect(jsonPath("$.lowCustomerFeedback.count").value(0));
+
+		feedback(job, lan, UUID.randomUUID(), 2, "Trả lời chậm");
+		this.jdbc.sql("UPDATE reputation.private_feedback SET subject_role = 'CUSTOMER' WHERE job_id = :job")
+			.param("job", job).update();
+		// The same person as a Mentor of another Job: one good feedback, which the Customer's figure never takes in.
+		feedback(window(lan), lan, UUID.randomUUID(), 5, "Tận tình");
+		this.mvc.perform(get("/api/v1/admin/overview").with(admin(ha)))
+			.andExpect(jsonPath("$.lowFeedback.count").value(0))
+			.andExpect(jsonPath("$.lowCustomerFeedback.count").value(1));
+		this.mvc.perform(get("/api/v1/admin/users").param("status", "LOW_CUSTOMER_FEEDBACK").with(admin(ha)))
+			.andExpect(jsonPath("$.total").value(1))
+			.andExpect(jsonPath("$.items[0].id").value(lan.toString()));
+		this.mvc.perform(get("/api/v1/admin/users").param("status", "LOW_FEEDBACK").with(admin(ha)))
+			.andExpect(jsonPath("$.total").value(0));
+		this.mvc.perform(get("/api/v1/admin/users/" + lan).with(admin(ha))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.feedback.count").value(1))
+			.andExpect(jsonPath("$.feedback.comments[0]").value("Tận tình"))
+			.andExpect(jsonPath("$.customerFeedback.count").value(3));
+	}
+
 	private UUID window(UUID mentor) {
 		UUID job = UUID.randomUUID();
 		this.jdbc.sql("""
