@@ -13002,6 +13002,10 @@
           "onTime" : {
             "$ref" : "#/components/schemas/OnTimeFitView"
           },
+          "selfMentoredJobsAsCrew" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "sharedSkills" : {
             "type" : "array",
             "items" : {
@@ -13020,7 +13024,7 @@
             }
           }
         },
-        "required" : [ "activeJobsAsMentor", "jobTypeMatches", "jobsAsCrew", "jobsAsMentor", "sharedSkills", "skillsSought", "verifications" ]
+        "required" : [ "activeJobsAsMentor", "jobTypeMatches", "jobsAsCrew", "jobsAsMentor", "selfMentoredJobsAsCrew", "sharedSkills", "skillsSought", "verifications" ]
       },
       "FollowUpRequest" : {
         "type" : "object",
@@ -13884,9 +13888,13 @@
           },
           "jobType" : {
             "type" : "string"
+          },
+          "selfMentored" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         },
-        "required" : [ "count", "jobType" ]
+        "required" : [ "count", "jobType", "selfMentored" ]
       },
       "HistoryJobView" : {
         "type" : "object",
@@ -14547,9 +14555,13 @@
           },
           "jobType" : {
             "type" : "string"
+          },
+          "selfMentoredAsCrew" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         },
-        "required" : [ "asCrew", "asMentor", "jobType" ]
+        "required" : [ "asCrew", "asMentor", "jobType", "selfMentoredAsCrew" ]
       },
       "JobTypeMatchView" : {
         "type" : "object",
@@ -17101,9 +17113,13 @@
             "items" : {
               "$ref" : "#/components/schemas/PortfolioEntry"
             }
+          },
+          "selfMentoredJobs" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         },
-        "required" : [ "count", "jobTypes", "jobs", "portfolio" ]
+        "required" : [ "count", "jobTypes", "jobs", "portfolio", "selfMentoredJobs" ]
       },
       "RoleSummaryView" : {
         "type" : "object",
@@ -17122,9 +17138,13 @@
           "portfolio" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "selfMentoredJobs" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         },
-        "required" : [ "count", "jobs", "portfolio" ]
+        "required" : [ "count", "jobs", "portfolio", "selfMentoredJobs" ]
       },
       "RuleChangeView" : {
         "type" : "object",

@@ -103,10 +103,12 @@ class StatisticsIT extends IntegrationTest {
 				""").param("jobs", List.of(own, only)).update();
 		// A Draft with the mode chosen is not a posted Job: in neither count by mode, and its Customer is a Customer.
 		UUID nam = IdentityTestSupport.insertGoogleAccount(this.jdbc, "google-nam", "3.1");
-		UUID draft = job(product(nam), nam, null, "DRAFT", false);
-		this.jdbc.sql("UPDATE job.job SET self_mentored = TRUE, selected_application_id = NULL WHERE id = :job")
-			.param("job", draft)
-			.update();
+		this.jdbc.sql("""
+				INSERT INTO job.job (id, product_id, customer_account_id, state, title, job_types, self_mentored, created_at,
+				    updated_at)
+				VALUES (:id, :product, :owner, 'DRAFT', 'Việc nháp tự hướng dẫn', ARRAY['ASSESSMENT'], TRUE, :now, :now)
+				""").param("id", UUID.randomUUID()).param("product", product(nam)).param("owner", nam)
+			.param("now", Timestamp.from(this.clock.instant())).update();
 		// Due 2026-11-20: one first handover on time, one nearly three days after the due day's end in Vietnam.
 		milestone(normal, Instant.parse("2026-11-19T03:00:00Z"), false, 0);
 		milestone(own, Instant.parse("2026-11-23T10:00:00Z"), false, 0);
