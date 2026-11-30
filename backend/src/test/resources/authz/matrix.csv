@@ -3555,7 +3555,7 @@ POST /api/v1/admin/team-issues/{teamIssueId}/take,CUSTOMER_MENTOR,job=self,,404 
 POST /api/v1/admin/team-issues/{teamIssueId}/decision,CUSTOMER_MENTOR,job=self,admin-team-issue-decision.json,404 NOT_FOUND
 GET /api/v1/boards/{boardId}/crew-chat/messages,CUSTOMER_MENTOR,job=self,,200
 POST /api/v1/jobs/{jobId}/top-up-orders,CUSTOMER_MENTOR,job=self,payment-order.json,409 STALE
-POST /api/v1/boards/{boardId}/dispute/statement,CUSTOMER_MENTOR,job=self;pending=25.7,dispute-statement.json,200
+POST /api/v1/boards/{boardId}/dispute/statement,CUSTOMER_MENTOR,job=self,dispute-statement.json,200
 POST /api/v1/abuse-reports,CUSTOMER_MENTOR,job=self,abuse-report.json,201
 GET /api/v1/chat-messages/{messageId},CUSTOMER_MENTOR,job=self,,200
 GET /api/v1/admin/abuse-reports/{reportId},CUSTOMER_MENTOR,job=self,,404 NOT_FOUND
@@ -3757,18 +3757,18 @@ GET /api/v1/boards/{boardId}/dispute,ADMIN_DISPUTE_GRANT,job=self,,404 NOT_FOUND
 GET /api/v1/boards/{boardId}/dispute,ADMIN_SPLIT_RESOLUTION_GRANT,job=self,,404 NOT_FOUND
 GET /api/v1/boards/{boardId}/dispute,ADMIN_TEAM_ISSUE_GRANT,job=self,,404 NOT_FOUND
 POST /api/v1/boards/{boardId}/disputes,CREW_ASSIGNED,job=self,dispute.json,404 NOT_FOUND
-POST /api/v1/boards/{boardId}/disputes,CREW_ACTIVE,job=self;pending=25.7,dispute.json,409 CONFLICT DISPUTE_ALREADY_OPEN
+POST /api/v1/boards/{boardId}/disputes,CREW_ACTIVE,job=self,dispute.json,409 CONFLICT DISPUTE_ALREADY_OPEN
 POST /api/v1/boards/{boardId}/disputes,CREW_FORMER,job=self,dispute.json,404 NOT_FOUND
-POST /api/v1/boards/{boardId}/disputes,CREW_ACTIVE_PARTY,job=self;pending=25.7,dispute.json,409 CONFLICT DISPUTE_ALREADY_OPEN
+POST /api/v1/boards/{boardId}/disputes,CREW_ACTIVE_PARTY,job=self,dispute.json,409 CONFLICT DISPUTE_ALREADY_OPEN
 POST /api/v1/boards/{boardId}/disputes,CREW_FORMER_PARTY,job=self,dispute.json,404 NOT_FOUND
 POST /api/v1/boards/{boardId}/disputes,LOCKED,job=self,dispute.json,401
 POST /api/v1/boards/{boardId}/disputes,ADMIN_DISPUTE_GRANT,job=self,dispute.json,404 NOT_FOUND
 POST /api/v1/boards/{boardId}/disputes,ADMIN_SPLIT_RESOLUTION_GRANT,job=self,dispute.json,404 NOT_FOUND
 POST /api/v1/boards/{boardId}/disputes,ADMIN_TEAM_ISSUE_GRANT,job=self,dispute.json,404 NOT_FOUND
 POST /api/v1/boards/{boardId}/dispute/statement,CREW_ASSIGNED,job=self,dispute-statement.json,404 NOT_FOUND
-POST /api/v1/boards/{boardId}/dispute/statement,CREW_ACTIVE,job=self;pending=25.7,dispute-statement.json,403 FORBIDDEN NOT_THE_OTHER_SIDE
+POST /api/v1/boards/{boardId}/dispute/statement,CREW_ACTIVE,job=self,dispute-statement.json,403 FORBIDDEN NOT_THE_OTHER_SIDE
 POST /api/v1/boards/{boardId}/dispute/statement,CREW_FORMER,job=self,dispute-statement.json,404 NOT_FOUND
-POST /api/v1/boards/{boardId}/dispute/statement,CREW_ACTIVE_PARTY,job=self;pending=25.7,dispute-statement.json,403 FORBIDDEN NOT_THE_OTHER_SIDE
+POST /api/v1/boards/{boardId}/dispute/statement,CREW_ACTIVE_PARTY,job=self,dispute-statement.json,403 FORBIDDEN NOT_THE_OTHER_SIDE
 POST /api/v1/boards/{boardId}/dispute/statement,CREW_FORMER_PARTY,job=self,dispute-statement.json,404 NOT_FOUND
 POST /api/v1/boards/{boardId}/dispute/statement,LOCKED,job=self,dispute-statement.json,401
 POST /api/v1/boards/{boardId}/dispute/statement,ADMIN_DISPUTE_GRANT,job=self,dispute-statement.json,404 NOT_FOUND
@@ -3792,10 +3792,10 @@ POST /api/v1/boards/{boardId}/private-feedback,LOCKED,job=self,private-feedback.
 POST /api/v1/boards/{boardId}/private-feedback,ADMIN_DISPUTE_GRANT,job=self,private-feedback.json,404 NOT_FOUND
 POST /api/v1/boards/{boardId}/private-feedback,ADMIN_SPLIT_RESOLUTION_GRANT,job=self,private-feedback.json,404 NOT_FOUND
 POST /api/v1/boards/{boardId}/private-feedback,ADMIN_TEAM_ISSUE_GRANT,job=self,private-feedback.json,404 NOT_FOUND
-GET /api/v1/jobs/{jobId}/crew-chat,ADMIN_DISPUTE_GRANT,job=self;pending=25.7,,200
-GET /api/v1/crew-chats/{crewChatId}/messages,ADMIN_DISPUTE_GRANT,job=self;pending=25.7,,200
-GET /api/v1/boards/{boardId}/crew-chat/messages,ADMIN_DISPUTE_GRANT,job=self;pending=25.7,,200
-GET /api/v1/chat-messages/{messageId},ADMIN_DISPUTE_GRANT,job=self;pending=25.7,,200
+GET /api/v1/jobs/{jobId}/crew-chat,ADMIN_DISPUTE_GRANT,job=self,,404 NOT_FOUND
+GET /api/v1/crew-chats/{crewChatId}/messages,ADMIN_DISPUTE_GRANT,job=self;shows=SM_CREW_CHAT,,200
+GET /api/v1/boards/{boardId}/crew-chat/messages,ADMIN_DISPUTE_GRANT,job=self,,200
+GET /api/v1/chat-messages/{messageId},ADMIN_DISPUTE_GRANT,job=self,,200
 
 # The Agreement and the commitment as the mode world's Crew reads them (Story 25.3): the Agreement for the picked
 # person and the active members, the Commitment panel for the picked person, each scanned for the Customer's contact
@@ -3818,7 +3818,7 @@ POST /api/v1/crew/jobs/{jobId}/commitment/decline,CREW_ACTIVE,job=self,,404 NOT_
 
 # The lists the Customer who mentors reads, the contact the Crew never reads in the mode either (R61), the Crew Chat
 # the Administrator of the open Split Resolution reads under its grant, as on a normal Job (AD-40, Story 25.6: the
-# chat's own reads, never the Job's page of it), the file the Dispute's grant will (Story 25.7), and an unrelated user,
+# chat's own reads, never the Job's page of it), the file the Dispute's grant reads in it (Story 25.7), and an unrelated user,
 # whom the Self-mentored Job tells nothing.
 GET /api/v1/my-jobs,CUSTOMER_MENTOR,job=self,,200
 GET /api/v1/mentor/jobs,CUSTOMER_MENTOR,job=self,,200,requireActiveAccount
@@ -3832,7 +3832,7 @@ GET /api/v1/jobs/{jobId}/crew-chat,ADMIN_SPLIT_RESOLUTION_GRANT,job=self,,404 NO
 GET /api/v1/crew-chats/{crewChatId}/messages,ADMIN_SPLIT_RESOLUTION_GRANT,job=self;shows=SM_CREW_CHAT,,200
 GET /api/v1/boards/{boardId}/crew-chat/messages,ADMIN_SPLIT_RESOLUTION_GRANT,job=self,,200
 GET /api/v1/chat-messages/{messageId},ADMIN_SPLIT_RESOLUTION_GRANT,job=self,,200
-GET /api/v1/files/{fileId},ADMIN_DISPUTE_GRANT,job=self;file=chat;pending=25.7,,200
+GET /api/v1/files/{fileId},ADMIN_DISPUTE_GRANT,job=self;file=chat,,200
 GET /api/v1/jobs/{jobId},USER,job=self,,404 NOT_FOUND
 GET /api/v1/jobs/{jobId}/role,USER,job=self,,404 NOT_FOUND
 GET /api/v1/jobs/{jobId}/crew-chat,USER,job=self,,404 NOT_FOUND

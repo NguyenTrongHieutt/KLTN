@@ -4,6 +4,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import vn.vibefix.notification.Audience;
@@ -12,15 +13,16 @@ import vn.vibefix.notification.RecipientLookup;
 /**
  * Confirms {@link Audience#DISPUTE_SIDE} (AD-20, AD-47 exception 7, B-08): an account on the Crew side stored on a
  * Self-mentored Job's Dispute when it opened, in whatever Crew state it is now. The Dispute is the request's subject
- * record; the class is never held on a Job alone.
+ * record; the class is never held on a Job alone. It reads the stored side itself: {@code notification} builds its
+ * registry from every lookup, so a lookup cannot wait for a bean that sends notifications.
  */
 @Component
 class DisputeSideRecipients implements RecipientLookup {
 
-	private final Disputes disputes;
+	private final JdbcClient jdbc;
 
-	DisputeSideRecipients(Disputes disputes) {
-		this.disputes = disputes;
+	DisputeSideRecipients(JdbcClient jdbc) {
+		this.jdbc = jdbc;
 	}
 
 	@Override
@@ -35,7 +37,9 @@ class DisputeSideRecipients implements RecipientLookup {
 
 	@Override
 	public boolean holdsOnRecord(UUID accountId, Audience audience, UUID recordId) {
-		return audience == Audience.DISPUTE_SIDE && this.disputes.onCrewSide(recordId, accountId);
+		return audience == Audience.DISPUTE_SIDE && this.jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM dispute.crew_side WHERE dispute_id = :dispute AND member_account_id = :account)
+				""").param("dispute", recordId).param("account", accountId).query(Boolean.class).single();
 	}
 
 }
