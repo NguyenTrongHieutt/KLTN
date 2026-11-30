@@ -42,8 +42,12 @@ class PublicReputationController {
 	/** The Bid cards of one page (AD-36). */
 	static final int MAX_USERNAMES = 20;
 
-	/** A Job Type in one role's history: how many Customers (as Mentor) or Mentors (as Crew member) it counts. */
-	record HistoryJobTypeView(String jobType, int count) {
+	/**
+	 * A Job Type in one role's history: how many Customers (as Mentor) or Mentors (as Crew member) it counts.
+	 * @param selfMentored how many of the counterparts in {@code count} the person worked with in Self-mentored Jobs
+	 * alone, tagged "Tự hướng dẫn" (R52); 0 as Mentor
+	 */
+	record HistoryJobTypeView(String jobType, int count, int selfMentored) {
 	}
 
 	/**
@@ -52,20 +56,28 @@ class PublicReputationController {
 	 * @param jobTypes per Job Type, one per counterpart (AD-17), by Job Type
 	 * @param average the role's visible Ratings; {@code null} without one
 	 * @param portfolio the role's published Portfolio Entries, the latest Job first
+	 * @param selfMentoredJobs how many of {@code jobs} were Self-mentored Jobs: they count for a Crew member like any
+	 * Job and are shown with the tag "Tự hướng dẫn" (AD-33, R52); always 0 as Mentor
 	 */
 	record RoleReputationView(int jobs, List<HistoryJobTypeView> jobTypes, @Nullable BigDecimal average, int count,
-			List<PortfolioEntry> portfolio) {
+			List<PortfolioEntry> portfolio, int selfMentoredJobs) {
 	}
 
-	/** @param newcomer no Job closed with Accepted work as Mentor: "Mới" (FR-14) */
-	record PersonReputationView(RoleReputationView mentor, RoleReputationView crew, boolean newcomer) {
+	/**
+	 * @param newcomer no Job closed with Accepted work as Mentor: "Mới" (FR-14)
+	 * @param selfMentoredJobs the person's own Self-mentored Jobs closed with Accepted work, shown apart as "Tự hướng
+	 * dẫn công việc của mình: {n}" and in neither role's history (FR-51, R18, AD-47 exception 10)
+	 */
+	record PersonReputationView(RoleReputationView mentor, RoleReputationView crew, boolean newcomer,
+			int selfMentoredJobs) {
 	}
 
 	/**
 	 * One role's history on a Bid card.
 	 * @param portfolio how many published Portfolio Entries the role holds
+	 * @param selfMentoredJobs how many of {@code jobs} were Self-mentored Jobs (R52); always 0 as Mentor
 	 */
-	record RoleSummaryView(int jobs, @Nullable BigDecimal average, int count, int portfolio) {
+	record RoleSummaryView(int jobs, @Nullable BigDecimal average, int count, int portfolio, int selfMentoredJobs) {
 	}
 
 	/** A person's two histories in short, by the username asked for. */
@@ -98,7 +110,7 @@ class PublicReputationController {
 		return new PersonReputationView(
 				role(history.mentor(), this.reputation.visibleSummary(person, RatingRole.MENTOR), portfolio, "MENTOR"),
 				role(history.crew(), this.reputation.visibleSummary(person, RatingRole.CREW), portfolio, "CREW"),
-				this.reputation.newcomer(person));
+				this.reputation.newcomer(person), history.selfMentored());
 	}
 
 	/**
@@ -143,14 +155,16 @@ class PublicReputationController {
 			String role) {
 		List<HistoryJobTypeView> jobTypes = new TreeMap<>(history.jobTypes()).entrySet()
 			.stream()
-			.map(type -> new HistoryJobTypeView(type.getKey(), type.getValue()))
+			.map(type -> new HistoryJobTypeView(type.getKey(), type.getValue(),
+					history.selfMentoredJobTypes().getOrDefault(type.getKey(), 0)))
 			.toList();
 		return new RoleReputationView(history.jobs(), jobTypes, ratings.average(), ratings.count(),
-				portfolio.stream().filter(entry -> role.equals(entry.role())).toList());
+				portfolio.stream().filter(entry -> role.equals(entry.role())).toList(), history.selfMentored());
 	}
 
 	private static RoleSummaryView summary(RoleHistory history, RatingSummary ratings, int portfolio) {
-		return new RoleSummaryView(history.jobs(), ratings.average(), ratings.count(), portfolio);
+		return new RoleSummaryView(history.jobs(), ratings.average(), ratings.count(), portfolio,
+				history.selfMentored());
 	}
 
 }

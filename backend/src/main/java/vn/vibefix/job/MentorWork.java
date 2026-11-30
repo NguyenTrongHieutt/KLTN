@@ -12,7 +12,10 @@ import java.util.UUID;
  */
 public interface MentorWork {
 
-	/** {@code job.activeJobCount}: the Mentor's Jobs in Selecting, Agreement, Starting, Active, or Closing. */
+	/**
+	 * {@code job.activeJobCount}: the Mentor's Jobs in Selecting, Agreement, Starting, Active, or Closing. A
+	 * Self-mentored Job is no Job its Customer holds as Mentor (AD-47 exception 10).
+	 */
 	int activeJobCount(UUID mentorId);
 
 	/** The FR-61 limit on active Jobs, read live. */
@@ -28,7 +31,10 @@ public interface MentorWork {
 	 */
 	Map<UUID, Map<String, Integer>> workHistory(Collection<UUID> mentorIds);
 
-	/** Mentors who closed a Job of any of these Job Types (AD-17's pool beside shared Skills). */
+	/**
+	 * Mentors who closed a Job of any of these Job Types (AD-17's pool beside shared Skills). Like the work history
+	 * and the on-time figure, it counts no Self-mentored Job for its Customer (AD-47 exception 10).
+	 */
 	Set<UUID> experiencedIn(Collection<String> jobTypes);
 
 	/**
@@ -45,7 +51,7 @@ public interface MentorWork {
 
 	/**
 	 * {@link OnTime} as Mentor for a page of people in one read (AD-17, X12); every person asked for is a key, with
-	 * {@link OnTime#NONE} for none.
+	 * {@link OnTime#NONE} for none. A person's own Self-mentored Jobs are left out (AD-47 exception 10).
 	 */
 	Map<UUID, OnTime> onTimeMilestones(Collection<UUID> mentorIds);
 

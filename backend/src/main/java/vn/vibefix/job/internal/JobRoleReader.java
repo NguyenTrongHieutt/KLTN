@@ -131,17 +131,31 @@ class JobRoleReader implements JobRoles {
 		}
 		List<UUID> ids = List.copyOf(new LinkedHashSet<>(accountIds));
 		Map<UUID, List<Done>> mentor = done("""
-				SELECT j.mentor_account_id AS account, j.customer_account_id AS other, j.job_types FROM job.job j
-				WHERE j.mentor_account_id IN (:ids) AND j.product_deleted_at IS NULL AND """, ids);
+				SELECT j.mentor_account_id AS account, j.customer_account_id AS other, j.job_types, j.self_mentored
+				FROM job.job j WHERE j.mentor_account_id IN (:ids) AND NOT j.self_mentored AND j.product_deleted_at IS NULL AND """, ids);
+		// AD-47 exception 10: a Job its Customer led is no Job they mentored. It is counted apart, by the mode column
+		// and never by the Mentor being the Customer.
+		Map<UUID, Integer> own = new HashMap<>();
+		this.jdbc.sql("SELECT j.customer_account_id AS account, count(*) AS n FROM job.job j"
+				+ " WHERE j.customer_account_id IN (:ids) AND j.self_mentored AND j.mentor_account_id IS NOT NULL"
+				+ " AND j.product_deleted_at IS NULL AND " + FINISHED + " AND " + ACCEPTED_WORK
+				+ " GROUP BY j.customer_account_id")
+			.param("ids", ids)
+			.query(rs -> {
+				own.put(rs.getObject("account", UUID.class), rs.getInt("n"));
+			});
 		// A person is activated on a Job at most once (no rejoining), so each Job counts once; it counts only when their
-		// active window overlapped Accepted work, as their Portfolio Entry does (FR-50, AD-41).
+		// active window overlapped Accepted work, as their Portfolio Entry does (FR-50, AD-41). A Self-mentored Job
+		// counts for its member like any Job (R52) and is marked, so that it shows with its tag (AD-33).
 		Map<UUID, List<Done>> crew = done("""
-				SELECT DISTINCT r.member_account_id AS account, j.id, j.mentor_account_id AS other, j.job_types
+				SELECT DISTINCT r.member_account_id AS account, j.id, j.mentor_account_id AS other, j.job_types,
+				       j.self_mentored
 				FROM job.job j JOIN job.crew_row r ON r.job_id = j.id
 				WHERE r.member_account_id IN (:ids)""" + " AND " + CrewService.ACTIVE_DURING_ACCEPTED_WORK + " AND ", ids);
 		for (UUID id : ids) {
 			histories.put(id,
-					new History(history(mentor.getOrDefault(id, List.of())), history(crew.getOrDefault(id, List.of()))));
+					new History(history(mentor.getOrDefault(id, List.of())), history(crew.getOrDefault(id, List.of())),
+							own.getOrDefault(id, 0)));
 		}
 		return histories;
 	}
@@ -170,7 +184,7 @@ class JobRoleReader implements JobRoles {
 	}
 
 	/** One Job closed with Accepted work: the other side of the pair its role counts by, and its Job Types. */
-	private record Done(@Nullable UUID other, String[] jobTypes) {
+	private record Done(@Nullable UUID other, String[] jobTypes, boolean selfMentored) {
 	}
 
 	/**
@@ -181,22 +195,35 @@ class JobRoleReader implements JobRoles {
 		Map<UUID, List<Done>> done = new HashMap<>();
 		this.jdbc.sql(select + FINISHED + " AND " + ACCEPTED_WORK).param("ids", ids).query(rs -> {
 			done.computeIfAbsent(rs.getObject("account", UUID.class), id -> new ArrayList<>())
-				.add(new Done(rs.getObject("other", UUID.class), types(rs.getArray("job_types"))));
+				.add(new Done(rs.getObject("other", UUID.class), types(rs.getArray("job_types")),
+						rs.getBoolean("self_mentored")));
 		});
 		return done;
 	}
 
-	/** The Jobs' count, and per Job Type how many distinct other sides they were done with. */
+	/**
+	 * The Jobs' count, and per Job Type how many distinct other sides they were done with; beside each, how many were
+	 * Self-mentored. A pair counts as Self-mentored only when every Job of the Job Type done with that other side was.
+	 */
 	private static RoleHistory history(List<Done> jobs) {
 		if (jobs.isEmpty()) {
 			return RoleHistory.EMPTY;
 		}
-		Map<String, Set<UUID>> pairs = new HashMap<>();
+		Map<String, Map<UUID, Boolean>> pairs = new HashMap<>();
 		jobs.forEach(job -> Arrays.stream(job.jobTypes())
-			.forEach(type -> pairs.computeIfAbsent(type, key -> new HashSet<>()).add(job.other())));
+			.forEach(type -> pairs.computeIfAbsent(type, key -> new HashMap<>())
+				.merge(job.other(), job.selfMentored(), Boolean::logicalAnd)));
 		Map<String, Integer> counts = new HashMap<>();
-		pairs.forEach((type, others) -> counts.put(type, others.size()));
-		return new RoleHistory(jobs.size(), counts);
+		Map<String, Integer> selfMentored = new HashMap<>();
+		pairs.forEach((type, others) -> {
+			counts.put(type, others.size());
+			int marked = (int) others.values().stream().filter(Boolean::booleanValue).count();
+			if (marked > 0) {
+				selfMentored.put(type, marked);
+			}
+		});
+		return new RoleHistory(jobs.size(), counts, (int) jobs.stream().filter(Done::selfMentored).count(),
+				selfMentored);
 	}
 
 	private static String[] types(Array array) throws SQLException {

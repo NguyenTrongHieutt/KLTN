@@ -67,7 +67,7 @@ const hungApplication = {
   invited: false,
   fitMetrics: emptyMetrics({
     sharedSkills: ['React'],
-    jobTypeMatches: [{ jobType: 'BUG_FIX', asMentor: 2, asCrew: 1 }],
+    jobTypeMatches: [{ jobType: 'BUG_FIX', asMentor: 2, asCrew: 1, selfMentoredAsCrew: 0 }],
     jobsAsMentor: 3,
     jobsAsCrew: 1,
     onTime: { onTime: 3, total: 4 },
@@ -114,8 +114,8 @@ const minhApplication = {
 const histories = () =>
   json([
     shortHistory('hungdm', {
-      mentor: { jobs: 3, average: 4.8, count: 6, portfolio: 2 },
-      crew: { jobs: 1, average: 4, count: 1, portfolio: 1 },
+      mentor: { jobs: 3, average: 4.8, count: 6, portfolio: 2, selfMentoredJobs: 0 },
+      crew: { jobs: 1, average: 4, count: 1, portfolio: 1, selfMentoredJobs: 0 },
       newcomer: false,
     }),
     shortHistory('hatp'),
@@ -236,6 +236,9 @@ describe('"Việc tôi hướng dẫn" on CUS-7, and CUS-8 (UX-DR78, UX-DR66, UX
     expect(within(hung).getByText('Đúng hạn')).toBeInTheDocument()
     expect(within(hung).getByText('Chấm sao khi làm người hướng dẫn: 4,8 sao (6 lượt)')).toBeInTheDocument()
     expect(within(hung).getByText('Tham gia vibefix từ 06/2026')).toBeInTheDocument()
+    // No Self-mentored Job: nothing of the tag, the history line, or the Fit metrics' parenthesis.
+    expect(within(hung).queryByText(/tự hướng dẫn\)/)).toBeNull()
+    expect(within(hung).queryByText(/\(tự hướng dẫn/)).toBeNull()
     // A new user: every history metric is "Chưa có dữ liệu", with "Mới" beside them; their histories read "Chưa có";
     // the current active Jobs are a count, 0 included.
     expect(within(minh).getAllByText('Chưa có dữ liệu')).toHaveLength(4)
@@ -252,6 +255,48 @@ describe('"Việc tôi hướng dẫn" on CUS-7, and CUS-8 (UX-DR78, UX-DR66, UX
     const calls = seen.filter((request) => request.url.includes('/reputation/histories'))
     expect(calls).toHaveLength(1)
     expect(new URL(calls[0].url).searchParams.getAll('username')).toEqual(['hungdm', 'hatp', 'minhnv'])
+  })
+
+  it('marks the Self-mentored Jobs in the Crew history and Crew-side Fit metrics of a bid, and never on the Mentor side (R52)', { timeout: 20_000 }, async () => {
+    const bid = {
+      ...hungApplication,
+      fitMetrics: emptyMetrics({
+        sharedSkills: ['React'],
+        jobTypeMatches: [{ jobType: 'BUG_FIX', asMentor: 2, asCrew: 3, selfMentoredAsCrew: 1 }],
+        jobsAsMentor: 2,
+        jobsAsCrew: 3,
+        selfMentoredJobsAsCrew: 1,
+        activeJobsAsMentor: 1,
+      }),
+    }
+    fakeBackend(signedInUser, {
+      ...bidHandlers([bid]),
+      'GET /api/v1/reputation/histories': () =>
+        json([
+          shortHistory('hungdm', {
+            // The Mentor side never carries the mark; were it sent, the Mentor block must still not show it.
+            mentor: { jobs: 2, average: 4.8, count: 6, portfolio: 2, selfMentoredJobs: 1 },
+            crew: { jobs: 3, average: 4, count: 1, portfolio: 1, selfMentoredJobs: 1 },
+            newcomer: false,
+          }),
+        ]),
+    })
+    renderAt('/cong-viec/j1/ung-tuyen')
+
+    expect(await screen.findByText('Đỗ Mạnh Hùng')).toBeInTheDocument()
+    const hung = screen.getAllByRole('listitem').filter((item) => item.hasAttribute('aria-labelledby'))[0]
+    // The short history: the mark sits in the Crew role's block only.
+    const line = await within(hung).findByText('3 công việc hoàn thành (1 tự hướng dẫn) · 1 mục hồ sơ năng lực')
+    const block = line.parentElement!.parentElement!
+    expect(within(block).getByText('Khi làm thành viên nhóm')).toBeInTheDocument()
+    expect(within(hung).getByText('2 công việc hoàn thành · 2 mục hồ sơ năng lực')).toBeInTheDocument()
+    // The Fit metrics: the note follows the Crew part and the Crew-side metric only.
+    expect(
+      within(hung).getByText('Đã làm 2 công việc Sửa lỗi khi làm người hướng dẫn · 3 khi làm thành viên nhóm (1 tự hướng dẫn)'),
+    ).toBeInTheDocument()
+    expect(within(hung).getByText('3 công việc (1 tự hướng dẫn)')).toBeInTheDocument()
+    expect(within(hung).getByText('2 công việc')).toBeInTheDocument()
+    expect(within(hung).getAllByText(/\(1 tự hướng dẫn\)/)).toHaveLength(3)
   })
 
   it('opens CUS-12 at ?ho-so= with the bid in full, PUB-4, and the Fit metrics', { timeout: 20_000 }, async () => {

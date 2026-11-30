@@ -42,8 +42,12 @@ import vn.vibefix.job.MentorWork.OnTime;
 @Component
 class FitMetrics {
 
-	/** A Job Type of the Job Post found in the person's history, with its count in each role. */
-	record JobTypeMatch(String jobType, int asMentor, int asCrew) {
+	/**
+	 * A Job Type of the Job Post found in the person's history, with its count in each role.
+	 * @param selfMentoredAsCrew how many of the counterparts in {@code asCrew} the person worked with in Self-mentored
+	 * Jobs alone, tagged "Tự hướng dẫn" (R52)
+	 */
+	record JobTypeMatch(String jobType, int asMentor, int asCrew, int selfMentoredAsCrew) {
 	}
 
 	/**
@@ -53,9 +57,12 @@ class FitMetrics {
 	 * @param jobTypeMatches the Job Post's Job Types found in the history, in the Job Post's order; empty for none
 	 * @param onTime the accepted dated Milestones as Mentor; {@code null} for none
 	 * @param verifications the Verifications held, in their fixed order
+	 * @param selfMentoredJobsAsCrew how many of {@code jobsAsCrew} were Self-mentored Jobs: they count on the Crew side
+	 * with the tag "Tự hướng dẫn", and on no Mentor side (AD-17, R52)
 	 */
 	record Metrics(List<UUID> sharedSkillIds, int skillsSought, List<JobTypeMatch> jobTypeMatches, int jobsAsMentor,
-			int jobsAsCrew, @Nullable OnTime onTime, int activeJobsAsMentor, List<FactKind> verifications) {
+			int jobsAsCrew, @Nullable OnTime onTime, int activeJobsAsMentor, List<FactKind> verifications,
+			int selfMentoredJobsAsCrew) {
 
 		Metrics {
 			sharedSkillIds = List.copyOf(sharedSkillIds);
@@ -129,12 +136,14 @@ class FitMetrics {
 				int asMentor = history.mentor().jobTypes().getOrDefault(type, 0);
 				int asCrew = history.crew().jobTypes().getOrDefault(type, 0);
 				if (asMentor > 0 || asCrew > 0) {
-					matches.add(new JobTypeMatch(type, asMentor, asCrew));
+					matches.add(new JobTypeMatch(type, asMentor, asCrew,
+							history.crew().selfMentoredJobTypes().getOrDefault(type, 0)));
 				}
 			}
 			OnTime dated = onTime.getOrDefault(id, OnTime.NONE);
 			metrics.put(id, new Metrics(shared, skills.size(), matches, history.mentor().jobs(),
-					history.crew().jobs(), dated.total() == 0 ? null : dated, active.getOrDefault(id, 0), person.held()));
+					history.crew().jobs(), dated.total() == 0 ? null : dated, active.getOrDefault(id, 0), person.held(),
+					history.crew().selfMentored()));
 		}
 		return metrics;
 	}

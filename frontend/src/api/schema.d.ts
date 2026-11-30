@@ -5581,6 +5581,8 @@ export interface components {
             /** Format: int32 */
             jobsAsMentor: number;
             onTime?: components["schemas"]["OnTimeFitView"];
+            /** Format: int32 */
+            selfMentoredJobsAsCrew: number;
             sharedSkills: string[];
             /** Format: int32 */
             skillsSought: number;
@@ -5877,6 +5879,8 @@ export interface components {
             /** Format: int32 */
             count: number;
             jobType: string;
+            /** Format: int32 */
+            selfMentored: number;
         };
         HistoryJobView: {
             /** Format: uuid */
@@ -6107,6 +6111,8 @@ export interface components {
             /** Format: int32 */
             asMentor: number;
             jobType: string;
+            /** Format: int32 */
+            selfMentoredAsCrew: number;
         };
         JobTypeMatchView: {
             /** Format: int32 */
@@ -6636,6 +6642,8 @@ export interface components {
             crew: components["schemas"]["RoleReputationView"];
             mentor: components["schemas"]["RoleReputationView"];
             newcomer: boolean;
+            /** Format: int32 */
+            selfMentoredJobs: number;
         };
         PortfolioEntry: {
             /** Format: date-time */
@@ -7027,6 +7035,8 @@ export interface components {
             /** Format: int32 */
             jobs: number;
             portfolio: components["schemas"]["PortfolioEntry"][];
+            /** Format: int32 */
+            selfMentoredJobs: number;
         };
         RoleSummaryView: {
             average?: number;
@@ -7036,6 +7046,8 @@ export interface components {
             jobs: number;
             /** Format: int32 */
             portfolio: number;
+            /** Format: int32 */
+            selfMentoredJobs: number;
         };
         RuleChangeView: {
             /** Format: date-time */
@@ -7630,7 +7642,7 @@ export interface components {
         StatisticView: {
             key: string;
             /** @enum {string} */
-            unit: "COUNT" | "PERCENT_TENTHS" | "AVERAGE_TENTHS";
+            unit: "COUNT" | "PERCENT_TENTHS" | "AVERAGE_TENTHS" | "DAYS_TENTHS";
             /** Format: int64 */
             value: number;
         };

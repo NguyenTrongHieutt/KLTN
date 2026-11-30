@@ -68,6 +68,9 @@ class StatisticsIT extends IntegrationTest {
 			.andExpect(jsonPath("$.groups[?(@.group == 'usersByVerification')].counts[?(@.key == 'LINKEDIN')].value").value(0))
 			.andExpect(jsonPath("$.groups[?(@.group == 'usersByVerification')].counts[?(@.key == 'STUDENT')].value").value(1))
 			.andExpect(jsonPath("$.groups[?(@.group == 'usersByJobRole')].counts[?(@.key == 'CUSTOMER')].value").value(0))
+			// Story 25.8: both modes are always sent, so that the split reads even with no Job of one of them.
+			.andExpect(jsonPath("$.groups[?(@.group == 'jobsByMode')].counts[?(@.key == 'NORMAL')].value").value(0))
+			.andExpect(jsonPath("$.groups[?(@.group == 'jobsByMode')].counts[?(@.key == 'SELF_MENTORED')].value").value(0))
 			// Story 20.3: usersByVerification's STUDENT replaces the students-by-verification group.
 			.andExpect(jsonPath("$.groups[?(@.group == 'studentsByVerification')]").isEmpty())
 			// Story 19.7: nobody is approved, so no Mentor or application count by decision exists.
@@ -79,6 +82,61 @@ class StatisticsIT extends IntegrationTest {
 			.andExpect(jsonPath("$.groups[?(@.group == 'lockedAccounts')].counts[?(@.key == 'LOCKED')].value").value(1))
 			.andExpect(jsonPath("$.groups[?(@.group == 'privateFeedback')].counts.length()").value(0))
 			.andExpect(jsonPath("$.groups.length()").value(AdminStatisticsController.ORDER.size()));
+	}
+
+	/**
+	 * FR-62, R23, AD-47 exception 10 (Story 25.8): a Customer who mentors their own Job is counted under "tự hướng
+	 * dẫn", never as a Mentor, and as a Customer only for a Job they do not mentor; posted Jobs are counted by mode; and
+	 * the returned handovers and the late first handovers are reported, the latter with their average days late.
+	 */
+	@Test
+	void selfMentoredJobsAreCountedApartAndReturnsAndLatenessAreReported() throws Exception {
+		Administrator ha = AdministratorTestSupport.create(this.context, "ha.phuong@vibefix.test", "Hà Phương");
+		UUID lan = IdentityTestSupport.insertGoogleAccount(this.jdbc, "google-lan", "3.1");
+		UUID hung = IdentityTestSupport.insertGoogleAccount(this.jdbc, "google-hung", "3.1");
+		UUID normal = job(product(lan), lan, hung, "ACTIVE", true);
+		UUID own = job(product(lan), lan, hung, "ACTIVE", true);
+		// Mai's only Job is one she mentors herself: the combined role is the one role she holds (B-19).
+		UUID mai = IdentityTestSupport.insertGoogleAccount(this.jdbc, "google-mai", "3.1");
+		UUID only = job(product(mai), mai, hung, "ACTIVE", true);
+		this.jdbc.sql("""
+				UPDATE job.job SET self_mentored = TRUE, mentor_account_id = customer_account_id,
+				    selected_application_id = NULL, self_mentored_notice_version = '1.0'
+				WHERE id IN (:jobs)
+				""").param("jobs", List.of(own, only)).update();
+		// A Draft with the mode chosen is not a posted Job: in neither count by mode, and its Customer is a Customer.
+		UUID nam = IdentityTestSupport.insertGoogleAccount(this.jdbc, "google-nam", "3.1");
+		this.jdbc.sql("""
+				INSERT INTO job.job (id, product_id, customer_account_id, state, title, job_types, self_mentored, created_at,
+				    updated_at)
+				VALUES (:id, :product, :owner, 'DRAFT', 'Việc nháp tự hướng dẫn', ARRAY['ASSESSMENT'], TRUE, :now, :now)
+				""").param("id", UUID.randomUUID()).param("product", product(nam)).param("owner", nam)
+			.param("now", Timestamp.from(this.clock.instant())).update();
+		// Due 2026-11-20: one first handover on time, one nearly three days after the due day's end in Vietnam.
+		milestone(normal, Instant.parse("2026-11-19T03:00:00Z"), false, 0);
+		milestone(own, Instant.parse("2026-11-23T10:00:00Z"), false, 0);
+		this.jdbc.sql("UPDATE job.milestone SET handover_returns_used = 2 WHERE job_id = :job").param("job", own).update();
+		// A first handover five days late that is not accepted yet: lateness is counted over accepted Milestones, as the
+		// on-time rate is, so it is in neither figure.
+		milestone(only, Instant.parse("2026-11-25T10:00:00Z"), false, 0);
+		this.jdbc.sql("UPDATE job.milestone SET state = 'SUBMITTED', accepted_at = NULL WHERE job_id = :job")
+			.param("job", only)
+			.update();
+
+		String role = "$.groups[?(@.group == 'usersByJobRole')].counts[?(@.key == '%s')].value";
+		String mode = "$.groups[?(@.group == 'jobsByMode')].counts[?(@.key == '%s')].value";
+		String milestones = "$.groups[?(@.group == 'milestones')].counts[?(@.key == '%s')]";
+		this.mvc.perform(get("/api/v1/admin/statistics").with(admin(ha))).andExpect(status().isOk())
+			.andExpect(jsonPath(role.formatted("CUSTOMER")).value(2))
+			.andExpect(jsonPath(role.formatted("MENTOR")).value(1))
+			.andExpect(jsonPath(role.formatted("SELF_MENTOR")).value(2))
+			.andExpect(jsonPath(mode.formatted("NORMAL")).value(1))
+			.andExpect(jsonPath(mode.formatted("SELF_MENTORED")).value(2))
+			.andExpect(jsonPath(milestones.formatted("RETURNED") + ".value").value(1))
+			.andExpect(jsonPath(milestones.formatted("RETURNS") + ".value").value(2))
+			.andExpect(jsonPath(milestones.formatted("LATE") + ".value").value(1))
+			.andExpect(jsonPath(milestones.formatted("AVERAGE_DAYS_LATE") + ".value").value(30))
+			.andExpect(jsonPath(milestones.formatted("AVERAGE_DAYS_LATE") + ".unit").value("DAYS_TENTHS"));
 	}
 
 	@Test

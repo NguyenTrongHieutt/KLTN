@@ -363,6 +363,33 @@ class PortfolioIT extends IntegrationTest {
 		assertThat(entry.productName()).isEqualTo("Sổ đặt bàn");
 		assertThat(this.reputation.portfolio(this.lan)).isEmpty();
 		assertThat(this.reputation.newcomer(this.lan)).isTrue();
+
+		// AD-47 exception 10 (FR-51, R18, R52): the public profile shows the Job apart for its Customer, never as a Job
+		// they mentored, and in the member's history as Crew member, with the tag on its entry.
+		this.mvc.perform(get("/api/v1/users/" + TestPeople.login(this.jdbc, this.lan) + "/reputation")
+			.with(as(this.vy, Role.STUDENT)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.selfMentoredJobs").value(1))
+			.andExpect(jsonPath("$.mentor.jobs").value(0))
+			.andExpect(jsonPath("$.mentor.selfMentoredJobs").value(0))
+			.andExpect(jsonPath("$.mentor.portfolio.length()").value(0))
+			.andExpect(jsonPath("$.crew.jobs").value(0))
+			.andExpect(jsonPath("$.newcomer").value(true));
+		this.mvc.perform(get("/api/v1/users/" + TestPeople.login(this.jdbc, this.vy) + "/reputation")
+			.with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.selfMentoredJobs").value(0))
+			.andExpect(jsonPath("$.crew.jobs").value(1))
+			.andExpect(jsonPath("$.crew.selfMentoredJobs").value(1))
+			.andExpect(jsonPath("$.crew.jobTypes[0].count").value(1))
+			.andExpect(jsonPath("$.crew.jobTypes[0].selfMentored").value(1))
+			.andExpect(jsonPath("$.crew.portfolio[0].selfMentored").value(true));
+		this.mvc.perform(get("/api/v1/reputation/histories").param("username", TestPeople.login(this.jdbc, this.vy))
+			.with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$[0].crew.jobs").value(1))
+			.andExpect(jsonPath("$[0].crew.selfMentoredJobs").value(1))
+			.andExpect(jsonPath("$[0].mentor.selfMentoredJobs").value(0));
 	}
 
 	/** With nobody active during the accepted work there is no entry, so no summary to write. */

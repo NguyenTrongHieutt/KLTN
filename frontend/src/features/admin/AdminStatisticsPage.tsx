@@ -17,25 +17,33 @@ function keyLabel(group: string, key: string): string {
   return label === path ? key : label
 }
 
-/** A count as it is; a rate as "75,5 %"; an average as "4,5" (both sent in tenths). */
+/** A count as it is; a rate as "75,5 %"; an average as "4,5"; days as "3,2 ngày" (all three sent in tenths). */
 function formatted(statistic: Statistic): string {
+  const oneDecimal = (statistic.value / 10).toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   switch (statistic.unit) {
     case 'PERCENT_TENTHS':
-      return `${(statistic.value / 10).toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`
+      return `${oneDecimal} %`
     case 'AVERAGE_TENTHS':
-      return (statistic.value / 10).toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+      return oneDecimal
+    case 'DAYS_TENTHS':
+      return t('screen.admin.statistics.days', { n: oneDecimal })
     default:
       return statistic.value.toLocaleString('vi-VN')
   }
 }
 
-/** A bar's share of its track: counts against the group's largest count, rates out of 100 %, averages out of 5. */
-function width(statistic: Statistic, maxCount: number): number {
+/**
+ * A bar's share of its track: counts against the group's largest count, rates out of 100 %, averages out of 5. Days
+ * have no natural maximum (a count of days is not a share of anything), so they get no bar, only their figure.
+ */
+function width(statistic: Statistic, maxCount: number): number | undefined {
   switch (statistic.unit) {
     case 'PERCENT_TENTHS':
       return Math.min(100, statistic.value / 10)
     case 'AVERAGE_TENTHS':
       return Math.min(100, (statistic.value / 50) * 100)
+    case 'DAYS_TENTHS':
+      return undefined
     default:
       return (statistic.value / maxCount) * 100
   }
@@ -44,8 +52,8 @@ function width(statistic: Statistic, maxCount: number): number {
 /**
  * ADM-9 (`/quan-tri/thong-ke`, FR-62, FR-35, FR-78, SM-9, SM-C2, UX-DR2, UX-DR46, UX-DR69): each group of
  * figures as a list of rows with a plain bar, so it reads as cards on a phone; no chart library and no names.
- * Counts, rates (completion, on time, first-pass approvals, acceptance shares), and averages (Ratings, private
- * feedback) each read in their unit. The private-feedback figures (about Mentors, and apart from them about Customers
+ * Counts, rates (completion, on time, first-pass approvals, acceptance shares), averages (Ratings, private
+ * feedback), and days (the average lateness of a first handover, with no bar) each read in their unit. The private-feedback figures (about Mentors, and apart from them about Customers
  * who led their own Jobs) appear only once they cover at least 5 feedbacks across 3 people each; a rate without anything to count is left out.
  */
 export function AdminStatisticsPage() {
@@ -86,22 +94,25 @@ export function AdminStatisticsPage() {
                     </p>
                   ) : (
                     <dl className="flex flex-col gap-2">
-                      {group.counts.map((count) => (
-                        <div key={count.key} className="flex flex-col gap-1">
-                          <div className="flex items-baseline justify-between gap-3">
-                            <dt>{keyLabel(group.group, count.key)}</dt>
-                            <dd className="font-semibold tabular-nums">{formatted(count)}</dd>
-                          </div>
-                          {!(feedback && count.unit === 'COUNT') && (
-                            <div aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                              <div
-                                className={count.unit === 'COUNT' ? 'h-full rounded-full bg-primary' : 'h-full rounded-full bg-success'}
-                                style={{ width: `${Math.round(width(count, max))}%` }}
-                              />
+                      {group.counts.map((count) => {
+                        const share = feedback && count.unit === 'COUNT' ? undefined : width(count, max)
+                        return (
+                          <div key={count.key} className="flex flex-col gap-1">
+                            <div className="flex items-baseline justify-between gap-3">
+                              <dt>{keyLabel(group.group, count.key)}</dt>
+                              <dd className="font-semibold tabular-nums">{formatted(count)}</dd>
                             </div>
-                          )}
-                        </div>
-                      ))}
+                            {share !== undefined && (
+                              <div aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                                <div
+                                  className={count.unit === 'COUNT' ? 'h-full rounded-full bg-primary' : 'h-full rounded-full bg-success'}
+                                  style={{ width: `${Math.round(share)}%` }}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
                     </dl>
                   )}
                 </Card>

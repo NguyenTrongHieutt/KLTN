@@ -30,7 +30,8 @@ import vn.vibefix.shared.PersonalDataSection;
 
 /**
  * {@code job}'s part in exports, erasure, and Product deletion (AD-24): the Customer's Jobs, the External
- * Access identifiers a Mentor or a Crew member entered (FR-66), the Crew recruitments a Mentor set, with their note
+ * Access identifiers a Mentor or a Crew member entered (FR-66), the Crew recruitments a Mentor (or a Customer who
+ * mentors their own Job) set, with their note
  * to applicants (Story 21.4), the reasons a member gave when leaving (Story 21.6), and the Agreement version a picked
  * applicant or a member last opened (Story 25.1b), which erasure and the retention run delete. Erasure and Product deletion delete
  * the Jobs and their screenshot files, and erasure deletes the person's identifiers and clears those reasons; a running
@@ -91,7 +92,7 @@ class JobPersonalData implements PersonalDataParticipant, GitHubLinkParticipant 
 	public Optional<PersonalDataSection> export(UUID accountId) {
 		List<Map<String, Object>> jobs = this.jdbc.sql("""
 				SELECT title, state, problem, expected, app_users, done_check, array_to_string(job_types, ',') AS types,
-				       array_to_string(skill_names, ', ') AS skills, budget, deadline, created_at, updated_at
+				       array_to_string(skill_names, ', ') AS skills, budget, deadline, created_at, updated_at, self_mentored
 				FROM job.job WHERE customer_account_id = :id AND product_deleted_at IS NULL ORDER BY created_at, id
 				""").param("id", accountId).query((rs, n) -> {
 			Map<String, Object> job = new LinkedHashMap<>();
@@ -107,6 +108,9 @@ class JobPersonalData implements PersonalDataParticipant, GitHubLinkParticipant 
 			job.put("deadline", rs.getDate("deadline") == null ? null : rs.getDate("deadline").toString());
 			job.put("createdAt", rs.getTimestamp("created_at").toInstant().toString());
 			job.put("updatedAt", rs.getTimestamp("updated_at").toInstant().toString());
+			// AD-47 exception 10 (B-19): a Job its Customer leads is listed here once, marked, and never a second time
+			// as a Job they mentored. What they wrote while leading it (the Crew recruitment) stays in its own section.
+			job.put("selfMentored", rs.getBoolean("self_mentored"));
 			return job;
 		}).list();
 		List<Map<String, Object>> identifiers = this.jdbc.sql("""
