@@ -253,12 +253,8 @@ class AccountAdministrationIT extends IntegrationTest {
 		Administrator ha = AdministratorTestSupport.create(this.context, "ha.phuong@vibefix.test", "Hà Phương");
 		UUID lan = IdentityTestSupport.insertGoogleAccount(this.jdbc, "google-lan", "3.1");
 		UUID job = window(lan);
-		this.jdbc.sql("UPDATE reputation.rating_window SET self_mentored = TRUE, customer_account_id = :lan WHERE job_id = :job")
-			.param("job", job).param("lan", lan).update();
-		feedback(job, lan, UUID.randomUUID(), 2, "Hay đổi yêu cầu");
-		feedback(job, lan, UUID.randomUUID(), 1, null);
-		this.jdbc.sql("UPDATE reputation.private_feedback SET subject_role = 'CUSTOMER' WHERE job_id = :job")
-			.param("job", job).update();
+		customerFeedback(job, lan, 2, "Hay đổi yêu cầu");
+		customerFeedback(job, lan, 1, null);
 
 		this.mvc.perform(get("/api/v1/admin/users/" + lan).with(admin(ha))).andExpect(status().isOk())
 			.andExpect(jsonPath("$.feedback").doesNotExist())
@@ -269,9 +265,7 @@ class AccountAdministrationIT extends IntegrationTest {
 			.andExpect(jsonPath("$.lowFeedback.count").value(0))
 			.andExpect(jsonPath("$.lowCustomerFeedback.count").value(0));
 
-		feedback(job, lan, UUID.randomUUID(), 2, "Trả lời chậm");
-		this.jdbc.sql("UPDATE reputation.private_feedback SET subject_role = 'CUSTOMER' WHERE job_id = :job")
-			.param("job", job).update();
+		customerFeedback(job, lan, 2, "Trả lời chậm");
 		// The same person as a Mentor of another Job: one good feedback, which the Customer's figure never takes in.
 		feedback(window(lan), lan, UUID.randomUUID(), 5, "Tận tình");
 		this.mvc.perform(get("/api/v1/admin/overview").with(admin(ha)))
@@ -286,6 +280,24 @@ class AccountAdministrationIT extends IntegrationTest {
 			.andExpect(jsonPath("$.feedback.count").value(1))
 			.andExpect(jsonPath("$.feedback.comments[0]").value("Tận tình"))
 			.andExpect(jsonPath("$.customerFeedback.count").value(3));
+	}
+
+	/** A member's private feedback about the Customer who led their own Self-mentored Job (R60). */
+	private void customerFeedback(UUID job, UUID customer, int stars, String comment) {
+		this.jdbc.sql("""
+				INSERT INTO reputation.private_feedback (id, job_id, mentor_account_id, student_account_id, stars, comment,
+				    created_at, delete_after, subject_role)
+				VALUES (:id, :job, :customer, :student, :stars, :comment, :now, :later, 'CUSTOMER')
+				""")
+			.param("id", UUID.randomUUID())
+			.param("job", job)
+			.param("customer", customer)
+			.param("student", UUID.randomUUID())
+			.param("stars", stars)
+			.param("comment", comment)
+			.param("now", Timestamp.from(this.clock.instant()))
+			.param("later", Timestamp.from(this.clock.instant().plus(Duration.ofDays(730))))
+			.update();
 	}
 
 	private UUID window(UUID mentor) {

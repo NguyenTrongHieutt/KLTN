@@ -57,6 +57,9 @@ import vn.vibefix.support.TestPeople;
  * {@link MatrixCaller#ADMIN_DISPUTE_GRANT} took it. As on the crew Job, the Ratings are published whatever the Job's
  * state: the active member's Team Issue waits for the Customer's answer, and {@link MatrixCaller#ADMIN_TEAM_ISSUE_GRANT}
  * took another member's escalated one. The Customer's due-date Change Request is open.
+ * The Customer's Closed Job has its Rating Window open and a member's private feedback about the Customer
+ * ({@code selfJob=closed}, {@link #closed}), and their Assessment Job holds the follow-up they drafted
+ * ({@code {selfFollowUpId}}, {@link #assessment}; Story 25.8).
  * The released Milestone's split is out for confirmation and a third Milestone's is held by an open Split Resolution,
  * which {@link MatrixCaller#ADMIN_SPLIT_RESOLUTION_GRANT} took with its grant (Story 25.6, {@link #splits}). The world's
  * own canaries are the {@code SM_*} ones ({@code authz/canaries.csv}).
@@ -223,6 +226,91 @@ public class SelfMentoredFixture implements MatrixFixture {
 			.update();
 		put(world, "stalledBoardId", stalled);
 		asking(world);
+		closed(world);
+		put(world, "followUpId", assessment());
+	}
+
+	/**
+	 * Story 25.8 (AD-47 exception 8, R18, R60, AD-20's Closed Job): the Customer's Closed Job, on a Product of its own,
+	 * with its Rating Window open ({@code selfJob=closed}). The first Job's active member ({@code {selfMemberId}}, whom
+	 * the Customer rates), its former member and the member of its split were on this Crew, and the last gave their
+	 * private feedback about the Customer already: {@code SM_PRIVATE_FEEDBACK}, which only an Administrator reads.
+	 */
+	private void closed(MatrixWorld world) {
+		UUID product = JobContent.product(this.jdbc, this.customer, "Sản phẩm đã xong");
+		UUID closed = job(product, "Việc tự hướng dẫn đã đóng", "ACTIVE");
+		Instant ended = MutableClock.DEFAULT_INSTANT.minus(Duration.ofDays(2));
+		this.jdbc.sql("UPDATE job.job SET state = 'CLOSED', closing_at = :at, closed_at = :at WHERE id = :id")
+			.param("at", Timestamp.from(ended))
+			.param("id", closed)
+			.update();
+		Instant began = SIGNED.minus(Duration.ofDays(20));
+		JobContent.crewRow(this.jdbc, closed, this.active, "JOB_ENDED", ended, began);
+		JobContent.crewRow(this.jdbc, closed, this.former, "LEFT", ended.minus(Duration.ofDays(5)), began);
+		JobContent.crewRow(this.jdbc, closed, this.activeParty, "JOB_ENDED", ended, began);
+		this.jdbc.sql("""
+				INSERT INTO reputation.rating_window (job_id, product_id, customer_account_id, mentor_account_id, job_title,
+				    opened_at, ends_at, self_mentored)
+				VALUES (:job, :product, :customer, :customer, 'Việc tự hướng dẫn đã đóng', :opened, :ends, TRUE)
+				""").param("job", closed).param("product", product).param("customer", this.customer)
+			.param("opened", Timestamp.from(ended))
+			.param("ends", Timestamp.from(ended.plus(Duration.ofDays(14))))
+			.update();
+		this.jdbc.sql("""
+				INSERT INTO reputation.private_feedback (id, job_id, mentor_account_id, student_account_id, stars, comment,
+				    created_at, delete_after, subject_role)
+				VALUES (:id, :job, :customer, :member, 2, :comment, :at, :after, 'CUSTOMER')
+				""")
+			.param("id", UUID.randomUUID())
+			.param("job", closed)
+			.param("customer", this.customer)
+			.param("member", this.activeParty)
+			.param("comment", value("SM_PRIVATE_FEEDBACK"))
+			.param("at", Timestamp.from(WRITTEN))
+			.param("after", Timestamp.from(ended.plus(Duration.ofDays(744))))
+			.update();
+		put(world, "closedBoardId", closed);
+		put(world, "memberId", this.active);
+	}
+
+	/**
+	 * Story 25.8 (FR-11, AD-47 exception 3, B-11): the Customer's Self-mentored Assessment Job, on a Product of its own,
+	 * whose handover a member made and the Customer accepted, so that the Customer drafts its follow-up Jobs on the
+	 * Mentor's commands. Returns the drafted follow-up's ID, which no other Job of the mode world can hold.
+	 */
+	private UUID assessment() {
+		UUID product = JobContent.product(this.jdbc, this.customer, "Sản phẩm đánh giá tự hướng dẫn");
+		UUID job = job(product, "Đánh giá ứng dụng tự hướng dẫn", "ACTIVE");
+		this.jdbc.sql("UPDATE job.job SET job_types = ARRAY['ASSESSMENT'] WHERE id = :id").param("id", job).update();
+		UUID member = JobContent.member(this.jdbc, "Thành viên đánh giá (tự hướng dẫn)");
+		JobContent.crewRow(this.jdbc, job, member, "ACTIVE", null);
+		UUID handover = UUID.randomUUID();
+		this.jdbc.sql("""
+				INSERT INTO delivery.handover (id, job_id, product_id, milestone_id, milestone_number, milestone_title, round,
+				    mentor_account_id, status, job_version, transition_id, check_by, created_at, decided_at, decided_by)
+				VALUES (:id, :job, :product, :milestone, 1, 'Báo cáo đánh giá', 1, :member, 'ACCEPTED', 3, :transition, :at, :at,
+				    :decided, :customer)
+				""")
+			.param("id", handover)
+			.param("job", job)
+			.param("product", product)
+			.param("milestone", UUID.randomUUID())
+			.param("member", member)
+			.param("transition", UUID.randomUUID())
+			.param("at", Timestamp.from(ACCEPTED.minus(Duration.ofDays(1))))
+			.param("decided", Timestamp.from(ACCEPTED))
+			.param("customer", this.customer)
+			.update();
+		UUID followUp = UUID.randomUUID();
+		this.jdbc.sql("""
+				INSERT INTO delivery.follow_up (id, job_id, product_id, handover_id, recommendation_text, title, job_types,
+				    skill_ids, scope, criteria, effort_days, status, mentor_account_id, created_at, updated_at)
+				VALUES (:id, :job, :product, :handover, 'Đề xuất số 1: sửa lỗi đặt trùng bàn', 'Sửa lỗi đặt trùng bàn',
+				    ARRAY['BUG_FIX'], '{}', 'Sửa lỗi hai khách đặt trùng bàn.', ARRAY['Hai khách không đặt trùng bàn'], 5,
+				    'DRAFTING', :customer, :at, :at)
+				""").param("id", followUp).param("job", job).param("product", product).param("handover", handover)
+			.param("customer", this.customer).param("at", Timestamp.from(WRITTEN)).update();
+		return followUp;
 	}
 
 	/**
