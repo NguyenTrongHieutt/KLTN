@@ -85,11 +85,17 @@ class ChangeRequestController {
 	/**
 	 * @param status {@code OPEN}, {@code AWAITING_TOP_UP}, {@code APPLIED}, {@code LAPSED}, or {@code WITHDRAWN}
 	 * @param topUpVnd the difference the Customer pays before a raised Held price takes effect (Story 14.2)
+	 * @param answerBy in a Self-mentored Job, when a request the members answer lapses (R57); else {@code null}
+	 * @param asked the members who were asked and still count, while such a request is open; else {@code null}
+	 * @param agreed how many of them agreed
+	 * @param mayAnswer the reader is such a member and has not answered
+	 * @param myAnswer the reader's own answer, {@code AGREED} or {@code REFUSED}
 	 */
 	record ChangeRequestView(UUID id, String proposer, boolean mine, @Nullable String description, @Nullable String impact,
 			List<ChangeItemView> items, String status, @Nullable Instant customerApprovedAt,
 			@Nullable Instant mentorConfirmedAt, @Nullable Integer agreementVersionNo, Instant createdAt,
-			@Nullable Instant closedAt, ChangeSetView changes, @Nullable Long topUpVnd) {
+			@Nullable Instant closedAt, ChangeSetView changes, @Nullable Long topUpVnd, @Nullable Instant answerBy,
+			@Nullable Integer asked, @Nullable Integer agreed, boolean mayAnswer, @Nullable String myAnswer) {
 	}
 
 	/**
@@ -104,10 +110,13 @@ class ChangeRequestController {
 	 * @param version the Job version the next approval or confirmation names
 	 * @param canPropose a confirmed Agreement, a running Job, and no open request
 	 * @param scope the confirmed Agreement's scope, which the full form edits
+	 * @param audience {@code CUSTOMER}, {@code MENTOR}, or {@code CREW} for a member of a Self-mentored Job
+	 * @param selfMentored the Customer is the Mentor (AD-47): a later due date takes effect at once, and the members
+	 * answer any other change
 	 */
 	record ChangeRequestsView(UUID jobId, String audience, long version, boolean canPropose,
 			@Nullable ChangeRequestView open, List<ChangeRequestView> history, List<ChangeMilestoneView> milestones,
-			@Nullable String scope) {
+			@Nullable String scope, boolean selfMentored) {
 	}
 
 	record ChangeDueDate(@NotNull UUID milestoneId, @NotNull LocalDate newDueOn) {
@@ -146,6 +155,9 @@ class ChangeRequestController {
 	}
 
 	record ChangeVersionRequest(@NotNull Long version) {
+	}
+
+	record ChangeAnswerRequest(@NotNull Boolean agree) {
 	}
 
 	record VersionMilestoneView(UUID id, String title, @Nullable LocalDate dueOn, @Nullable Long priceVnd,
@@ -187,9 +199,10 @@ class ChangeRequestController {
 		this.callers = callers;
 	}
 
+	/** The Job's Change Requests: its two sides, and in a Self-mentored Job its active members, who answer them. */
 	@GetMapping("/api/v1/boards/{boardId}/change-requests")
 	ChangeRequestsView changeRequests(@PathVariable("boardId") UUID jobId) {
-		return view(party(jobId));
+		return view(reader(jobId));
 	}
 
 	@PostMapping("/api/v1/boards/{boardId}/change-requests")
@@ -256,6 +269,21 @@ class ChangeRequestController {
 		return view(party(viewer.job().id()));
 	}
 
+	/**
+	 * A member of a Self-mentored Job agrees to the Customer's request or refuses it (AD-47 exception 3, R56). The
+	 * address does not exist in a normal Job.
+	 */
+	@PostMapping("/api/v1/change-requests/{changeRequestId}/answer")
+	ChangeRequestsView answer(@PathVariable("changeRequestId") UUID requestId, @Valid @RequestBody ChangeAnswerRequest body) {
+		ChangeRequest request = this.requests.find(requestId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+		Viewer viewer = reader(request.jobId());
+		if (!viewer.job().selfMentored()) {
+			throw new ApiException(ErrorCode.NOT_FOUND);
+		}
+		this.requests.answer(requestId, viewer.accountId(), body.agree());
+		return view(reader(request.jobId()));
+	}
+
 	/** The proposer withdraws it. */
 	@PostMapping("/api/v1/change-requests/{changeRequestId}/withdraw")
 	ChangeRequestsView withdraw(@PathVariable("changeRequestId") UUID requestId) {
@@ -297,9 +325,25 @@ class ChangeRequestController {
 		return viewer;
 	}
 
+	/** A side of the Job, or in a Self-mentored Job an active member, who reads its requests and answers them. */
+	private Viewer reader(UUID jobId) {
+		Viewer viewer = viewer(jobId, this.callers.get(), true);
+		if (viewer.party() == null && !viewer.job().selfMentored()) {
+			throw new ApiException(ErrorCode.NOT_FOUND);
+		}
+		return viewer;
+	}
+
+	/**
+	 * The one side a step of a normal Job's request belongs to. A Self-mentored Job has no such step (AD-47 exception
+	 * 3): its proposer is both sides and its members answer, so the address does not exist there.
+	 */
 	private Viewer only(UUID requestId, Party party, JobReason reason) {
 		ChangeRequest request = this.requests.find(requestId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		Viewer viewer = party(request.jobId());
+		if (viewer.job().selfMentored()) {
+			throw new ApiException(ErrorCode.NOT_FOUND);
+		}
 		if (viewer.party() != party) {
 			throw new ApiException(ErrorCode.FORBIDDEN, reason);
 		}
@@ -334,7 +378,8 @@ class ChangeRequestController {
 		UUID jobId = viewer.job().id();
 		ChangeRequest open = this.requests.open(jobId).orElse(null);
 		Confirmed confirmed = this.reviews.confirmed(jobId).orElse(null);
-		boolean canPropose = open == null && confirmed != null && ChangeRequests.RUNNING.contains(viewer.job().state());
+		boolean canPropose = viewer.party() != null && open == null && confirmed != null
+				&& ChangeRequests.RUNNING.contains(viewer.job().state());
 		Map<UUID, Agreements.Milestone> content = new HashMap<>();
 		if (confirmed != null) {
 			confirmed.content().milestones().forEach(milestone -> content.put(milestone.id(), milestone));
@@ -358,7 +403,7 @@ class ChangeRequestController {
 			.toList();
 		return new ChangeRequestsView(jobId, viewer.party() == null ? "CREW" : viewer.party().name(), viewer.job().version(),
 				canPropose, open == null ? null : view(open, viewer), history, milestones,
-				confirmed == null ? null : confirmed.content().scope());
+				confirmed == null ? null : confirmed.content().scope(), viewer.job().selfMentored());
 	}
 
 	/** The Agreement a request was made against: the version before the one it wrote, else the current one. */
@@ -434,10 +479,14 @@ class ChangeRequestController {
 			.map((Item item) -> new ChangeItemView(item.milestoneId(), item.number(), item.title(), item.oldDueOn(),
 					item.newDueOn()))
 			.toList();
+		// The members' answers, while a Self-mentored Job's request waits for them.
+		ProposalAnswers.Tally tally = "OPEN".equals(request.status()) ? this.requests.tally(viewer.job(), request) : null;
 		return new ChangeRequestView(request.id(), request.proposer().name(), request.proposer() == viewer.party(),
 				request.description(), request.impact(), items, request.status(), request.customerApprovedAt(),
 				request.mentorConfirmedAt(), request.agreementVersionNo(), request.createdAt(), request.closedAt(),
-				changes(request), request.topUpVnd());
+				changes(request), request.topUpVnd(), request.answerBy(), tally == null ? null : tally.asked(),
+				tally == null ? null : tally.agreed(), this.requests.mayAnswer(viewer.job(), request, viewer.accountId()),
+				viewer.job().selfMentored() ? this.requests.answerOf(request, viewer.accountId()) : null);
 	}
 
 }

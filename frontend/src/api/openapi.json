@@ -2155,7 +2155,7 @@
     },
     "/api/v1/boards/{boardId}/cancellation/answer" : {
       "post" : {
-        "operationId" : "answer_1",
+        "operationId" : "answer_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "boardId",
@@ -3319,7 +3319,7 @@
     },
     "/api/v1/boards/{boardId}/team-issues/{teamIssueId}/answer" : {
       "post" : {
-        "operationId" : "answer",
+        "operationId" : "answer_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "boardId",
@@ -3386,6 +3386,43 @@
           }
         },
         "tags" : [ "catalog-controller" ]
+      }
+    },
+    "/api/v1/change-requests/{changeRequestId}/answer" : {
+      "post" : {
+        "operationId" : "answer",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "changeRequestId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeAnswerRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChangeRequestsView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "change-request-controller" ]
       }
     },
     "/api/v1/change-requests/{changeRequestId}/approve" : {
@@ -10315,6 +10352,15 @@
         },
         "required" : [ "categories" ]
       },
+      "ChangeAnswerRequest" : {
+        "type" : "object",
+        "properties" : {
+          "agree" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "agree" ]
+      },
       "ChangeCriterionView" : {
         "type" : "object",
         "properties" : {
@@ -10498,7 +10544,19 @@
       "ChangeRequestView" : {
         "type" : "object",
         "properties" : {
+          "agreed" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "agreementVersionNo" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "answerBy" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "asked" : {
             "type" : "integer",
             "format" : "int32"
           },
@@ -10533,12 +10591,18 @@
               "$ref" : "#/components/schemas/ChangeItemView"
             }
           },
+          "mayAnswer" : {
+            "type" : "boolean"
+          },
           "mentorConfirmedAt" : {
             "type" : "string",
             "format" : "date-time"
           },
           "mine" : {
             "type" : "boolean"
+          },
+          "myAnswer" : {
+            "type" : "string"
           },
           "proposer" : {
             "type" : "string"
@@ -10551,7 +10615,7 @@
             "format" : "int64"
           }
         },
-        "required" : [ "changes", "createdAt", "id", "items", "mine", "proposer", "status" ]
+        "required" : [ "changes", "createdAt", "id", "items", "mayAnswer", "mine", "proposer", "status" ]
       },
       "ChangeRequestsView" : {
         "type" : "object",
@@ -10584,12 +10648,15 @@
           "scope" : {
             "type" : "string"
           },
+          "selfMentored" : {
+            "type" : "boolean"
+          },
           "version" : {
             "type" : "integer",
             "format" : "int64"
           }
         },
-        "required" : [ "audience", "canPropose", "history", "jobId", "milestones", "version" ]
+        "required" : [ "audience", "canPropose", "history", "jobId", "milestones", "selfMentored", "version" ]
       },
       "ChangeSetView" : {
         "type" : "object",

@@ -42,7 +42,8 @@ import vn.vibefix.timers.Deadlines;
 class PausableHandlersIT extends IntegrationTest {
 
 	private static final List<String> KINDS = List.of("delivery.auto_acceptance", "delivery.acceptance_reminder",
-			"job.agreement_deadline", "job.starting_deadline", "job.cancellation_answer", "job.closure_answer",
+			"job.agreement_deadline", "job.starting_deadline", "job.cancellation_answer", "job.change_request_answer",
+			"job.closure_answer",
 			"job.closure_auto_confirm", "job.milestone_due_soon", "job.milestone_overdue", "job.milestone_unfunded",
 			"repo.final_merge_deadline", "repo.receive_code_reminder");
 

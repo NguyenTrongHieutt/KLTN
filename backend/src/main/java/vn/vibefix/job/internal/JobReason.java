@@ -171,6 +171,13 @@ enum JobReason {
 	/** A member answers a proposal once (AD-47, B-04). */
 	PROPOSAL_ANSWERED,
 
+	/**
+	 * A Change Request of a Self-mentored Job that needs the members' agreement, with no member who counts to ask and a
+	 * Held Milestone a member who left has a claim on (AD-47 exception 3, R49, R56): nobody's agreement is taken by
+	 * default.
+	 */
+	NO_MEMBER_TO_ASK,
+
 	/** J10 cancels a Job without Accepted work; one with Accepted work goes through Closing (FR-40). */
 	HAS_ACCEPTED_WORK,
 
