@@ -176,7 +176,7 @@ class TeamIssueController {
 				.stream()
 				.filter(issue -> account.equals(issue.raiserId()))
 				.map(issue -> view(issue, account, Map.of()))
-				.toList());
+				.toList(), this.issues.selfMentored(jobId));
 		}
 		throw new ApiException(ErrorCode.NOT_FOUND);
 	}
