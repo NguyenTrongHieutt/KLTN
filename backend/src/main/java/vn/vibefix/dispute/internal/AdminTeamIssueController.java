@@ -24,7 +24,6 @@ import jakarta.validation.constraints.Size;
 import vn.vibefix.dispute.internal.TeamIssueDecisions.Decision;
 import vn.vibefix.dispute.internal.TeamIssueDecisions.Recorded;
 import vn.vibefix.dispute.internal.TeamIssues.TeamIssue;
-import vn.vibefix.identity.MentorDirectory;
 import vn.vibefix.identity.PersonDirectory;
 import vn.vibefix.job.JobPosts;
 import vn.vibefix.reputation.CrewRatings;
@@ -75,20 +74,17 @@ class AdminTeamIssueController {
 
 	private final PersonDirectory people;
 
-	private final MentorDirectory mentors;
-
 	private final JdbcClient jdbc;
 
 	private final CurrentCaller callers;
 
 	AdminTeamIssueController(TeamIssues issues, TeamIssueDecisions decisions, CrewRatings ratings, JobPosts posts,
-			PersonDirectory people, MentorDirectory mentors, JdbcClient jdbc, CurrentCaller callers) {
+			PersonDirectory people, JdbcClient jdbc, CurrentCaller callers) {
 		this.issues = issues;
 		this.decisions = decisions;
 		this.ratings = ratings;
 		this.posts = posts;
 		this.people = people;
-		this.mentors = mentors;
 		this.jdbc = jdbc;
 		this.callers = callers;
 	}
@@ -157,11 +153,9 @@ class AdminTeamIssueController {
 			.findFirst()
 			.map(PersonDirectory.PersonCard::shownName)
 			.orElse(null);
-		String mentor = issue.mentorId() == null ? null : this.mentors.cards(List.of(issue.mentorId()))
-			.stream()
-			.findFirst()
-			.map(MentorDirectory.MentorCard::displayName)
-			.orElse(null);
+		// The one who rated: the Mentor, or the Customer who led a Self-mentored Job (TeamIssues.raterName).
+		String rater = issue.mentorId() == null ? "" : this.issues.raterName(issue.jobId(), issue.mentorId());
+		String mentor = rater.isEmpty() ? null : rater;
 		return new AdminTeamIssueDetail(issue.id(), issue.jobId(), title(issue.jobId()), raiser, mentor, issue.reason(),
 				issue.phase().name(), issue.raisedAt(), issue.escalatedAt(),
 				issue.answerKind() == null ? null : issue.answerKind().name(), assignee != null, mine, rating,

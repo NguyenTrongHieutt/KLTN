@@ -38,6 +38,7 @@ export function AdminOverviewPage() {
   const failed = overview.data?.failedOperations
   const stalled = overview.data?.stalledEvents
   const lowFeedback = overview.data?.lowFeedback
+  const lowCustomerFeedback = overview.data?.lowCustomerFeedback
 
   return (
     <div className="flex flex-col gap-6 px-gutter-mobile py-section-gap md:px-gutter-desktop">
@@ -68,6 +69,16 @@ export function AdminOverviewPage() {
               <p className="text-caption text-muted-foreground">{t('screen.admin.overview.lowFeedback')}</p>
               <p className={cn('text-h1', lowFeedback.count > 0 && 'text-warning')}>{lowFeedback.count}</p>
               <p className="text-caption text-muted-foreground">{t('screen.admin.overview.lowFeedbackNote')}</p>
+            </Link>
+          )}
+          {lowCustomerFeedback && (
+            <Link
+              to="/quan-tri/nguoi-dung?status=LOW_CUSTOMER_FEEDBACK"
+              className={tile}
+            >
+              <p className="text-caption text-muted-foreground">{t('screen.admin.overview.lowCustomerFeedback')}</p>
+              <p className={cn('text-h1', lowCustomerFeedback.count > 0 && 'text-warning')}>{lowCustomerFeedback.count}</p>
+              <p className="text-caption text-muted-foreground">{t('screen.admin.overview.lowCustomerFeedbackNote')}</p>
             </Link>
           )}
           {overview.data?.teamIssues && (

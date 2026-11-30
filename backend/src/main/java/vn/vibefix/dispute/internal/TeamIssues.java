@@ -23,8 +23,10 @@ import vn.vibefix.audit.AuditActor;
 import vn.vibefix.audit.AuditEntry;
 import vn.vibefix.audit.AuditLog;
 import vn.vibefix.audit.AuditObject;
+import vn.vibefix.identity.CustomerNames;
 import vn.vibefix.identity.MentorDirectory;
 import vn.vibefix.identity.PersonDirectory;
+import vn.vibefix.job.JobPosts;
 import vn.vibefix.job.JobRules;
 import vn.vibefix.job.MilestoneFunding;
 import vn.vibefix.job.MilestoneFunding.FundingJob;
@@ -95,8 +97,13 @@ class TeamIssues {
 			@Nullable Instant endedAt) {
 	}
 
-	/** The Team Issue panel of one Job. */
-	record JobPanel(UUID jobId, String title, String mentorName, List<RatingOption> ratings, List<TeamIssue> issues) {
+	/**
+	 * The Team Issue panel of one Job.
+	 * @param mentorName the one who rated the members and answers their issues ({@link TeamIssues#raterName})
+	 * @param selfMentored that person is the Job's Customer (AD-47), so the Customer reads the issue
+	 */
+	record JobPanel(UUID jobId, String title, String mentorName, List<RatingOption> ratings, List<TeamIssue> issues,
+			boolean selfMentored) {
 	}
 
 	private final JdbcClient jdbc;
@@ -125,9 +132,15 @@ class TeamIssues {
 
 	private final Clock clock;
 
+	private final JobPosts posts;
+
+	private final CustomerNames customers;
+
 	TeamIssues(JdbcClient jdbc, TeamIssueLocks locks, MilestoneFunding funding, JobRules rules, CrewRatings ratings,
 			MentorDirectory mentors, PersonDirectory people, Deadlines deadlines, Notifications notifications, Todos todos,
-			AuditLog auditLog, IdGenerator ids, Clock clock) {
+			AuditLog auditLog, IdGenerator ids, Clock clock, JobPosts posts, CustomerNames customers) {
+		this.posts = posts;
+		this.customers = customers;
 		this.jdbc = jdbc;
 		this.locks = locks;
 		this.funding = funding;
@@ -184,14 +197,32 @@ class TeamIssues {
 			if (options.isEmpty() && issues.isEmpty()) {
 				continue;
 			}
-			String mentorName = this.mentors.cards(List.of(job.mentorId()))
-				.stream()
-				.findFirst()
-				.map(MentorDirectory.MentorCard::displayName)
-				.orElse("");
-			panels.add(new JobPanel(jobId, job.title(), mentorName, options, issues));
+			panels.add(new JobPanel(jobId, job.title(), raterName(jobId, job.mentorId()), options, issues,
+					selfMentored(jobId)));
 		}
 		return panels;
+	}
+
+	/** The Job's mode (AD-47), read from its published view and never from who its Mentor is. */
+	@Transactional(readOnly = true)
+	boolean selfMentored(UUID jobId) {
+		return this.posts.post(jobId).map(JobPosts.JobPostState::selfMentored).orElse(false);
+	}
+
+	/**
+	 * The name of the one who rated the Job's members: the Mentor or, in a Self-mentored Job, the Customer who led it
+	 * (AD-47 exception 8, Story 25.8), who may have no Mentor profile to be named by.
+	 */
+	@Transactional(readOnly = true)
+	String raterName(UUID jobId, UUID mentorId) {
+		if (selfMentored(jobId)) {
+			return this.customers.displayName(mentorId);
+		}
+		return this.mentors.cards(List.of(mentorId))
+			.stream()
+			.findFirst()
+			.map(MentorDirectory.MentorCard::displayName)
+			.orElse("");
 	}
 
 	/**

@@ -43,6 +43,7 @@ const overview = {
   activeAdministrators: 2,
   disputes: { count: 0 },
   lowFeedback: { count: 1 },
+  lowCustomerFeedback: { count: 0 },
 }
 
 const vy = {
@@ -129,6 +130,7 @@ describe('ADM-2 users (FR-59, FR-78, AD-19)', () => {
       'Đã khóa',
       'Đã xác minh',
       'Đánh giá kín thấp',
+      'Đánh giá kín thấp về khách hàng tự hướng dẫn',
     ])
     // Story 20.3: no role on the account filters the list.
     expect(screen.queryByRole('group', { name: 'Vai trò' })).not.toBeInTheDocument()
@@ -247,6 +249,58 @@ describe('ADM-2 users (FR-59, FR-78, AD-19)', () => {
     await user.type(within(stepUp).getByRole('textbox'), '123456')
     await user.click(within(stepUp).getByRole('button', { name: 'Xác nhận xóa tài khoản' }))
     await waitFor(() => expect(sent).toEqual([{ stepUpCode: '123456' }]))
+  })
+
+  it('reads the feedback about a Customer who led their own Jobs apart from the Mentor feedback', { timeout: 30_000 }, async () => {
+    const asked: string[] = []
+    fakeBackend(administrator, {
+      'GET /api/v1/admin/overview': () => json(overview),
+      'GET /api/v1/admin/users': (request) => {
+        asked.push(new URL(request.url).searchParams.get('status') ?? '')
+        return json({ items: rows, total: 2, page: 0, size: 20 })
+      },
+      'GET /api/v1/admin/users/s1': () =>
+        json({ ...vy, customerFeedback: { average: 2.3, count: 3, comments: ['Khách hay đổi ý'] } }),
+    })
+    renderAt('/quan-tri/nguoi-dung/s1?status=LOW_CUSTOMER_FEEDBACK')
+
+    const block = await screen.findByRole('region', { name: 'Đánh giá kín về khách hàng tự hướng dẫn' })
+    expect(within(block).getByText('Khách hay đổi ý')).toBeInTheDocument()
+    expect(within(block).getByText('Trung bình 2,3 sao trên 3 đánh giá')).toBeInTheDocument()
+    expect(within(block).getByText(/Không gộp với đánh giá khi hướng dẫn/)).toBeInTheDocument()
+    // The Mentor block stays on its own, here empty.
+    const mentorBlock = screen.getByRole('region', { name: 'Đánh giá kín' })
+    expect(within(mentorBlock).getByText('Chưa có đánh giá kín nào về người này khi hướng dẫn.')).toBeInTheDocument()
+    expect(within(mentorBlock).queryByText('Khách hay đổi ý')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Đánh giá kín thấp về khách hàng tự hướng dẫn' })).toHaveAttribute('aria-pressed', 'true')
+    expect(asked).toContain('LOW_CUSTOMER_FEEDBACK')
+  })
+
+  it('shows its own empty state when nobody gave feedback about the person as a Customer', { timeout: 30_000 }, async () => {
+    fakeBackend(administrator, {
+      'GET /api/v1/admin/overview': () => json(overview),
+      'GET /api/v1/admin/users': () => json({ items: rows, total: 2, page: 0, size: 20 }),
+      'GET /api/v1/admin/users/m1': () => json(hung),
+    })
+    renderAt('/quan-tri/nguoi-dung/m1')
+
+    const block = await screen.findByRole('region', { name: 'Đánh giá kín về khách hàng tự hướng dẫn' })
+    expect(within(block).getByText('Chưa có đánh giá kín nào về người này khi họ tự hướng dẫn công việc.')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Đánh giá kín' })).getByText('Hay quát nạt')).toBeInTheDocument()
+  })
+
+  it('links ADM-1 to the list of Customers whose own-Job feedback is low', { timeout: 30_000 }, async () => {
+    fakeBackend(administrator, {
+      'GET /api/v1/admin/overview': () => json({ ...overview, lowCustomerFeedback: { count: 2 } }),
+    })
+    renderAt('/quan-tri')
+
+    const card = await screen.findByRole('link', { name: /Đánh giá kín thấp về khách hàng tự hướng dẫn/ })
+    expect(card).toHaveAttribute('href', '/quan-tri/nguoi-dung?status=LOW_CUSTOMER_FEEDBACK')
+    expect(card).toHaveTextContent('2')
+    // The Mentor card stays beside it, with its own count.
+    const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
+    expect(hrefs).toContain('/quan-tri/nguoi-dung?status=LOW_FEEDBACK')
   })
 })
 

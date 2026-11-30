@@ -432,7 +432,8 @@ class MatrixFilesTest {
 			.containsExactlyInAnyOrder("SM_CREW_NAME", "SM_CREW_EMAIL", "SM_CREW_LINKEDIN", "SM_CREW_CHAT",
 					"SM_CREW_APPLICATION_NOTE", "SM_CREW_APPLICATION_PROOF_CAPTION", "SM_CREW_LEFT_NOTE", "SM_TEAM_ISSUE_ID",
 					"SM_CONTACT_EMAIL", "SM_MEMBER_JOB_CHAT", "SM_MEMBER_JOB_CONTACT", "SM_WORKING_REPOSITORY",
-					"SM_WORKING_REPOSITORY_URL", "SM_INVITATION_URL", "SM_SPLIT_PART", "SM_SPLIT_RESOLUTION_REASON");
+					"SM_WORKING_REPOSITORY_URL", "SM_INVITATION_URL", "SM_SPLIT_PART", "SM_SPLIT_RESOLUTION_REASON",
+					"SM_PRIVATE_FEEDBACK");
 		for (Canaries.Canary canary : canaries) {
 			boolean mode = canary.name().startsWith("SM_");
 			if (mode) {
@@ -466,6 +467,12 @@ class MatrixFilesTest {
 				MatrixCaller.CREW_ACTIVE_PARTY, MatrixCaller.CREW_FORMER_PARTY);
 		assertThat(all.get("SM_SPLIT_RESOLUTION_REASON").visibleTo()).containsExactlyInAnyOrder(MatrixCaller.CUSTOMER_MENTOR,
 				MatrixCaller.CREW_ACTIVE_PARTY, MatrixCaller.CREW_FORMER_PARTY, MatrixCaller.ADMIN_SPLIT_RESOLUTION_GRANT);
+		// Story 25.8 (FR-78, R60): a member's private feedback about the Customer who mentors is an Administrator's to
+		// read, like feedback about a Mentor; neither the Customer nor any member reads it back.
+		assertThat(all.get("SM_PRIVATE_FEEDBACK").visibleTo())
+			.isEqualTo(all.get("PRIVATE_FEEDBACK").visibleTo())
+			.doesNotContain(MatrixCaller.CUSTOMER_MENTOR, MatrixCaller.CREW_ACTIVE, MatrixCaller.CREW_ACTIVE_PARTY,
+					MatrixCaller.CREW_FORMER_PARTY);
 		// The scan of a mode row: a member of the mode world is not the crew Job's member, so the crew Job's Crew Chat is
 		// hidden from them, and a grant holder keeps only what any Administrator reads.
 		MatrixRow member = MatrixRow.parse(HEADER + "GET /api/v1/jobs/{jobId}/crew-chat,CREW_ACTIVE,job=self,,200\n").getFirst();

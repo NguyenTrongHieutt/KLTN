@@ -40,6 +40,11 @@ import vn.vibefix.shared.IdGenerator;
  * publishes, or discards it. vibefix keeps no documents (Story 24.1), so the Mentor writes the citation
  * themselves instead of citing a number scraped out of a Report's Markdown. Every command takes the
  * follow-ups' Job row order: the Job's follow-ups are read {@code FOR UPDATE} first.
+ *
+ * <p>
+ * In a Self-mentored Assessment Job (AD-47 exception 3, B-11, Story 25.8) the Customer drafts them on the Mentor's
+ * commands, and the submit command makes each one a Draft Job Post of the Customer at once: nobody is left to open or
+ * discard them, and those two commands find nothing.
  */
 @Component
 class FollowUps {
@@ -161,14 +166,37 @@ class FollowUps {
 	}
 
 	/**
-	 * Every draft goes to the Customer at once.
-	 * @throws ApiException as {@link #create}; {@code VALIDATION NO_FOLLOW_UPS}
+	 * Every draft goes to the Customer at once. In a Self-mentored Job each becomes the Customer's Draft Job Post here,
+	 * with no notice and no to-do, since the one account wrote them.
+	 * @throws ApiException as {@link #create}; {@code VALIDATION NO_FOLLOW_UPS}; in a Self-mentored Job also as
+	 * {@link JobDrafts#createDraft}
 	 */
 	@Transactional
 	void submit(Viewer viewer) {
 		mentorDrafting(viewer);
 		HandoverJob job = viewer.job();
 		Instant now = this.clock.instant();
+		if (viewer.selfMentor()) {
+			List<FollowUp> drafting = of(job.jobId()).stream()
+				.filter(followUp -> "DRAFTING".equals(followUp.status()))
+				.toList();
+			if (drafting.isEmpty()) {
+				throw new ApiException(ErrorCode.VALIDATION, DeliveryReason.NO_FOLLOW_UPS);
+			}
+			for (FollowUp followUp : drafting) {
+				this.jdbc.sql("""
+						UPDATE delivery.follow_up SET status = 'OPENED', draft_job_id = :draft, submitted_at = :now,
+						    decided_at = :now, updated_at = :now
+						WHERE id = :id
+						""")
+					.param("id", followUp.id())
+					.param("draft", draftOf(viewer, followUp))
+					.param("now", Timestamp.from(now))
+					.update();
+			}
+			this.todos.close(DRAFT, viewer.accountId(), job.jobId());
+			return;
+		}
 		int submitted = this.jdbc.sql("""
 				UPDATE delivery.follow_up SET status = 'SUBMITTED', submitted_at = :now, updated_at = :now
 				WHERE job_id = :job AND status = 'DRAFTING'
@@ -187,17 +215,22 @@ class FollowUps {
 	/**
 	 * The Customer turns a submitted follow-up into a Draft Job Post on the same Product.
 	 * @return the Draft's Job ID, for CUS-6
-	 * @throws ApiException {@code FORBIDDEN CUSTOMER_ONLY}; {@code CONFLICT FOLLOW_UP_NOT_AWAITING}; as
-	 * {@link JobDrafts#createDraft}
+	 * @throws ApiException {@code NOT_FOUND} for the Customer of a Self-mentored Job, whose submit made the Drafts;
+	 * {@code FORBIDDEN CUSTOMER_ONLY}; {@code CONFLICT FOLLOW_UP_NOT_AWAITING}; as {@link JobDrafts#createDraft}
 	 */
 	@Transactional
 	UUID open(Viewer viewer, UUID followUpId) {
 		FollowUp followUp = awaiting(viewer, followUpId);
-		UUID draft = this.drafts.createDraft(viewer.accountId(), viewer.job().productId(), followUp.title(), followUp.scope(),
-				String.join("\n", followUp.criteria().stream().map(line -> "- " + line).toList()), followUp.jobTypes(),
-				followUp.skillIds());
+		UUID draft = draftOf(viewer, followUp);
 		decide(viewer, followUpId, "OPENED", draft);
 		return draft;
+	}
+
+	/** The Draft Job Post a follow-up becomes, on the assessed Job's Product and in the viewer's name. */
+	private UUID draftOf(Viewer viewer, FollowUp followUp) {
+		return this.drafts.createDraft(viewer.accountId(), viewer.job().productId(), followUp.title(), followUp.scope(),
+				String.join("\n", followUp.criteria().stream().map(line -> "- " + line).toList()), followUp.jobTypes(),
+				followUp.skillIds());
 	}
 
 	/** Same refusals as {@link #open}, without the Draft's. */
@@ -230,7 +263,8 @@ class FollowUps {
 	}
 
 	private Accepted mentorDrafting(Viewer viewer) {
-		if (viewer.kind() != Kind.MENTOR) {
+		// The Customer of a Self-mentored Job drafts as its Mentor: the mode is the viewer's, read from the role.
+		if (viewer.kind() != Kind.MENTOR && !viewer.selfMentor()) {
 			throw new ApiException(ErrorCode.FORBIDDEN, DeliveryReason.MENTOR_ONLY);
 		}
 		lock(viewer.job().jobId());
@@ -246,6 +280,10 @@ class FollowUps {
 	}
 
 	private FollowUp awaiting(Viewer viewer, UUID followUpId) {
+		if (viewer.selfMentor()) {
+			// Submitting made them Drafts already (B-11): nothing waits for the Customer who mentors.
+			throw new ApiException(ErrorCode.NOT_FOUND);
+		}
 		if (viewer.kind() != Kind.CUSTOMER) {
 			throw new ApiException(ErrorCode.FORBIDDEN, DeliveryReason.CUSTOMER_ONLY);
 		}

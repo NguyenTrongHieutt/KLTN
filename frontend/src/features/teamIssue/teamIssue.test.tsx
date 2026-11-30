@@ -108,6 +108,28 @@ describe('"Khiếu nại nội bộ" in "Việc tôi tham gia" (FR-79, AD-40, UX
     expect(await screen.findAllByText('Đã quá thời hạn gửi khiếu nại cho mục này.')).not.toHaveLength(0)
   })
 
+  it('says that the Customer reads the issue in a Self-mentored Job, where they are the one who rated', async () => {
+    fakeBackend(signedInUser, {
+      'GET /api/v1/team-issues': () => json([panel({ mentorName: 'Nguyễn Ngọc Lan', selfMentored: true })]),
+    })
+    renderWith(<TeamIssueSection />)
+
+    expect(await screen.findByText('Khách hàng tự hướng dẫn: Nguyễn Ngọc Lan')).toBeInTheDocument()
+    expect(
+      screen.getByText('Khách hàng là người hướng dẫn của công việc này, nên khách hàng đọc và trả lời khiếu nại của bạn.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Khách hàng không thấy khiếu nại này\.$/)).toBeNull()
+    expect(screen.queryByText(/^Người hướng dẫn: /)).toBeNull()
+  })
+
+  it('keeps the promise that the Customer reads nothing where every Job is a normal one', async () => {
+    fakeBackend(signedInUser, { 'GET /api/v1/team-issues': () => json([panel({ selfMentored: false })]) })
+    renderWith(<TeamIssueSection />)
+
+    expect(await screen.findByText('Người hướng dẫn: Đỗ Mạnh Hùng')).toBeInTheDocument()
+    expect(screen.getByText(/Khách hàng không thấy khiếu nại này\.$/)).toBeInTheDocument()
+  })
+
   it('shows nothing when there is nothing to raise', async () => {
     let read = false
     fakeBackend(signedInUser, {
@@ -133,6 +155,17 @@ describe('JOB-1: the Mentor reads the Team Issues of the Job (AD-40)', () => {
     expect(await screen.findByText('Trần Thảo Vy · Điểm người hướng dẫn chấm tôi')).toBeInTheDocument()
     expect(screen.getByText('Điểm này chưa đúng với phần việc mình làm.')).toBeInTheDocument()
     expect(screen.getByText('Hãy trả lời trước 28/10')).toBeInTheDocument()
+    expect(screen.getByText('Chỉ bạn và người gửi thấy các khiếu nại này; khách hàng không thấy.')).toBeInTheDocument()
+  })
+
+  it('does not tell the Customer who mentors that the Customer reads nothing', async () => {
+    fakeBackend(signedInUser, {
+      'GET /api/v1/boards/j1/team-issues': () => json({ jobId: 'j1', mentor: true, selfMentored: true, issues: [issue] }),
+    })
+    renderWith(<JobTeamIssues jobId="j1" />)
+
+    expect(await screen.findByText('Chỉ bạn và người gửi thấy các khiếu nại này.')).toBeInTheDocument()
+    expect(screen.queryByText(/khách hàng không thấy/)).toBeNull()
   })
 
   it('reads how each ended issue came out, a moot one by its ending alone', async () => {

@@ -59,6 +59,12 @@ import vn.vibefix.shared.IdGenerator;
  * the Customer approves (possibly edited, with or without the Product name) or declines it, all before the Rating
  * Window ends; otherwise there is none. Each entry is published once its person confirmed the data deletion
  * (FR-66).
+ *
+ * <p>
+ * A Self-mentored Job (AD-47 exception 8, R18, R52, Story 25.8) gives its Customer no Mentor entry: leading one's own
+ * Job is no Mentor's track record. Its members get their entries, each marked {@code self_mentored} for the tag "Tự
+ * hướng dẫn". The Customer writes the summary on the Mentor's command and it is approved at once, by the one account
+ * and with the Product-name choice; nobody approves or declines it. With no member's entry there is no summary.
  */
 @Component
 class Portfolios {
@@ -85,9 +91,10 @@ class Portfolios {
 
 	}
 
+	/** @param selfMentored the entry of a member of a Self-mentored Job, which carries the tag "Tự hướng dẫn" */
 	record Entry(UUID jobId, UUID accountId, String role, String jobTitle, String productName, List<String> jobTypes,
 			List<UUID> skillIds, int milestones, @Nullable Integer commitsAuthored, @Nullable Integer milestonesHandedOver,
-			Instant closedAt, @Nullable Instant publishedAt) {
+			Instant closedAt, @Nullable Instant publishedAt, boolean selfMentored) {
 	}
 
 	private final JdbcClient jdbc;
@@ -169,13 +176,21 @@ class Portfolios {
 		}
 		String product = this.products.find(post.productId()).map(ProductInfo::name).orElse("");
 		Instant now = this.clock.instant();
-		insert(post, mentor, "MENTOR", product, skills, accepted, null, this.handovers.milestonesHandedOver(jobId), now);
+		// The mode is read from the Job's published view, never from the Mentor being the Customer (AD-47, B-02).
+		boolean selfMentored = post.selfMentored();
+		if (!selfMentored) {
+			insert(post, mentor, "MENTOR", product, skills, accepted, null, this.handovers.milestonesHandedOver(jobId), now);
+		}
 		List<UUID> crew = this.crews.activeDuringAcceptedWork(jobId);
 		Map<UUID, Integer> authored = commitsAuthored(acceptedMilestones, crew);
 		boolean counted = counted(acceptedMilestones);
 		for (UUID member : crew) {
 			insert(post, member, "CREW", product, skills, accepted, counted ? authored.getOrDefault(member, 0) : null,
 					null, now);
+		}
+		if (selfMentored && crew.isEmpty()) {
+			// Nobody holds an entry, so there is nothing a summary would be shown on.
+			return;
 		}
 		this.jdbc.sql("""
 				INSERT INTO reputation.portfolio_summary (job_id, product_id, status, created_at)
@@ -185,7 +200,9 @@ class Portfolios {
 		this.todos.open(new TodoRequest(DRAFT, mentor, Audience.MENTOR, jobId, Map.of("job", post.title()),
 				"/cong-viec/" + jobId, due, jobId));
 		List<UUID> people = new ArrayList<>();
-		people.add(mentor);
+		if (!selfMentored) {
+			people.add(mentor);
+		}
 		people.addAll(crew);
 		for (UUID person : people) {
 			if (this.deletions.confirmed(jobId, person)) {
@@ -213,19 +230,38 @@ class Portfolios {
 	}
 
 	/**
-	 * The Mentor's draft, once (FR-50).
+	 * The Mentor's draft, once (FR-50). The Customer of a Self-mentored Job writes it on this command and it is
+	 * approved at once (AD-47 exception 3, B-11): the one account is recorded as who drafted and who decided, with the
+	 * Product-name choice the Customer of a normal Job makes when approving.
+	 * @param showProductName read only in a Self-mentored Job; not shown when absent
 	 * @throws ApiException {@code FORBIDDEN MENTOR_ONLY}; {@code GUARD_FAILED NO_PORTFOLIO} or
 	 * {@code RATING_WINDOW_CLOSED}; {@code CONFLICT SUMMARY_NOT_AWAITING}
 	 */
 	@Transactional
-	void draft(Viewer viewer, String text) {
-		if (viewer.role() != ViewerRole.MENTOR) {
+	void draft(Viewer viewer, String text, @Nullable Boolean showProductName) {
+		boolean alone = viewer.role() == ViewerRole.CUSTOMER_MENTOR;
+		if (viewer.role() != ViewerRole.MENTOR && !alone) {
 			throw new ApiException(ErrorCode.FORBIDDEN, ReputationReason.MENTOR_ONLY);
 		}
 		Summary summary = locked(viewer.jobId());
 		Window window = this.ratings.openWindow(viewer.jobId());
 		if (summary.status() != Status.DRAFT_DUE) {
 			throw new ApiException(ErrorCode.CONFLICT, ReputationReason.SUMMARY_NOT_AWAITING);
+		}
+		if (alone) {
+			this.jdbc.sql("""
+					UPDATE reputation.portfolio_summary SET status = 'APPROVED', text = :text, show_product_name = :show,
+					    drafted_by = :account, drafted_at = :now, decided_by = :account, decided_at = :now
+					WHERE job_id = :job
+					""")
+				.param("job", viewer.jobId())
+				.param("text", checked(text))
+				.param("show", Boolean.TRUE.equals(showProductName))
+				.param("account", viewer.accountId())
+				.param("now", Timestamp.from(this.clock.instant()))
+				.update();
+			this.todos.close(DRAFT, viewer.accountId(), viewer.jobId());
+			return;
 		}
 		this.jdbc.sql("""
 				UPDATE reputation.portfolio_summary SET status = 'AWAITING_APPROVAL', text = :text, drafted_by = :mentor,
@@ -251,8 +287,9 @@ class Portfolios {
 
 	/**
 	 * The Customer approves the summary, possibly edited, and says whether the Product name shows.
-	 * @throws ApiException {@code FORBIDDEN CUSTOMER_ONLY}; {@code GUARD_FAILED NO_PORTFOLIO} or
-	 * {@code RATING_WINDOW_CLOSED}; {@code CONFLICT SUMMARY_NOT_AWAITING}
+	 * @throws ApiException {@code NOT_FOUND} for the Customer of a Self-mentored Job, whose summary takes one step;
+	 * {@code FORBIDDEN CUSTOMER_ONLY}; {@code GUARD_FAILED NO_PORTFOLIO} or {@code RATING_WINDOW_CLOSED};
+	 * {@code CONFLICT SUMMARY_NOT_AWAITING}
 	 */
 	@Transactional
 	void approve(Viewer viewer, String text, boolean showProductName) {
@@ -312,6 +349,14 @@ class Portfolios {
 		return this.jdbc.sql("""
 				SELECT job_id, status, text, show_product_name FROM reputation.portfolio_summary WHERE job_id IN (:jobs)
 				""").param("jobs", new LinkedHashSet<>(jobIds)).query(Portfolios::summary).list();
+	}
+
+	/** The Product's name as the Job's entries froze it, whoever holds them; none for a Job with no entry. */
+	Optional<String> productName(UUID jobId) {
+		return this.jdbc.sql("SELECT product_name FROM reputation.portfolio_entry WHERE job_id = :job ORDER BY id LIMIT 1")
+			.param("job", jobId)
+			.query(String.class)
+			.optional();
 	}
 
 	Optional<Entry> entry(UUID jobId, UUID accountId) {
@@ -415,11 +460,13 @@ class Portfolios {
 			@Nullable Integer commits, @Nullable Integer handedOver, Instant now) {
 		this.jdbc.sql("""
 				INSERT INTO reputation.portfolio_entry (id, job_id, product_id, account_id, role, job_title, product_name, job_types,
-				    skill_ids, milestones_accepted, commits_authored, milestones_handed_over, closed_at, created_at)
+				    skill_ids, milestones_accepted, commits_authored, milestones_handed_over, closed_at, created_at,
+				    self_mentored)
 				VALUES (:id, :job, :product, :account, :role, :title, :productName, :types, :skills, :accepted, :commits,
-				    :handedOver, :now, :now)
+				    :handedOver, :now, :now, :selfMentored)
 				ON CONFLICT (job_id, account_id) DO NOTHING
 				""")
+			.param("selfMentored", post.selfMentored())
 			.param("id", this.ids.newId())
 			.param("job", post.jobId())
 			.param("product", post.productId())
@@ -447,6 +494,10 @@ class Portfolios {
 	}
 
 	private void decide(Viewer viewer) {
+		if (viewer.role() == ViewerRole.CUSTOMER_MENTOR) {
+			// The summary of a Self-mentored Job takes one step: there is nothing to approve or decline (B-11).
+			throw new ApiException(ErrorCode.NOT_FOUND);
+		}
 		if (viewer.role() != ViewerRole.CUSTOMER) {
 			throw new ApiException(ErrorCode.FORBIDDEN, ReputationReason.CUSTOMER_ONLY);
 		}
@@ -476,7 +527,7 @@ class Portfolios {
 				rs.getString("job_title"), rs.getString("product_name"), strings(rs.getArray("job_types")),
 				uuids(rs.getArray("skill_ids")), rs.getInt("milestones_accepted"), integer(rs, "commits_authored"),
 				integer(rs, "milestones_handed_over"), rs.getTimestamp("closed_at").toInstant(),
-				published == null ? null : published.toInstant());
+				published == null ? null : published.toInstant(), rs.getBoolean("self_mentored"));
 	}
 
 	private static @Nullable Integer integer(ResultSet rs, String column) throws SQLException {

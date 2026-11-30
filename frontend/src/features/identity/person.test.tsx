@@ -121,6 +121,32 @@ describe('PUB-4, one public profile (UX-DR96, Story 21.3)', () => {
     expect(within(screen.getByRole('region', { name: 'Khi làm thành viên nhóm' })).getByText('Chưa có')).toBeInTheDocument()
   })
 
+  it('tags the entry of a Self-mentored Job "Tự hướng dẫn" and no other', async () => {
+    fakeBackend(anonymous, {
+      'GET /api/v1/users/nam': () => json(publicPerson('nam', { displayName: 'Trần Văn Nam' })),
+      'GET /api/v1/users/nam/reputation': () =>
+        json(
+          personReputation({
+            crew: {
+              ...emptyRole(),
+              jobs: 2,
+              portfolio: [
+                entry('CREW', 'Thêm nhắc lịch', { selfMentored: true }),
+                entry('CREW', 'Sửa lỗi đặt bàn', { selfMentored: false }),
+              ],
+            },
+          }),
+        ),
+    })
+    renderAt('/nguoi-dung/nam')
+
+    const asCrew = await screen.findByRole('region', { name: 'Khi làm thành viên nhóm' })
+    const tagged = within(asCrew).getByText('Thêm nhắc lịch').closest('li')!
+    expect(within(tagged).getByText('Tự hướng dẫn')).toBeInTheDocument()
+    const plain = within(asCrew).getByText('Sửa lỗi đặt bàn').closest('li')!
+    expect(within(plain).queryByText('Tự hướng dẫn')).toBeNull()
+  })
+
   it('shows only that a locked person is not active', async () => {
     const seen = fakeBackend(anonymous, {
       'GET /api/v1/users/khoa': () => json({ locked: true, verified: [], links: [], repositories: [], skillGroups: [], own: false }),

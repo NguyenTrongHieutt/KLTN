@@ -77,9 +77,12 @@ export function PortfolioSection({
         <ul className="grid gap-3 md:grid-cols-2">
           {entries.map((entry) => (
             <Card as="li" key={`${entry.title}-${entry.closedAt}`} className="flex flex-col gap-1">
-              <p className="text-label font-semibold break-words">
-                {entry.title || t('screen.reputation.portfolioFacts.untitled')}
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-label font-semibold break-words">
+                  {entry.title || t('screen.reputation.portfolioFacts.untitled')}
+                </p>
+                {entry.selfMentored && <StatusBadge tone="neutral">{t('screen.reputation.selfMentoredTag')}</StatusBadge>}
+              </div>
               {entry.productName && <p className="text-caption break-words">{entry.productName}</p>}
               <p className="text-caption text-muted-foreground">
                 {[

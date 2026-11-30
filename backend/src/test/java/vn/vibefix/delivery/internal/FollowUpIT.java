@@ -160,6 +160,94 @@ class FollowUpIT extends IntegrationTest {
 		assertThat(openTodo("delivery.draft_follow_ups", this.hung, job)).isFalse();
 	}
 
+	/**
+	 * AD-47 exception 3 (B-11), FR-11, Story 25.8: in a Self-mentored Assessment Job the Customer drafts the follow-up
+	 * Jobs on the Mentor's commands, and submitting makes each one a Draft Job Post of theirs at once. Nothing is sent
+	 * and nothing waits for an approval, and opening or discarding finds nothing.
+	 */
+	@Test
+	void theCustomerOfASelfMentoredJobDraftsTheFollowUpsAndSubmittingMakesThemDrafts() throws Exception {
+		people();
+		UUID job = job("ACCEPTED");
+		this.jdbc.sql("""
+				UPDATE job.job SET self_mentored = TRUE, mentor_account_id = customer_account_id,
+				    selected_application_id = NULL, self_mentored_notice_version = '1.0'
+				WHERE id = :job
+				""").param("job", job).update();
+		this.listeners.onAssessmentAccepted(new JobTransitioned(UUID.randomUUID(), UUID.randomUUID(), job, "M5", "USER",
+				"SUBMITTED", "ACCEPTED", 9, 1, Map.of()));
+		await().atMost(Duration.ofSeconds(10)).until(() -> openTodo("delivery.draft_follow_ups", this.lan, job));
+		assertThat(this.jdbc.sql("SELECT role FROM notification.todo WHERE todo_key = 'delivery.draft_follow_ups'")
+			.query(String.class).single()).isEqualTo("CUSTOMER_MENTOR");
+
+		read(this.lan, Role.CUSTOMER, job).andExpect(status().isOk())
+			.andExpect(jsonPath("$.audience").value("CUSTOMER"))
+			.andExpect(jsonPath("$.selfMentored").value(true))
+			.andExpect(jsonPath("$.available").value(true));
+		read(this.vy, Role.STUDENT, job).andExpect(status().isNotFound());
+		this.mvc.perform(post("/api/v1/boards/" + job + "/follow-ups/submit").with(as(this.lan, Role.CUSTOMER)).with(csrf()))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.reason").value("NO_FOLLOW_UPS"));
+
+		create(this.lan, Role.CUSTOMER, job, 1, "Sửa lỗi đặt trùng bàn").andExpect(status().isCreated())
+			.andExpect(jsonPath("$.followUps[0].status").value("DRAFTING"));
+		String body = create(this.lan, Role.CUSTOMER, job, 3, "Hướng dẫn nhân viên").andExpect(status().isCreated())
+			.andExpect(jsonPath("$.followUps.length()").value(2))
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		String first = JsonPath.read(body, "$.followUps[0].id");
+		String second = JsonPath.read(body, "$.followUps[1].id");
+		String extra = JsonPath.read(create(this.lan, Role.CUSTOMER, job, 2, "Nhắc lịch").andReturn().getResponse()
+			.getContentAsString(), "$.followUps[2].id");
+		this.mvc.perform(delete("/api/v1/follow-ups/" + extra).with(as(this.lan, Role.CUSTOMER)).with(csrf()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.followUps.length()").value(2));
+		this.mvc.perform(put("/api/v1/follow-ups/" + second).with(as(this.lan, Role.CUSTOMER)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(content("Đề xuất số 3", "Viết hướng dẫn cho nhân viên", "DOCUMENTATION")))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.followUps[1].title").value("Viết hướng dẫn cho nhân viên"));
+		// Nothing waits for the one account while it drafts.
+		this.mvc.perform(post("/api/v1/follow-ups/" + first + "/open").with(as(this.lan, Role.CUSTOMER)).with(csrf()))
+			.andExpect(status().isNotFound());
+		this.mvc.perform(post("/api/v1/follow-ups/" + first + "/discard").with(as(this.lan, Role.CUSTOMER)).with(csrf()))
+			.andExpect(status().isNotFound());
+		long draftsBefore = this.jdbc.sql("SELECT count(*) FROM job.job WHERE state = 'DRAFT'").query(Long.class).single();
+
+		this.mvc.perform(post("/api/v1/boards/" + job + "/follow-ups/submit").with(as(this.lan, Role.CUSTOMER)).with(csrf()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.submitted").value(true))
+			.andExpect(jsonPath("$.followUps.length()").value(2))
+			.andExpect(jsonPath("$.followUps[0].status").value("OPENED"))
+			.andExpect(jsonPath("$.followUps[0].draftJobId").isNotEmpty())
+			.andExpect(jsonPath("$.followUps[1].status").value("OPENED"));
+		assertThat(this.jdbc.sql("""
+				SELECT j.title FROM delivery.follow_up f JOIN job.job j ON j.id = f.draft_job_id
+				WHERE f.job_id = :job AND j.state = 'DRAFT' AND j.customer_account_id = :lan AND NOT j.self_mentored
+				ORDER BY f.created_at
+				""").param("job", job).param("lan", this.lan).query(String.class).list())
+			.containsExactly("Sửa lỗi đặt trùng bàn", "Viết hướng dẫn cho nhân viên");
+		assertThat(this.jdbc.sql("SELECT count(*) FROM job.job WHERE state = 'DRAFT'").query(Long.class).single())
+			.isEqualTo(draftsBefore + 2);
+		assertThat(openTodo("delivery.draft_follow_ups", this.lan, job)).isFalse();
+		assertThat(this.jdbc.sql("SELECT count(*) FROM notification.todo WHERE todo_key = 'delivery.approve_follow_ups'")
+			.query(Long.class).single()).isZero();
+		assertThat(this.jdbc.sql("""
+				SELECT count(*) FROM notification.notification WHERE type = 'delivery.follow_up_drafts_ready'
+				""").query(Long.class).single()).isZero();
+
+		this.mvc.perform(post("/api/v1/boards/" + job + "/follow-ups/submit").with(as(this.lan, Role.CUSTOMER)).with(csrf()))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.reason").value("FOLLOW_UPS_SUBMITTED"));
+		create(this.lan, Role.CUSTOMER, job, 2, "Muộn").andExpect(status().isConflict())
+			.andExpect(jsonPath("$.reason").value("FOLLOW_UPS_SUBMITTED"));
+		this.mvc.perform(post("/api/v1/follow-ups/" + first + "/open").with(as(this.lan, Role.CUSTOMER)).with(csrf()))
+			.andExpect(status().isNotFound());
+		this.mvc.perform(post("/api/v1/follow-ups/" + first + "/discard").with(as(this.lan, Role.CUSTOMER)).with(csrf()))
+			.andExpect(status().isNotFound());
+	}
+
 	private void people() {
 		this.lan = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
 		this.hung = TestPeople.mentor(this.jdbc, "Đỗ Mạnh Hùng",

@@ -44,7 +44,8 @@ import vn.vibefix.shared.Gate;
 /**
  * ADM-2 (FR-5, FR-59, FR-78, AD-19, AD-20, SG-10): the users, one account with its history, the accounts
  * that may be the same person ("Tài khoản có thể cùng một người") and the private feedback about them as a Mentor
- * (opening either is audited), and the lock, the unlock, and the erasure on the person's request. Nobody is
+ * and, apart from it, as a Customer who led their own Self-mentored Jobs (opening any of these is audited), and the
+ * lock, the unlock, and the erasure on the person's request. Nobody is
  * approved or revoked here (Story 19.7), and no account carries a role (Story 20.3); a 5th step-up failure ends
  * the Administrator's session.
  */
@@ -53,10 +54,13 @@ import vn.vibefix.shared.Gate;
 @Access(Gate.ADMINISTRATOR)
 class AdminUsersController {
 
-	/** The low private feedback filter (FR-78), on top of the identity statuses. */
+	/**
+	 * The low private feedback filters (FR-78), on top of the identity statuses: as a Mentor, and apart from it as a
+	 * Customer who led their own Self-mentored Jobs (R60).
+	 */
 	enum Filter {
 
-		LOCKED, VERIFIED, LOW_FEEDBACK
+		LOCKED, VERIFIED, LOW_FEEDBACK, LOW_CUSTOMER_FEEDBACK
 
 	}
 
@@ -113,11 +117,14 @@ class AdminUsersController {
 	 * @param feedback the private feedback about the person as a Mentor, when anyone gave any (FR-78); ADM-2 shows
 	 * its section for every user, with its Empty state while there is none
 	 * @param deletionRequest the person's account deletion request, if they made one (NFR-11)
+	 * @param customerFeedback the private feedback about the person as a Customer who led their own Self-mentored Jobs,
+	 * when any member gave any; never mixed into {@code feedback} (R60)
 	 */
 	record UserDetailView(UUID id, @Nullable String name, @Nullable String githubLogin, @Nullable String email,
 			Instant createdAt, @Nullable Instant signedInAt, @Nullable Instant lockedAt, @Nullable String lockReason,
 			@Nullable UserVerificationView verification, List<ActionView> history, List<PersonLinkView> personLinks,
-			@Nullable FeedbackView feedback, @Nullable DeletionRequestView deletionRequest) {
+			@Nullable FeedbackView feedback, @Nullable DeletionRequestView deletionRequest,
+			@Nullable FeedbackView customerFeedback) {
 	}
 
 	record EraseRequest(@NotBlank @Pattern(regexp = "^[0-9]{6}$") String stepUpCode) {
@@ -145,11 +152,13 @@ class AdminUsersController {
 	@GetMapping
 	UsersView users(@RequestParam(required = false) @Nullable String q,
 			@RequestParam(required = false) @Nullable Filter status, @RequestParam(defaultValue = "0") int page) {
-		Set<UUID> ids = status == Filter.LOW_FEEDBACK ? this.feedback.belowThreshold()
-			.stream()
-			.map(PrivateFeedback.Summary::mentorId)
-			.collect(Collectors.toSet()) : null;
-		Status identityStatus = status == null || status == Filter.LOW_FEEDBACK ? null : Status.valueOf(status.name());
+		boolean byFeedback = status == Filter.LOW_FEEDBACK || status == Filter.LOW_CUSTOMER_FEEDBACK;
+		Set<UUID> ids = !byFeedback ? null
+				: (status == Filter.LOW_FEEDBACK ? this.feedback.belowThreshold() : this.feedback.customersBelowThreshold())
+					.stream()
+					.map(PrivateFeedback.Summary::mentorId)
+					.collect(Collectors.toSet());
+		Status identityStatus = status == null || byFeedback ? null : Status.valueOf(status.name());
 		AccountAdministration.Page found = this.accounts.search(new Query(q, identityStatus, ids, page));
 		return new UsersView(found.items()
 			.stream()
@@ -205,8 +214,11 @@ class AdminUsersController {
 		FeedbackView feedback = this.feedback.summary(accountId)
 			.map(summary -> new FeedbackView(summary.average(), summary.count(), summary.comments()))
 			.orElse(null);
-		if (viewed && feedback != null) {
-			// Reading a Mentor's private feedback is itself audited (FR-78, AD-8).
+		FeedbackView customerFeedback = this.feedback.customerSummary(accountId)
+			.map(summary -> new FeedbackView(summary.average(), summary.count(), summary.comments()))
+			.orElse(null);
+		if (viewed && (feedback != null || customerFeedback != null)) {
+			// Reading a person's private feedback, in either role, is itself audited (FR-78, AD-8).
 			this.auditLog.record(AuditEntry.of(AuditActor.user(administrator()), "admin.private_feedback_viewed",
 					AuditObject.of("identity.account", accountId)));
 		}
@@ -235,7 +247,8 @@ class AdminUsersController {
 								.map(blocker -> new DeletionBlockerView(blocker.module(), blocker.reason(), blocker.jobId(),
 										blocker.name()))
 								.toList()))
-					.orElse(null));
+					.orElse(null),
+				customerFeedback);
 	}
 
 	private UUID administrator() {

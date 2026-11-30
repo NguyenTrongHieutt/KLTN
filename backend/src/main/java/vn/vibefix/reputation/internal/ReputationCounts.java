@@ -15,7 +15,8 @@ import vn.vibefix.shared.PlatformCounts;
 /**
  * ADM-9 (FR-62, FR-78): for each Rating kind its average stars and count, hidden Ratings left out (Story
  * 17.2); and the private-feedback figure, only when it aggregates at least 5 feedbacks across at least 3
- * Mentors. Averages are in tenths of a star; no figure names a person.
+ * Mentors, with a second figure of its own, under the same thresholds, for feedback on Customers who led their own
+ * Self-mentored Jobs (R60). Averages are in tenths of a star; no figure names a person.
  */
 @Component
 class ReputationCounts implements PlatformCounts {
@@ -44,6 +45,12 @@ class ReputationCounts implements PlatformCounts {
 		this.feedback.statistics().ifPresent(statistics -> {
 			counts.add(new Count("privateFeedback", "COUNT", statistics.count()));
 			counts.add(new Count("privateFeedback", "AVERAGE_TENTHS",
+					statistics.average().multiply(BigDecimal.TEN).longValue(), Unit.AVERAGE_TENTHS));
+		});
+		// Feedback on Customers who led their own Jobs, under the same thresholds and never mixed in above (R60).
+		this.feedback.customerStatistics().ifPresent(statistics -> {
+			counts.add(new Count("privateFeedbackOnCustomers", "COUNT", statistics.count()));
+			counts.add(new Count("privateFeedbackOnCustomers", "AVERAGE_TENTHS",
 					statistics.average().multiply(BigDecimal.TEN).longValue(), Unit.AVERAGE_TENTHS));
 		});
 		return counts;

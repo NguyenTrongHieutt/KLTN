@@ -19,10 +19,12 @@ import org.jspecify.annotations.Nullable;
  * @param rating the Customer's Rating of the Mentor, or the Mentor's of the Crew member, once visible
  * @param summary the summary the Customer approved
  * @param productName the Product's name, when the Customer allowed it
+ * @param selfMentored a Crew member's entry from a Self-mentored Job, led by its Customer and not by a Mentor: it
+ * carries the tag "Tự hướng dẫn" (FR-50, R52, AD-47 exception 10)
  */
 public record PortfolioEntry(String title, String role, List<String> jobTypes, List<String> skills, Instant closedAt,
 		int milestones, @Nullable Integer commitsAuthored, @Nullable Integer milestonesHandedOver,
-		@Nullable Integer rating, @Nullable String summary, @Nullable String productName) {
+		@Nullable Integer rating, @Nullable String summary, @Nullable String productName, boolean selfMentored) {
 
 	public PortfolioEntry {
 		Objects.requireNonNull(title, "title");

@@ -98,7 +98,7 @@ public record MatrixRow(HttpMethod method, String path, MatrixCaller caller, Map
 		Set<String> names = new TreeSet<>(JOB_SCOPED);
 		names.addAll(Set.of("productId", "customerId", "ratingId", "username", "activePartyId", "formerPartyId",
 				"mentorPartyId", "resolutionActivePartyId", "resolutionFormerPartyId", "resolutionMentorPartyId",
-				"cancellationProposalId",
+				"cancellationProposalId", "memberId",
 				"resolutionStepUpCode", "teamIssueStepUpCode"));
 		SELF_WORLD = Set.copyOf(names);
 	}
@@ -155,6 +155,20 @@ public record MatrixRow(HttpMethod method, String path, MatrixCaller caller, Map
 		 * of the members asked ({@link MatrixWorld#askingJob()}).
 		 */
 		ASKING_SELF_JOB("selfJob", "asking", "boardId", "askingBoardId"),
+
+		/**
+		 * {@code selfJob=closed}, beside {@code job=self}: {@code {boardId}} names the mode world's Closed Job, whose
+		 * Rating Window is open (AD-20's Closed Job, AD-47 exception 8, Story 25.8). Its Customer rates the member
+		 * {@code {selfMemberId}}, and its members give their private feedback about the Customer: the first Job's
+		 * active and former members were on its Crew too, and the member of its split gave theirs already.
+		 */
+		CLOSED_SELF_JOB("selfJob", "closed", "boardId", "closedBoardId"),
+
+		/**
+		 * {@code ratee=self}, beside {@code job=self}: {@code {memberId}}, the member a Rating's body names, is the
+		 * Customer who mentors, so the row asserts that nobody rates themselves (B-17).
+		 */
+		SELF_RATEE("ratee", "self", "memberId", "customerId"),
 
 		/**
 		 * {@code selfHandover=returned}, beside {@code job=self}: {@code {handoverId}} names the handover of the mode
@@ -325,6 +339,11 @@ public record MatrixRow(HttpMethod method, String path, MatrixCaller caller, Map
 				&& !Binding.SELF_JOB.value().equals(state.get(Binding.SELF_JOB.key()))) {
 			throw new IllegalArgumentException("selfJob=" + state.get(Binding.STALLED_SELF_JOB.key())
 					+ " names a Job of the mode world, beside "
+					+ Binding.SELF_JOB.state());
+		}
+		if (Binding.SELF_RATEE.value().equals(state.get(Binding.SELF_RATEE.key()))
+				&& !Binding.SELF_JOB.value().equals(state.get(Binding.SELF_JOB.key()))) {
+			throw new IllegalArgumentException(Binding.SELF_RATEE.state() + " names a person of the mode world, beside "
 					+ Binding.SELF_JOB.state());
 		}
 		if (Binding.RETURNED_SELF_HANDOVER.value().equals(state.get(Binding.RETURNED_SELF_HANDOVER.key()))

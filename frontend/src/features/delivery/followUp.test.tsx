@@ -183,4 +183,69 @@ describe('JOB-1 follow-up Jobs (FR-11, UX-DR16)', () => {
     await user.click(within(opened).getByRole('button', { name: 'Mở để đăng tin' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/cong-viec/d1'))
   })
+
+  describe('in a Self-mentored Job (AD-47)', () => {
+    const selfRoutes = (view: () => object) => ({
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(customerJob),
+      'GET /api/v1/boards/j1/progress': () => json(progress),
+      'GET /api/v1/boards/j1/follow-ups': () => json(view()),
+    })
+
+    it('lets the Customer draft the follow-ups and turn them into their own Drafts', { timeout: 20_000 }, async () => {
+      const user = userEvent.setup()
+      let submitted = false
+      fakeBackend(signedInUser, {
+        ...selfRoutes(() =>
+          followUps({
+            audience: 'CUSTOMER',
+            selfMentored: true,
+            submitted,
+            followUps: [{ ...followUp, status: submitted ? 'OPENED' : 'DRAFTING', draftJobId: submitted ? 'd1' : null }],
+          }),
+        ),
+        'POST /api/v1/boards/j1/follow-ups/submit': () => {
+          submitted = true
+          return json(
+            followUps({
+              audience: 'CUSTOMER',
+              selfMentored: true,
+              submitted: true,
+              followUps: [{ ...followUp, status: 'OPENED', draftJobId: 'd1' }],
+            }),
+          )
+        },
+      })
+      renderAt('/cong-viec/j1')
+
+      const section = (await screen.findByRole('heading', { level: 2, name: 'Công việc tiếp theo' })).closest('section')!
+      expect(within(section).getByText(/thành một bản nháp tin đăng của bạn/)).toBeInTheDocument()
+      const item = within(section).getByText('Thêm nhắc lịch').closest('li')!
+      expect(within(item).getByRole('button', { name: 'Sửa' })).toBeInTheDocument()
+      expect(within(item).getByRole('button', { name: 'Xóa' })).toBeInTheDocument()
+      expect(within(section).queryByRole('button', { name: 'Mở để đăng tin' })).toBeNull()
+      expect(within(section).queryByRole('button', { name: 'Bỏ qua' })).toBeNull()
+      expect(within(section).queryByRole('button', { name: 'Gửi khách hàng' })).toBeNull()
+      await user.click(within(section).getByRole('button', { name: 'Tạo bản nháp tin đăng' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Tạo bản nháp tin đăng?' })
+      expect(within(dialog).getByText(/trở thành một bản nháp tin đăng của bạn/)).toBeInTheDocument()
+      await user.click(within(dialog).getByRole('button', { name: 'Tạo bản nháp tin đăng' }))
+      const link = await within(section).findByRole('link', { name: 'Xem bản nháp' })
+      expect(link).toHaveAttribute('href', '/cong-viec/d1')
+      expect(within(section).getByText('Đã mở thành bản nháp tin đăng')).toBeInTheDocument()
+      expect(within(section).queryByRole('button', { name: 'Sửa' })).toBeNull()
+      expect(within(section).queryByRole('button', { name: 'Tạo bản nháp tin đăng' })).toBeNull()
+    })
+
+    it('offers nothing before the Assessment Job has accepted work', { timeout: 20_000 }, async () => {
+      fakeBackend(
+        signedInUser,
+        selfRoutes(() => followUps({ audience: 'CUSTOMER', selfMentored: true, available: false })),
+      )
+      renderAt('/cong-viec/j1')
+
+      await screen.findByRole('heading', { level: 1 })
+      expect(screen.queryByRole('heading', { level: 2, name: 'Công việc tiếp theo' })).toBeNull()
+    })
+  })
 })

@@ -35,7 +35,8 @@ import vn.vibefix.shared.Gate;
  * JOB-1's "Công việc tiếp theo" (FR-11, UX-DR16): once an Assessment Job's handover is accepted the Mentor
  * drafts follow-up Jobs, each naming in their own words the recommendation it follows, and submits them; the
  * Customer opens each as a Draft Job Post in CUS-6, or discards it. The Customer reads only submitted
- * follow-ups; the Crew finds nothing.
+ * follow-ups; the Crew finds nothing. In a Self-mentored Job the Customer drafts them, reads their own drafts, and
+ * the submit makes each a Draft Job Post at once (AD-47 exception 3).
  */
 @RestController
 @Access(Gate.SIGNED_IN)
@@ -50,9 +51,11 @@ class FollowUpController {
 	 * @param available a Milestone Handover of the Assessment Job is accepted, so follow-ups may be drafted
 	 * @param submitted the Mentor has sent them to the Customer
 	 * @param skillIds the assessed Job's Skills, where a new draft starts
+	 * @param selfMentored the Job's mode (AD-47): its Customer ({@code audience} {@code CUSTOMER}) drafts the follow-ups,
+	 * and submitting makes them that Customer's Drafts at once
 	 */
 	record FollowUpsView(UUID jobId, String audience, boolean available, boolean submitted, List<FollowUpView> followUps,
-			List<UUID> skillIds) {
+			List<UUID> skillIds, boolean selfMentored) {
 	}
 
 	record FollowUpRequest(@NotBlank @Size(max = FollowUps.MAX_RECOMMENDATION) String recommendationText,
@@ -154,13 +157,14 @@ class FollowUpController {
 		List<FollowUp> all = this.followUps.of(viewer.job().jobId());
 		boolean submitted = all.stream().anyMatch(followUp -> !"DRAFTING".equals(followUp.status()));
 		List<FollowUpView> shown = all.stream()
-			.filter(followUp -> viewer.kind() == Kind.MENTOR || !"DRAFTING".equals(followUp.status()))
+			.filter(followUp -> viewer.kind() == Kind.MENTOR || viewer.selfMentor() || !"DRAFTING".equals(followUp.status()))
 			.map(followUp -> new FollowUpView(followUp.id(), followUp.recommendationText(), followUp.title(),
 					followUp.jobTypes(), followUp.skillIds(), followUp.scope(), followUp.criteria(), followUp.effortDays(),
 					followUp.status(), viewer.kind() == Kind.CUSTOMER ? followUp.draftJobId() : null))
 			.toList();
 		List<UUID> skills = this.posts.post(viewer.job().jobId()).map(JobPosts.JobPostState::skillIds).orElse(List.of());
-		return new FollowUpsView(viewer.job().jobId(), viewer.kind().name(), available, submitted, shown, skills);
+		return new FollowUpsView(viewer.job().jobId(), viewer.kind().name(), available, submitted, shown, skills,
+				viewer.job().selfMentored());
 	}
 
 }

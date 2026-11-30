@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { inputClass } from '@/components/formField-props'
 import { useToasts } from '@/components/toasts'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { t, type MessageKey } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
@@ -26,16 +27,23 @@ const JOB_TYPES = [
  * Mentor drafts follow-up Jobs, each naming in their own words the recommendation it follows, and sends
  * them all to the Customer; the Customer opens each as a Draft Job Post in CUS-6, where only their own
  * "Đăng tin" publishes it, or skips it. vibefix keeps no documents (Story 24.1), so the citation is the
- * Mentor's own sentence.
+ * Mentor's own sentence. In a Self-mentored Job (AD-47) the Customer is the Mentor: they draft the follow-ups
+ * themselves, and submitting turns each into a Draft Job Post of theirs at once, so nothing is opened or skipped
+ * afterwards.
  */
 export function FollowUpSection({ jobId }: { jobId: string }) {
   const followUps = useFollowUps(jobId)
   const data = followUps.data
   // An auxiliary part of the overview: nothing while loading, when the read fails, or with nothing to do.
-  if (!data || (data.audience === 'MENTOR' ? !data.available : data.followUps.length === 0)) {
+  if (!data || (drafts(data) ? !data.available : data.followUps.length === 0)) {
     return null
   }
   return <Content jobId={jobId} data={data} />
+}
+
+/** Who drafts: the Mentor, or the Customer of a Self-mentored Job. */
+function drafts(data: FollowUps): boolean {
+  return data.audience === 'MENTOR' || data.selfMentored
 }
 
 function Content({ jobId, data }: { jobId: string; data: FollowUps }) {
@@ -45,7 +53,7 @@ function Content({ jobId, data }: { jobId: string; data: FollowUps }) {
       <h2 id={`${ids}-title`} className="text-h3">
         {t('screen.followUps.heading')}
       </h2>
-      {data.audience === 'MENTOR' ? <MentorPart jobId={jobId} data={data} /> : <CustomerPart jobId={jobId} data={data} />}
+      {drafts(data) ? <MentorPart jobId={jobId} data={data} /> : <CustomerPart jobId={jobId} data={data} />}
     </Card>
   )
 }
@@ -59,23 +67,35 @@ function MentorPart({ jobId, data }: { jobId: string; data: FollowUps }) {
   const command = useFollowUpCommand(jobId)
   const [editing, setEditing] = useState<FollowUp | 'new'>()
   const [error, setError] = useState<string>()
+  const [asking, setAsking] = useState(false)
+  // The Customer who mentors: their submit makes Drafts of their own, so it asks first.
+  const alone = data.audience !== 'MENTOR'
   const run = (action: Parameters<typeof command.mutate>[0], success?: MessageKey) => {
     setError(undefined)
     command.mutate(action, {
       onSuccess: () => {
         setEditing(undefined)
+        setAsking(false)
         if (success) {
           toasts.success(t(success))
         }
       },
-      onError: (failure) => setError(problemMessage(failure, { module: 'delivery' }).text),
+      onError: (failure) => {
+        setAsking(false)
+        setError(problemMessage(failure, { module: 'delivery' }).text)
+      },
     })
   }
+  const lead = alone
+    ? data.submitted
+      ? 'screen.followUps.selfSent'
+      : 'screen.followUps.selfLead'
+    : data.submitted
+      ? 'screen.followUps.sent'
+      : 'screen.followUps.mentorLead'
   return (
     <>
-      <p className="text-body-sm">
-        {data.submitted ? t('screen.followUps.sent') : t('screen.followUps.mentorLead')}
-      </p>
+      <p className="text-body-sm">{t(lead)}</p>
       {data.followUps.length === 0 && !editing && (
         <p className="text-body-sm text-muted-foreground">{t('screen.followUps.none')}</p>
       )}
@@ -83,6 +103,7 @@ function MentorPart({ jobId, data }: { jobId: string; data: FollowUps }) {
         {data.followUps.map((followUp) => (
           <li key={followUp.id} className="flex flex-col gap-1 rounded-md border border-border bg-background p-3 text-body-sm">
             <FollowUpSummary followUp={followUp} />
+            {followUp.status === 'OPENED' && <OpenedLine followUp={followUp} />}
             {!data.submitted && (
               <div className="flex flex-wrap justify-end gap-2">
                 <Button type="button" variant="ghost" size="compact" onClick={() => setEditing(followUp)}>
@@ -127,11 +148,22 @@ function MentorPart({ jobId, data }: { jobId: string; data: FollowUps }) {
           <Button
             type="button"
             disabled={data.followUps.length === 0 || command.isPending}
-            onClick={() => run({ action: 'submit' }, 'screen.followUps.submitted')}
+            onClick={() => (alone ? setAsking(true) : run({ action: 'submit' }, 'screen.followUps.submitted'))}
           >
-            {t('screen.followUps.submit')}
+            {t(alone ? 'screen.followUps.selfSubmit' : 'screen.followUps.submit')}
           </Button>
         </div>
+      )}
+      {alone && (
+        <ConfirmDialog
+          open={asking}
+          title={t('screen.followUps.selfConfirmTitle')}
+          body={t('screen.followUps.selfConfirmBody')}
+          confirmLabel={t('screen.followUps.selfSubmit')}
+          pending={command.isPending}
+          onClose={() => setAsking(false)}
+          onConfirm={() => run({ action: 'submit' }, 'screen.followUps.selfSubmitted')}
+        />
       )}
     </>
   )
@@ -301,6 +333,20 @@ function FollowUpSummary({ followUp }: { followUp: FollowUp }) {
   )
 }
 
+/** An opened follow-up: where its Draft Job Post is (CUS-6), the same destination "Mở để đăng tin" goes to. */
+function OpenedLine({ followUp }: { followUp: FollowUp }) {
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+      {t('screen.followUps.opened')}
+      {followUp.draftJobId && (
+        <Link to={`/cong-viec/${followUp.draftJobId}`} className="text-primary underline-offset-4 hover:underline">
+          {t('screen.followUps.openDraft')}
+        </Link>
+      )}
+    </p>
+  )
+}
+
 function CustomerPart({ jobId, data }: { jobId: string; data: FollowUps }) {
   const navigate = useNavigate()
   const command = useFollowUpCommand(jobId)
@@ -349,16 +395,7 @@ function CustomerPart({ jobId, data }: { jobId: string; data: FollowUps }) {
                 </Button>
               </div>
             )}
-            {followUp.status === 'OPENED' && (
-              <p className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
-                {t('screen.followUps.opened')}
-                {followUp.draftJobId && (
-                  <Link to={`/cong-viec/${followUp.draftJobId}`} className="text-primary underline-offset-4 hover:underline">
-                    {t('screen.followUps.openDraft')}
-                  </Link>
-                )}
-              </p>
-            )}
+            {followUp.status === 'OPENED' && <OpenedLine followUp={followUp} />}
             {followUp.status === 'DISCARDED' && (
               <p className="text-caption text-muted-foreground">{t('screen.followUps.discarded')}</p>
             )}

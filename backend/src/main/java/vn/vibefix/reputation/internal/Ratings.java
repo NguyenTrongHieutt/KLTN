@@ -24,6 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.vibefix.identity.CustomerNames;
 import vn.vibefix.identity.MentorDirectory;
 import vn.vibefix.identity.MentorDirectory.MentorCard;
+import vn.vibefix.identity.PersonDirectory;
+import vn.vibefix.identity.PersonDirectory.PersonCard;
 import vn.vibefix.job.Crews;
 import vn.vibefix.job.Crews.CrewMember;
 import vn.vibefix.job.Crews.Selection;
@@ -45,6 +47,12 @@ import vn.vibefix.timers.Deadlines;
  * both rated or at the end), the Mentor rates each Crew member who was ever active (published at the
  * end), and those Crew members may give private feedback once. Every read filters what is not
  * published, so nothing hidden leaves the server (NFR-1).
+ *
+ * <p>
+ * A Self-mentored Job (AD-47 exception 8, Story 25.8) has no Customer–Mentor pair: its Customer rates each member
+ * with the Mentor's Rating of a member, which counts in the member's Rating as Crew member like any other, and the
+ * members' private feedback is about the Customer, stored apart from feedback on Mentors (R60, R62). The window
+ * records the mode at J9, for what runs with no viewer.
  */
 @Component
 class Ratings {
@@ -71,8 +79,10 @@ class Ratings {
 		CUSTOMER_TO_MENTOR, MENTOR_TO_CUSTOMER, MENTOR_TO_STUDENT
 	}
 
+	/** @param selfMentored the window of a Self-mentored Job, whose {@code mentorId} names its Customer */
 	record Window(UUID jobId, UUID productId, @Nullable UUID customerId, @Nullable UUID mentorId, String jobTitle,
-			Instant openedAt, Instant endsAt, @Nullable Instant pairPublishedAt, @Nullable Instant crewPublishedAt) {
+			Instant openedAt, Instant endsAt, @Nullable Instant pairPublishedAt, @Nullable Instant crewPublishedAt,
+			boolean selfMentored) {
 
 		boolean open(Instant now) {
 			return now.isBefore(this.endsAt);
@@ -102,12 +112,15 @@ class Ratings {
 
 	private final Clock clock;
 
-	Ratings(JdbcClient jdbc, Crews crews, CustomerNames customers, MentorDirectory mentors, Notifications notifications,
-			Todos todos, Deadlines deadlines, IdGenerator ids, Clock clock) {
+	private final PersonDirectory people;
+
+	Ratings(JdbcClient jdbc, Crews crews, CustomerNames customers, MentorDirectory mentors, PersonDirectory people,
+			Notifications notifications, Todos todos, Deadlines deadlines, IdGenerator ids, Clock clock) {
 		this.jdbc = jdbc;
 		this.crews = crews;
 		this.customers = customers;
 		this.mentors = mentors;
+		this.people = people;
 		this.notifications = notifications;
 		this.todos = todos;
 		this.deadlines = deadlines;
@@ -115,9 +128,14 @@ class Ratings {
 		this.clock = clock;
 	}
 
-	/** J9: opens the window, tells everyone, and opens their to-dos; opening twice changes nothing. */
+	/**
+	 * J9: opens the window, tells everyone, and opens their to-dos; opening twice changes nothing. In a Self-mentored
+	 * Job the one account is asked once, to rate its members, and only when the Job had any.
+	 * @param selfMentored the Job's mode, read from {@code job}'s published view and never from equal IDs (AD-47)
+	 */
 	@Transactional
-	void open(UUID jobId, UUID productId, UUID customerId, UUID mentorId, String title, int days, UUID causeId) {
+	void open(UUID jobId, UUID productId, UUID customerId, UUID mentorId, String title, int days, UUID causeId,
+			boolean selfMentored) {
 		if (window(jobId).isPresent()) {
 			return;
 		}
@@ -125,8 +143,8 @@ class Ratings {
 		Instant ends = now.plus(Duration.ofDays(days));
 		this.jdbc.sql("""
 				INSERT INTO reputation.rating_window (job_id, product_id, customer_account_id, mentor_account_id, job_title,
-				    opened_at, ends_at)
-				VALUES (:job, :product, :customer, :mentor, :title, :now, :ends)
+				    opened_at, ends_at, self_mentored)
+				VALUES (:job, :product, :customer, :mentor, :title, :now, :ends, :selfMentored)
 				""")
 			.param("job", jobId)
 			.param("product", productId)
@@ -135,20 +153,35 @@ class Ratings {
 			.param("title", title)
 			.param("now", Timestamp.from(now))
 			.param("ends", Timestamp.from(ends))
+			.param("selfMentored", selfMentored)
 			.update();
 		String date = dayMonth(ends);
-		String mentorName = mentorName(mentorId);
-		String customerName = this.customers.displayName(customerId);
 		String link = "/cong-viec/" + jobId;
-		this.notifications.send(new NotificationRequest(OPENED, causeId, List.of(new Recipient(customerId, Audience.CUSTOMER)),
-				Map.of("party", mentorName, "date", date), link, jobId, null));
-		this.notifications.send(new NotificationRequest(OPENED, causeId, List.of(new Recipient(mentorId, Audience.MENTOR)),
-				Map.of("party", customerName, "date", date), link, jobId, null));
-		this.todos.open(new TodoRequest(RATE, customerId, Audience.CUSTOMER, jobId, Map.of("party", mentorName), link, ends,
-				jobId));
-		this.todos.open(new TodoRequest(RATE, mentorId, Audience.MENTOR, jobId, Map.of("party", customerName), link, ends,
-				jobId));
-		for (UUID member : crew(jobId)) {
+		List<UUID> crew = crew(jobId);
+		if (selfMentored) {
+			if (!crew.isEmpty()) {
+				String members = memberNames(crew);
+				this.notifications.send(new NotificationRequest(OPENED, causeId,
+						List.of(new Recipient(customerId, Audience.CUSTOMER)), Map.of("party", members, "date", date), link,
+						jobId, null));
+				this.todos.open(new TodoRequest(RATE, customerId, Audience.CUSTOMER, jobId, Map.of("party", members), link,
+						ends, jobId));
+			}
+		}
+		else {
+			String mentorName = mentorName(mentorId);
+			String customerName = this.customers.displayName(customerId);
+			this.notifications.send(new NotificationRequest(OPENED, causeId,
+					List.of(new Recipient(customerId, Audience.CUSTOMER)), Map.of("party", mentorName, "date", date), link,
+					jobId, null));
+			this.notifications.send(new NotificationRequest(OPENED, causeId, List.of(new Recipient(mentorId, Audience.MENTOR)),
+					Map.of("party", customerName, "date", date), link, jobId, null));
+			this.todos.open(new TodoRequest(RATE, customerId, Audience.CUSTOMER, jobId, Map.of("party", mentorName), link,
+					ends, jobId));
+			this.todos.open(new TodoRequest(RATE, mentorId, Audience.MENTOR, jobId, Map.of("party", customerName), link, ends,
+					jobId));
+		}
+		for (UUID member : crew) {
 			this.notifications.send(new NotificationRequest(INVITED, causeId,
 					List.of(new Recipient(member, Audience.CREW_EVER_ACTIVE)), Map.of("date", date), link, jobId, null));
 			this.todos.open(new TodoRequest(GIVE_FEEDBACK, member, Audience.CREW_EVER_ACTIVE, jobId, Map.of(), link, ends,
@@ -176,7 +209,14 @@ class Ratings {
 			throw new ApiException(ErrorCode.VALIDATION, ReputationReason.RATEE_NOT_ALLOWED);
 		}
 		Kind kind;
-		if (viewer.role() == ViewerRole.CUSTOMER) {
+		if (viewer.role() == ViewerRole.CUSTOMER_MENTOR) {
+			// No Customer–Mentor pair exists in the mode: the one account rates its members only, as the Mentor does.
+			if (!crew(viewer.jobId()).contains(rateeId)) {
+				throw new ApiException(ErrorCode.VALIDATION, ReputationReason.RATEE_NOT_ALLOWED);
+			}
+			kind = Kind.MENTOR_TO_STUDENT;
+		}
+		else if (viewer.role() == ViewerRole.CUSTOMER) {
 			if (!rateeId.equals(window.mentorId())) {
 				throw new ApiException(ErrorCode.VALIDATION, ReputationReason.RATEE_NOT_ALLOWED);
 			}
@@ -224,7 +264,8 @@ class Ratings {
 	}
 
 	/**
-	 * Private feedback (FR-78), once, by a Crew member who was ever active.
+	 * Private feedback (FR-78), once, by a Crew member who was ever active: about the Mentor or, in a Self-mentored
+	 * Job, about the Customer who led it, which is stored as such and never counted with feedback on Mentors (R60).
 	 * @throws ApiException {@code GUARD_FAILED RATING_WINDOW_NOT_OPEN} or {@code RATING_WINDOW_CLOSED};
 	 * {@code CONFLICT ALREADY_SUBMITTED}
 	 */
@@ -237,12 +278,14 @@ class Ratings {
 		}
 		int inserted = this.jdbc.sql("""
 				INSERT INTO reputation.private_feedback (id, job_id, mentor_account_id, student_account_id, stars, comment,
-				    created_at, delete_after)
-				VALUES (:id, :job, :mentor, :student, :stars, :comment, :now, :deleteAfter) ON CONFLICT DO NOTHING
+				    created_at, delete_after, subject_role)
+				VALUES (:id, :job, :mentor, :student, :stars, :comment, :now, :deleteAfter, :subjectRole)
+				ON CONFLICT DO NOTHING
 				""")
 			.param("id", this.ids.newId())
 			.param("job", viewer.jobId())
 			.param("mentor", window.mentorId())
+			.param("subjectRole", window.selfMentored() ? "CUSTOMER" : "MENTOR")
 			.param("student", viewer.accountId())
 			.param("stars", stars)
 			.param("comment", text)
@@ -276,7 +319,7 @@ class Ratings {
 	Optional<Window> window(UUID jobId) {
 		return this.jdbc.sql("""
 				SELECT job_id, product_id, customer_account_id, mentor_account_id, job_title, opened_at, ends_at,
-				       pair_published_at, crew_published_at
+				       pair_published_at, crew_published_at, self_mentored
 				FROM reputation.rating_window WHERE job_id = :job
 				""").param("job", jobId).query(Ratings::window).optional();
 	}
@@ -293,7 +336,10 @@ class Ratings {
 				""").param("job", jobId).param("viewer", viewer).query(Ratings::rating).list();
 	}
 
-	/** Who the viewer still rates while the window is open: the Mentor, or the Customer then the Crew. */
+	/**
+	 * Who the viewer still rates while the window is open: the Mentor, or the Customer then the Crew; the Customer of
+	 * a Self-mentored Job rates the Crew only.
+	 */
 	List<UUID> left(Viewer viewer, Window window) {
 		if (viewer.role() == ViewerRole.CREW || !window.open(this.clock.instant())) {
 			return List.of();
@@ -302,7 +348,10 @@ class Ratings {
 				SELECT ratee_account_id FROM reputation.rating WHERE job_id = :job AND rater_account_id = :rater
 				""").param("job", viewer.jobId()).param("rater", viewer.accountId()).query(UUID.class).list());
 		List<UUID> targets = new ArrayList<>();
-		if (viewer.role() == ViewerRole.CUSTOMER) {
+		if (viewer.role() == ViewerRole.CUSTOMER_MENTOR) {
+			targets.addAll(crew(viewer.jobId()));
+		}
+		else if (viewer.role() == ViewerRole.CUSTOMER) {
 			if (window.mentorId() != null) {
 				targets.add(window.mentorId());
 			}
@@ -335,6 +384,15 @@ class Ratings {
 		return this.mentors.cards(List.of(mentorId)).stream().findFirst().map(MentorCard::displayName).orElse("");
 	}
 
+	/** The members a Customer who mentors is asked to rate, by the name each shows, for the notice and the to-do. */
+	private String memberNames(List<UUID> crew) {
+		List<String> names = this.people.cards(crew).stream().map(PersonCard::shownName).filter(name -> !name.isEmpty())
+			.toList();
+		// A member with neither a shown name nor a GitHub login has none to give. Naming only the others would read as if
+		// they alone were to be rated, so the notice then names nobody and still reads as a sentence.
+		return names.size() < crew.size() ? "các thành viên nhóm" : String.join(", ", names);
+	}
+
 	/** @throws ApiException {@code GUARD_FAILED RATING_WINDOW_NOT_OPEN} or {@code RATING_WINDOW_CLOSED} */
 	Window openWindow(UUID jobId) {
 		Window window = window(jobId)
@@ -352,13 +410,16 @@ class Ratings {
 				""").param("job", jobId).query(Boolean.class).single();
 	}
 
-	/** {@code reputation.ratings_published}: the Customer and the Mentor, and at the end each rated member. */
+	/**
+	 * {@code reputation.ratings_published}: the Customer and the Mentor, and at the end each rated member. In a
+	 * Self-mentored Job only the rated members are told: no Rating there is about the Customer.
+	 */
 	private void publishedTo(Window window, boolean end) {
 		List<Recipient> recipients = new ArrayList<>();
-		if (window.customerId() != null) {
+		if (window.customerId() != null && !window.selfMentored()) {
 			recipients.add(new Recipient(window.customerId(), Audience.CUSTOMER));
 		}
-		if (window.mentorId() != null) {
+		if (window.mentorId() != null && !window.selfMentored()) {
 			recipients.add(new Recipient(window.mentorId(), Audience.MENTOR));
 		}
 		if (end) {
@@ -379,7 +440,8 @@ class Ratings {
 		return new Window(rs.getObject("job_id", UUID.class), rs.getObject("product_id", UUID.class),
 				rs.getObject("customer_account_id", UUID.class), rs.getObject("mentor_account_id", UUID.class),
 				rs.getString("job_title"), rs.getTimestamp("opened_at").toInstant(), rs.getTimestamp("ends_at").toInstant(),
-				pair == null ? null : pair.toInstant(), crew == null ? null : crew.toInstant());
+				pair == null ? null : pair.toInstant(), crew == null ? null : crew.toInstant(),
+				rs.getBoolean("self_mentored"));
 	}
 
 	private static Rating rating(ResultSet rs, int n) throws SQLException {
@@ -388,8 +450,9 @@ class Ratings {
 				rs.getString("comment"), rs.getTimestamp("created_at").toInstant());
 	}
 
+	/** {@code CUSTOMER_MENTOR} is the Customer of a Self-mentored Job, read from {@code job.roleOf} (AD-47). */
 	enum ViewerRole {
-		CUSTOMER, MENTOR, CREW
+		CUSTOMER, MENTOR, CREW, CUSTOMER_MENTOR
 	}
 
 	/** Who reads or acts on the Job's Ratings. */

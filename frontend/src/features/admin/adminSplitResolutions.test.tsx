@@ -833,6 +833,7 @@ describe('ADM-4 "Phân chia tiền" (FR-84, AD-40, UX-DR107)', () => {
           activeAdministrators: 1,
           disputes: { count: 0 },
           lowFeedback: { count: 0 },
+          lowCustomerFeedback: { count: 0 },
           failedExecutions: { count: 0 },
           teamIssues: { count: 0 },
           skillSuggestions: { count: 0 },

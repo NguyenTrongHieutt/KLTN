@@ -289,6 +289,112 @@ class PortfolioIT extends IntegrationTest {
 		assertThat(this.reputation.portfolio(this.hung)).isEmpty();
 	}
 
+	/**
+	 * AD-47 exception 8, R18, R52 (Story 25.8): leading one's own Job is no Mentor's track record. The Customer of a
+	 * Self-mentored Job gets no entry and stays a newcomer as a Mentor; the member's entry carries the tag; and the
+	 * Customer writes the summary on the Mentor's command, approved at once with the Product-name choice, while
+	 * approving and declining find nothing.
+	 */
+	@Test
+	void aSelfMentoredJobGivesItsCustomerNoEntryAndItsSummaryTakesOneStep() throws Exception {
+		people();
+		UUID job = job(true);
+		selfMentored(job);
+		closes(job);
+		await().atMost(Duration.ofSeconds(10))
+			.until(() -> count("SELECT count(*) FROM reputation.portfolio_summary WHERE job_id = '" + job + "'") == 1);
+
+		assertThat(this.jdbc.sql("""
+				SELECT account_id || ':' || role || ':' || self_mentored FROM reputation.portfolio_entry WHERE job_id = :job
+				""").param("job", job).query(String.class).list()).containsExactly(this.vy + ":CREW:true");
+		assertThat(this.reputation.newcomer(this.lan)).isTrue();
+		assertThat(openTodo("reputation.draft_portfolio_summary", this.lan, job)).isTrue();
+		assertThat(text("SELECT role FROM notification.todo WHERE todo_key = 'reputation.draft_portfolio_summary'"))
+			.isEqualTo("CUSTOMER_MENTOR");
+
+		read(this.lan, Role.CUSTOMER, job).andExpect(status().isOk())
+			.andExpect(jsonPath("$.audience").value("CUSTOMER_MENTOR"))
+			.andExpect(jsonPath("$.selfMentored").value(true))
+			.andExpect(jsonPath("$.summaryStatus").value("DRAFT_DUE"))
+			.andExpect(jsonPath("$.open").value(true))
+			.andExpect(jsonPath("$.productName").value("Sổ đặt bàn"))
+			.andExpect(jsonPath("$.mine").doesNotExist());
+		read(this.vy, Role.STUDENT, job).andExpect(jsonPath("$.mine.role").value("CREW"))
+			.andExpect(jsonPath("$.mine.selfMentored").value(true))
+			.andExpect(jsonPath("$.selfMentored").value(true))
+			.andExpect(jsonPath("$.summaryText").doesNotExist());
+
+		approve(this.lan, Role.CUSTOMER, job, "Chưa có gì để duyệt", true).andExpect(status().isNotFound());
+		this.mvc.perform(post("/api/v1/boards/" + job + "/portfolio/summary/decline").with(as(this.lan, Role.CUSTOMER))
+			.with(csrf())).andExpect(status().isNotFound());
+		draft(this.vy, Role.STUDENT, job, "Không được").andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.reason").value("MENTOR_ONLY"));
+
+		this.mvc.perform(post("/api/v1/boards/" + job + "/portfolio/summary").with(as(this.lan, Role.CUSTOMER)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"text\":\"Nhóm đánh giá toàn bộ luồng đặt bàn.\",\"showProductName\":true}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.summaryStatus").value("APPROVED"))
+			.andExpect(jsonPath("$.showProductName").value(true))
+			.andExpect(jsonPath("$.open").value(false));
+		assertThat(text("""
+				SELECT (drafted_by = decided_by)::text || ':' || drafted_by FROM reputation.portfolio_summary WHERE job_id = '%s'
+				""".formatted(job))).isEqualTo("true:" + this.lan);
+		assertThat(openTodo("reputation.draft_portfolio_summary", this.lan, job)).isFalse();
+		assertThat(count("SELECT count(*) FROM notification.todo WHERE todo_key = 'reputation.approve_portfolio_summary'"))
+			.isZero();
+		assertThat(count("""
+				SELECT count(*) FROM notification.notification WHERE type = 'reputation.portfolio_summary_awaiting_approval'
+				""")).isZero();
+		draft(this.lan, Role.CUSTOMER, job, "Lần nữa").andExpect(status().isConflict())
+			.andExpect(jsonPath("$.reason").value("SUMMARY_NOT_AWAITING"));
+		approve(this.lan, Role.CUSTOMER, job, "Vẫn không có gì để duyệt", false).andExpect(status().isNotFound());
+		read(this.vy, Role.STUDENT, job).andExpect(jsonPath("$.summaryText").value("Nhóm đánh giá toàn bộ luồng đặt bàn."));
+
+		for (String item : List.of("NON_CODE_DATA", "PREVIEWS")) {
+			this.mvc.perform(post("/api/v1/boards/" + job + "/data-deletion/" + item).with(as(this.vy, Role.STUDENT)).with(csrf()))
+				.andExpect(status().isOk());
+		}
+		await().atMost(Duration.ofSeconds(10)).until(() -> !this.reputation.portfolio(this.vy).isEmpty());
+		PortfolioEntry entry = this.reputation.portfolio(this.vy).getFirst();
+		assertThat(entry.role()).isEqualTo("CREW");
+		assertThat(entry.selfMentored()).isTrue();
+		assertThat(entry.summary()).isEqualTo("Nhóm đánh giá toàn bộ luồng đặt bàn.");
+		assertThat(entry.productName()).isEqualTo("Sổ đặt bàn");
+		assertThat(this.reputation.portfolio(this.lan)).isEmpty();
+		assertThat(this.reputation.newcomer(this.lan)).isTrue();
+	}
+
+	/** With nobody active during the accepted work there is no entry, so no summary to write. */
+	@Test
+	void aSelfMentoredJobWithNoMembersEntryHasNoSummary() throws Exception {
+		people();
+		UUID job = job(true);
+		selfMentored(job);
+		this.jdbc.sql("DELETE FROM job.crew_row WHERE job_id = :job").param("job", job).update();
+		closes(job);
+		await().atMost(Duration.ofSeconds(10))
+			.until(() -> count("SELECT count(*) FROM reputation.rating_window WHERE job_id = '" + job + "'") == 1);
+
+		assertThat(count("SELECT count(*) FROM reputation.portfolio_entry WHERE job_id = '" + job + "'")).isZero();
+		assertThat(count("SELECT count(*) FROM reputation.portfolio_summary WHERE job_id = '" + job + "'")).isZero();
+		assertThat(count("SELECT count(*) FROM notification.todo WHERE todo_key LIKE 'reputation.%'")).isZero();
+		read(this.lan, Role.CUSTOMER, job).andExpect(status().isOk())
+			.andExpect(jsonPath("$.exists").value(false))
+			.andExpect(jsonPath("$.selfMentored").value(true));
+		draft(this.lan, Role.CUSTOMER, job, "Không có gì để viết").andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("NO_PORTFOLIO"));
+	}
+
+	/** The mode column makes the Customer the Job's Mentor (AD-47); nothing here reads equal IDs. */
+	private void selfMentored(UUID job) {
+		this.jdbc.sql("""
+				UPDATE job.job SET self_mentored = TRUE, mentor_account_id = customer_account_id,
+				    selected_application_id = NULL, self_mentored_notice_version = '1.0'
+				WHERE id = :job
+				""").param("job", job).update();
+	}
+
 	/** One statement as the migration role, for a column the application may never write. */
 	private static void asMigrator(String sql) throws SQLException {
 		try (Connection connection = database.migratorConnection(PostgresTestDatabase.DATABASE);

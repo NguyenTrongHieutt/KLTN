@@ -7,7 +7,7 @@ export type AdminUsers = components['schemas']['UsersView']
 export type AdminUserRow = components['schemas']['UserRowView']
 export type AdminUser = components['schemas']['UserDetailView']
 export type PersonLink = components['schemas']['PersonLinkView']
-export type UserFilter = 'LOCKED' | 'VERIFIED' | 'LOW_FEEDBACK'
+export type UserFilter = 'LOCKED' | 'VERIFIED' | 'LOW_FEEDBACK' | 'LOW_CUSTOMER_FEEDBACK'
 
 /** ADM-10's search: no role on the account filters it (Story 20.3); a person's roles are per Job. */
 export interface UserQuery {
@@ -35,7 +35,8 @@ export function useAdminUsers(query: UserQuery) {
 
 /**
  * One account with its history, the accounts that may be the same person (AD-19), and the private feedback about
- * it as a Mentor in any Job (FR-78), when anyone gave some.
+ * it as a Mentor in any Job (FR-78), when anyone gave some, and apart from it the feedback about it as the Customer
+ * of its own Self-mentored Jobs.
  */
 export function useAdminUser(accountId: string) {
   return useQuery({
