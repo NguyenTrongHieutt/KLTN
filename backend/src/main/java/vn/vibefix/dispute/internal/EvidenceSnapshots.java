@@ -58,7 +58,7 @@ class EvidenceSnapshots {
 	record SnapshotDrift(UUID id, String kind, @Nullable String headSha, int commits) {
 	}
 
-	/** @param side {@code CUSTOMER} or {@code MENTOR} */
+	/** @param side {@code CUSTOMER} or {@code MENTOR}; in a Self-mentored Job, {@code CUSTOMER} or {@code CREW} */
 	record SnapshotStatement(String side, Instant submittedAt) {
 	}
 

@@ -73,12 +73,17 @@ class DisputeStatements {
 
 	/**
 	 * "Gửi trình bày".
-	 * @throws ApiException {@code NOT_FOUND} without an open Dispute; {@code FORBIDDEN NOT_THE_OTHER_SIDE};
+	 * @throws ApiException {@code NOT_FOUND} without an open Dispute, or for a member who is not on its Crew side;
+	 * {@code FORBIDDEN NOT_THE_OTHER_SIDE};
 	 * {@code CONFLICT STATEMENT_ALREADY_SENT}; {@code VALIDATION}
 	 */
 	@Transactional
 	void submit(UUID jobId, UUID account, Side side, String text) {
 		Dispute dispute = this.disputes.open(jobId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+		if (side == Side.CREW && !this.disputes.onCrewSide(dispute.id(), account)) {
+			// The Crew side is this Dispute's own, read again here: the caller checked the one that was open then.
+			throw new ApiException(ErrorCode.NOT_FOUND);
+		}
 		if (!mayState(dispute, side)) {
 			throw new ApiException(ErrorCode.FORBIDDEN, DisputeReason.NOT_THE_OTHER_SIDE);
 		}

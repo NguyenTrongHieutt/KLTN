@@ -1,5 +1,6 @@
 /**
- * Disputes (FR-52, FR-54, AD-31): the Customer or the Mentor opens one on a running Job, which freezes
+ * Disputes (FR-52, FR-54, AD-31): the Customer or the Mentor opens one on a running Job (in a Self-mentored Job, the
+ * Customer or an active Crew member, the Crew being the other side: AD-47 exception 7), which freezes
  * its money and pausable Deadlines (§4.0 freeze rule) until an Administrator decides and the System
  * executes the decision (Story 9.5). The other side gets a statement period (Story 15.1), and the assignee
  * reads the Evidence Package, assembled on demand from the owning modules' queries and the grant pushed down

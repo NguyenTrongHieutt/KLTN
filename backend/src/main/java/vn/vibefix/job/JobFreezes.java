@@ -14,8 +14,10 @@ import org.jspecify.annotations.Nullable;
  */
 public interface JobFreezes {
 
-	/** The Job as a Dispute or a pausable Deadline's handler reads it, under its row lock (AD-4). */
-	/** @param selfMentored the Customer is the Mentor (AD-47): a Dispute's sides are the Customer and the Crew */
+	/**
+	 * The Job as a Dispute or a pausable Deadline's handler reads it, under its row lock (AD-4).
+	 * @param selfMentored the Customer is the Mentor (AD-47): a Dispute's sides are the Customer and the Crew
+	 */
 	record DisputedJob(UUID jobId, UUID productId, UUID customerId, @Nullable UUID mentorId, String title, String state,
 			boolean frozen, @Nullable UUID heldMilestoneId, boolean selfMentored) {
 	}

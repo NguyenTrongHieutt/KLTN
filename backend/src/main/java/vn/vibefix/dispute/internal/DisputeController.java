@@ -36,6 +36,8 @@ import vn.vibefix.shared.Gate;
  * JOB-1's Dispute (FR-52, UX-DR22, UX-DR56): the Customer and the Mentor open one, and with the active
  * Crew they read the open one, which drives the Frozen banner. The other side sends its statement in the
  * period the Dispute copied (Story 15.1), and both sides read the statements. Everyone else finds nothing.
+ * In a Self-mentored Job the sides are the Customer and the Crew (AD-47 exception 7, Story 25.7): see
+ * {@link #viewer}.
  */
 @RestController
 @Access(Gate.SIGNED_IN)
@@ -46,6 +48,7 @@ class DisputeController {
 	}
 
 	/**
+	 * @param reason the opener's reason; empty for a member of a Self-mentored Job who is not on the Dispute's Crew side
 	 * @param concern {@code HELD_MILESTONE} or {@code NEXT_STATE}
 	 * @param statements what each side sent; the Crew reads none
 	 * @param canState the reader is the other side and has not sent one yet
@@ -209,7 +212,9 @@ class DisputeController {
 		return new JobDisputeView(viewer.job().jobId(), viewer.side() == null ? "CREW" : viewer.side().name(), canOpen,
 				open == null ? null : new OpenDisputeView(open.id(), open.openedBy().name(),
 						viewer.party() && open.openedBy() == viewer.side(),
-						open.reason(), open.concern(), open.milestoneId(), open.openedAt(), open.statementDueAt(), statements,
+						// A member's reason is the Crew's statement: a member who is not on the side reads neither.
+						viewer.side() == Side.CREW && !viewer.party() ? "" : open.reason(), open.concern(), open.milestoneId(),
+						open.openedAt(), open.statementDueAt(), statements,
 						canState),
 				decided, viewer.job().selfMentored(), open != null && viewer.side() != null && viewer.party());
 	}

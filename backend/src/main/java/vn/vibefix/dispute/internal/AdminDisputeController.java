@@ -61,7 +61,7 @@ class AdminDisputeController {
 			boolean undecidedLong) {
 	}
 
-	/** @param side {@code CUSTOMER} or {@code MENTOR} */
+	/** @param side {@code CUSTOMER} or {@code MENTOR}; in a Self-mentored Job, {@code CUSTOMER} or {@code CREW} */
 	record AdminStatementView(String side, String text, Instant submittedAt) {
 	}
 
@@ -235,7 +235,7 @@ class AdminDisputeController {
 					.map(statement -> new AdminStatementView(statement.side().name(), statement.text(), statement.submittedAt()))
 					.toList(),
 				dispute.statementDueAt(), this.statements.decidable(dispute), this.decisions.evidenceReadable(disputeId, me),
-				this.snapshots.of(disputeId).orElse(null), dispute.selfMentored(), this.disputes.crewSide(disputeId).size());
+				this.snapshots.of(disputeId).orElse(null), dispute.selfMentored(), this.disputes.crewSideSize(disputeId));
 	}
 
 	private String title(UUID jobId) {

@@ -41,8 +41,9 @@ import vn.vibefix.shared.Gate;
  * ADM-4's Evidence Package (FR-53, FR-63, AD-8, AD-20, AD-31, UX-DR58): the tabs {@code dispute} assembles on
  * demand from the owning modules' queries, each view audited, for the Dispute's assignee only. The Job Chat tab is
  * {@code chat}'s endpoint under the assignee's grant. The handovers' images are read through the file endpoint,
- * whose policy asks {@link HandoverEvidenceReading}. Never the Crew Chat, the split versions, private
- * feedback, or per-party release entries.
+ * whose policy asks {@link HandoverEvidenceReading}. Never the split versions, private feedback, or per-party release
+ * entries, and never the Crew Chat, except in a Self-mentored Job's Dispute, whose grant reads it in place of the Job
+ * Chat (AD-47, R15).
  */
 @RestController
 @RequestMapping("/api/v1/admin/disputes/{disputeId}/evidence")

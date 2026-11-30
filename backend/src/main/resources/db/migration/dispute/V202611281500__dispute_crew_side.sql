@@ -27,6 +27,9 @@ CREATE TABLE dispute.crew_side
     UNIQUE (dispute_id, member_account_id)
 );
 
+-- An erasure and its blocker look a member up across Disputes.
+CREATE INDEX crew_side_member_idx ON dispute.crew_side (member_account_id) WHERE member_account_id IS NOT NULL;
+
 GRANT SELECT, INSERT, DELETE ON dispute.crew_side TO ${runtime_role};
 
 GRANT UPDATE (member_account_id) ON dispute.crew_side TO ${runtime_role};

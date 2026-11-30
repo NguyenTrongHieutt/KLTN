@@ -203,15 +203,18 @@ class Disputes {
 
 	/**
 	 * Fixes and stores the Crew side of a Self-mentored Job's Dispute as it opens (AD-47 exception 7, B-08): what
-	 * {@code job.disputeCrewSideOf} answers now, with the member who opens it; nothing in a normal Job.
+	 * {@code job.disputeCrewSideOf} answers now, under the Job lock; nothing in a normal Job. A member who opens it is
+	 * one of the counted active members, so they are on it.
+	 * @throws ApiException {@code FORBIDDEN ACTIVE_MEMBER_ONLY} when the opener is not: they left or were locked since
+	 * the controller read their role
 	 */
 	private List<UUID> fixCrewSide(UUID disputeId, DisputedJob job, @Nullable UUID opener, Instant now) {
 		if (!job.selfMentored()) {
 			return List.of();
 		}
-		List<UUID> side = new ArrayList<>(this.crews.disputeCrewSideOf(job.jobId()));
+		List<UUID> side = this.crews.disputeCrewSideOf(job.jobId());
 		if (opener != null && !side.contains(opener)) {
-			side.add(opener);
+			throw new ApiException(ErrorCode.FORBIDDEN, DisputeReason.ACTIVE_MEMBER_ONLY);
 		}
 		for (UUID member : side) {
 			this.jdbc.sql("""
@@ -233,6 +236,14 @@ class Disputes {
 				SELECT member_account_id FROM dispute.crew_side
 				WHERE dispute_id = :dispute AND member_account_id IS NOT NULL ORDER BY created_at, id
 				""").param("dispute", disputeId).query(UUID.class).list();
+	}
+
+	/** How many members the Crew side held when it was fixed, an erased member's row included. */
+	int crewSideSize(UUID disputeId) {
+		return this.jdbc.sql("SELECT count(*) FROM dispute.crew_side WHERE dispute_id = :dispute")
+			.param("dispute", disputeId)
+			.query(Integer.class)
+			.single();
 	}
 
 	/** Whether the account is on the Dispute's stored Crew side, in whatever Crew state it is now. */

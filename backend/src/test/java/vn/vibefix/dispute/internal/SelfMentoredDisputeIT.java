@@ -69,6 +69,9 @@ class SelfMentoredDisputeIT extends IntegrationTest {
 	@Autowired
 	private AccountAdministration accounts;
 
+	@Autowired
+	private DisputePersonalData personalData;
+
 	private HeldCrewJob world;
 
 	private UUID job;
@@ -183,14 +186,53 @@ class SelfMentoredDisputeIT extends IntegrationTest {
 			.andExpect(jsonPath("$.audience").value("CREW"))
 			.andExpect(jsonPath("$.onSide").value(false))
 			.andExpect(jsonPath("$.open.mine").value(false))
+			.andExpect(jsonPath("$.open.reason").value(""))
 			.andExpect(jsonPath("$.open.canState").value(false))
 			.andExpect(jsonPath("$.open.statements").isEmpty());
 		state(an).andExpect(status().isNotFound());
-		// One who leaves stays on it, and acts in any Crew state.
+		// One who leaves stays on it, and acts in any Crew state; they open none.
 		released(this.vy);
 		assertThat(side(dispute)).containsExactlyInAnyOrder(this.vy, this.minh);
-		read(this.vy).andExpect(status().isOk()).andExpect(jsonPath("$.open.canState").value(true));
+		read(this.vy).andExpect(status().isOk()).andExpect(jsonPath("$.open.canState").value(true))
+			.andExpect(jsonPath("$.open.reason").value("Khách không nghiệm thu giai đoạn 1"));
+		open(this.vy).andExpect(status().isForbidden()).andExpect(jsonPath("$.reason").value("ACTIVE_MEMBER_ONLY"));
+		// While it is open, a side of it cannot be erased.
+		assertThat(this.personalData.erasureBlockers(this.vy)).extracting(blocker -> blocker.jobId()).containsExactly(this.job);
+		assertThat(this.personalData.erasureBlockers(an)).isEmpty();
 		state(this.vy).andExpect(status().isOk()).andExpect(jsonPath("$.open.statements[0].side").value("CREW"));
+	}
+
+	/** B-08: with a member who counts, the side is the counted members only; one who left since the funding is not on it. */
+	@Test
+	void aLeaverIsNotOnTheSideWhileAMemberCounts() throws Exception {
+		released(this.minh);
+
+		open(this.lan).andExpect(status().isCreated());
+		assertThat(side(dispute())).containsExactly(this.vy);
+		assertThat(openTodos(this.minh)).isZero();
+		assertThat(notices("dispute.dispute_opened", this.minh)).isZero();
+		read(this.minh).andExpect(status().isNotFound());
+	}
+
+	/** With none open, the Crew side of the last decided Dispute still reads its decision, and no newer one. */
+	@Test
+	void theSideOfADecidedDisputeReadsItsDecisionAndNoNewerDispute() throws Exception {
+		open(this.lan).andExpect(status().isCreated());
+		UUID first = dispute();
+		this.jdbc.sql("UPDATE dispute.dispute SET status = 'DECIDED', decided_at = :at WHERE id = :id")
+			.param("at", Timestamp.from(this.clock.instant())).param("id", first).update();
+		this.jdbc.sql("UPDATE job.job SET frozen_at = NULL WHERE id = :id").param("id", this.job).update();
+		this.jdbc.sql("DELETE FROM timers.frozen_job WHERE job_id = :id").param("id", this.job).update();
+		released(this.vy);
+
+		read(this.vy).andExpect(status().isOk())
+			.andExpect(jsonPath("$.open").doesNotExist())
+			.andExpect(jsonPath("$.canOpen").value(false));
+		// A newer Dispute has its own side: Minh, who still counts.
+		this.clock.advance(Duration.ofMinutes(1));
+		open(this.minh).andExpect(status().isCreated());
+		read(this.vy).andExpect(status().isNotFound());
+		state(this.vy).andExpect(status().isNotFound());
 	}
 
 	/** R49: with no active member the Crew side is whoever was active since the Held Milestone's funding. */
@@ -244,6 +286,33 @@ class SelfMentoredDisputeIT extends IntegrationTest {
 		assertThat(openTodos(this.vy)).as("the Crew's one statement is written").isZero();
 		assertThat(openTodos(this.lan)).isOne();
 		state(this.lan).andExpect(status().isOk()).andExpect(jsonPath("$.open.statements.length()").value(2));
+	}
+
+	/**
+	 * FR-59, AD-19: the real lock of the Customer, who is the Mentor too. The System's Dispute fixes the Crew side and
+	 * asks its statement; the members are told of the Dispute once.
+	 */
+	@Test
+	void aLockOfTheCustomerFixesTheCrewSideAndAsksItsStatement() throws Exception {
+		Administrator ha = AdministratorTestSupport.create(this.context, "ha.phuong@vibefix.test", "Hà Phương");
+		RequestPostProcessor admin = IdentityTestSupport.signedIn(this.sessions, ha.accountId(), Role.ADMINISTRATOR,
+				this.clock.instant());
+
+		this.mvc.perform(post("/api/v1/admin/users/" + this.lan + "/lock").with(admin).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Vi phạm quy tắc\"}"))
+			.andExpect(status().isOk());
+		await().atMost(Duration.ofSeconds(15))
+			.until(() -> count("SELECT count(*) FROM dispute.dispute WHERE job_id = '" + this.job + "'") == 1);
+		UUID dispute = dispute();
+
+		assertThat(text("SELECT opened_by FROM dispute.dispute WHERE id = '" + dispute + "'")).isEqualTo("SYSTEM");
+		assertThat(side(dispute)).containsExactlyInAnyOrder(this.vy, this.minh);
+		for (UUID member : List.of(this.vy, this.minh)) {
+			assertThat(notices("dispute.dispute_opened", member)).isOne();
+			assertThat(openTodos(member)).isOne();
+		}
+		state(this.vy).andExpect(status().isOk()).andExpect(jsonPath("$.open.statements[0].side").value("CREW"));
+		assertThat(openTodos(this.minh)).isZero();
 	}
 
 	@Test
