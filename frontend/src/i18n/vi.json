@@ -970,6 +970,7 @@
         "none": "Chưa có số liệu.",
         "feedbackHidden": "Chưa đủ 5 đánh giá kín từ 3 người hướng dẫn nên chưa hiện số liệu.",
         "customerFeedbackHidden": "Chưa đủ 5 đánh giá kín về 3 khách hàng tự hướng dẫn nên chưa hiện số liệu.",
+        "days": "{n} ngày",
         "group": {
           "usersByVerification": "Người dùng theo xác minh",
           "usersByJobRole": "Người dùng theo vai trò trong công việc",
@@ -977,6 +978,7 @@
           "crewsBySize": "Nhóm thực hiện theo số người",
           "jobsByState": "Công việc theo trạng thái",
           "jobsByType": "Công việc theo loại",
+          "jobsByMode": "Công việc theo hình thức hướng dẫn",
           "rates": "Tỷ lệ công việc",
           "acceptedMilestones": "Giai đoạn được nghiệm thu",
           "milestones": "Giai đoạn",
@@ -996,7 +998,8 @@
           "usersByJobRole": {
             "CUSTOMER": "Khách hàng",
             "MENTOR": "Người hướng dẫn",
-            "CREW": "Thành viên nhóm"
+            "CREW": "Thành viên nhóm",
+            "SELF_MENTOR": "Khách hàng tự hướng dẫn"
           },
           "lockedAccounts": {
             "LOCKED": "Đang khóa"
@@ -1029,6 +1032,10 @@
             "DEPLOYMENT_OPERATIONS": "Triển khai và vận hành",
             "DOCUMENTATION": "Tài liệu"
           },
+          "jobsByMode": {
+            "NORMAL": "Có người hướng dẫn",
+            "SELF_MENTORED": "Khách hàng tự hướng dẫn"
+          },
           "rates": {
             "COMPLETION": "Hoàn thành (trên số công việc đã kết thúc sau thỏa thuận)",
             "ON_TIME": "Bàn giao đúng hạn (trên số giai đoạn đã nghiệm thu)"
@@ -1039,7 +1046,11 @@
             "FIRST_PASS_SHARE": "Tỷ lệ nghiệm thu mà không cần yêu cầu sửa"
           },
           "milestones": {
-            "OVERDUE": "Đang trễ hạn"
+            "OVERDUE": "Đang trễ hạn",
+            "RETURNED": "Giai đoạn có bàn giao bị trả lại",
+            "RETURNS": "Số lượt trả lại bàn giao",
+            "LATE": "Giai đoạn có lần bàn giao đầu trễ hạn",
+            "AVERAGE_DAYS_LATE": "Số ngày trễ trung bình của lần bàn giao đầu"
           },
           "disputesByOutcome": {
             "OPEN": "Đang mở",
@@ -3476,6 +3487,7 @@
       "jobsDone": "{n} công việc hoàn thành",
       "jobsByType": "Theo loại công việc",
       "portfolioCount": "{n} mục hồ sơ năng lực",
+      "selfMentoredJobs": "Tự hướng dẫn công việc của mình: {n}",
       "privacy": "Hồ sơ công khai không hiện cách liên lạc, số dư hay email trường, và không nêu tên khách hàng hay thành viên khác của công việc nào."
     },
     "split": {

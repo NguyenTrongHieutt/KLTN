@@ -11,13 +11,20 @@ import { Card } from '@/components/ui/card'
 /**
  * PUB-4's two histories (UX-DR96, R17): "Khi làm người hướng dẫn" and "Khi làm thành viên nhóm", each with its Jobs
  * done by Job Type, that role's visible Ratings, and its Portfolio Entries; a role never held reads "Chưa có". Nothing
- * here names another Job's Customer or co-members, and a Product only where its Customer allowed it.
+ * here names another Job's Customer or co-members, and a Product only where its Customer allowed it. The person's own
+ * Self-mentored Jobs are a quiet line after both, never part of the Mentor history, and absent at 0.
  */
 export function RoleHistories({ reputation, level = 2 }: { reputation: PersonReputation; level?: HeadingLevel }) {
   return (
     <div className="flex flex-col gap-4">
       <RoleHistory role="mentor" history={reputation.mentor} newcomer={reputation.newcomer} level={level} />
       <RoleHistory role="crew" history={reputation.crew} newcomer={false} level={level} />
+      {/* Own Self-mentored Jobs never enter the Mentor history (R18), so the count stands apart from both cards. */}
+      {reputation.selfMentoredJobs > 0 && (
+        <p className="text-caption text-muted-foreground">
+          {t('screen.person.selfMentoredJobs', { n: reputation.selfMentoredJobs })}
+        </p>
+      )}
     </div>
   )
 }

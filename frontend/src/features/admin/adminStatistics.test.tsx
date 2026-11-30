@@ -128,6 +128,76 @@ describe('ADM-9 statistics (FR-62)', () => {
   })
 })
 
+describe('ADM-9 Self-mentored Jobs and handover returns (FR-62, Story 25.8)', () => {
+  it('labels the mode group, the Self-mentoring Customers, the returns, and days with one decimal and no bar', { timeout: 30_000 }, async () => {
+    fakeBackend(administrator, {
+      'GET /api/v1/admin/overview': () => json(overview),
+      'GET /api/v1/admin/statistics': () =>
+        json({
+          groups: [
+            {
+              group: 'jobsByMode',
+              counts: [
+                { key: 'NORMAL', value: 8, unit: 'COUNT' },
+                { key: 'SELF_MENTORED', value: 3, unit: 'COUNT' },
+              ],
+            },
+            {
+              group: 'usersByJobRole',
+              counts: [
+                { key: 'CUSTOMER', value: 12, unit: 'COUNT' },
+                { key: 'SELF_MENTOR', value: 2, unit: 'COUNT' },
+              ],
+            },
+            {
+              group: 'milestones',
+              counts: [
+                { key: 'OVERDUE', value: 1, unit: 'COUNT' },
+                { key: 'RETURNED', value: 4, unit: 'COUNT' },
+                { key: 'RETURNS', value: 6, unit: 'COUNT' },
+                { key: 'LATE', value: 5, unit: 'COUNT' },
+                { key: 'AVERAGE_DAYS_LATE', value: 32, unit: 'DAYS_TENTHS' },
+              ],
+            },
+          ],
+        }),
+    })
+    renderAt('/quan-tri/thong-ke')
+
+    const modes = await screen.findByRole('region', { name: 'Công việc theo hình thức hướng dẫn' })
+    expect(within(modes).getByText('Có người hướng dẫn')).toBeInTheDocument()
+    expect(within(modes).getByText('Khách hàng tự hướng dẫn')).toBeInTheDocument()
+    expect(within(modes).getByText('8')).toBeInTheDocument()
+    expect(within(modes).getByText('3')).toBeInTheDocument()
+    const roles = screen.getByRole('region', { name: 'Người dùng theo vai trò trong công việc' })
+    expect(within(roles).getByText('Khách hàng tự hướng dẫn')).toBeInTheDocument()
+    expect(within(roles).getByText('2')).toBeInTheDocument()
+    const milestones = screen.getByRole('region', { name: 'Giai đoạn' })
+    expect(within(milestones).getByText('Giai đoạn có bàn giao bị trả lại')).toBeInTheDocument()
+    expect(within(milestones).getByText('Số lượt trả lại bàn giao')).toBeInTheDocument()
+    expect(within(milestones).getByText('Giai đoạn có lần bàn giao đầu trễ hạn')).toBeInTheDocument()
+    expect(within(milestones).getByText('Số ngày trễ trung bình của lần bàn giao đầu')).toBeInTheDocument()
+    expect(within(milestones).getByText('3,2 ngày')).toBeInTheDocument()
+    // Days have no natural maximum, so only the four counts get a bar.
+    const rows = within(milestones).getByText('Số ngày trễ trung bình của lần bàn giao đầu').closest('div')!.parentElement!
+    expect(rows.querySelector('[aria-hidden="true"]')).toBeNull()
+    expect(milestones.querySelectorAll('[aria-hidden="true"]')).toHaveLength(4)
+  })
+
+  it('reads days as a figure alone, however large', { timeout: 30_000 }, async () => {
+    fakeBackend(administrator, {
+      'GET /api/v1/admin/overview': () => json(overview),
+      'GET /api/v1/admin/statistics': () =>
+        json({ groups: [{ group: 'milestones', counts: [{ key: 'AVERAGE_DAYS_LATE', value: 1255, unit: 'DAYS_TENTHS' }] }] }),
+    })
+    renderAt('/quan-tri/thong-ke')
+
+    const milestones = await screen.findByRole('region', { name: 'Giai đoạn' })
+    expect(within(milestones).getByText('125,5 ngày')).toBeInTheDocument()
+    expect(milestones.querySelector('[aria-hidden="true"]')).toBeNull()
+  })
+})
+
 describe('ADM-9 rates and averages (FR-62, Story 17.2)', () => {
   it('reads rates as percentages and averages out of 5, and names nobody', { timeout: 30_000 }, async () => {
     fakeBackend(administrator, {

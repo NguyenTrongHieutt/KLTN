@@ -33,9 +33,9 @@ export function emptyRole(): Record<string, unknown> {
   return { jobs: 0, jobTypes: [], count: 0, portfolio: [] }
 }
 
-/** PUB-4's two histories (`GET /api/v1/users/{username}/reputation`), empty by default. */
+/** PUB-4's two histories (`GET /api/v1/users/{username}/reputation`), empty by default, with no Self-mentored Job. */
 export function personReputation(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  return { mentor: emptyRole(), crew: emptyRole(), newcomer: true, ...overrides }
+  return { mentor: emptyRole(), crew: emptyRole(), newcomer: true, selfMentoredJobs: 0, ...overrides }
 }
 
 /** One person's histories in short (`GET /api/v1/reputation/histories`), empty by default. */

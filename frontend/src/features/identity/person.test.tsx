@@ -48,6 +48,7 @@ const bothRoles = personReputation({
     portfolio: [entry('CREW', 'Thêm thanh toán'), entry('CREW', 'Đánh giá sổ đặt bàn', { commitsAuthored: undefined })],
   },
   newcomer: false,
+  selfMentoredJobs: 0,
 })
 
 afterEach(() => {
@@ -145,6 +146,34 @@ describe('PUB-4, one public profile (UX-DR96, Story 21.3)', () => {
     expect(within(tagged).getByText('Tự hướng dẫn')).toBeInTheDocument()
     const plain = within(asCrew).getByText('Sửa lỗi đặt bàn').closest('li')!
     expect(within(plain).queryByText('Tự hướng dẫn')).toBeNull()
+  })
+
+  it('shows the count of own Self-mentored Jobs on a line of its own, outside both histories (R18)', async () => {
+    fakeBackend(anonymous, {
+      'GET /api/v1/users/lan': () => json(publicPerson('lan', { displayName: 'Phạm Thu Lan' })),
+      'GET /api/v1/users/lan/reputation': () => json(personReputation({ selfMentoredJobs: 2 })),
+    })
+    renderAt('/nguoi-dung/lan')
+
+    const asMentor = await screen.findByRole('region', { name: 'Khi làm người hướng dẫn' })
+    const line = screen.getByText('Tự hướng dẫn công việc của mình: 2')
+    expect(line).toBeInTheDocument()
+    expect(asMentor).not.toContainElement(line)
+    expect(screen.getByRole('region', { name: 'Khi làm thành viên nhóm' })).not.toContainElement(line)
+    expect(line.closest('section')).toBeNull()
+    // Such a Job is never counted among the Mentor's Jobs.
+    expect(within(asMentor).getByText('Chưa có')).toBeInTheDocument()
+  })
+
+  it('shows no Self-mentored line at 0', async () => {
+    fakeBackend(anonymous, {
+      'GET /api/v1/users/hungdm': () => json(publicPerson('hungdm')),
+      'GET /api/v1/users/hungdm/reputation': () => json(bothRoles),
+    })
+    renderAt('/nguoi-dung/hungdm')
+
+    expect(await screen.findByRole('region', { name: 'Khi làm người hướng dẫn' })).toBeInTheDocument()
+    expect(screen.queryByText(/Tự hướng dẫn công việc của mình/)).toBeNull()
   })
 
   it('shows only that a locked person is not active', async () => {
