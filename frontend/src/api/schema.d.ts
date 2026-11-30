@@ -6099,6 +6099,7 @@ export interface components {
             /** Format: uuid */
             jobId: string;
             mentor: boolean;
+            selfMentored: boolean;
         };
         JobTypeFitView: {
             /** Format: int32 */
@@ -7677,6 +7678,7 @@ export interface components {
             jobId: string;
             mentorName: string;
             ratings: components["schemas"]["TeamIssueRatingOptionView"][];
+            selfMentored: boolean;
             title: string;
         };
         TeamIssueRatingOptionView: {

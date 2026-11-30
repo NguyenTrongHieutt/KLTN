@@ -31,7 +31,9 @@ export function TeamIssueSection() {
       <h2 id="team-issue-title" className="text-h2">
         {t('screen.teamIssue.title')}
       </h2>
-      <p className="text-body-sm text-muted-foreground">{t('screen.teamIssue.lead')}</p>
+      <p className="text-body-sm text-muted-foreground">
+        {t(panel.data.some((job) => job.selfMentored) ? 'screen.teamIssue.leadWithSelf' : 'screen.teamIssue.lead')}
+      </p>
       {panel.data.map((job) => (
         <JobCard key={job.jobId} job={job} />
       ))}
@@ -71,7 +73,10 @@ function JobCard({ job }: { job: TeamIssuePanel }) {
         <h3 id={`${ids}-title`} className="text-h3 break-words">
           {job.title}
         </h3>
-        <p className="text-caption text-muted-foreground">{t('screen.teamIssue.mentor', { name: job.mentorName })}</p>
+        <p className="text-caption text-muted-foreground">
+          {t(job.selfMentored ? 'screen.teamIssue.selfMentor' : 'screen.teamIssue.mentor', { name: job.mentorName })}
+        </p>
+        {job.selfMentored && <p className="text-caption text-muted-foreground">{t('screen.teamIssue.selfNote')}</p>}
       </div>
       {job.issues.length > 0 && (
         <ul className="flex flex-col gap-2">

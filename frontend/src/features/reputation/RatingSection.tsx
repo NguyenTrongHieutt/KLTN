@@ -57,7 +57,7 @@ function Content({ jobId, ratings }: { jobId: string; ratings: Ratings }) {
       )}
       {!ratings.open && !crew && <p className="text-body-sm text-muted-foreground">{t('screen.rating.closed')}</p>}
       {ratings.open && ratings.toRate.map((ratee) => <RatingForm key={ratee.accountId} jobId={jobId} ratee={ratee} />)}
-      {ratings.hiddenUntil && (
+      {ratings.hiddenUntil && (!alone || given.length > 0) && (
         <p className="rounded-md bg-muted p-3 text-body-sm">
           {t(hiddenKey, { date: formatDayMonth(ratings.hiddenUntil) })}
         </p>

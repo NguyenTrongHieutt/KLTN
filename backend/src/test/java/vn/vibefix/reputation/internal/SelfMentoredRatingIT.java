@@ -163,7 +163,8 @@ class SelfMentoredRatingIT extends IntegrationTest {
 		assertThat(this.privateFeedback.belowThreshold()).isEmpty();
 		PrivateFeedback.Summary summary = this.privateFeedback.customerSummary(lan).orElseThrow();
 		assertThat(summary.count()).isEqualTo(2);
-		assertThat(summary.comments()).containsExactly(CANARY, "Hay đổi yêu cầu");
+		// Both were given at the same instant of the test clock, so their order is the IDs'.
+		assertThat(summary.comments()).containsExactlyInAnyOrder(CANARY, "Hay đổi yêu cầu");
 		assertThat(this.privateFeedback.customersBelowThreshold()).isEmpty();
 		feedback(an, Role.STUDENT, job, 1, "Trả lời chậm").andExpect(status().isNoContent());
 		assertThat(this.privateFeedback.customersBelowThreshold()).extracting(PrivateFeedback.Summary::mentorId)

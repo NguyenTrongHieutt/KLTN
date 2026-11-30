@@ -35,7 +35,13 @@ function Content({ jobId, portfolio }: { jobId: string; portfolio: JobPortfolio 
         {t('screen.portfolioSection.heading')}
       </h2>
       <p className="text-body-sm text-muted-foreground">{t('screen.portfolioSection.intro')}</p>
-      {alone && <p className="text-body-sm">{t('screen.portfolioSection.selfNoEntry')}</p>}
+      {alone && (
+        <p className="text-body-sm">
+          {t('screen.portfolioSection.selfNoEntry')}
+          {((status === 'DRAFT_DUE' && portfolio.open) || status === 'APPROVED') &&
+            ` ${t('screen.portfolioSection.selfNoEntryWhere')}`}
+        </p>
+      )}
       {portfolio.audience === 'MENTOR' && status === 'DRAFT_DUE' && portfolio.open && <DraftForm jobId={jobId} date={date} />}
       {alone && status === 'DRAFT_DUE' && portfolio.open && <SelfDraftForm jobId={jobId} portfolio={portfolio} date={date} />}
       {portfolio.audience === 'CUSTOMER' && status === 'AWAITING_APPROVAL' && portfolio.open && (
@@ -51,8 +57,10 @@ function SummaryStatus({ portfolio, date }: { portfolio: JobPortfolio; date: str
   const status = portfolio.summaryStatus
   const lines: string[] = []
   const alone = portfolio.audience === 'CUSTOMER_MENTOR'
+  // In a Self-mentored Job the Customer writes the summary and nobody approves it: a member reads it that way.
+  const self = portfolio.selfMentored
   if (status === 'DRAFT_DUE' && portfolio.audience !== 'MENTOR' && !alone) {
-    lines.push(t('screen.portfolioSection.waitingDraft'))
+    lines.push(t(self ? 'screen.portfolioSection.selfWaitingDraft' : 'screen.portfolioSection.waitingDraft'))
   }
   // The window ended with no summary written: nobody else was to write it.
   if (alone && (status === 'LAPSED' || (status === 'DRAFT_DUE' && !portfolio.open))) {
@@ -62,7 +70,15 @@ function SummaryStatus({ portfolio, date }: { portfolio: JobPortfolio; date: str
     lines.push(t('screen.portfolioSection.waitingApproval', { date }))
   }
   if (status === 'APPROVED') {
-    lines.push(t(alone ? 'screen.portfolioSection.selfStatusApproved' : 'screen.portfolioSection.statusApproved'))
+    lines.push(
+      t(
+        alone
+          ? 'screen.portfolioSection.selfStatusApproved'
+          : self
+            ? 'screen.portfolioSection.selfStatusWritten'
+            : 'screen.portfolioSection.statusApproved',
+      ),
+    )
     if (alone && portfolio.productName) {
       lines.push(
         t(portfolio.showProductName ? 'screen.portfolioSection.selfNameShown' : 'screen.portfolioSection.selfNameHidden', {
@@ -75,7 +91,7 @@ function SummaryStatus({ portfolio, date }: { portfolio: JobPortfolio; date: str
     lines.push(t('screen.portfolioSection.statusDeclined'))
   }
   if (status === 'LAPSED' && !alone) {
-    lines.push(t('screen.portfolioSection.statusLapsed'))
+    lines.push(t(self ? 'screen.portfolioSection.selfStatusLapsedMember' : 'screen.portfolioSection.statusLapsed'))
   }
   const showText = portfolio.summaryText && !(portfolio.audience === 'CUSTOMER' && status === 'AWAITING_APPROVAL')
   if (lines.length === 0 && !showText) {

@@ -23,7 +23,9 @@ export function JobTeamIssues({ jobId }: { jobId: string }) {
       <h2 id="job-team-issues" className="text-h3">
         {t('screen.teamIssue.title')}
       </h2>
-      <p className="text-body-sm text-muted-foreground">{t('screen.teamIssue.jobLead')}</p>
+      <p className="text-body-sm text-muted-foreground">
+        {t(issues.data.selfMentored ? 'screen.teamIssue.selfJobLead' : 'screen.teamIssue.jobLead')}
+      </p>
       <ul className="flex flex-col gap-2">
         {issues.data.issues.map((issue) => (
           <IssueLine key={issue.id} issue={issue} audience="mentor">

@@ -130,7 +130,7 @@ describe('ADM-2 users (FR-59, FR-78, AD-19)', () => {
       'Đã khóa',
       'Đã xác minh',
       'Đánh giá kín thấp',
-      'Đánh giá kín thấp khi tự hướng dẫn',
+      'Đánh giá kín thấp về khách hàng tự hướng dẫn',
     ])
     // Story 20.3: no role on the account filters the list.
     expect(screen.queryByRole('group', { name: 'Vai trò' })).not.toBeInTheDocument()
@@ -264,7 +264,7 @@ describe('ADM-2 users (FR-59, FR-78, AD-19)', () => {
     })
     renderAt('/quan-tri/nguoi-dung/s1?status=LOW_CUSTOMER_FEEDBACK')
 
-    const block = await screen.findByRole('region', { name: 'Đánh giá kín khi là khách hàng tự hướng dẫn' })
+    const block = await screen.findByRole('region', { name: 'Đánh giá kín về khách hàng tự hướng dẫn' })
     expect(within(block).getByText('Khách hay đổi ý')).toBeInTheDocument()
     expect(within(block).getByText('Trung bình 2,3 sao trên 3 đánh giá')).toBeInTheDocument()
     expect(within(block).getByText(/Không gộp với đánh giá khi hướng dẫn/)).toBeInTheDocument()
@@ -272,7 +272,7 @@ describe('ADM-2 users (FR-59, FR-78, AD-19)', () => {
     const mentorBlock = screen.getByRole('region', { name: 'Đánh giá kín' })
     expect(within(mentorBlock).getByText('Chưa có đánh giá kín nào về người này khi hướng dẫn.')).toBeInTheDocument()
     expect(within(mentorBlock).queryByText('Khách hay đổi ý')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Đánh giá kín thấp khi tự hướng dẫn' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Đánh giá kín thấp về khách hàng tự hướng dẫn' })).toHaveAttribute('aria-pressed', 'true')
     expect(asked).toContain('LOW_CUSTOMER_FEEDBACK')
   })
 
@@ -284,7 +284,7 @@ describe('ADM-2 users (FR-59, FR-78, AD-19)', () => {
     })
     renderAt('/quan-tri/nguoi-dung/m1')
 
-    const block = await screen.findByRole('region', { name: 'Đánh giá kín khi là khách hàng tự hướng dẫn' })
+    const block = await screen.findByRole('region', { name: 'Đánh giá kín về khách hàng tự hướng dẫn' })
     expect(within(block).getByText('Chưa có đánh giá kín nào về người này khi họ tự hướng dẫn công việc.')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Đánh giá kín' })).getByText('Hay quát nạt')).toBeInTheDocument()
   })

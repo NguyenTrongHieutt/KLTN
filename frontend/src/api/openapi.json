@@ -14527,9 +14527,12 @@
           },
           "mentor" : {
             "type" : "boolean"
+          },
+          "selfMentored" : {
+            "type" : "boolean"
           }
         },
-        "required" : [ "issues", "jobId", "mentor" ]
+        "required" : [ "issues", "jobId", "mentor", "selfMentored" ]
       },
       "JobTypeFitView" : {
         "type" : "object",
@@ -18892,11 +18895,14 @@
               "$ref" : "#/components/schemas/TeamIssueRatingOptionView"
             }
           },
+          "selfMentored" : {
+            "type" : "boolean"
+          },
           "title" : {
             "type" : "string"
           }
         },
-        "required" : [ "issues", "jobId", "mentorName", "ratings", "title" ]
+        "required" : [ "issues", "jobId", "mentorName", "ratings", "selfMentored", "title" ]
       },
       "TeamIssueRatingOptionView" : {
         "type" : "object",

@@ -297,6 +297,46 @@ describe('JOB-1 portfolio section (FR-50, UX-DR55)', () => {
       expect(within(section).getByText('Tự hướng dẫn')).toBeInTheDocument()
     })
 
+    const memberAt = (status: string) => {
+      const entry = { ...mentorEntry, role: 'CREW', milestonesHandedOver: null, commitsAuthored: 3, selfMentored: true }
+      return {
+        ...crewRoutes(entry),
+        'GET /api/v1/boards/j1/portfolio': () =>
+          json(
+            portfolioView({
+              audience: 'CREW',
+              selfMentored: true,
+              summaryStatus: status,
+              summaryText: null,
+              showProductName: null,
+              productName: null,
+              open: status === 'DRAFT_DUE',
+              mine: entry,
+            }),
+          ),
+      }
+    }
+
+    it('tells a member that the Customer has not written the summary yet', { timeout: 20_000 }, async () => {
+      fakeBackend(signedInUser, memberAt('DRAFT_DUE'))
+      renderAt('/cong-viec/j1')
+
+      const section = (await screen.findByRole('heading', { level: 2, name: 'Hồ sơ năng lực' })).closest('section')!
+      expect(within(section).getByText('Khách hàng chưa viết tóm tắt.')).toBeInTheDocument()
+      expect(within(section).queryByText(/Người hướng dẫn/)).toBeNull()
+    })
+
+    it('tells a member that the Customer wrote no summary in time, not that none was approved', { timeout: 20_000 }, async () => {
+      fakeBackend(signedInUser, memberAt('LAPSED'))
+      renderAt('/cong-viec/j1')
+
+      const section = (await screen.findByRole('heading', { level: 2, name: 'Hồ sơ năng lực' })).closest('section')!
+      expect(
+        within(section).getByText('Khách hàng không viết tóm tắt kịp, nên hồ sơ năng lực không có tóm tắt.'),
+      ).toBeInTheDocument()
+      expect(within(section).queryByText(/không được duyệt kịp/)).toBeNull()
+    })
+
     it('shows no tag on the entry of a normal Job', { timeout: 20_000 }, async () => {
       fakeBackend(
         signedInUser,

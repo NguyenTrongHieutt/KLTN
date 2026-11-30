@@ -213,9 +213,17 @@ describe('JOB-1 Ratings (FR-49, FR-78, UX-DR27)', () => {
 
   describe('in a Self-mentored Job (AD-47)', () => {
     const member = { accountId: 'u2', name: 'Trần Văn Nam', role: 'CREW' }
-    const given = { ...mine, kind: 'CUSTOMER_TO_CREW', rateeId: 'u2', rateeName: 'Trần Văn Nam' }
+    // The Customer who mentors gives the Mentor's Rating of a member, the only kind a Self-mentored Job holds.
+    const given = { ...mine, kind: 'MENTOR_TO_STUDENT', raterRole: 'MENTOR', rateeId: 'u2', rateeName: 'Trần Văn Nam' }
+    // Until the window ends the API sends them its end as `hiddenUntil`, with or without a member to rate.
     const selfRatings = (overrides: object = {}) =>
-      ratingsView({ audience: 'CUSTOMER_MENTOR', selfMentored: true, toRate: [member], ...overrides })
+      ratingsView({
+        audience: 'CUSTOMER_MENTOR',
+        selfMentored: true,
+        toRate: [member],
+        hiddenUntil: '2026-11-03T03:00:00Z',
+        ...overrides,
+      })
     const customerRoutes = (view: () => object) => ({
       ...inEveryJob('CUSTOMER'),
       'GET /api/v1/jobs/j1': () => json(customerJob),
@@ -258,6 +266,8 @@ describe('JOB-1 Ratings (FR-49, FR-78, UX-DR27)', () => {
       const section = (await screen.findByRole('heading', { level: 2, name: 'Chấm sao' })).closest('section')!
       expect(within(section).getByText('Công việc này không có thành viên nào để chấm sao.')).toBeInTheDocument()
       expect(within(section).queryByRole('group')).toBeNull()
+      // Nothing was given, so there is nothing the members will come to see.
+      expect(within(section).queryByText(/Các thành viên sẽ thấy đánh giá của bạn/)).toBeNull()
     })
 
     it('gives a member private feedback about the Customer and names the Customer in the Rating they got', { timeout: 20_000 }, async () => {
