@@ -1,3 +1,5 @@
+import { Undo2 } from 'lucide-react'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { HandoverLinkList } from '@/features/delivery/HandoverLinkList'
 import { OutsideLink } from '@/features/delivery/OutsideLink'
 import { t, type MessageKey } from '@/i18n/t'
@@ -18,7 +20,9 @@ function mark(met: boolean | null | undefined) {
  * its criteria then carry no mark of the Customer's. Its criteria come first, the Mentor's mark and note beside the Customer's; then what the handover carried, as the
  * Customer's Delivery Report shows it: the preview with its domain and N-11, or the Mentor's reason there is none; every
  * link with its kind, label and domain, opening in a new tab without the opener (AD-35); and the images as thumbnails
- * opening `/api/v1/files/{fileId}`, each read audited by the server. Nothing a link names is ever fetched (AD-32).
+ * opening `/api/v1/files/{fileId}`, each read audited by the server. Nothing a link names is ever fetched (AD-32). In a
+ * Self-mentored Job's Dispute a handover names the member who handed it over ("Người bàn giao"), and one the Customer
+ * returned carries the words "Khách hàng đã trả lại" with the Customer's reason, so the mark is a text, not a colour.
  */
 export function EvidenceReportItem({ report }: { report: EvidenceReport }) {
   return (
@@ -48,12 +52,31 @@ export function EvidenceReportItem({ report }: { report: EvidenceReport }) {
             .filter((part) => part !== '')
             .join(' · ')}
         </p>
+        {/* A Self-mentored Job's handover is a member's: who handed it over, and that the Customer returned it. */}
+        {report.handedOverByName && (
+          <p className="text-caption">{t('screen.admin.disputes.evidence.handedOverBy', { name: report.handedOverByName })}</p>
+        )}
+        {report.returned && (
+          <p className="flex flex-wrap items-baseline gap-x-2 text-caption">
+            <StatusBadge tone="waiting">
+              <Undo2 aria-hidden="true" className="size-3.5" />
+              {t('screen.admin.disputes.evidence.returnedMark')}
+            </StatusBadge>
+            {report.returnReason && (
+              <span className="break-words whitespace-pre-line">
+                {t('screen.admin.disputes.evidence.returnReason', { reason: report.returnReason })}
+              </span>
+            )}
+          </p>
+        )}
       </div>
       <table className="w-full text-left text-caption">
         <thead>
           <tr>
             <th className="py-1 pr-2 font-semibold">{t('screen.admin.disputes.evidence.criterion')}</th>
-            <th className="py-1 pr-2 font-semibold">{t('screen.admin.disputes.evidence.reported')}</th>
+            <th className="py-1 pr-2 font-semibold">
+              {t(report.handedOverByName ? 'screen.admin.disputes.evidence.reportedMember' : 'screen.admin.disputes.evidence.reported')}
+            </th>
             <th className="py-1 font-semibold">{t('screen.admin.disputes.evidence.checked')}</th>
           </tr>
         </thead>

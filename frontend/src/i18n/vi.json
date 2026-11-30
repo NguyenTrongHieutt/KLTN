@@ -551,8 +551,10 @@
         "openedBy": {
           "CUSTOMER": "Khách hàng mở",
           "MENTOR": "Người hướng dẫn mở",
+          "CREW": "Nhóm thực hiện mở",
           "SYSTEM": "Hệ thống mở (khóa tài khoản)"
         },
+        "selfMentoredLine": "Công việc do khách hàng tự hướng dẫn: hai bên của tranh chấp là khách hàng và nhóm thực hiện, bên nhóm có {n} thành viên. Hồ sơ bằng chứng có Trao đổi nhóm thay cho Trò chuyện.",
         "status": {
           "OPEN": "Đang chờ",
           "DECIDED": "Đã phân xử"
@@ -597,7 +599,8 @@
         "hasStatement": "Đã có trình bày",
         "statementBy": {
           "CUSTOMER": "Khách hàng trình bày lúc {time}",
-          "MENTOR": "Người hướng dẫn trình bày lúc {time}"
+          "MENTOR": "Người hướng dẫn trình bày lúc {time}",
+          "CREW": "Nhóm thực hiện trình bày lúc {time}"
         },
         "waitStatement": "Bên kia đang trong thời hạn trình bày đến {date}. Bạn quyết định được khi đã có trình bày hoặc sau thời hạn đó.",
         "noStatement": "Bên kia không trình bày trong thời hạn.",
@@ -613,11 +616,17 @@
             "agreement": "Phiên bản thỏa thuận",
             "criteria": "Tiêu chí trong báo cáo bàn giao",
             "chat": "Trò chuyện",
+            "crewChat": "Trao đổi nhóm",
             "decisions": "Duyệt và yêu cầu sửa",
             "payments": "Thanh toán",
             "drift": "Cảnh báo thay đổi",
             "audit": "Nhật ký kiểm toán"
           },
+          "crewChatNote": "Công việc tự hướng dẫn không có Trò chuyện: đây là Trao đổi nhóm giữa khách hàng và các thành viên.",
+          "reportedMember": "Thành viên báo cáo",
+          "handedOverBy": "Người bàn giao: {name}",
+          "returnedMark": "Khách hàng đã trả lại",
+          "returnReason": "Lý do trả lại: {reason}",
           "version": "Phiên bản {n} · xác nhận lúc {time}",
           "milestone": "Giai đoạn {n}: {title}",
           "report": "Giai đoạn {n}: {title} · lần {round}",
@@ -3267,13 +3276,14 @@
         "askTitle": "Gửi đề nghị hủy cho các thành viên?",
         "askBody": "Mọi thành viên đang hoạt động bây giờ phải đồng ý trước hạn trả lời. Hạn này hiện sau khi bạn gửi đề nghị.",
         "askRefund": "Nếu tất cả đồng ý, công việc bị hủy và số tiền của giai đoạn đang giữ được hoàn đủ cho bạn (thử nghiệm).",
-        "askRefusal": "Nếu có thành viên không đồng ý, hoặc không ai trả lời trước hạn, bạn hoặc một thành viên đang hoạt động có thể mở tranh chấp.",
+        "askRefusal": "Nếu có thành viên không đồng ý, hoặc không ai trả lời trước hạn, bạn hoặc một thành viên đang hoạt động có thể mở tranh chấp, miễn là giai đoạn đó còn giữ tiền.",
         "waiting": "Chờ {agreed}/{asked} thành viên đồng ý trước {date}",
         "nobody": "Không còn thành viên nào trong nhóm để trả lời. Hãy rút đề nghị; sau đó bạn có thể tuyển lại thành viên hoặc mở tranh chấp.",
         "nobodyAsked": "Các thành viên được hỏi đã rời nhóm. Hãy rút đề nghị rồi gửi lại để hỏi các thành viên hiện tại.",
         "allAgreed": "Mọi thành viên được hỏi đã đồng ý. Việc hủy sẽ được thực hiện ngay khi công việc không còn bận hoặc tạm dừng.",
         "refused": "Một thành viên không đồng ý hủy. Bạn có thể đề nghị lại hoặc mở tranh chấp.",
-        "refusedMember": "Đề nghị hủy đã kết thúc vì có thành viên không đồng ý. Bạn hoặc khách hàng có thể mở tranh chấp.",
+        "refusedMember": "Đề nghị hủy đã kết thúc vì có thành viên không đồng ý. Bạn hoặc khách hàng có thể mở tranh chấp ngay trên trang này, miễn là có giai đoạn đang giữ tiền.",
+        "unansweredMember": "Bạn chưa trả lời trong thời hạn. Bạn vẫn có thể trả lời, hoặc mở tranh chấp nếu có giai đoạn đang giữ tiền.",
         "memberAsk": "Khách hàng đề nghị hủy công việc. Hãy trả lời trước {date}.",
         "notAsked": "Bạn không được hỏi vì vào nhóm sau khi khách hàng gửi đề nghị.",
         "youAgreed": "Bạn đã đồng ý hủy · {agreed}/{asked} thành viên đã đồng ý",
@@ -3283,7 +3293,7 @@
         "agreeTitle": "Đồng ý hủy công việc?",
         "agreeBody": "Khi mọi thành viên được hỏi đều đồng ý, công việc bị hủy và số tiền đang giữ được hoàn đủ cho khách hàng (thử nghiệm).",
         "refuseTitle": "Không đồng ý hủy công việc?",
-        "refuseBody": "Đề nghị hủy sẽ kết thúc. Bạn hoặc khách hàng có thể mở tranh chấp.",
+        "refuseBody": "Đề nghị hủy sẽ kết thúc. Bạn hoặc khách hàng có thể mở tranh chấp ngay trên trang này, miễn là có giai đoạn đang giữ tiền.",
         "answerFinal": "Bạn không đổi được câu trả lời này.",
         "agreedToast": "Đã ghi nhận: bạn đồng ý hủy.",
         "refusedToast": "Đã ghi nhận: bạn không đồng ý hủy."
@@ -3294,8 +3304,17 @@
       "openedBy": {
         "CUSTOMER": "Khách hàng mở tranh chấp lúc {time}",
         "MENTOR": "Người hướng dẫn mở tranh chấp lúc {time}",
+        "CREW": "Nhóm thực hiện mở tranh chấp lúc {time}",
         "SYSTEM": "vibefix mở tranh chấp lúc {time} vì một bên tham gia bị khóa tài khoản"
       },
+      "notOnSide": "Bạn không thuộc bên nhóm thực hiện của tranh chấp này vì bạn vào nhóm sau khi tranh chấp được mở, nên bạn không đọc và không gửi trình bày được.",
+      "openedReason": "Lý do mở tranh chấp",
+      "sidesCrew": "Tranh chấp này là giữa bạn và nhóm thực hiện. Mọi thành viên đang hoạt động cùng đứng một bên và đọc cả hai trình bày.",
+      "sidesMember": "Tranh chấp này về giai đoạn đang giữ tiền, giữa nhóm thực hiện và khách hàng. Mọi thành viên đang hoạt động cùng đứng một bên và đọc cả hai trình bày.",
+      "freezesMember": "Tạm dừng: tiền đang giữ của giai đoạn đó, việc thanh toán và mọi thời hạn của công việc, cho đến khi quản trị viên quyết định.",
+      "decidesSelf": "Quản trị viên sẽ xem và quyết định, và có thể đọc Trao đổi nhóm làm bằng chứng. Tiền đã giải ngân không bị tranh chấp.",
+      "periodCrew": "Nhóm thực hiện có một khoảng thời gian (thường là 5 ngày) để trình bày trước khi quản trị viên quyết định.",
+      "periodMember": "Khách hàng có một khoảng thời gian (thường là 5 ngày) để trình bày trước khi quản trị viên quyết định.",
       "open": "Mở tranh chấp",
       "title": "Mở tranh chấp?",
       "freezes": "Tạm dừng: tiền đang giữ, việc thanh toán và mọi thời hạn có thể tạm dừng.",
@@ -3316,8 +3335,12 @@
       "period": "Bên kia có một khoảng thời gian (thường là 5 ngày) để trình bày trước khi quản trị viên quyết định.",
       "statementBy": {
         "CUSTOMER": "Khách hàng trình bày lúc {time}",
-        "MENTOR": "Người hướng dẫn trình bày lúc {time}"
+        "MENTOR": "Người hướng dẫn trình bày lúc {time}",
+        "CREW": "Nhóm thực hiện trình bày lúc {time}"
       },
+      "statementLabelCrew": "Trình bày của nhóm thực hiện (hạn {date})",
+      "statementOnce": "Nhóm thực hiện chỉ có một trình bày: thành viên nào gửi trước sẽ viết cho cả nhóm, và các thành viên khác không gửi thêm được.",
+      "crewStatementDone": "Một thành viên đã gửi trình bày cho cả nhóm thực hiện, nên bạn không gửi thêm.",
       "statementLabel": "Trình bày của bạn (hạn {date})",
       "statementSend": "Gửi trình bày",
       "statementSent": "Đã gửi trình bày."
@@ -5041,7 +5064,9 @@
       "ESCALATION_PERIOD_NOT_OPEN": "Khiếu nại này không còn ở bước chấp nhận hoặc nhờ quản trị viên.",
       "NO_ANSWER": "Người hướng dẫn chưa trả lời nên chưa có gì để chấp nhận.",
       "NOT_THE_OTHER_SIDE": "Chỉ bên không mở tranh chấp mới gửi trình bày.",
-      "STATEMENT_ALREADY_SENT": "Bạn đã gửi trình bày cho tranh chấp này.",
+      "STATEMENT_ALREADY_SENT": "Trình bày của bên bạn đã được gửi, do bạn hoặc một thành viên khác trong cùng bên.",
+      "NO_HELD_MILESTONE": "Thành viên chỉ mở được tranh chấp khi có một giai đoạn đang giữ tiền.",
+      "ACTIVE_MEMBER_ONLY": "Chỉ thành viên đang hoạt động mới mở được tranh chấp; bạn đã rời nhóm.",
       "STATEMENT_PERIOD_OPEN": "Bên kia vẫn đang trong thời hạn trình bày.",
       "PARTY_ONLY": "Chỉ thành viên trong phân chia mới nhờ xem xét được.",
       "SPLIT_RESOLUTION_USED": "Bạn đã nhờ xem xét phân chia của giai đoạn này một lần rồi.",

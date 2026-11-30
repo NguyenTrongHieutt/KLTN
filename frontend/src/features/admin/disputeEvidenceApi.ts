@@ -73,6 +73,20 @@ export function useEvidenceAudit(disputeId: string, page: number) {
   })
 }
 
+/**
+ * "Trao đổi nhóm": in a Self-mentored Job there is no Job Chat, so the Dispute's grant reads the Crew Chat in its place
+ * (Story 25.7c); the same audited read, kept as the other tabs are.
+ */
+export function useCrewChatDisputeEvidence(jobId: string) {
+  return useQuery({
+    queryKey: [...EVIDENCE_QUERY_KEY, 'crew-chat', jobId],
+    queryFn: () =>
+      unwrap(apiClient.GET('/api/v1/boards/{boardId}/crew-chat/messages', { params: { path: { boardId: jobId } } })),
+    retry: false,
+    staleTime: Infinity,
+  })
+}
+
 /** "Trò chuyện": the Job Chat, which `chat` serves under the assignee's grant and audits. */
 export function useJobChatEvidence(jobId: string) {
   return useQuery({

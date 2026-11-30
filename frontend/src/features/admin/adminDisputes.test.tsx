@@ -550,3 +550,128 @@ describe('ADM-4 Dispute decisions on a Milestone nobody worked on (Story 25.6)',
     expect(screen.queryByText(/chỉ có thể hoàn tiền cho khách hàng/)).toBeNull()
   })
 })
+
+describe('ADM-4 Disputes of a Self-mentored Job (Story 25.7c)', () => {
+  const selfMentored = (overrides: object = {}) =>
+    detail({
+      assigned: true,
+      assignedToMe: true,
+      evidenceReadable: true,
+      selfMentored: true,
+      crewSide: 3,
+      openedBy: 'CREW',
+      statements: [{ side: 'CUSTOMER', text: 'Giai đoạn chưa chạy được.', submittedAt: '2026-10-21T03:00:00Z' }],
+      ...overrides,
+    })
+
+  it('says the sides are the Customer and the Crew, and how many members the Crew side holds', { timeout: 30_000 }, async () => {
+    fakeBackend(administrator, {
+      'GET /api/v1/admin/overview': () => json(overview),
+      'GET /api/v1/admin/disputes': () => json([{ ...row, openedBy: 'CREW', assigned: true, assignedToMe: true }]),
+      'GET /api/v1/admin/disputes/d1': () =>
+        json(
+          selfMentored({
+            statements: [
+              { side: 'CUSTOMER', text: 'Giai đoạn chưa chạy được.', submittedAt: '2026-10-21T03:00:00Z' },
+              { side: 'CREW', text: 'Chúng tôi đã sửa đúng thỏa thuận.', submittedAt: '2026-10-22T03:00:00Z' },
+            ],
+          }),
+        ),
+    })
+    renderAt('/quan-tri/tranh-chap/d1')
+
+    expect(
+      await screen.findByText(/hai bên của tranh chấp là khách hàng và nhóm thực hiện, bên nhóm có 3 thành viên/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Hồ sơ bằng chứng có Trao đổi nhóm thay cho Trò chuyện/)).toBeInTheDocument()
+    expect(screen.getByText(/^Nhóm thực hiện mở · .* · Giai đoạn đang giữ tiền$/)).toBeInTheDocument()
+    expect(screen.getByText(/Nhóm thực hiện trình bày lúc/)).toBeInTheDocument()
+    expect(screen.getByText(/Khách hàng trình bày lúc/)).toBeInTheDocument()
+    // The list names who opened it too.
+    expect(screen.getAllByText(/^Nhóm thực hiện mở · /).length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('says nothing of a Crew side in a normal Job\'s Dispute', { timeout: 30_000 }, async () => {
+    fakeBackend(administrator, {
+      'GET /api/v1/admin/overview': () => json(overview),
+      'GET /api/v1/admin/disputes': () => json([row]),
+      'GET /api/v1/admin/disputes/d1': () => json(detail({ selfMentored: false, crewSide: 0 })),
+    })
+    renderAt('/quan-tri/tranh-chap/d1')
+
+    expect(await screen.findByText(/Giai đoạn 1: Báo cáo · đang giữ/)).toBeInTheDocument()
+    expect(screen.queryByText(/bên nhóm có/)).toBeNull()
+  })
+
+  it('reads the Crew Chat in place of the Job Chat', { timeout: 30_000 }, async () => {
+    const user = userEvent.setup()
+    const seen = fakeBackend(administrator, {
+      'GET /api/v1/admin/overview': () => json(overview),
+      'GET /api/v1/admin/disputes': () => json([{ ...row, assigned: true, assignedToMe: true }]),
+      'GET /api/v1/admin/disputes/d1': () => json(selfMentored()),
+      'GET /api/v1/admin/disputes/d1/evidence/agreement': () => json([]),
+      'GET /api/v1/boards/j1/crew-chat/messages': () =>
+        json({
+          items: [
+            { id: 'y1', author: 'Lê Minh', mine: false, body: 'Em đã đẩy bản sửa lên rồi anh.', sentAt: '2026-10-19T03:00:00Z' },
+          ],
+          hasOlder: false,
+        }),
+    })
+    renderAt('/quan-tri/tranh-chap/d1')
+
+    expect(await screen.findAllByRole('tab')).toHaveLength(7)
+    expect(screen.queryByRole('tab', { name: 'Trò chuyện' })).toBeNull()
+    expect(seen.some((request) => request.url.includes('crew-chat'))).toBe(false)
+    await user.click(screen.getByRole('tab', { name: 'Trao đổi nhóm' }))
+    expect(await screen.findByText('Em đã đẩy bản sửa lên rồi anh.')).toBeInTheDocument()
+    expect(screen.getByText(/Công việc tự hướng dẫn không có Trò chuyện/)).toBeInTheDocument()
+    expect(seen.some((request) => request.url.includes('/jobs/j1/chat/messages'))).toBe(false)
+  })
+
+  it('names the member who handed over, and marks a handover the Customer returned with the reason', { timeout: 30_000 }, async () => {
+    const user = userEvent.setup()
+    const criterion = {
+      criterionId: 'c1',
+      number: 1,
+      statement: 'Hai khách không đặt trùng bàn',
+      reportedMet: true,
+    }
+    const report = (handoverId: string, round: number, overrides: object = {}) => ({
+      handoverId,
+      milestoneNumber: 1,
+      milestoneTitle: 'Báo cáo',
+      round,
+      status: 'SUBMITTED',
+      submittedAt: '2026-10-18T03:00:00Z',
+      auto: false,
+      criteria: [criterion],
+      images: [],
+      links: [],
+      returned: false,
+      ...overrides,
+    })
+    fakeBackend(administrator, {
+      'GET /api/v1/admin/overview': () => json(overview),
+      'GET /api/v1/admin/disputes': () => json([{ ...row, assigned: true, assignedToMe: true }]),
+      'GET /api/v1/admin/disputes/d1': () => json(selfMentored()),
+      'GET /api/v1/admin/disputes/d1/evidence/agreement': () => json([]),
+      'GET /api/v1/admin/disputes/d1/evidence/criteria': () =>
+        json([
+          report('h1', 1, { handedOverByName: 'Lê Minh', returned: true, returnReason: 'Thiếu ảnh chụp màn hình' }),
+          report('h2', 2, { handedOverByName: 'Trần Hoa' }),
+        ]),
+    })
+    renderAt('/quan-tri/tranh-chap/d1')
+
+    await user.click(await screen.findByRole('tab', { name: 'Tiêu chí trong báo cáo bàn giao' }))
+    const first = (await screen.findByText('Giai đoạn 1: Báo cáo · lần 1')).closest('li') as HTMLElement
+    const second = screen.getByText('Giai đoạn 1: Báo cáo · lần 2').closest('li') as HTMLElement
+    expect(within(first).getByText('Người bàn giao: Lê Minh')).toBeInTheDocument()
+    expect(within(first).getByText('Khách hàng đã trả lại')).toBeInTheDocument()
+    expect(within(first).getByText('Lý do trả lại: Thiếu ảnh chụp màn hình')).toBeInTheDocument()
+    expect(within(first).getByText('Thành viên báo cáo')).toBeInTheDocument()
+    expect(within(second).getByText('Người bàn giao: Trần Hoa')).toBeInTheDocument()
+    expect(within(second).queryByText('Khách hàng đã trả lại')).toBeNull()
+  })
+})

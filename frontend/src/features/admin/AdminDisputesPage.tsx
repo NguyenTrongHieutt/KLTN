@@ -26,7 +26,8 @@ type Next = 'CONTINUE' | 'END' | 'CANCEL'
  * lý", the decision form (release and refund that sum to what is held, the next state, the reasoning),
  * the summary, the step-up, and the execution "Bước {k}/4" with "Thử lại". Totals only. The assignee reads
  * the Evidence Package until 30 days after the decision (Story 15.2); every Administrator reads a decided
- * Dispute's evidence snapshot, kept after the Job's data is retired (Story 15.3). A Held Milestone that is `refundOnly`
+ * Dispute's evidence snapshot, kept after the Job's data is retired (Story 15.3). A Self-mentored Job's Dispute says its
+ * sides are the Customer and the Crew, with the size of the Crew side, and its package reads the Crew Chat (Story 25.7c). A Held Milestone that is `refundOnly`
  * (nobody in a Self-mentored Job's Crew worked on it) cannot release anything: the form says so before the amounts and
  * fixes the release at 0 and the refund at all that is held; the server refuses any release above 0 with
  * `NO_SPLIT_PARTY`.
@@ -125,6 +126,10 @@ function Detail({ data }: { data: AdminDispute }) {
         {t(`screen.admin.disputes.openedBy.${data.openedBy}` as MessageKey)} · {formatDayMonthTime(data.openedAt)} ·{' '}
         {t(`screen.admin.disputes.concern.${data.concern}` as MessageKey)}
       </p>
+      {/* A Self-mentored Job's Dispute: the sides are the Customer and the Crew, and the evidence holds the Crew Chat. */}
+      {data.selfMentored && (
+        <p className="rounded-md bg-muted p-3">{t('screen.admin.disputes.selfMentoredLine', { n: data.crewSide })}</p>
+      )}
       <div className="flex flex-col gap-1">
         <span className="text-label">{t('screen.admin.disputes.reason')}</span>
         <p className="break-words whitespace-pre-line">{data.reason}</p>

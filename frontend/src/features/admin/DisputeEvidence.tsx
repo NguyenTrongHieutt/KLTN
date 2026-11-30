@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import type { AdminDispute } from './adminDisputesApi'
 import {
   useAgreementEvidence,
+  useCrewChatDisputeEvidence,
   useCriteriaEvidence,
   useDecisionsEvidence,
   useDriftEvidence,
@@ -29,7 +30,9 @@ type Tab = (typeof TABS)[number]
  * it opens. The Agreement versions, each handover with its criteria and what it carried (the preview or why there is
  * none, its links and its images, Story 24.3b), the approvals and revision
  * requests, the payments, the Drift Warnings, and the Audit Log come from `dispute`; the Job Chat from `chat` under the assignee's
- * grant. Every view is audited, and the note says so. Never the Crew Chat, the split versions, or private feedback. A decided Dispute also shows
+ * grant. In a Self-mentored Job's Dispute (no Job Chat) that tab reads the Crew Chat in its place and is labelled so
+ * (Story 25.7c). Every view is audited, and the note says so. Never the Crew Chat of a normal Job, the split
+ * versions, or private feedback. A decided Dispute also shows
  * `DecisionEvidence`, its evidence snapshot.
  */
 export function DisputeEvidence({ data }: { data: AdminDispute }) {
@@ -53,14 +56,14 @@ export function DisputeEvidence({ data }: { data: AdminDispute }) {
               tab === option ? 'border-primary bg-primary-soft text-foreground' : 'border-border bg-card text-muted-foreground hover:bg-muted',
             )}
           >
-            {t(`screen.admin.disputes.evidence.tab.${option}` as MessageKey)}
+            {t(`screen.admin.disputes.evidence.tab.${option === 'chat' && data.selfMentored ? 'crewChat' : option}` as MessageKey)}
           </button>
         ))}
       </div>
       <div role="tabpanel" className="flex flex-col gap-2">
         {tab === 'agreement' && <AgreementTab disputeId={data.id} />}
         {tab === 'criteria' && <CriteriaTab disputeId={data.id} />}
-        {tab === 'chat' && <ChatTab jobId={data.jobId} />}
+        {tab === 'chat' && (data.selfMentored ? <CrewChatTab jobId={data.jobId} /> : <ChatTab jobId={data.jobId} />)}
         {tab === 'decisions' && <DecisionsTab disputeId={data.id} />}
         {tab === 'payments' && <PaymentsTab disputeId={data.id} />}
         {tab === 'drift' && <DriftTab disputeId={data.id} />}
@@ -142,6 +145,21 @@ function CriteriaTab({ disputeId }: { disputeId: string }) {
 
 function ChatTab({ jobId }: { jobId: string }) {
   const chat = useJobChatEvidence(jobId)
+  return <ChatMessages chat={chat} />
+}
+
+/** A Self-mentored Job's Dispute reads the Crew Chat in place of the Job Chat, which the Job does not have. */
+function CrewChatTab({ jobId }: { jobId: string }) {
+  const chat = useCrewChatDisputeEvidence(jobId)
+  return (
+    <>
+      <p className="text-caption text-muted-foreground">{t('screen.admin.disputes.evidence.crewChatNote')}</p>
+      <ChatMessages chat={chat} />
+    </>
+  )
+}
+
+function ChatMessages({ chat }: { chat: ReturnType<typeof useJobChatEvidence> | ReturnType<typeof useCrewChatDisputeEvidence> }) {
   return (
     <RegionState query={chat} skeleton={<Skeleton className="h-32 w-full" />}>
       {chat.data && chat.data.items.length === 0 && <Empty />}
