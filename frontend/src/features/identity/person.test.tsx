@@ -34,14 +34,14 @@ const entry = (role: string, title: string, overrides: object = {}) => ({
 const bothRoles = personReputation({
   mentor: {
     jobs: 3,
-    jobTypes: [{ jobType: 'BUG_FIX', count: 2 }],
+    jobTypes: [{ jobType: 'BUG_FIX', count: 2, selfMentored: 0 }],
     average: 4.8,
     count: 6,
     portfolio: [entry('MENTOR', 'Sửa lỗi đặt bàn', { productName: 'Sổ đặt bàn Quán Mây', summary: 'Sửa đặt trùng bàn.' })],
   },
   crew: {
     jobs: 1,
-    jobTypes: [{ jobType: 'BUG_FIX', count: 1 }],
+    jobTypes: [{ jobType: 'BUG_FIX', count: 1, selfMentored: 0 }],
     average: 4,
     count: 1,
     // Story 24.2: the second entry's commits were never counted (an Assessment Job here), so it carries no fact.
@@ -163,6 +163,53 @@ describe('PUB-4, one public profile (UX-DR96, Story 21.3)', () => {
     expect(line.closest('section')).toBeNull()
     // Such a Job is never counted among the Mentor's Jobs.
     expect(within(asMentor).getByText('Chưa có')).toBeInTheDocument()
+  })
+
+  it('marks the Self-mentored Jobs a member did with the tag, in the Crew card and its Job Types only (R52)', async () => {
+    fakeBackend(anonymous, {
+      'GET /api/v1/users/nam': () => json(publicPerson('nam', { displayName: 'Trần Văn Nam' })),
+      'GET /api/v1/users/nam/reputation': () =>
+        json(
+          personReputation({
+            mentor: { ...emptyRole(), jobs: 1, jobTypes: [{ jobType: 'BUG_FIX', count: 1, selfMentored: 0 }] },
+            crew: {
+              ...emptyRole(),
+              jobs: 3,
+              selfMentoredJobs: 1,
+              jobTypes: [
+                { jobType: 'BUG_FIX', count: 2, selfMentored: 1 },
+                { jobType: 'NEW_FEATURE', count: 1, selfMentored: 0 },
+              ],
+            },
+            newcomer: false,
+          }),
+        ),
+    })
+    renderAt('/nguoi-dung/nam')
+
+    const asCrew = await screen.findByRole('region', { name: 'Khi làm thành viên nhóm' })
+    expect(within(asCrew).getByText('3 công việc hoàn thành')).toBeInTheDocument()
+    const line = within(asCrew).getByText('Trong đó 1 công việc')
+    expect(within(line).getByText('Tự hướng dẫn')).toBeInTheDocument()
+    expect(within(asCrew).getByText(/Sửa lỗi 2 \(tự hướng dẫn 1\) · Tính năng mới 1$/)).toBeInTheDocument()
+    // Never in the Mentor card.
+    const asMentor = screen.getByRole('region', { name: 'Khi làm người hướng dẫn' })
+    expect(within(asMentor).getByText('1 công việc hoàn thành')).toBeInTheDocument()
+    expect(within(asMentor).queryByText(/Trong đó/)).toBeNull()
+    expect(within(asMentor).queryByText('Tự hướng dẫn')).toBeNull()
+    expect(within(asMentor).getByText(/Sửa lỗi 1$/)).toBeInTheDocument()
+  })
+
+  it('shows no Self-mentored mark in the Crew card at 0', async () => {
+    fakeBackend(anonymous, {
+      'GET /api/v1/users/hungdm': () => json(publicPerson('hungdm')),
+      'GET /api/v1/users/hungdm/reputation': () => json(bothRoles),
+    })
+    renderAt('/nguoi-dung/hungdm')
+
+    const asCrew = await screen.findByRole('region', { name: 'Khi làm thành viên nhóm' })
+    expect(within(asCrew).queryByText(/Trong đó/)).toBeNull()
+    expect(within(asCrew).queryByText(/tự hướng dẫn/i)).toBeNull()
   })
 
   it('shows no Self-mentored line at 0', async () => {

@@ -89,6 +89,7 @@ const card = (overrides: object = {}) => ({
     jobTypeMatches: [],
     jobsAsMentor: 0,
     jobsAsCrew: 0,
+    selfMentoredJobsAsCrew: 0,
     activeJobsAsMentor: 0,
     verifications: ['GITHUB'],
   },

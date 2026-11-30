@@ -30,7 +30,7 @@ export function publicPerson(login: string, overrides: Record<string, unknown> =
 
 /** One role's history with nothing in it: "Chưa có". */
 export function emptyRole(): Record<string, unknown> {
-  return { jobs: 0, jobTypes: [], count: 0, portfolio: [] }
+  return { jobs: 0, jobTypes: [], count: 0, portfolio: [], selfMentoredJobs: 0 }
 }
 
 /** PUB-4's two histories (`GET /api/v1/users/{username}/reputation`), empty by default, with no Self-mentored Job. */
@@ -42,8 +42,8 @@ export function personReputation(overrides: Record<string, unknown> = {}): Recor
 export function shortHistory(username: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     username,
-    mentor: { jobs: 0, count: 0, portfolio: 0 },
-    crew: { jobs: 0, count: 0, portfolio: 0 },
+    mentor: { jobs: 0, count: 0, portfolio: 0, selfMentoredJobs: 0 },
+    crew: { jobs: 0, count: 0, portfolio: 0, selfMentoredJobs: 0 },
     newcomer: true,
     ...overrides,
   }
@@ -57,6 +57,7 @@ export function emptyMetrics(overrides: Record<string, unknown> = {}): Record<st
     jobTypeMatches: [],
     jobsAsMentor: 0,
     jobsAsCrew: 0,
+    selfMentoredJobsAsCrew: 0,
     activeJobsAsMentor: 0,
     verifications: ['GITHUB'],
     ...overrides,

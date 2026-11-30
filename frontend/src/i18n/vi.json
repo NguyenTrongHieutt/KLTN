@@ -978,7 +978,7 @@
           "crewsBySize": "Nhóm thực hiện theo số người",
           "jobsByState": "Công việc theo trạng thái",
           "jobsByType": "Công việc theo loại",
-          "jobsByMode": "Công việc theo hình thức hướng dẫn",
+          "jobsByMode": "Công việc đã đăng theo hình thức hướng dẫn",
           "rates": "Tỷ lệ công việc",
           "acceptedMilestones": "Giai đoạn được nghiệm thu",
           "milestones": "Giai đoạn",
@@ -1033,7 +1033,7 @@
             "DOCUMENTATION": "Tài liệu"
           },
           "jobsByMode": {
-            "NORMAL": "Có người hướng dẫn",
+            "NORMAL": "Thuê người hướng dẫn",
             "SELF_MENTORED": "Khách hàng tự hướng dẫn"
           },
           "rates": {
@@ -1049,8 +1049,8 @@
             "OVERDUE": "Đang trễ hạn",
             "RETURNED": "Giai đoạn có bàn giao bị trả lại",
             "RETURNS": "Số lượt trả lại bàn giao",
-            "LATE": "Giai đoạn có lần bàn giao đầu trễ hạn",
-            "AVERAGE_DAYS_LATE": "Số ngày trễ trung bình của lần bàn giao đầu"
+            "LATE": "Giai đoạn đã nghiệm thu có lần bàn giao đầu trễ hạn",
+            "AVERAGE_DAYS_LATE": "Số ngày trễ trung bình của những lần bàn giao đầu trễ hạn đó"
           },
           "disputesByOutcome": {
             "OPEN": "Đang mở",
@@ -2126,6 +2126,7 @@
         "jobTypeMentor": "Đã làm {n} công việc {type} khi làm người hướng dẫn",
         "jobTypeCrew": "Đã làm {m} công việc {type} khi làm thành viên nhóm",
         "jobs": "{n} công việc",
+        "selfMentoredCrew": "tự hướng dẫn {k}",
         "onTime": "{k}/{n} giai đoạn",
         "verifications": "{k}/3: {names}",
         "rating": "Chấm sao khi làm người hướng dẫn: {rating}",
@@ -3488,6 +3489,8 @@
       "jobsByType": "Theo loại công việc",
       "portfolioCount": "{n} mục hồ sơ năng lực",
       "selfMentoredJobs": "Tự hướng dẫn công việc của mình: {n}",
+      "selfMentoredOfJobs": "Trong đó {n} công việc",
+      "selfMentoredByType": "tự hướng dẫn {k}",
       "privacy": "Hồ sơ công khai không hiện cách liên lạc, số dư hay email trường, và không nêu tên khách hàng hay thành viên khác của công việc nào."
     },
     "split": {
@@ -4257,7 +4260,7 @@
     },
     "fitJobTypes": {
       "label": "Cùng loại công việc",
-      "hint": "Số công việc cùng loại người này đã hoàn thành có phần việc được chấp nhận: mỗi khách hàng tính một lần khi làm người hướng dẫn, mỗi người hướng dẫn tính một lần khi làm thành viên nhóm."
+      "hint": "Số công việc cùng loại người này đã hoàn thành có phần việc được chấp nhận: mỗi khách hàng tính một lần khi làm người hướng dẫn, mỗi người hướng dẫn tính một lần khi làm thành viên nhóm. Công việc do khách hàng tự hướng dẫn tính vào phần thành viên nhóm, được ghi riêng trong ngoặc là \"tự hướng dẫn\", và không tính vào phần người hướng dẫn."
     },
     "fitDoneMentor": {
       "label": "Hoàn thành khi làm người hướng dẫn",
@@ -4265,7 +4268,7 @@
     },
     "fitDoneCrew": {
       "label": "Hoàn thành khi làm thành viên nhóm",
-      "hint": "Số công việc đã kết thúc có ít nhất một giai đoạn được chấp nhận, khi người này là thành viên nhóm thực hiện."
+      "hint": "Số công việc đã kết thúc có ít nhất một giai đoạn được chấp nhận, khi người này là thành viên nhóm thực hiện. Công việc do khách hàng tự hướng dẫn cũng được tính, và số của chúng được ghi riêng trong ngoặc là \"tự hướng dẫn\"."
     },
     "fitOnTime": {
       "label": "Đúng hạn",

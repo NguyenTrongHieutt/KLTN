@@ -16,17 +16,26 @@ function factName(kind: FactKind): string {
 }
 
 /**
- * "Đã làm {n} công việc {type} khi làm người hướng dẫn · {m} khi làm thành viên nhóm", naming only the roles that
- * count one.
+ * " (tự hướng dẫn {k})" after a Crew-side figure that counts Self-mentored Jobs (R52); nothing at 0. The Mentor side
+ * never takes it: a Self-mentored Job is in no Mentor-side figure.
  */
-function jobTypeText(match: { jobType: string; asMentor: number; asCrew: number }): string {
+function selfMentoredNote(k: number | undefined): string {
+  return k !== undefined && k > 0 ? ` (${t('screen.matching.fit.selfMentoredCrew', { k })})` : ''
+}
+
+/**
+ * "Đã làm {n} công việc {type} khi làm người hướng dẫn · {m} khi làm thành viên nhóm", naming only the roles that
+ * count one, and "(tự hướng dẫn {k})" after the Crew part when some of those Jobs were Self-mentored.
+ */
+function jobTypeText(match: { jobType: string; asMentor: number; asCrew: number; selfMentoredAsCrew: number }): string {
   const type = t(`term.jobType${match.jobType}.label` as MessageKey)
+  const self = selfMentoredNote(match.selfMentoredAsCrew)
   if (match.asMentor > 0 && match.asCrew > 0) {
-    return t('screen.matching.fit.jobTypeBoth', { n: match.asMentor, m: match.asCrew, type })
+    return t('screen.matching.fit.jobTypeBoth', { n: match.asMentor, m: match.asCrew, type }) + self
   }
   return match.asMentor > 0
     ? t('screen.matching.fit.jobTypeMentor', { n: match.asMentor, type })
-    : t('screen.matching.fit.jobTypeCrew', { m: match.asCrew, type })
+    : t('screen.matching.fit.jobTypeCrew', { m: match.asCrew, type }) + self
 }
 
 /**
@@ -64,7 +73,10 @@ export function fitRows(metrics: Metrics | undefined): { term: TermKey; value: R
         ),
     },
     { term: 'fitDoneMentor', value: jobs(metrics?.jobsAsMentor) },
-    { term: 'fitDoneCrew', value: jobs(metrics?.jobsAsCrew) },
+    {
+      term: 'fitDoneCrew',
+      value: metrics?.jobsAsCrew ? jobs(metrics.jobsAsCrew) + selfMentoredNote(metrics.selfMentoredJobsAsCrew) : empty(),
+    },
     {
       term: 'fitOnTime',
       value: metrics?.onTime ? t('screen.matching.fit.onTime', { k: metrics.onTime.onTime, n: metrics.onTime.total }) : empty(),
