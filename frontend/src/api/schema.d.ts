@@ -6636,6 +6636,8 @@ export interface components {
             crew: components["schemas"]["RoleReputationView"];
             mentor: components["schemas"]["RoleReputationView"];
             newcomer: boolean;
+            /** Format: int32 */
+            selfMentoredJobs: number;
         };
         PortfolioEntry: {
             /** Format: date-time */
@@ -7630,7 +7632,7 @@ export interface components {
         StatisticView: {
             key: string;
             /** @enum {string} */
-            unit: "COUNT" | "PERCENT_TENTHS" | "AVERAGE_TENTHS";
+            unit: "COUNT" | "PERCENT_TENTHS" | "AVERAGE_TENTHS" | "DAYS_TENTHS";
             /** Format: int64 */
             value: number;
         };

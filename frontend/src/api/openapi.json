@@ -15946,9 +15946,13 @@
           },
           "newcomer" : {
             "type" : "boolean"
+          },
+          "selfMentoredJobs" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         },
-        "required" : [ "crew", "mentor", "newcomer" ]
+        "required" : [ "crew", "mentor", "newcomer", "selfMentoredJobs" ]
       },
       "PortfolioEntry" : {
         "type" : "object",
@@ -18750,7 +18754,7 @@
           },
           "unit" : {
             "type" : "string",
-            "enum" : [ "COUNT", "PERCENT_TENTHS", "AVERAGE_TENTHS" ]
+            "enum" : [ "COUNT", "PERCENT_TENTHS", "AVERAGE_TENTHS", "DAYS_TENTHS" ]
           },
           "value" : {
             "type" : "integer",
