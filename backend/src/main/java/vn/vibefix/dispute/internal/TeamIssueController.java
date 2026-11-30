@@ -68,11 +68,16 @@ class TeamIssueController {
 			@Nullable Instant endedAt) {
 	}
 
+	/**
+	 * @param mentorName the one who rated the member and answers the issue
+	 * @param selfMentored that person is the Job's Customer (AD-47 exception 8): the Customer reads the issue
+	 */
 	record TeamIssuePanelView(UUID jobId, String title, String mentorName, List<TeamIssueRatingOptionView> ratings,
-			List<TeamIssueView> issues) {
+			List<TeamIssueView> issues, boolean selfMentored) {
 	}
 
-	record JobTeamIssuesView(UUID jobId, boolean mentor, List<TeamIssueView> issues) {
+	/** @param selfMentored the Job's mode (AD-47): the one who answers is the Job's Customer */
+	record JobTeamIssuesView(UUID jobId, boolean mentor, List<TeamIssueView> issues, boolean selfMentored) {
 	}
 
 	/** "Gửi khiếu nại" about the Rating {@code ratingId}. */
@@ -163,7 +168,8 @@ class TeamIssueController {
 		if (account != null && role.isMentor()) {
 			List<TeamIssue> all = this.issues.ofJob(jobId);
 			Map<UUID, String> names = names(all);
-			return new JobTeamIssuesView(jobId, true, all.stream().map(issue -> view(issue, account, names)).toList());
+			return new JobTeamIssuesView(jobId, true, all.stream().map(issue -> view(issue, account, names)).toList(),
+					this.issues.selfMentored(jobId));
 		}
 		if (account != null && role.isCrew() && this.locks.crewJobsOf(account).contains(jobId)) {
 			return new JobTeamIssuesView(jobId, false, this.issues.ofJob(jobId)
@@ -215,7 +221,7 @@ class TeamIssueController {
 					.map(rating -> new TeamIssueRatingOptionView(rating.ratingId(), rating.stars(), rating.visibleAt(),
 							rating.closesAt(), rating.refusal() == null ? null : rating.refusal().name(), rating.endedAt()))
 					.toList(),
-				panel.issues().stream().map(issue -> view(issue, reader, Map.of())).toList());
+				panel.issues().stream().map(issue -> view(issue, reader, Map.of())).toList(), panel.selfMentored());
 	}
 
 	private Map<UUID, String> names(List<TeamIssue> issues) {

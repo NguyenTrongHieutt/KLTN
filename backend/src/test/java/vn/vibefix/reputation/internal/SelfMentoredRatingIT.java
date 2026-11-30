@@ -191,6 +191,25 @@ class SelfMentoredRatingIT extends IntegrationTest {
 			.andExpect(jsonPath("$.reason").value("RATING_WINDOW_CLOSED"));
 	}
 
+	/** A member with no name to show is not left out of a list of names: the notice then names nobody. */
+	@Test
+	void theNoticeNamesNobodyWhenAMemberHasNoNameToShow() throws Exception {
+		UUID lan = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
+		UUID vy = student("Trần Thảo Vy");
+		UUID nameless = IdentityTestSupport.insertGoogleAccount(this.jdbc, "google-nameless", "3.1");
+		UUID job = job(lan);
+		crewRow(job, vy, true);
+		crewRow(job, nameless, true);
+
+		closes(job);
+		await().atMost(Duration.ofSeconds(10)).until(() -> openTodos() == 3);
+
+		assertThat(text("SELECT params ->> 'party' FROM notification.notification WHERE type = 'reputation.rating_window_opened'"))
+			.isEqualTo("các thành viên nhóm");
+		assertThat(text("SELECT params ->> 'party' FROM notification.todo WHERE todo_key = 'reputation.rate'"))
+			.isEqualTo("các thành viên nhóm");
+	}
+
 	/** With no member ever active the window opens and nobody is asked to rate anyone. */
 	@Test
 	void aSelfMentoredJobWithNoMemberAsksNobodyToRate() throws Exception {

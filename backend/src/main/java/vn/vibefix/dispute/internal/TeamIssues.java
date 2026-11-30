@@ -97,8 +97,13 @@ class TeamIssues {
 			@Nullable Instant endedAt) {
 	}
 
-	/** The Team Issue panel of one Job. */
-	record JobPanel(UUID jobId, String title, String mentorName, List<RatingOption> ratings, List<TeamIssue> issues) {
+	/**
+	 * The Team Issue panel of one Job.
+	 * @param mentorName the one who rated the members and answers their issues ({@link TeamIssues#raterName})
+	 * @param selfMentored that person is the Job's Customer (AD-47), so the Customer reads the issue
+	 */
+	record JobPanel(UUID jobId, String title, String mentorName, List<RatingOption> ratings, List<TeamIssue> issues,
+			boolean selfMentored) {
 	}
 
 	private final JdbcClient jdbc;
@@ -192,19 +197,25 @@ class TeamIssues {
 			if (options.isEmpty() && issues.isEmpty()) {
 				continue;
 			}
-			panels.add(new JobPanel(jobId, job.title(), raterName(jobId, job.mentorId()), options, issues));
+			panels.add(new JobPanel(jobId, job.title(), raterName(jobId, job.mentorId()), options, issues,
+					selfMentored(jobId)));
 		}
 		return panels;
 	}
 
+	/** The Job's mode (AD-47), read from its published view and never from who its Mentor is. */
+	@Transactional(readOnly = true)
+	boolean selfMentored(UUID jobId) {
+		return this.posts.post(jobId).map(JobPosts.JobPostState::selfMentored).orElse(false);
+	}
+
 	/**
 	 * The name of the one who rated the Job's members: the Mentor or, in a Self-mentored Job, the Customer who led it
-	 * (AD-47 exception 8, Story 25.8), who may have no Mentor profile to be named by. The mode is read from the Job's
-	 * published view, never from who its Mentor is.
+	 * (AD-47 exception 8, Story 25.8), who may have no Mentor profile to be named by.
 	 */
 	@Transactional(readOnly = true)
 	String raterName(UUID jobId, UUID mentorId) {
-		if (this.posts.post(jobId).map(JobPosts.JobPostState::selfMentored).orElse(false)) {
+		if (selfMentored(jobId)) {
 			return this.customers.displayName(mentorId);
 		}
 		return this.mentors.cards(List.of(mentorId))

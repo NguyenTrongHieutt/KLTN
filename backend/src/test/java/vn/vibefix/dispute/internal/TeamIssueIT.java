@@ -73,7 +73,19 @@ class TeamIssueIT extends IntegrationTest {
 				    mentor_account_id = customer_account_id, selected_application_id = NULL
 				WHERE id = :job
 				""").param("job", this.world.job()).update();
-		this.world.rating(this.jdbc, this.world.vy(), this.clock.instant().minus(Duration.ofDays(2)));
+		// The Job's own window, as J9 opens it in the mode: the Customer is the one it names, and the one who rated.
+		Instant published = this.clock.instant().minus(Duration.ofDays(2));
+		this.jdbc.sql("""
+				INSERT INTO reputation.rating_window (job_id, product_id, customer_account_id, mentor_account_id, job_title,
+				    opened_at, ends_at, pair_published_at, crew_published_at, self_mentored)
+				VALUES (:job, :product, :lan, :lan, 'Sửa lỗi đặt bàn', :opened, :published, :published, :published, TRUE)
+				""").param("job", this.world.job()).param("product", this.world.product()).param("lan", this.world.lan())
+			.param("opened", Timestamp.from(published.minus(Duration.ofDays(14))))
+			.param("published", Timestamp.from(published))
+			.update();
+		UUID rating = this.world.rating(this.jdbc, this.world.vy(), published);
+		this.jdbc.sql("UPDATE reputation.rating SET rater_account_id = :lan WHERE id = :id")
+			.param("lan", this.world.lan()).param("id", rating).update();
 		String customer = this.customers.displayName(this.world.lan());
 		assertThat(customer).isNotBlank();
 		assertThat(this.mentors.cards(java.util.List.of(this.world.lan()))).as("the Customer has no Mentor card").isEmpty();
@@ -81,7 +93,14 @@ class TeamIssueIT extends IntegrationTest {
 		this.mvc.perform(get("/api/v1/team-issues").with(as(this.world.vy(), Role.STUDENT)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$[0].jobId").value(this.world.job().toString()))
-			.andExpect(jsonPath("$[0].mentorName").value(customer));
+			.andExpect(jsonPath("$[0].mentorName").value(customer))
+			.andExpect(jsonPath("$[0].selfMentored").value(true))
+			.andExpect(jsonPath("$[0].ratings[0].ratingId").value(rating.toString()));
+		// The one who answers reads the Job's issues as its Mentor, and the view says they are its Customer.
+		this.mvc.perform(get("/api/v1/boards/" + this.world.job() + "/team-issues").with(as(this.world.lan(), Role.CUSTOMER)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.mentor").value(true))
+			.andExpect(jsonPath("$.selfMentored").value(true));
 	}
 
 	@Test
@@ -91,6 +110,7 @@ class TeamIssueIT extends IntegrationTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$[0].jobId").value(this.world.job().toString()))
 			.andExpect(jsonPath("$[0].mentorName").value("Đỗ Mạnh Hùng"))
+			.andExpect(jsonPath("$[0].selfMentored").value(false))
 			.andExpect(jsonPath("$[0].ratings[0].ratingId").value(rating.toString()))
 			.andExpect(jsonPath("$[0].ratings[0].stars").value(2))
 			.andExpect(jsonPath("$[0].ratings[0].refusal").doesNotExist())

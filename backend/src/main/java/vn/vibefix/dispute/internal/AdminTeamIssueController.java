@@ -24,7 +24,6 @@ import jakarta.validation.constraints.Size;
 import vn.vibefix.dispute.internal.TeamIssueDecisions.Decision;
 import vn.vibefix.dispute.internal.TeamIssueDecisions.Recorded;
 import vn.vibefix.dispute.internal.TeamIssues.TeamIssue;
-import vn.vibefix.identity.MentorDirectory;
 import vn.vibefix.identity.PersonDirectory;
 import vn.vibefix.job.JobPosts;
 import vn.vibefix.reputation.CrewRatings;
@@ -75,20 +74,17 @@ class AdminTeamIssueController {
 
 	private final PersonDirectory people;
 
-	private final MentorDirectory mentors;
-
 	private final JdbcClient jdbc;
 
 	private final CurrentCaller callers;
 
 	AdminTeamIssueController(TeamIssues issues, TeamIssueDecisions decisions, CrewRatings ratings, JobPosts posts,
-			PersonDirectory people, MentorDirectory mentors, JdbcClient jdbc, CurrentCaller callers) {
+			PersonDirectory people, JdbcClient jdbc, CurrentCaller callers) {
 		this.issues = issues;
 		this.decisions = decisions;
 		this.ratings = ratings;
 		this.posts = posts;
 		this.people = people;
-		this.mentors = mentors;
 		this.jdbc = jdbc;
 		this.callers = callers;
 	}
