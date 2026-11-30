@@ -16,18 +16,25 @@ export function usePortfolio(jobId: string) {
 }
 
 type Command =
-  | { action: 'draft'; text: string }
+  | { action: 'draft'; text: string; showProductName?: boolean }
   | { action: 'approve'; text: string; showProductName: boolean }
   | { action: 'decline' }
 
-/** The Mentor's draft, or the Customer's approval or decline; each refreshes the section and the to-dos. */
+/**
+ * The Mentor's draft, or the Customer's approval or decline; each refreshes the section and the to-dos. The Customer of a
+ * Self-mentored Job sends a draft with `showProductName`, and it is approved at once.
+ */
 export function useSummaryCommand(jobId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (command: Command) => {
       const path = { params: { path: { boardId: jobId } } }
       if (command.action === 'draft') {
-        return unwrap(apiClient.POST('/api/v1/boards/{boardId}/portfolio/summary', { ...path, body: { text: command.text } }))
+        const body =
+          command.showProductName === undefined
+            ? { text: command.text }
+            : { text: command.text, showProductName: command.showProductName }
+        return unwrap(apiClient.POST('/api/v1/boards/{boardId}/portfolio/summary', { ...path, body }))
       }
       if (command.action === 'approve') {
         return unwrap(

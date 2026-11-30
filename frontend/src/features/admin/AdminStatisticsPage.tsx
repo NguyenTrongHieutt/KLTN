@@ -45,8 +45,8 @@ function width(statistic: Statistic, maxCount: number): number {
  * ADM-9 (`/quan-tri/thong-ke`, FR-62, FR-35, FR-78, SM-9, SM-C2, UX-DR2, UX-DR46, UX-DR69): each group of
  * figures as a list of rows with a plain bar, so it reads as cards on a phone; no chart library and no names.
  * Counts, rates (completion, on time, first-pass approvals, acceptance shares), and averages (Ratings, private
- * feedback) each read in their unit. The private-feedback figure appears only once it covers at least 5
- * feedbacks across 3 Mentors; a rate without anything to count is left out.
+ * feedback) each read in their unit. The private-feedback figures (about Mentors, and apart from them about Customers
+ * who led their own Jobs) appear only once they cover at least 5 feedbacks across 3 people each; a rate without anything to count is left out.
  */
 export function AdminStatisticsPage() {
   usePageTitle(t('screen.admin.statistics.title'))
@@ -64,7 +64,7 @@ export function AdminStatisticsPage() {
             {statistics.data.groups.map((group) => {
               const counts = group.counts.filter((count) => count.unit === 'COUNT')
               const max = Math.max(1, ...counts.map((count) => count.value))
-              const feedback = group.group === 'privateFeedback'
+              const feedback = group.group === 'privateFeedback' || group.group === 'privateFeedbackOnCustomers'
               return (
                 <Card as="section"
                   key={group.group}
@@ -76,7 +76,13 @@ export function AdminStatisticsPage() {
                   </h2>
                   {group.counts.length === 0 ? (
                     <p className="text-muted-foreground">
-                      {t(feedback ? 'screen.admin.statistics.feedbackHidden' : 'screen.admin.statistics.none')}
+                      {t(
+                        group.group === 'privateFeedbackOnCustomers'
+                          ? 'screen.admin.statistics.customerFeedbackHidden'
+                          : feedback
+                            ? 'screen.admin.statistics.feedbackHidden'
+                            : 'screen.admin.statistics.none',
+                      )}
                     </p>
                   ) : (
                     <dl className="flex flex-col gap-2">

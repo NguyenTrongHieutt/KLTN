@@ -234,4 +234,79 @@ describe('JOB-1 portfolio section (FR-50, UX-DR55)', () => {
     expect(within(section).getByText('Bản đã duyệt.')).toBeInTheDocument()
     expect(within(section).queryByRole('button')).toBeNull()
   })
+
+  describe('in a Self-mentored Job (AD-47)', () => {
+    it('lets the Customer write the summary in one step, with no approval and no entry of their own', { timeout: 20_000 }, async () => {
+      const user = userEvent.setup()
+      const sent: unknown[] = []
+      fakeBackend(signedInUser, {
+        ...inEveryJob('CUSTOMER'),
+        'GET /api/v1/jobs/j1': () => json(customerJob),
+        'GET /api/v1/boards/j1/progress': () => json(progress),
+        'GET /api/v1/boards/j1/portfolio': () =>
+          json(portfolioView({ audience: 'CUSTOMER_MENTOR', selfMentored: true, mine: null })),
+        'POST /api/v1/boards/j1/portfolio/summary': async (request) => {
+          sent.push(await request.json())
+          return json(
+            portfolioView({
+              audience: 'CUSTOMER_MENTOR',
+              selfMentored: true,
+              summaryStatus: 'APPROVED',
+              summaryText: 'Nhóm làm xong đúng hạn.',
+              showProductName: true,
+              open: false,
+              mine: null,
+            }),
+          )
+        },
+      })
+      renderAt('/cong-viec/j1')
+
+      const section = (await screen.findByRole('heading', { level: 2, name: 'Hồ sơ năng lực' })).closest('section')!
+      expect(within(section).getByText(/không có mục hồ sơ năng lực riêng/)).toBeInTheDocument()
+      expect(within(section).queryByRole('button', { name: 'Duyệt' })).toBeNull()
+      expect(within(section).queryByRole('button', { name: 'Từ chối' })).toBeNull()
+      expect(within(section).queryByText('Hồ sơ năng lực của bạn')).toBeNull()
+      const send = within(section).getByRole('button', { name: 'Đăng tóm tắt' })
+      expect(send).toBeDisabled()
+      await user.type(within(section).getByLabelText('Tóm tắt (tối đa 600 ký tự)'), 'Nhóm làm xong đúng hạn.')
+      await user.click(within(section).getByLabelText('Cho phép hiện tên sản phẩm "Sổ đặt bàn Quán Mây"'))
+      await user.click(send)
+      await waitFor(() => expect(sent).toEqual([{ text: 'Nhóm làm xong đúng hạn.', showProductName: true }]))
+      expect(await within(section).findByText(/Tóm tắt đã được duyệt và hiện trên hồ sơ năng lực của các thành viên/)).toBeInTheDocument()
+      expect(within(section).getByText('Tên sản phẩm "Sổ đặt bàn Quán Mây" hiện cùng tóm tắt.')).toBeInTheDocument()
+      expect(within(section).getByText('Nhóm làm xong đúng hạn.')).toBeInTheDocument()
+      expect(within(section).queryByRole('button', { name: 'Đăng tóm tắt' })).toBeNull()
+    })
+
+    it("tags the Crew member's own entry as Tự hướng dẫn", { timeout: 20_000 }, async () => {
+      fakeBackend(
+        signedInUser,
+        crewRoutes({
+          ...mentorEntry,
+          role: 'CREW',
+          milestonesHandedOver: null,
+          commitsAuthored: 3,
+          selfMentored: true,
+          publishedAt: '2026-10-21T03:00:00Z',
+        }),
+      )
+      renderAt('/cong-viec/j1')
+
+      const section = (await screen.findByRole('heading', { level: 2, name: 'Hồ sơ năng lực' })).closest('section')!
+      expect(within(section).getByText('Tự hướng dẫn')).toBeInTheDocument()
+    })
+
+    it('shows no tag on the entry of a normal Job', { timeout: 20_000 }, async () => {
+      fakeBackend(
+        signedInUser,
+        crewRoutes({ ...mentorEntry, role: 'CREW', milestonesHandedOver: null, commitsAuthored: 3, selfMentored: false }),
+      )
+      renderAt('/cong-viec/j1')
+
+      const section = (await screen.findByRole('heading', { level: 2, name: 'Hồ sơ năng lực' })).closest('section')!
+      expect(within(section).getByText(/3 commit/)).toBeInTheDocument()
+      expect(within(section).queryByText('Tự hướng dẫn')).toBeNull()
+    })
+  })
 })

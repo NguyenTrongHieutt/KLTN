@@ -43,6 +43,7 @@ const overview = {
   activeAdministrators: 2,
   disputes: { count: 0 },
   lowFeedback: { count: 0 },
+  lowCustomerFeedback: { count: 0 },
 }
 
 const rules = (autoAcceptance: number) => ({

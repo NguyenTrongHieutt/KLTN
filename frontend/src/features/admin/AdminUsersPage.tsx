@@ -28,7 +28,7 @@ import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 import { Card } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
 
-const FILTERS: UserFilter[] = ['LOCKED', 'VERIFIED', 'LOW_FEEDBACK']
+const FILTERS: UserFilter[] = ['LOCKED', 'VERIFIED', 'LOW_FEEDBACK', 'LOW_CUSTOMER_FEEDBACK']
 
 const PAGE_SIZE = 20
 
@@ -46,7 +46,8 @@ function nameOf(user: { name?: string; githubLogin?: string }): string {
  * ADM-2 (`/quan-tri/nguoi-dung/{accountId?}`, FR-5, FR-59, FR-78, AD-19, UX-DR46, UX-DR69, UX-DR81, UX-DR110):
  * the search with status chips, and the chosen account with its verification, the accounts that may be the
  * same person (by kind, never a value), its history, and the private feedback about it as a Mentor, which only
- * Administrators read, with its Empty state while there is none. No account carries a role (Story 20.3): a
+ * Administrators read, with its Empty state while there is none, and in a block of its own the feedback about it
+ * as a Customer who led their own Jobs (never merged with the Mentor's). No account carries a role (Story 20.3): a
  * person's roles are per Job. Locking and unlocking take a reason; nobody is approved, verified, or revoked
  * here (Story 19.7), while the old revocations stay readable in the history.
  */
@@ -295,6 +296,33 @@ function UserDetail({ user }: { user: AdminUser }) {
           </>
         ) : (
           <p className="text-muted-foreground">{t('screen.admin.users.feedbackEmpty')}</p>
+        )}
+      </Card>
+      <Card as="section" aria-labelledby="customer-feedback-heading" className="flex flex-col gap-2 text-body-sm">
+        <h3 id="customer-feedback-heading" className="text-h3">
+          {t('screen.admin.users.customerFeedback')}
+        </h3>
+        <p className="text-caption text-muted-foreground">{t('screen.admin.users.customerFeedbackPrivate')}</p>
+        {user.customerFeedback ? (
+          <>
+            <p className="tabular-nums">
+              {t('screen.admin.users.feedbackSummary', {
+                average: user.customerFeedback.average.toLocaleString('vi-VN'),
+                n: user.customerFeedback.count,
+              })}
+            </p>
+            {user.customerFeedback.comments.length > 0 && (
+              <ul className="flex flex-col gap-1">
+                {user.customerFeedback.comments.map((comment, index) => (
+                  <li key={index} className="rounded-md bg-muted p-2 break-words whitespace-pre-line">
+                    {comment}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : (
+          <p className="text-muted-foreground">{t('screen.admin.users.customerFeedbackEmpty')}</p>
         )}
       </Card>
       {user.deletionRequest && <DeletionSection user={user} />}

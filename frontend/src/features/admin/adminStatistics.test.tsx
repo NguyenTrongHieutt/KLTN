@@ -42,6 +42,7 @@ const overview = {
   activeAdministrators: 2,
   disputes: { count: 0 },
   lowFeedback: { count: 0 },
+  lowCustomerFeedback: { count: 0 },
   failedExecutions: { count: 0 },
 }
 
@@ -76,6 +77,7 @@ describe('ADM-9 statistics (FR-62)', () => {
               ],
             },
             { group: 'privateFeedback', counts: [] },
+            { group: 'privateFeedbackOnCustomers', counts: [] },
           ],
         }),
     })
@@ -96,6 +98,33 @@ describe('ADM-9 statistics (FR-62)', () => {
     const acceptances = screen.getByRole('region', { name: 'Nghiệm thu' })
     expect(within(acceptances).getByText('Tự động')).toBeInTheDocument()
     expect(screen.getByText(/Chưa đủ 5 đánh giá kín từ 3 người hướng dẫn/)).toBeInTheDocument()
+    // The feedback about Customers who led their own Jobs is a group of its own, held back the same way.
+    const customers = screen.getByRole('region', { name: 'Đánh giá kín về khách hàng tự hướng dẫn' })
+    expect(within(customers).getByText(/Chưa đủ 5 đánh giá kín về 3 khách hàng tự hướng dẫn/)).toBeInTheDocument()
+  })
+
+  it('shows the figure about Customers who led their own Jobs once it is allowed', { timeout: 30_000 }, async () => {
+    fakeBackend(administrator, {
+      'GET /api/v1/admin/overview': () => json(overview),
+      'GET /api/v1/admin/statistics': () =>
+        json({
+          groups: [
+            {
+              group: 'privateFeedbackOnCustomers',
+              counts: [
+                { key: 'COUNT', value: 6, unit: 'COUNT' },
+                { key: 'AVERAGE_TENTHS', value: 34, unit: 'AVERAGE_TENTHS' },
+              ],
+            },
+          ],
+        }),
+    })
+    renderAt('/quan-tri/thong-ke')
+
+    const customers = await screen.findByRole('region', { name: 'Đánh giá kín về khách hàng tự hướng dẫn' })
+    expect(within(customers).getByText('Số đánh giá')).toBeInTheDocument()
+    expect(within(customers).getByText('Trung bình (sao)')).toBeInTheDocument()
+    expect(within(customers).getByText('3,4')).toBeInTheDocument()
   })
 })
 

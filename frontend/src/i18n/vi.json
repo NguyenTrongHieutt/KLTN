@@ -409,6 +409,7 @@
       "portfolio": "Hồ sơ năng lực",
       "portfolioNote": "Do hệ thống tạo từ công việc thật trên vibefix.",
       "portfolioEmpty": "Chưa có công việc nào hoàn thành trên vibefix.",
+      "selfMentoredTag": "Tự hướng dẫn",
       "milestones": "{n} giai đoạn",
       "portfolioFacts": {
         "milestones": "{n} giai đoạn được chấp nhận",
@@ -471,6 +472,8 @@
         "onlyOneAction": "Tạo quản trị viên",
         "lowFeedback": "Đánh giá kín thấp",
         "lowFeedbackNote": "Người hướng dẫn trung bình dưới 3 sao trên ít nhất 3 đánh giá",
+        "lowCustomerFeedback": "Đánh giá kín thấp về khách hàng tự hướng dẫn",
+        "lowCustomerFeedbackNote": "Khách hàng tự hướng dẫn công việc trung bình dưới 3 sao trên ít nhất 3 đánh giá",
         "failedExecutions": "{n} lần thực hiện phân xử bị lỗi",
         "teamIssues": "Khiếu nại nội bộ chờ quản trị viên",
         "splitResolutions": "Yêu cầu xem xét phân chia đang mở",
@@ -719,7 +722,8 @@
         "filter": {
           "LOCKED": "Đã khóa",
           "VERIFIED": "Đã xác minh",
-          "LOW_FEEDBACK": "Đánh giá kín thấp"
+          "LOW_FEEDBACK": "Đánh giá kín thấp",
+          "LOW_CUSTOMER_FEEDBACK": "Đánh giá kín thấp khi tự hướng dẫn"
         },
         "status": {
           "VERIFIED": "Đã xác minh",
@@ -751,6 +755,9 @@
         "feedbackPrivate": "Chỉ quản trị viên xem được. Người hướng dẫn không biết ai đã đánh giá hay vào lúc nào.",
         "feedbackSummary": "Trung bình {average} sao trên {n} đánh giá",
         "feedbackEmpty": "Chưa có đánh giá kín nào về người này khi hướng dẫn.",
+        "customerFeedback": "Đánh giá kín khi là khách hàng tự hướng dẫn",
+        "customerFeedbackPrivate": "Đánh giá của các thành viên nhóm về người này khi họ là khách hàng tự hướng dẫn công việc của mình. Chỉ quản trị viên đọc được; khách hàng không biết ai đã đánh giá hay vào lúc nào. Không gộp với đánh giá khi hướng dẫn.",
+        "customerFeedbackEmpty": "Chưa có đánh giá kín nào về người này khi họ tự hướng dẫn công việc.",
         "history": "Lịch sử",
         "noHistory": "Chưa có thao tác nào.",
         "action": {
@@ -962,6 +969,7 @@
         "heading": "Thống kê nền tảng",
         "none": "Chưa có số liệu.",
         "feedbackHidden": "Chưa đủ 5 đánh giá kín từ 3 người hướng dẫn nên chưa hiện số liệu.",
+        "customerFeedbackHidden": "Chưa đủ 5 đánh giá kín về 3 khách hàng tự hướng dẫn nên chưa hiện số liệu.",
         "group": {
           "usersByVerification": "Người dùng theo xác minh",
           "usersByJobRole": "Người dùng theo vai trò trong công việc",
@@ -976,7 +984,8 @@
           "teamIssuesByOutcome": "Khiếu nại nội bộ theo kết quả",
           "acceptances": "Nghiệm thu",
           "ratings": "Đánh giá công khai",
-          "privateFeedback": "Đánh giá kín"
+          "privateFeedback": "Đánh giá kín",
+          "privateFeedbackOnCustomers": "Đánh giá kín về khách hàng tự hướng dẫn"
         },
         "key": {
           "usersByVerification": {
@@ -1061,6 +1070,10 @@
             "MENTOR_TO_STUDENT_COUNT": "Người hướng dẫn chấm thành viên nhóm: số lượt"
           },
           "privateFeedback": {
+            "COUNT": "Số đánh giá",
+            "AVERAGE_TENTHS": "Trung bình (sao)"
+          },
+          "privateFeedbackOnCustomers": {
             "COUNT": "Số đánh giá",
             "AVERAGE_TENTHS": "Trung bình (sao)"
           }
@@ -3079,6 +3092,15 @@
       "feedbackSent": "Đã gửi đánh giá kín.",
       "feedbackGiven": "Bạn đã gửi đánh giá kín.",
       "feedbackClosed": "Thời gian gửi đánh giá kín đã hết.",
+      "selfIntro": "Chấm sao và nhận xét cho từng thành viên nhóm trước {date}. Bạn tự hướng dẫn công việc này nên không ai chấm sao bạn.",
+      "selfHidden": "Các thành viên sẽ thấy đánh giá của bạn khi thời gian chấm sao kết thúc, sau {date}.",
+      "selfNoMembers": "Công việc này không có thành viên nào để chấm sao.",
+      "selfFeedbackHeading": "Đánh giá kín khách hàng",
+      "selfFeedbackNote": "Chỉ quản trị viên đọc đánh giá này. Khách hàng không biết bạn có gửi hay không, và không thấy nội dung.",
+      "selfFeedbackConfirmTitle": "Gửi đánh giá kín về khách hàng?",
+      "selfFeedbackSent": "Đã gửi đánh giá kín về khách hàng.",
+      "selfFeedbackGiven": "Bạn đã gửi đánh giá kín về khách hàng.",
+      "selfFeedbackClosed": "Thời gian gửi đánh giá kín về khách hàng đã hết.",
       "cancel": "Hủy"
     },
     "portfolioSection": {
@@ -3107,7 +3129,15 @@
       "milestones": "{n} giai đoạn được chấp nhận",
       "commitsAuthored": "{n} commit trong giai đoạn đã nghiệm thu",
       "milestonesHandedOver": "{n} giai đoạn đã bàn giao",
-      "skills": "Kỹ năng: {skills}"
+      "skills": "Kỹ năng: {skills}",
+      "selfNoEntry": "Bạn tự hướng dẫn công việc này nên không có mục hồ sơ năng lực riêng. Tóm tắt bạn viết hiện trên mục của các thành viên.",
+      "selfDraftLead": "Viết một đoạn tóm tắt ngắn trước {date}. Tóm tắt được duyệt ngay khi bạn gửi.",
+      "selfDraftSubmit": "Đăng tóm tắt",
+      "selfDraftSent": "Đã đăng tóm tắt lên hồ sơ năng lực của các thành viên.",
+      "selfStatusApproved": "Tóm tắt đã được duyệt và hiện trên hồ sơ năng lực của các thành viên.",
+      "selfStatusLapsed": "Bạn chưa viết tóm tắt kịp, nên hồ sơ năng lực của các thành viên không có tóm tắt.",
+      "selfNameShown": "Tên sản phẩm \"{name}\" hiện cùng tóm tắt.",
+      "selfNameHidden": "Tên sản phẩm \"{name}\" không hiện."
     },
     "followUps": {
       "heading": "Công việc tiếp theo",
@@ -3133,7 +3163,13 @@
       "openDraft": "Xem bản nháp",
       "none": "Chưa có công việc tiếp theo nào.",
       "edit": "Sửa",
-      "cancel": "Hủy"
+      "cancel": "Hủy",
+      "selfLead": "Soạn các công việc tiếp theo từ những đề xuất trong bản đánh giá của nhóm. Khi gửi, mỗi công việc thành một bản nháp tin đăng của bạn để bạn sửa và đăng tin.",
+      "selfSent": "Mỗi công việc tiếp theo đã thành một bản nháp tin đăng của bạn. Mở bản nháp để sửa và đăng tin.",
+      "selfSubmit": "Tạo bản nháp tin đăng",
+      "selfConfirmTitle": "Tạo bản nháp tin đăng?",
+      "selfConfirmBody": "Mỗi công việc tiếp theo trở thành một bản nháp tin đăng của bạn. Sau đó bạn không sửa hay xóa các công việc này ở đây nữa; hãy mở từng bản nháp để sửa và đăng tin.",
+      "selfSubmitted": "Đã tạo bản nháp tin đăng cho từng công việc tiếp theo."
     },
     "changeRequest": {
       "heading": "Đề nghị thay đổi",

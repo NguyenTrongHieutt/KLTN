@@ -6,6 +6,7 @@ import { t, type MessageKey } from '@/i18n/t'
 import { formatDayMonth } from '@/lib/dates'
 import { problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { usePortfolio, useSummaryCommand, type JobPortfolio, type OwnEntry } from './portfolioApi'
 import { Card } from '@/components/ui/card'
 
@@ -13,7 +14,9 @@ import { Card } from '@/components/ui/card'
  * JOB-1's portfolio section from Closed (FR-50, UX-DR55): the Mentor drafts the summary, the Customer
  * approves it (possibly edited, with or without the Product name) or declines it before the Rating
  * Window ends, and the Mentor and each Crew member see their own entry, built from records, and whether
- * it is published yet (after their data-deletion confirmation, FR-66).
+ * it is published yet (after their data-deletion confirmation, FR-66). In a Self-mentored Job (AD-47) the Customer
+ * is the Mentor (`audience` `CUSTOMER_MENTOR`): they hold no entry and write the summary in one step, approved at
+ * once, with the choice to show the Product name; the members' entries carry the "Tự hướng dẫn" tag.
  */
 export function JobPortfolioSection({ jobId }: { jobId: string }) {
   const portfolio = usePortfolio(jobId)
@@ -25,13 +28,16 @@ function Content({ jobId, portfolio }: { jobId: string; portfolio: JobPortfolio 
   const ids = useId()
   const date = portfolio.decideBy ? formatDayMonth(portfolio.decideBy) : ''
   const status = portfolio.summaryStatus
+  const alone = portfolio.audience === 'CUSTOMER_MENTOR'
   return (
     <Card as="section" aria-labelledby={`${ids}-title`} className="flex flex-col gap-3">
       <h2 id={`${ids}-title`} className="text-h3">
         {t('screen.portfolioSection.heading')}
       </h2>
       <p className="text-body-sm text-muted-foreground">{t('screen.portfolioSection.intro')}</p>
+      {alone && <p className="text-body-sm">{t('screen.portfolioSection.selfNoEntry')}</p>}
       {portfolio.audience === 'MENTOR' && status === 'DRAFT_DUE' && portfolio.open && <DraftForm jobId={jobId} date={date} />}
+      {alone && status === 'DRAFT_DUE' && portfolio.open && <SelfDraftForm jobId={jobId} portfolio={portfolio} date={date} />}
       {portfolio.audience === 'CUSTOMER' && status === 'AWAITING_APPROVAL' && portfolio.open && (
         <ApprovalForm jobId={jobId} portfolio={portfolio} date={date} />
       )}
@@ -44,19 +50,31 @@ function Content({ jobId, portfolio }: { jobId: string; portfolio: JobPortfolio 
 function SummaryStatus({ portfolio, date }: { portfolio: JobPortfolio; date: string }) {
   const status = portfolio.summaryStatus
   const lines: string[] = []
-  if (status === 'DRAFT_DUE' && portfolio.audience !== 'MENTOR') {
+  const alone = portfolio.audience === 'CUSTOMER_MENTOR'
+  if (status === 'DRAFT_DUE' && portfolio.audience !== 'MENTOR' && !alone) {
     lines.push(t('screen.portfolioSection.waitingDraft'))
+  }
+  // The window ended with no summary written: nobody else was to write it.
+  if (alone && (status === 'LAPSED' || (status === 'DRAFT_DUE' && !portfolio.open))) {
+    lines.push(t('screen.portfolioSection.selfStatusLapsed'))
   }
   if (status === 'AWAITING_APPROVAL' && portfolio.audience !== 'CUSTOMER') {
     lines.push(t('screen.portfolioSection.waitingApproval', { date }))
   }
   if (status === 'APPROVED') {
-    lines.push(t('screen.portfolioSection.statusApproved'))
+    lines.push(t(alone ? 'screen.portfolioSection.selfStatusApproved' : 'screen.portfolioSection.statusApproved'))
+    if (alone && portfolio.productName) {
+      lines.push(
+        t(portfolio.showProductName ? 'screen.portfolioSection.selfNameShown' : 'screen.portfolioSection.selfNameHidden', {
+          name: portfolio.productName,
+        }),
+      )
+    }
   }
   if (status === 'DECLINED') {
     lines.push(t('screen.portfolioSection.statusDeclined'))
   }
-  if (status === 'LAPSED') {
+  if (status === 'LAPSED' && !alone) {
     lines.push(t('screen.portfolioSection.statusLapsed'))
   }
   const showText = portfolio.summaryText && !(portfolio.audience === 'CUSTOMER' && status === 'AWAITING_APPROVAL')
@@ -115,6 +133,66 @@ function DraftForm({ jobId, date }: { jobId: string; date: string }) {
       <div className="flex justify-end">
         <Button type="button" disabled={text.trim() === '' || command.isPending} onClick={send}>
           {t('screen.portfolioSection.draftSubmit')}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The Customer of a Self-mentored Job writes the summary and chooses the Product name in one step: there is
+ * nobody to approve it, so the one button publishes it (never the approve and decline controls).
+ */
+function SelfDraftForm({ jobId, portfolio, date }: { jobId: string; portfolio: JobPortfolio; date: string }) {
+  const ids = useId()
+  const toasts = useToasts()
+  const command = useSummaryCommand(jobId)
+  const [text, setText] = useState('')
+  const [showName, setShowName] = useState(false)
+  const [error, setError] = useState<string>()
+  const send = () => {
+    setError(undefined)
+    command.mutate(
+      { action: 'draft', text: text.trim(), showProductName: showName },
+      {
+        onSuccess: () => toasts.success(t('screen.portfolioSection.selfDraftSent')),
+        onError: (failure) => setError(problemMessage(failure, { module: 'reputation' }).text),
+      },
+    )
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-border bg-background p-3">
+      <p className="text-body-sm">{t('screen.portfolioSection.selfDraftLead', { date })}</p>
+      <label htmlFor={`${ids}-text`} className="text-label">
+        {t('screen.portfolioSection.draftLabel')}
+      </label>
+      <textarea
+        id={`${ids}-text`}
+        value={text}
+        maxLength={600}
+        onChange={(event) => setText(event.target.value)}
+        className={cn(inputClass, 'min-h-18')}
+      />
+      {portfolio.productName && (
+        <label htmlFor={`${ids}-name`} className="flex min-h-tap-min md:min-h-control-compact items-center gap-2 text-body-sm">
+          <input
+            id={`${ids}-name`}
+            type="checkbox"
+            className="size-4"
+            checked={showName}
+            onChange={(event) => setShowName(event.target.checked)}
+          />
+          {t('screen.portfolioSection.showProductName', { name: portfolio.productName })}
+        </label>
+      )}
+      {error && (
+        <p role="alert" className="text-body-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end">
+        <Button type="button" disabled={text.trim() === '' || command.isPending} onClick={send}>
+          {t('screen.portfolioSection.selfDraftSubmit')}
         </Button>
       </div>
     </div>
@@ -190,7 +268,10 @@ function OwnEntryCard({ entry }: { entry: OwnEntry }) {
   const facts = fact === false ? [] : [fact]
   return (
     <div className="flex flex-col gap-1 rounded-md border border-border bg-background p-3 text-body-sm">
-      <h3 className="text-h3">{t('screen.portfolioSection.mine')}</h3>
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-h3">{t('screen.portfolioSection.mine')}</h3>
+        {entry.selfMentored && <StatusBadge tone="neutral">{t('screen.reputation.selfMentoredTag')}</StatusBadge>}
+      </div>
       <p className="break-words">
         {[
           entry.jobTypes.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(' · '),

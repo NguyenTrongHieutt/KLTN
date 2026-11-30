@@ -210,4 +210,106 @@ describe('JOB-1 Ratings (FR-49, FR-78, UX-DR27)', () => {
     await waitFor(() => expect(sent).toEqual([{ stars: 2 }]))
     expect(await within(section).findByText('Bạn đã gửi đánh giá kín.')).toBeInTheDocument()
   })
+
+  describe('in a Self-mentored Job (AD-47)', () => {
+    const member = { accountId: 'u2', name: 'Trần Văn Nam', role: 'CREW' }
+    const given = { ...mine, kind: 'CUSTOMER_TO_CREW', rateeId: 'u2', rateeName: 'Trần Văn Nam' }
+    const selfRatings = (overrides: object = {}) =>
+      ratingsView({ audience: 'CUSTOMER_MENTOR', selfMentored: true, toRate: [member], ...overrides })
+    const customerRoutes = (view: () => object) => ({
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(customerJob),
+      'GET /api/v1/boards/j1/progress': () => json(progress),
+      'GET /api/v1/boards/j1/ratings': () => json(view()),
+    })
+
+    it('lets the Customer rate each member and says the members read it when the window ends', { timeout: 20_000 }, async () => {
+      const user = userEvent.setup()
+      const sent: unknown[] = []
+      fakeBackend(signedInUser, {
+        ...customerRoutes(() => selfRatings()),
+        'POST /api/v1/boards/j1/ratings': async (request) => {
+          sent.push(await request.json())
+          return json(selfRatings({ toRate: [], ratings: [given], hiddenUntil: '2026-11-03T03:00:00Z' }), 201)
+        },
+      })
+      renderAt('/cong-viec/j1')
+
+      const section = (await screen.findByRole('heading', { level: 2, name: 'Chấm sao' })).closest('section')!
+      expect(within(section).getByText(/Chấm sao và nhận xét cho từng thành viên nhóm trước 03\/11/)).toBeInTheDocument()
+      const form = within(section).getByRole('group', { name: 'Thành viên nhóm Trần Văn Nam' })
+      await user.click(within(form).getByRole('radio', { name: '5 sao' }))
+      await user.type(within(form).getByLabelText('Nhận xét'), 'Làm việc cẩn thận')
+      await user.click(within(form).getByRole('button', { name: 'Gửi đánh giá' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Gửi đánh giá cho Trần Văn Nam?' })
+      await user.click(within(dialog).getByRole('button', { name: 'Gửi đánh giá' }))
+      await waitFor(() => expect(sent).toEqual([{ rateeId: 'u2', stars: 5, comment: 'Làm việc cẩn thận' }]))
+      expect(
+        await within(section).findByText('Các thành viên sẽ thấy đánh giá của bạn khi thời gian chấm sao kết thúc, sau 03/11.'),
+      ).toBeInTheDocument()
+      expect(within(section).queryByText(/cả hai bên/)).toBeNull()
+      expect(within(section).queryByText('Bạn nhận được')).toBeNull()
+    })
+
+    it('says so calmly when the Job had no member to rate', { timeout: 20_000 }, async () => {
+      fakeBackend(signedInUser, customerRoutes(() => selfRatings({ toRate: [] })))
+      renderAt('/cong-viec/j1')
+
+      const section = (await screen.findByRole('heading', { level: 2, name: 'Chấm sao' })).closest('section')!
+      expect(within(section).getByText('Công việc này không có thành viên nào để chấm sao.')).toBeInTheDocument()
+      expect(within(section).queryByRole('group')).toBeNull()
+    })
+
+    it('gives a member private feedback about the Customer and names the Customer in the Rating they got', { timeout: 20_000 }, async () => {
+      const user = userEvent.setup()
+      const sent: unknown[] = []
+      let sentOnce = false
+      fakeBackend(signedInUser, {
+        ...inEveryJob('CREW'),
+        'GET /api/v1/jobs/j1/crew/me': () =>
+          json({
+            jobId: 'j1',
+            title: progress.title,
+            state: progress.state,
+            productName: progress.productName,
+            mentorName: progress.mentorName,
+            former: false,
+            canLeave: false,
+            codeJob: true,
+            partyMilestones: [],
+          }),
+        'GET /api/v1/boards/j1/progress': () => json({ ...progress, audience: 'CREW' }),
+        'GET /api/v1/boards/j1/ratings': () =>
+          json(
+            ratingsView({
+              audience: 'CREW',
+              selfMentored: true,
+              toRate: [],
+              ratings: [{ ...given, raterRole: 'MENTOR', mine: false, comment: 'Làm việc cẩn thận' }],
+              feedbackDue: !sentOnce,
+              feedbackGiven: sentOnce,
+            }),
+          ),
+        'POST /api/v1/boards/j1/private-feedback': async (request) => {
+          sent.push(await request.json())
+          sentOnce = true
+          return new Response(null, { status: 204 })
+        },
+      })
+      renderAt('/cong-viec/j1')
+
+      const section = (await screen.findByRole('heading', { level: 2, name: 'Chấm sao' })).closest('section')!
+      expect(within(section).getByText('Khách hàng chấm')).toBeInTheDocument()
+      expect(within(section).queryByText('Người hướng dẫn chấm')).toBeNull()
+      const form = within(section).getByRole('group', { name: 'Đánh giá kín khách hàng' })
+      expect(within(form).getByText(/Khách hàng không biết bạn có gửi hay không/)).toBeInTheDocument()
+      expect(within(section).queryByText(/người hướng dẫn/i)).toBeNull()
+      await user.click(within(form).getByRole('radio', { name: '3 sao' }))
+      await user.click(within(form).getByRole('button', { name: 'Gửi đánh giá kín' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Gửi đánh giá kín về khách hàng?' })
+      await user.click(within(dialog).getByRole('button', { name: 'Gửi đánh giá kín' }))
+      await waitFor(() => expect(sent).toEqual([{ stars: 3 }]))
+      expect(await within(section).findByText('Bạn đã gửi đánh giá kín về khách hàng.')).toBeInTheDocument()
+    })
+  })
 })
