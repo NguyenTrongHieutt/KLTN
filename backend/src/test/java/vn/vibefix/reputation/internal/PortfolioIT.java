@@ -289,7 +289,6 @@ class PortfolioIT extends IntegrationTest {
 		assertThat(this.reputation.portfolio(this.hung)).isEmpty();
 	}
 
-	/** One statement as the migration role, for a column the application may never write. */
 	/**
 	 * AD-47 exception 8, R18, R52 (Story 25.8): leading one's own Job is no Mentor's track record. The Customer of a
 	 * Self-mentored Job gets no entry and stays a newcomer as a Mentor; the member's entry carries the tag; and the
@@ -396,6 +395,7 @@ class PortfolioIT extends IntegrationTest {
 				""").param("job", job).update();
 	}
 
+	/** One statement as the migration role, for a column the application may never write. */
 	private static void asMigrator(String sql) throws SQLException {
 		try (Connection connection = database.migratorConnection(PostgresTestDatabase.DATABASE);
 				Statement statement = connection.createStatement()) {

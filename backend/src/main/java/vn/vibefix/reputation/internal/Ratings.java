@@ -386,8 +386,10 @@ class Ratings {
 
 	/** The members a Customer who mentors is asked to rate, by the name each shows, for the notice and the to-do. */
 	private String memberNames(List<UUID> crew) {
-		return String.join(", ",
+		String names = String.join(", ",
 				this.people.cards(crew).stream().map(PersonCard::shownName).filter(name -> !name.isEmpty()).toList());
+		// A member with neither a shown name nor a GitHub login has none to give: the notice still reads as a sentence.
+		return names.isEmpty() ? "các thành viên nhóm" : names;
 	}
 
 	/** @throws ApiException {@code GUARD_FAILED RATING_WINDOW_NOT_OPEN} or {@code RATING_WINDOW_CLOSED} */

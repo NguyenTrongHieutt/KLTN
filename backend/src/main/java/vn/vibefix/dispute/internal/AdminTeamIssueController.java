@@ -157,11 +157,9 @@ class AdminTeamIssueController {
 			.findFirst()
 			.map(PersonDirectory.PersonCard::shownName)
 			.orElse(null);
-		String mentor = issue.mentorId() == null ? null : this.mentors.cards(List.of(issue.mentorId()))
-			.stream()
-			.findFirst()
-			.map(MentorDirectory.MentorCard::displayName)
-			.orElse(null);
+		// The one who rated: the Mentor, or the Customer who led a Self-mentored Job (TeamIssues.raterName).
+		String rater = issue.mentorId() == null ? "" : this.issues.raterName(issue.jobId(), issue.mentorId());
+		String mentor = rater.isEmpty() ? null : rater;
 		return new AdminTeamIssueDetail(issue.id(), issue.jobId(), title(issue.jobId()), raiser, mentor, issue.reason(),
 				issue.phase().name(), issue.raisedAt(), issue.escalatedAt(),
 				issue.answerKind() == null ? null : issue.answerKind().name(), assignee != null, mine, rating,

@@ -35,7 +35,8 @@ import vn.vibefix.shared.Gate;
  * JOB-1's "Công việc tiếp theo" (FR-11, UX-DR16): once an Assessment Job's handover is accepted the Mentor
  * drafts follow-up Jobs, each naming in their own words the recommendation it follows, and submits them; the
  * Customer opens each as a Draft Job Post in CUS-6, or discards it. The Customer reads only submitted
- * follow-ups; the Crew finds nothing.
+ * follow-ups; the Crew finds nothing. In a Self-mentored Job the Customer drafts them, reads their own drafts, and
+ * the submit makes each a Draft Job Post at once (AD-47 exception 3).
  */
 @RestController
 @Access(Gate.SIGNED_IN)

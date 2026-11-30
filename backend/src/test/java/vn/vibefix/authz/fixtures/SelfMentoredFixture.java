@@ -429,9 +429,9 @@ public class SelfMentoredFixture implements MatrixFixture {
 		Instant published = MutableClock.DEFAULT_INSTANT.minus(Duration.ofDays(2));
 		this.jdbc.sql("""
 				INSERT INTO reputation.rating_window (job_id, product_id, customer_account_id, mentor_account_id, job_title,
-				    opened_at, ends_at, pair_published_at, crew_published_at)
+				    opened_at, ends_at, pair_published_at, crew_published_at, self_mentored)
 				VALUES (:job, :product, :customer, :customer, 'Việc tự hướng dẫn ma trận', :opened, :published, :published,
-				    :published)
+				    :published, TRUE)
 				""").param("job", job).param("product", product).param("customer", this.customer)
 			.param("opened", Timestamp.from(published.minus(Duration.ofDays(14))))
 			.param("published", Timestamp.from(published))

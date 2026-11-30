@@ -192,8 +192,9 @@ class RatingIT extends IntegrationTest {
 		Timestamp now = Timestamp.from(this.clock.instant());
 		this.jdbc.sql("""
 				INSERT INTO reputation.rating_window (job_id, product_id, customer_account_id, mentor_account_id, job_title,
-				    opened_at, ends_at)
-				SELECT id, product_id, customer_account_id, mentor_account_id, title, :now, :ends FROM job.job WHERE id = :job
+				    opened_at, ends_at, self_mentored)
+				SELECT id, product_id, customer_account_id, mentor_account_id, title, :now, :ends, TRUE FROM job.job
+				WHERE id = :job
 				""").param("job", job).param("now", now)
 			.param("ends", Timestamp.from(this.clock.instant().plus(Duration.ofDays(10)))).update();
 

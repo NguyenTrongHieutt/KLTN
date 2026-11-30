@@ -74,8 +74,8 @@
 #   SM_SPLIT_RESOLUTION_REASON are the mode world's split (Story 25.6): the Customer drafts it and is no party, and reads
 #   each party's VND line and a Split Resolution's reason as its drafter, beside the two parties.
 #   SM_PRIVATE_FEEDBACK is a member's private feedback about the Customer who led the mode world's Closed Job (FR-78,
-#   R60, Story 25.8): like PRIVATE_FEEDBACK, only Administrator surfaces may ever show it, and neither the Customer it
-#   is about nor the member who gave it reads it back.
+#   R60, Story 25.8): like PRIVATE_FEEDBACK, only Administrator surfaces may ever show it. The Customer it is about
+#   never reads it, and the member who gave it reads it back only in their own data export (AD-24).
 # - The D11 canaries (AD-11, R69, B-09; Story 25.2a part 4): SM_WORKING_REPOSITORY is the name of the Self-mentored
 #   Job's Working Repository without its organization, so that the full name, a link into it and each page below
 #   all carry it; SM_WORKING_REPOSITORY_URL is its page on GitHub, and SM_INVITATION_URL the page

@@ -12,7 +12,10 @@ import java.util.UUID;
  */
 public interface PrivateFeedback {
 
-	/** One Mentor's private feedback: average to one decimal, count, and the comments given. */
+	/**
+	 * One person's private feedback in one role, as a Mentor or as a Customer who led their own Jobs, by the method
+	 * asked: average to one decimal, count, and the comments given.
+	 */
 	record Summary(UUID mentorId, BigDecimal average, int count, List<String> comments) {
 	}
 

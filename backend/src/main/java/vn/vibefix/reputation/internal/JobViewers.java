@@ -66,7 +66,7 @@ class JobViewers {
 		throw new ApiException(ErrorCode.NOT_FOUND);
 	}
 
-	/** The Job's mode, for a view of a Job whose Rating Window is not open yet and so recorded none. */
+	/** The Job's mode, for a view: read from the Job, so that it is known also before the Rating Window recorded it. */
 	@Transactional(readOnly = true)
 	boolean selfMentored(UUID jobId) {
 		return this.posts.post(jobId).map(JobPostState::selfMentored).orElse(false);

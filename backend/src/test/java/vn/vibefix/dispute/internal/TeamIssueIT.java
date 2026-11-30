@@ -49,11 +49,39 @@ class TeamIssueIT extends IntegrationTest {
 	@Autowired
 	private TeamIssueCheck check;
 
+	@Autowired
+	private vn.vibefix.identity.CustomerNames customers;
+
+	@Autowired
+	private vn.vibefix.identity.MentorDirectory mentors;
+
 	private HeldCrewJob world;
 
 	@BeforeEach
 	void aHeldMilestoneOfACrewOfThree() {
 		this.world = HeldCrewJob.create(this.jdbc, this.clock.instant());
+	}
+
+	/**
+	 * AD-47 exception 8 (Story 25.8, the first review's M1): in a Self-mentored Job the one who rated the members is
+	 * the Customer, who may have no Mentor profile; the member's panel still names them.
+	 */
+	@Test
+	void theRaterOfASelfMentoredJobIsNamedAsItsCustomer() throws Exception {
+		this.jdbc.sql("""
+				UPDATE job.job SET self_mentored = TRUE, self_mentored_notice_version = '1.0',
+				    mentor_account_id = customer_account_id, selected_application_id = NULL
+				WHERE id = :job
+				""").param("job", this.world.job()).update();
+		this.world.rating(this.jdbc, this.world.vy(), this.clock.instant().minus(Duration.ofDays(2)));
+		String customer = this.customers.displayName(this.world.lan());
+		assertThat(customer).isNotBlank();
+		assertThat(this.mentors.cards(java.util.List.of(this.world.lan()))).as("the Customer has no Mentor card").isEmpty();
+
+		this.mvc.perform(get("/api/v1/team-issues").with(as(this.world.vy(), Role.STUDENT)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$[0].jobId").value(this.world.job().toString()))
+			.andExpect(jsonPath("$[0].mentorName").value(customer));
 	}
 
 	@Test

@@ -69,6 +69,9 @@ class SelfMentoredRatingIT extends IntegrationTest {
 	@Autowired
 	private PrivateFeedback privateFeedback;
 
+	@Autowired
+	private ReputationCounts counts;
+
 	@Test
 	void theCustomerRatesTheMembersAndTheirFeedbackIsAboutTheCustomer() throws Exception {
 		UUID lan = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
@@ -204,6 +207,89 @@ class SelfMentoredRatingIT extends IntegrationTest {
 			.andExpect(jsonPath("$.audience").value("CUSTOMER_MENTOR"))
 			.andExpect(jsonPath("$.open").value(true))
 			.andExpect(jsonPath("$.toRate.length()").value(0));
+	}
+
+	/**
+	 * R60, FR-62: the statistics of feedback on Customers who led their own Jobs follow the thresholds of feedback on
+	 * Mentors (5 feedbacks across 3 people) and are a figure of their own, which the Mentors' figure never takes in.
+	 */
+	@Test
+	void theStatisticsOfFeedbackOnCustomersAreAFigureOfTheirOwn() {
+		UUID first = UUID.randomUUID();
+		UUID second = UUID.randomUUID();
+		for (int stars : List.of(1, 2, 3)) {
+			feedbackRow(window(first, true), first, "CUSTOMER", stars);
+		}
+		feedbackRow(window(second, true), second, "CUSTOMER", 4);
+		feedbackRow(window(second, true), second, "CUSTOMER", 5);
+		// Five feedbacks across two Customers: one short of the three people the figure needs.
+		assertThat(this.privateFeedback.customerStatistics()).isEmpty();
+		assertThat(groups()).doesNotContain("privateFeedbackOnCustomers", "privateFeedback");
+
+		UUID third = UUID.randomUUID();
+		feedbackRow(window(third, true), third, "CUSTOMER", 3);
+		PrivateFeedback.Statistics customers = this.privateFeedback.customerStatistics().orElseThrow();
+		assertThat(customers.count()).isEqualTo(6);
+		assertThat(customers.mentors()).isEqualTo(3);
+		assertThat(customers.average()).isEqualByComparingTo("3.0");
+		assertThat(this.privateFeedback.statistics()).isEmpty();
+		assertThat(figures()).contains("privateFeedbackOnCustomers:COUNT:6", "privateFeedbackOnCustomers:AVERAGE_TENTHS:30");
+		assertThat(groups()).doesNotContain("privateFeedback");
+
+		// The Mentors' figure counts feedback on Mentors only, the first Customer's as a Mentor of another Job included.
+		for (UUID mentor : List.of(first, UUID.randomUUID(), UUID.randomUUID())) {
+			feedbackRow(window(mentor, false), mentor, "MENTOR", 5);
+			feedbackRow(window(mentor, false), mentor, "MENTOR", 4);
+		}
+		assertThat(this.privateFeedback.statistics().orElseThrow().count()).isEqualTo(6);
+		assertThat(figures()).contains("privateFeedback:COUNT:6", "privateFeedback:AVERAGE_TENTHS:45",
+				"privateFeedbackOnCustomers:COUNT:6", "privateFeedbackOnCustomers:AVERAGE_TENTHS:30");
+		assertThat(this.privateFeedback.customerSummary(first).orElseThrow().count()).isEqualTo(3);
+		assertThat(this.privateFeedback.summary(first).orElseThrow().count()).isEqualTo(2);
+	}
+
+	private List<String> figures() {
+		return this.counts.counts().stream().map(count -> count.group() + ":" + count.key() + ":" + count.value()).toList();
+	}
+
+	private List<String> groups() {
+		return this.counts.counts().stream().map(count -> count.group()).distinct().toList();
+	}
+
+	/** A Rating Window of a Job the person led as its Customer ({@code selfMentored}) or mentored; returns its Job. */
+	private UUID window(UUID subject, boolean selfMentored) {
+		UUID job = UUID.randomUUID();
+		this.jdbc.sql("""
+				INSERT INTO reputation.rating_window (job_id, product_id, customer_account_id, mentor_account_id, job_title,
+				    opened_at, ends_at, self_mentored)
+				VALUES (:job, :product, :customer, :subject, 'Sổ đặt bàn', :now, :ends, :selfMentored)
+				""")
+			.param("job", job)
+			.param("product", UUID.randomUUID())
+			.param("customer", selfMentored ? subject : UUID.randomUUID())
+			.param("subject", subject)
+			.param("now", Timestamp.from(this.clock.instant()))
+			.param("ends", Timestamp.from(this.clock.instant().plus(Duration.ofDays(14))))
+			.param("selfMentored", selfMentored)
+			.update();
+		return job;
+	}
+
+	private void feedbackRow(UUID job, UUID subject, String subjectRole, int stars) {
+		this.jdbc.sql("""
+				INSERT INTO reputation.private_feedback (id, job_id, mentor_account_id, student_account_id, stars, created_at,
+				    delete_after, subject_role)
+				VALUES (:id, :job, :subject, :student, :stars, :now, :later, :role)
+				""")
+			.param("id", UUID.randomUUID())
+			.param("job", job)
+			.param("subject", subject)
+			.param("student", UUID.randomUUID())
+			.param("stars", stars)
+			.param("now", Timestamp.from(this.clock.instant()))
+			.param("later", Timestamp.from(this.clock.instant().plus(Duration.ofDays(730))))
+			.param("role", subjectRole)
+			.update();
 	}
 
 	private void closes(UUID job) {

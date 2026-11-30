@@ -6,6 +6,8 @@
 --
 -- Rows written before this migration keep the defaults. reputation may not read job's mode column here, and no
 -- Self-mentored Job has ended outside a development database.
+-- Personal data: no new kind. The columns say which role a piece of feedback is about and how an entry is tagged;
+-- they are exported, erased and deleted with their rows, as before (ReputationPersonalData).
 
 ALTER TABLE reputation.rating_window
     ADD COLUMN self_mentored BOOLEAN NOT NULL DEFAULT FALSE;
@@ -13,8 +15,6 @@ ALTER TABLE reputation.rating_window
 ALTER TABLE reputation.private_feedback
     ADD COLUMN subject_role TEXT NOT NULL DEFAULT 'MENTOR'
         CONSTRAINT private_feedback_subject_role_check CHECK (subject_role IN ('MENTOR', 'CUSTOMER'));
-
-CREATE INDEX private_feedback_subject_idx ON reputation.private_feedback (subject_role, mentor_account_id);
 
 ALTER TABLE reputation.portfolio_entry
     ADD COLUMN self_mentored BOOLEAN NOT NULL DEFAULT FALSE;

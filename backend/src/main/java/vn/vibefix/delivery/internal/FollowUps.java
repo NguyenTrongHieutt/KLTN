@@ -215,8 +215,8 @@ class FollowUps {
 	/**
 	 * The Customer turns a submitted follow-up into a Draft Job Post on the same Product.
 	 * @return the Draft's Job ID, for CUS-6
-	 * @throws ApiException {@code FORBIDDEN CUSTOMER_ONLY}; {@code CONFLICT FOLLOW_UP_NOT_AWAITING}; as
-	 * {@link JobDrafts#createDraft}
+	 * @throws ApiException {@code NOT_FOUND} for the Customer of a Self-mentored Job, whose submit made the Drafts;
+	 * {@code FORBIDDEN CUSTOMER_ONLY}; {@code CONFLICT FOLLOW_UP_NOT_AWAITING}; as {@link JobDrafts#createDraft}
 	 */
 	@Transactional
 	UUID open(Viewer viewer, UUID followUpId) {

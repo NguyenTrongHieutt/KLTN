@@ -287,8 +287,9 @@ class Portfolios {
 
 	/**
 	 * The Customer approves the summary, possibly edited, and says whether the Product name shows.
-	 * @throws ApiException {@code FORBIDDEN CUSTOMER_ONLY}; {@code GUARD_FAILED NO_PORTFOLIO} or
-	 * {@code RATING_WINDOW_CLOSED}; {@code CONFLICT SUMMARY_NOT_AWAITING}
+	 * @throws ApiException {@code NOT_FOUND} for the Customer of a Self-mentored Job, whose summary takes one step;
+	 * {@code FORBIDDEN CUSTOMER_ONLY}; {@code GUARD_FAILED NO_PORTFOLIO} or {@code RATING_WINDOW_CLOSED};
+	 * {@code CONFLICT SUMMARY_NOT_AWAITING}
 	 */
 	@Transactional
 	void approve(Viewer viewer, String text, boolean showProductName) {

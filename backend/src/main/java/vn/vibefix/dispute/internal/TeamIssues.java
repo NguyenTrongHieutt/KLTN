@@ -23,8 +23,10 @@ import vn.vibefix.audit.AuditActor;
 import vn.vibefix.audit.AuditEntry;
 import vn.vibefix.audit.AuditLog;
 import vn.vibefix.audit.AuditObject;
+import vn.vibefix.identity.CustomerNames;
 import vn.vibefix.identity.MentorDirectory;
 import vn.vibefix.identity.PersonDirectory;
+import vn.vibefix.job.JobPosts;
 import vn.vibefix.job.JobRules;
 import vn.vibefix.job.MilestoneFunding;
 import vn.vibefix.job.MilestoneFunding.FundingJob;
@@ -125,9 +127,15 @@ class TeamIssues {
 
 	private final Clock clock;
 
+	private final JobPosts posts;
+
+	private final CustomerNames customers;
+
 	TeamIssues(JdbcClient jdbc, TeamIssueLocks locks, MilestoneFunding funding, JobRules rules, CrewRatings ratings,
 			MentorDirectory mentors, PersonDirectory people, Deadlines deadlines, Notifications notifications, Todos todos,
-			AuditLog auditLog, IdGenerator ids, Clock clock) {
+			AuditLog auditLog, IdGenerator ids, Clock clock, JobPosts posts, CustomerNames customers) {
+		this.posts = posts;
+		this.customers = customers;
 		this.jdbc = jdbc;
 		this.locks = locks;
 		this.funding = funding;
@@ -184,14 +192,26 @@ class TeamIssues {
 			if (options.isEmpty() && issues.isEmpty()) {
 				continue;
 			}
-			String mentorName = this.mentors.cards(List.of(job.mentorId()))
-				.stream()
-				.findFirst()
-				.map(MentorDirectory.MentorCard::displayName)
-				.orElse("");
-			panels.add(new JobPanel(jobId, job.title(), mentorName, options, issues));
+			panels.add(new JobPanel(jobId, job.title(), raterName(jobId, job.mentorId()), options, issues));
 		}
 		return panels;
+	}
+
+	/**
+	 * The name of the one who rated the Job's members: the Mentor or, in a Self-mentored Job, the Customer who led it
+	 * (AD-47 exception 8, Story 25.8), who may have no Mentor profile to be named by. The mode is read from the Job's
+	 * published view, never from who its Mentor is.
+	 */
+	@Transactional(readOnly = true)
+	String raterName(UUID jobId, UUID mentorId) {
+		if (this.posts.post(jobId).map(JobPosts.JobPostState::selfMentored).orElse(false)) {
+			return this.customers.displayName(mentorId);
+		}
+		return this.mentors.cards(List.of(mentorId))
+			.stream()
+			.findFirst()
+			.map(MentorDirectory.MentorCard::displayName)
+			.orElse("");
 	}
 
 	/**

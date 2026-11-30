@@ -44,7 +44,8 @@ import vn.vibefix.shared.Gate;
 /**
  * ADM-2 (FR-5, FR-59, FR-78, AD-19, AD-20, SG-10): the users, one account with its history, the accounts
  * that may be the same person ("Tài khoản có thể cùng một người") and the private feedback about them as a Mentor
- * (opening either is audited), and the lock, the unlock, and the erasure on the person's request. Nobody is
+ * and, apart from it, as a Customer who led their own Self-mentored Jobs (opening any of these is audited), and the
+ * lock, the unlock, and the erasure on the person's request. Nobody is
  * approved or revoked here (Story 19.7), and no account carries a role (Story 20.3); a 5th step-up failure ends
  * the Administrator's session.
  */
@@ -217,7 +218,7 @@ class AdminUsersController {
 			.map(summary -> new FeedbackView(summary.average(), summary.count(), summary.comments()))
 			.orElse(null);
 		if (viewed && (feedback != null || customerFeedback != null)) {
-			// Reading a Mentor's private feedback is itself audited (FR-78, AD-8).
+			// Reading a person's private feedback, in either role, is itself audited (FR-78, AD-8).
 			this.auditLog.record(AuditEntry.of(AuditActor.user(administrator()), "admin.private_feedback_viewed",
 					AuditObject.of("identity.account", accountId)));
 		}
