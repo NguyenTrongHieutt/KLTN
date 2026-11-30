@@ -107,8 +107,11 @@ class ApplicationController {
 			@Nullable Instant memberSince, List<VerifiedFact> verified) {
 	}
 
-	/** A Job Type of the Job Post found in the bidder's history, with its count as Mentor and as Crew member. */
-	record JobTypeFitView(String jobType, int asMentor, int asCrew) {
+	/**
+	 * A Job Type of the Job Post found in the bidder's history, with its count as Mentor and as Crew member.
+	 * @param selfMentoredAsCrew how many of {@code asCrew} were Self-mentored Jobs, tagged "Tự hướng dẫn" (R52)
+	 */
+	record JobTypeFitView(String jobType, int asMentor, int asCrew, int selfMentoredAsCrew) {
 	}
 
 	/** The Milestones accepted on time as Mentor, x/y by FR-62's formula (X12). */
@@ -126,10 +129,11 @@ class ApplicationController {
 	 * @param onTime the accepted dated Milestones as Mentor; absent for none
 	 * @param activeJobsAsMentor the Jobs held as Mentor now, Selecting through Closing; 0 for none
 	 * @param verifications the Verifications held, in their fixed order
+	 * @param selfMentoredJobsAsCrew how many of {@code jobsAsCrew} were Self-mentored Jobs, tagged "Tự hướng dẫn" (R52)
 	 */
 	record FitMetricsView(List<String> sharedSkills, int skillsSought, List<JobTypeFitView> jobTypeMatches,
 			int jobsAsMentor, int jobsAsCrew, @Nullable OnTimeFitView onTime, int activeJobsAsMentor,
-			List<FactKind> verifications) {
+			List<FactKind> verifications, int selfMentoredJobsAsCrew) {
 	}
 
 	/** CUS-8 "Chọn": the Job version the screen loaded (AD-23). */
@@ -294,11 +298,12 @@ class ApplicationController {
 				metrics.skillsSought(),
 				metrics.jobTypeMatches()
 					.stream()
-					.map(match -> new JobTypeFitView(match.jobType(), match.asMentor(), match.asCrew()))
+					.map(match -> new JobTypeFitView(match.jobType(), match.asMentor(), match.asCrew(),
+							match.selfMentoredAsCrew()))
 					.toList(),
 				metrics.jobsAsMentor(), metrics.jobsAsCrew(),
 				metrics.onTime() == null ? null : new OnTimeFitView(metrics.onTime().onTime(), metrics.onTime().total()),
-				metrics.activeJobsAsMentor(), metrics.verifications());
+				metrics.activeJobsAsMentor(), metrics.verifications(), metrics.selfMentoredJobsAsCrew());
 	}
 
 	/**

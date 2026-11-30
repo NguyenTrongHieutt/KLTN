@@ -371,6 +371,7 @@ class PortfolioIT extends IntegrationTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.selfMentoredJobs").value(1))
 			.andExpect(jsonPath("$.mentor.jobs").value(0))
+			.andExpect(jsonPath("$.mentor.selfMentoredJobs").value(0))
 			.andExpect(jsonPath("$.mentor.portfolio.length()").value(0))
 			.andExpect(jsonPath("$.crew.jobs").value(0))
 			.andExpect(jsonPath("$.newcomer").value(true));
@@ -379,7 +380,16 @@ class PortfolioIT extends IntegrationTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.selfMentoredJobs").value(0))
 			.andExpect(jsonPath("$.crew.jobs").value(1))
+			.andExpect(jsonPath("$.crew.selfMentoredJobs").value(1))
+			.andExpect(jsonPath("$.crew.jobTypes[0].count").value(1))
+			.andExpect(jsonPath("$.crew.jobTypes[0].selfMentored").value(1))
 			.andExpect(jsonPath("$.crew.portfolio[0].selfMentored").value(true));
+		this.mvc.perform(get("/api/v1/reputation/histories").param("username", TestPeople.login(this.jdbc, this.vy))
+			.with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$[0].crew.jobs").value(1))
+			.andExpect(jsonPath("$[0].crew.selfMentoredJobs").value(1))
+			.andExpect(jsonPath("$[0].mentor.selfMentoredJobs").value(0));
 	}
 
 	/** With nobody active during the accepted work there is no entry, so no summary to write. */

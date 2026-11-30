@@ -48,13 +48,24 @@ public interface JobRoles {
 	 * @param jobTypes for each Job Type, how many distinct Customers (as Mentor) or Mentors (as Crew member) the
 	 * account closed such a Job with: one Job Type match per pair (AD-17), so repeat Jobs for one Customer or under
 	 * one Mentor count once
+	 * @param selfMentored how many of {@code jobs} were Self-mentored Jobs, so that a member's history and Fit metrics
+	 * show them with the tag "Tự hướng dẫn" (AD-33, R52); always 0 in the Mentor role, where they never count
+	 * @param selfMentoredJobTypes for each Job Type, how many of its pairs in {@code jobTypes} were made of
+	 * Self-mentored Jobs alone; no entry for none
 	 */
-	record RoleHistory(int jobs, Map<String, Integer> jobTypes) {
+	record RoleHistory(int jobs, Map<String, Integer> jobTypes, int selfMentored,
+			Map<String, Integer> selfMentoredJobTypes) {
 
 		public static final RoleHistory EMPTY = new RoleHistory(0, Map.of());
 
 		public RoleHistory {
 			jobTypes = Map.copyOf(jobTypes);
+			selfMentoredJobTypes = Map.copyOf(selfMentoredJobTypes);
+		}
+
+		/** A history with no Self-mentored Job in it. */
+		public RoleHistory(int jobs, Map<String, Integer> jobTypes) {
+			this(jobs, jobTypes, 0, Map.of());
 		}
 
 	}

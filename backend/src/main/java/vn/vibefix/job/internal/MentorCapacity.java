@@ -109,7 +109,10 @@ class MentorCapacity implements MentorWork {
 		return history;
 	}
 
-	/** {@inheritDoc} Every Job where the person is the Mentor counts, by {@link JobCounts#ON_TIME}. */
+	/**
+	 * {@inheritDoc} Every Job where the person is the Mentor counts, by {@link JobCounts#ON_TIME}, except a
+	 * Self-mentored Job, which is no Mentor's track record (AD-47 exception 10).
+	 */
 	@Override
 	public Map<UUID, OnTime> onTimeMilestones(Collection<UUID> mentorIds) {
 		Map<UUID, OnTime> onTime = new LinkedHashMap<>();

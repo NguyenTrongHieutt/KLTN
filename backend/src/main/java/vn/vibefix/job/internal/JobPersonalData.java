@@ -107,7 +107,8 @@ class JobPersonalData implements PersonalDataParticipant, GitHubLinkParticipant 
 			job.put("deadline", rs.getDate("deadline") == null ? null : rs.getDate("deadline").toString());
 			job.put("createdAt", rs.getTimestamp("created_at").toInstant().toString());
 			job.put("updatedAt", rs.getTimestamp("updated_at").toInstant().toString());
-			// AD-47 exception 10 (B-19): a Job its Customer leads is listed here once, marked, and nowhere as mentored.
+			// AD-47 exception 10 (B-19): a Job its Customer leads is listed here once, marked, and never a second time
+			// as a Job they mentored. What they wrote while leading it (the Crew recruitment) stays in its own section.
 			job.put("selfMentored", rs.getBoolean("self_mentored"));
 			return job;
 		}).list();

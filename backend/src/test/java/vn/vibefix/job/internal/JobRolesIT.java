@@ -241,7 +241,8 @@ class JobRolesIT extends IntegrationTest {
 		assertThat(history.crew()).isEqualTo(RoleHistory.EMPTY);
 		assertThat(history.selfMentored()).isEqualTo(1);
 		History memberHistory = this.roles.historyOf(member);
-		assertThat(memberHistory.crew()).as("it counts for its member").isEqualTo(new RoleHistory(1, Map.of("BUG_FIX", 1)));
+		assertThat(memberHistory.crew()).as("it counts for its member, marked (AD-33, R52)")
+			.isEqualTo(new RoleHistory(1, Map.of("BUG_FIX", 1), 1, Map.of("BUG_FIX", 1)));
 		assertThat(memberHistory.selfMentored()).isZero();
 		assertThat(this.work.workHistory(List.of(lan))).isEmpty();
 		assertThat(this.work.onTimeMilestones(List.of(lan))).containsEntry(lan, OnTime.NONE);
@@ -260,6 +261,11 @@ class JobRolesIT extends IntegrationTest {
 		assertThat(this.work.experiencedIn(List.of("BUG_FIX"))).contains(lan);
 		assertThat(this.personalData.export(other).orElseThrow().toString()).contains("selfMentored=false")
 			.doesNotContain("selfMentored=true");
+
+		// A Job Type's pair is marked only when every Job of the pair was Self-mentored: the same person also mentored
+		// the member in a normal Job, so the pair is a Mentor's, while the Jobs' own mark stays.
+		crewRow(mentored, member, "RELEASED", true);
+		assertThat(this.roles.historyOf(member).crew()).isEqualTo(new RoleHistory(2, Map.of("BUG_FIX", 1), 1, Map.of()));
 	}
 
 	/** The Job's accepted Milestones get a due date and an on-time first handover, as M2 records it (FR-87). */

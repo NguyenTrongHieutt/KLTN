@@ -45,12 +45,16 @@ class JobCounts implements PlatformCounts {
 		grouped(counts, "jobsByType", """
 				SELECT type AS key, count(*) AS value FROM job.job, unnest(job_types) AS type WHERE product_deleted_at IS NULL GROUP BY type
 				""");
-		// FR-62, R23 (Story 25.8): Self-mentored Jobs are counted apart. A Draft's mode is still its Customer's to
-		// change, so Drafts are in neither count.
-		grouped(counts, "jobsByMode", """
-				SELECT CASE WHEN self_mentored THEN 'SELF_MENTORED' ELSE 'NORMAL' END AS key, count(*) AS value FROM job.job
-				WHERE product_deleted_at IS NULL AND state <> 'DRAFT' GROUP BY 1
-				""");
+		// FR-62, R23 (Story 25.8): Self-mentored Jobs are counted apart, among the Jobs that were posted. A Draft is
+		// not posted and its mode is only a choice on its form, so Drafts are in neither count and the two never add
+		// up to the Jobs by state. Both keys are always sent: the split is what the figure is for.
+		this.jdbc.sql("""
+				SELECT count(*) FILTER (WHERE NOT self_mentored) AS normal, count(*) FILTER (WHERE self_mentored) AS own
+				FROM job.job WHERE product_deleted_at IS NULL AND state <> 'DRAFT'
+				""").query(rs -> {
+			counts.add(new Count("jobsByMode", "NORMAL", rs.getLong("normal")));
+			counts.add(new Count("jobsByMode", "SELF_MENTORED", rs.getLong("own")));
+		});
 		grouped(counts, "crewsBySize", """
 				SELECT CASE WHEN members >= 4 THEN '4+' ELSE members::text END AS key, count(*) AS value FROM (
 				    SELECT j.id, count(r.id) FILTER (WHERE r.status = 'ACTIVE') AS members FROM job.job j
@@ -64,6 +68,7 @@ class JobCounts implements PlatformCounts {
 				""");
 		// FR-62, R23 (Story 25.8): the handover returns of Self-mentored Jobs (FR-86), by Milestone and in all, and the
 		// first handovers that came late (FR-87's record, which no later handover rewrites) with their average lateness.
+		// LATE is the other side of the on-time rate, so it is counted over the same accepted, dated Milestones.
 		grouped(counts, "milestones", """
 				SELECT 'RETURNED' AS key, count(*) AS value FROM job.milestone
 				WHERE removed_at IS NULL AND handover_returns_used > 0

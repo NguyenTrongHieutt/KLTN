@@ -154,6 +154,17 @@ class BidCardsIT extends IntegrationTest {
 				"CLOSED");
 		milestone(crewed, 0, "2025-12-30", "2025-12-28T10:00:00Z", "ACCEPTED");
 		JobContent.crewRow(this.jdbc, crewed, hung, "JOB_ENDED", JobContent.SIGNED.plus(Duration.ofDays(5)));
+		// And one Self-mentored Job of that Customer, closed with Accepted work done while Hùng was a member: it counts
+		// on the Crew side like any Job and is marked, and on no Mentor side (AD-17, R52).
+		UUID led = JobContent.job(this.jdbc, otherProduct, other, tam, "Việc khách hàng tự hướng dẫn", JobContent.SIGNED,
+				"CLOSED");
+		this.jdbc.sql("""
+				UPDATE job.job SET self_mentored = TRUE, mentor_account_id = customer_account_id,
+				    selected_application_id = NULL, self_mentored_notice_version = '1.0'
+				WHERE id = :job
+				""").param("job", led).update();
+		milestone(led, 0, "2025-12-30", "2025-12-28T10:00:00Z", "ACCEPTED");
+		JobContent.crewRow(this.jdbc, led, hung, "JOB_ENDED", JobContent.SIGNED.plus(Duration.ofDays(5)));
 		// Now: Mentor of one running Job.
 		JobContent.activeJob(this.jdbc, otherProduct, other, hung, "Việc đang hướng dẫn");
 		bid(hung, MONDAY, 800_000);
@@ -165,9 +176,11 @@ class BidCardsIT extends IntegrationTest {
 			.andExpect(jsonPath("$[0].fitMetrics.jobTypeMatches.length()").value(1))
 			.andExpect(jsonPath("$[0].fitMetrics.jobTypeMatches[0].jobType").value("BUG_FIX"))
 			.andExpect(jsonPath("$[0].fitMetrics.jobTypeMatches[0].asMentor").value(1))
-			.andExpect(jsonPath("$[0].fitMetrics.jobTypeMatches[0].asCrew").value(1))
+			.andExpect(jsonPath("$[0].fitMetrics.jobTypeMatches[0].asCrew").value(2))
+			.andExpect(jsonPath("$[0].fitMetrics.jobTypeMatches[0].selfMentoredAsCrew").value(1))
 			.andExpect(jsonPath("$[0].fitMetrics.jobsAsMentor").value(1))
-			.andExpect(jsonPath("$[0].fitMetrics.jobsAsCrew").value(1))
+			.andExpect(jsonPath("$[0].fitMetrics.jobsAsCrew").value(2))
+			.andExpect(jsonPath("$[0].fitMetrics.selfMentoredJobsAsCrew").value(1))
 			.andExpect(jsonPath("$[0].fitMetrics.onTime.onTime").value(3))
 			.andExpect(jsonPath("$[0].fitMetrics.onTime.total").value(4))
 			.andExpect(jsonPath("$[0].fitMetrics.activeJobsAsMentor").value(1))
@@ -178,8 +191,9 @@ class BidCardsIT extends IntegrationTest {
 			.getResponse()
 			.getContentAsString();
 		assertThat(body).as("the history names no Job, Customer or Mentor of it")
-			.doesNotContain("Việc đã hướng dẫn", "Việc làm thành viên nhóm", "Việc đang hướng dẫn", "Phan Văn Tâm",
-					other.toString(), mentored.toString(), crewed.toString());
+			.doesNotContain("Việc đã hướng dẫn", "Việc làm thành viên nhóm", "Việc đang hướng dẫn",
+					"Việc khách hàng tự hướng dẫn", "Phan Văn Tâm", other.toString(), mentored.toString(),
+					crewed.toString(), led.toString());
 	}
 
 	/** A bid of {@code bidder}, submitted at {@code at}, written as {@code Applications.submit} writes it. */
