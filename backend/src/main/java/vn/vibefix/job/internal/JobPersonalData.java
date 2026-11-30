@@ -91,7 +91,7 @@ class JobPersonalData implements PersonalDataParticipant, GitHubLinkParticipant 
 	public Optional<PersonalDataSection> export(UUID accountId) {
 		List<Map<String, Object>> jobs = this.jdbc.sql("""
 				SELECT title, state, problem, expected, app_users, done_check, array_to_string(job_types, ',') AS types,
-				       array_to_string(skill_names, ', ') AS skills, budget, deadline, created_at, updated_at
+				       array_to_string(skill_names, ', ') AS skills, budget, deadline, created_at, updated_at, self_mentored
 				FROM job.job WHERE customer_account_id = :id AND product_deleted_at IS NULL ORDER BY created_at, id
 				""").param("id", accountId).query((rs, n) -> {
 			Map<String, Object> job = new LinkedHashMap<>();
@@ -107,6 +107,8 @@ class JobPersonalData implements PersonalDataParticipant, GitHubLinkParticipant 
 			job.put("deadline", rs.getDate("deadline") == null ? null : rs.getDate("deadline").toString());
 			job.put("createdAt", rs.getTimestamp("created_at").toInstant().toString());
 			job.put("updatedAt", rs.getTimestamp("updated_at").toInstant().toString());
+			// AD-47 exception 10 (B-19): a Job its Customer leads is listed here once, marked, and nowhere as mentored.
+			job.put("selfMentored", rs.getBoolean("self_mentored"));
 			return job;
 		}).list();
 		List<Map<String, Object>> identifiers = this.jdbc.sql("""

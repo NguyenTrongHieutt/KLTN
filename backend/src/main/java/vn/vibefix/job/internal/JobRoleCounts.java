@@ -31,11 +31,17 @@ class JobRoleCounts implements PlatformCounts {
 	public List<Count> counts() {
 		return this.jdbc.sql("""
 				SELECT (SELECT count(DISTINCT customer_account_id) FROM job.job WHERE product_deleted_at IS NULL) AS customers,
-				       (SELECT count(DISTINCT mentor_account_id) FROM job.job WHERE mentor_account_id IS NOT NULL AND product_deleted_at IS NULL) AS mentors,
+				       (SELECT count(DISTINCT mentor_account_id) FROM job.job WHERE mentor_account_id IS NOT NULL
+				            AND NOT self_mentored AND product_deleted_at IS NULL) AS mentors,
+				       (SELECT count(DISTINCT customer_account_id) FROM job.job WHERE self_mentored
+				            AND mentor_account_id IS NOT NULL AND product_deleted_at IS NULL) AS self_mentors,
 				       (SELECT count(DISTINCT member_account_id) FROM job.crew_row WHERE activated_at IS NOT NULL) AS crew
 				""")
 			.query((rs, n) -> List.of(new Count(USERS_BY_JOB_ROLE, "CUSTOMER", rs.getLong("customers")),
 					new Count(USERS_BY_JOB_ROLE, "MENTOR", rs.getLong("mentors")),
+					// AD-47 exception 10 (B-19): a Customer who mentors their own Job is counted here, and as a Customer,
+					// never as a Mentor.
+					new Count(USERS_BY_JOB_ROLE, "SELF_MENTOR", rs.getLong("self_mentors")),
 					new Count(USERS_BY_JOB_ROLE, "CREW", rs.getLong("crew"))))
 			.single();
 	}

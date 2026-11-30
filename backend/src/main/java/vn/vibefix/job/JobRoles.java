@@ -31,7 +31,8 @@ public interface JobRoles {
 	 * after Closing) with at least one Milestone Accepted or Settled and not removed. The Mentor role is the Job's
 	 * Mentor; the Crew role is a Crew row whose active window overlapped the work of an Accepted Milestone, as its
 	 * Portfolio Entry needs ({@link Crews#activeDuringAcceptedWork}), a leaver's included. It names no Job, Customer or
-	 * co-member.
+	 * co-member. A Self-mentored Job is never a Job its Customer mentored: it counts for its members as Crew members,
+	 * and for its Customer only in {@link History#selfMentored} (AD-47 exception 10, R52).
 	 */
 	History historyOf(UUID accountId);
 
@@ -58,10 +59,14 @@ public interface JobRoles {
 
 	}
 
-	/** The account's history as a Mentor and as a Crew member, kept apart. */
-	record History(RoleHistory mentor, RoleHistory crew) {
+	/**
+	 * The account's history as a Mentor and as a Crew member, kept apart.
+	 * @param selfMentored the account's own Self-mentored Jobs closed with Accepted work (FR-85, AD-47 exception 10):
+	 * leading one's own Job is no Mentor's track record, so they are in neither role's history and are shown apart
+	 */
+	record History(RoleHistory mentor, RoleHistory crew, int selfMentored) {
 
-		public static final History EMPTY = new History(RoleHistory.EMPTY, RoleHistory.EMPTY);
+		public static final History EMPTY = new History(RoleHistory.EMPTY, RoleHistory.EMPTY, 0);
 
 	}
 

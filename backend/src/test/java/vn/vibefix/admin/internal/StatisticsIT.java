@@ -81,6 +81,44 @@ class StatisticsIT extends IntegrationTest {
 			.andExpect(jsonPath("$.groups.length()").value(AdminStatisticsController.ORDER.size()));
 	}
 
+	/**
+	 * FR-62, R23, AD-47 exception 10 (Story 25.8): a Customer who mentors their own Job is counted as a Customer and
+	 * under "tự hướng dẫn", never as a Mentor; Jobs are counted by mode; and the returned handovers and the late first
+	 * handovers are reported, the latter with their average days late.
+	 */
+	@Test
+	void selfMentoredJobsAreCountedApartAndReturnsAndLatenessAreReported() throws Exception {
+		Administrator ha = AdministratorTestSupport.create(this.context, "ha.phuong@vibefix.test", "Hà Phương");
+		UUID lan = IdentityTestSupport.insertGoogleAccount(this.jdbc, "google-lan", "3.1");
+		UUID hung = IdentityTestSupport.insertGoogleAccount(this.jdbc, "google-hung", "3.1");
+		UUID normal = job(product(lan), lan, hung, "ACTIVE", true);
+		UUID own = job(product(lan), lan, hung, "ACTIVE", true);
+		this.jdbc.sql("""
+				UPDATE job.job SET self_mentored = TRUE, mentor_account_id = customer_account_id,
+				    selected_application_id = NULL, self_mentored_notice_version = '1.0'
+				WHERE id = :job
+				""").param("job", own).update();
+		// Due 2026-11-20: one first handover on time, one nearly three days after the due day's end in Vietnam.
+		milestone(normal, Instant.parse("2026-11-19T03:00:00Z"), false, 0);
+		milestone(own, Instant.parse("2026-11-23T10:00:00Z"), false, 0);
+		this.jdbc.sql("UPDATE job.milestone SET handover_returns_used = 2 WHERE job_id = :job").param("job", own).update();
+
+		String role = "$.groups[?(@.group == 'usersByJobRole')].counts[?(@.key == '%s')].value";
+		String mode = "$.groups[?(@.group == 'jobsByMode')].counts[?(@.key == '%s')].value";
+		String milestones = "$.groups[?(@.group == 'milestones')].counts[?(@.key == '%s')]";
+		this.mvc.perform(get("/api/v1/admin/statistics").with(admin(ha))).andExpect(status().isOk())
+			.andExpect(jsonPath(role.formatted("CUSTOMER")).value(1))
+			.andExpect(jsonPath(role.formatted("MENTOR")).value(1))
+			.andExpect(jsonPath(role.formatted("SELF_MENTOR")).value(1))
+			.andExpect(jsonPath(mode.formatted("NORMAL")).value(1))
+			.andExpect(jsonPath(mode.formatted("SELF_MENTORED")).value(1))
+			.andExpect(jsonPath(milestones.formatted("RETURNED") + ".value").value(1))
+			.andExpect(jsonPath(milestones.formatted("RETURNS") + ".value").value(2))
+			.andExpect(jsonPath(milestones.formatted("LATE") + ".value").value(1))
+			.andExpect(jsonPath(milestones.formatted("AVERAGE_DAYS_LATE") + ".value").value(30))
+			.andExpect(jsonPath(milestones.formatted("AVERAGE_DAYS_LATE") + ".unit").value("AVERAGE_TENTHS"));
+	}
+
 	@Test
 	void usersCountOnceInEachRoleTheyHoldInAnyJobAndByEachVerificationTheyHold() throws Exception {
 		Administrator ha = AdministratorTestSupport.create(this.context, "ha.phuong@vibefix.test", "Hà Phương");

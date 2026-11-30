@@ -1,7 +1,10 @@
 package vn.vibefix.job.internal;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -9,8 +12,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import vn.vibefix.shared.PlatformCounts;
 
-/** ADM-9 (FR-62, FR-35, FR-68): Jobs by state and by Job Type, Crews by size, overdue Milestones, accepted
- * Milestones by whether a Revision Round was used, and acceptances by how they happened. */
+/** ADM-9 (FR-62, FR-35, FR-68): Jobs by state, by Job Type and by mode, Crews by size, overdue Milestones, returned
+ * handovers and late first handovers, accepted Milestones by whether a Revision Round was used, and acceptances by
+ * how they happened. */
 @Component
 class JobCounts implements PlatformCounts {
 
@@ -41,6 +45,12 @@ class JobCounts implements PlatformCounts {
 		grouped(counts, "jobsByType", """
 				SELECT type AS key, count(*) AS value FROM job.job, unnest(job_types) AS type WHERE product_deleted_at IS NULL GROUP BY type
 				""");
+		// FR-62, R23 (Story 25.8): Self-mentored Jobs are counted apart. A Draft's mode is still its Customer's to
+		// change, so Drafts are in neither count.
+		grouped(counts, "jobsByMode", """
+				SELECT CASE WHEN self_mentored THEN 'SELF_MENTORED' ELSE 'NORMAL' END AS key, count(*) AS value FROM job.job
+				WHERE product_deleted_at IS NULL AND state <> 'DRAFT' GROUP BY 1
+				""");
 		grouped(counts, "crewsBySize", """
 				SELECT CASE WHEN members >= 4 THEN '4+' ELSE members::text END AS key, count(*) AS value FROM (
 				    SELECT j.id, count(r.id) FILTER (WHERE r.status = 'ACTIVE') AS members FROM job.job j
@@ -52,6 +62,24 @@ class JobCounts implements PlatformCounts {
 				SELECT 'OVERDUE' AS key, count(*) AS value FROM job.milestone
 				WHERE removed_at IS NULL AND overdue_since IS NOT NULL AND state IN ('FUNDED', 'REVISION_REQUESTED')
 				""");
+		// FR-62, R23 (Story 25.8): the handover returns of Self-mentored Jobs (FR-86), by Milestone and in all, and the
+		// first handovers that came late (FR-87's record, which no later handover rewrites) with their average lateness.
+		grouped(counts, "milestones", """
+				SELECT 'RETURNED' AS key, count(*) AS value FROM job.milestone
+				WHERE removed_at IS NULL AND handover_returns_used > 0
+				""");
+		grouped(counts, "milestones", """
+				SELECT 'RETURNS' AS key, coalesce(sum(handover_returns_used), 0) AS value FROM job.milestone
+				WHERE removed_at IS NULL
+				""");
+		grouped(counts, "milestones", "SELECT 'LATE' AS key, count(*) AS value FROM job.milestone m WHERE " + ACCEPTED_DATED
+				+ " AND m.first_days_late > 0");
+		this.jdbc.sql("SELECT avg(m.first_days_late) AS average FROM job.milestone m WHERE " + ACCEPTED_DATED
+				+ " AND m.first_days_late > 0")
+			.query((rs, n) -> Optional.ofNullable(rs.getBigDecimal("average")))
+			.single()
+			.ifPresent(average -> counts.add(new Count("milestones", "AVERAGE_DAYS_LATE",
+					average.multiply(BigDecimal.TEN).setScale(0, RoundingMode.HALF_UP).longValue(), Unit.AVERAGE_TENTHS)));
 		grouped(counts, "acceptances", """
 				SELECT CASE WHEN auto_accepted THEN 'AUTOMATIC' ELSE 'MANUAL' END AS key, count(*) AS value FROM job.milestone
 				WHERE removed_at IS NULL AND accepted_at IS NOT NULL GROUP BY 1

@@ -132,7 +132,18 @@ class JobRoleReader implements JobRoles {
 		List<UUID> ids = List.copyOf(new LinkedHashSet<>(accountIds));
 		Map<UUID, List<Done>> mentor = done("""
 				SELECT j.mentor_account_id AS account, j.customer_account_id AS other, j.job_types FROM job.job j
-				WHERE j.mentor_account_id IN (:ids) AND j.product_deleted_at IS NULL AND """, ids);
+				WHERE j.mentor_account_id IN (:ids) AND NOT j.self_mentored AND j.product_deleted_at IS NULL AND """, ids);
+		// AD-47 exception 10: a Job its Customer led is no Job they mentored. It is counted apart, by the mode column
+		// and never by the Mentor being the Customer.
+		Map<UUID, Integer> own = new HashMap<>();
+		this.jdbc.sql("SELECT j.customer_account_id AS account, count(*) AS n FROM job.job j"
+				+ " WHERE j.customer_account_id IN (:ids) AND j.self_mentored AND j.mentor_account_id IS NOT NULL"
+				+ " AND j.product_deleted_at IS NULL AND " + FINISHED + " AND " + ACCEPTED_WORK
+				+ " GROUP BY j.customer_account_id")
+			.param("ids", ids)
+			.query(rs -> {
+				own.put(rs.getObject("account", UUID.class), rs.getInt("n"));
+			});
 		// A person is activated on a Job at most once (no rejoining), so each Job counts once; it counts only when their
 		// active window overlapped Accepted work, as their Portfolio Entry does (FR-50, AD-41).
 		Map<UUID, List<Done>> crew = done("""
@@ -141,7 +152,8 @@ class JobRoleReader implements JobRoles {
 				WHERE r.member_account_id IN (:ids)""" + " AND " + CrewService.ACTIVE_DURING_ACCEPTED_WORK + " AND ", ids);
 		for (UUID id : ids) {
 			histories.put(id,
-					new History(history(mentor.getOrDefault(id, List.of())), history(crew.getOrDefault(id, List.of()))));
+					new History(history(mentor.getOrDefault(id, List.of())), history(crew.getOrDefault(id, List.of())),
+							own.getOrDefault(id, 0)));
 		}
 		return histories;
 	}

@@ -57,8 +57,13 @@ class PublicReputationController {
 			List<PortfolioEntry> portfolio) {
 	}
 
-	/** @param newcomer no Job closed with Accepted work as Mentor: "Mới" (FR-14) */
-	record PersonReputationView(RoleReputationView mentor, RoleReputationView crew, boolean newcomer) {
+	/**
+	 * @param newcomer no Job closed with Accepted work as Mentor: "Mới" (FR-14)
+	 * @param selfMentoredJobs the person's own Self-mentored Jobs closed with Accepted work, shown apart as "Tự hướng
+	 * dẫn công việc của mình: {n}" and in neither role's history (FR-51, R18, AD-47 exception 10)
+	 */
+	record PersonReputationView(RoleReputationView mentor, RoleReputationView crew, boolean newcomer,
+			int selfMentoredJobs) {
 	}
 
 	/**
@@ -98,7 +103,7 @@ class PublicReputationController {
 		return new PersonReputationView(
 				role(history.mentor(), this.reputation.visibleSummary(person, RatingRole.MENTOR), portfolio, "MENTOR"),
 				role(history.crew(), this.reputation.visibleSummary(person, RatingRole.CREW), portfolio, "CREW"),
-				this.reputation.newcomer(person));
+				this.reputation.newcomer(person), history.selfMentored());
 	}
 
 	/**

@@ -28,7 +28,10 @@ public interface MentorWork {
 	 */
 	Map<UUID, Map<String, Integer>> workHistory(Collection<UUID> mentorIds);
 
-	/** Mentors who closed a Job of any of these Job Types (AD-17's pool beside shared Skills). */
+	/**
+	 * Mentors who closed a Job of any of these Job Types (AD-17's pool beside shared Skills). Like the work history
+	 * and the on-time figure, it counts no Self-mentored Job for its Customer (AD-47 exception 10).
+	 */
 	Set<UUID> experiencedIn(Collection<String> jobTypes);
 
 	/**

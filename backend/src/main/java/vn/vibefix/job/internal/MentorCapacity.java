@@ -85,7 +85,11 @@ class MentorCapacity implements MentorWork {
 		return counts;
 	}
 
-	/** Closed Jobs only: J9 closes a Job with Accepted work (FR-14); no Job reaches it before Epic 9. */
+	/**
+	 * Closed Jobs only: J9 closes a Job with Accepted work (FR-14); no Job reaches it before Epic 9. A Self-mentored
+	 * Job is nobody's work as a Mentor (AD-47 exception 10): this, the on-time figure and the pool of the experienced
+	 * leave it out by the mode column.
+	 */
 	@Override
 	public Map<UUID, Map<String, Integer>> workHistory(Collection<UUID> mentorIds) {
 		Map<UUID, Map<String, Integer>> history = new HashMap<>();
@@ -95,7 +99,8 @@ class MentorCapacity implements MentorWork {
 		this.jdbc.sql("""
 				SELECT mentor_account_id, type, count(DISTINCT customer_account_id) AS n
 				FROM job.job, unnest(job_types) AS type
-				WHERE mentor_account_id IN (:mentors) AND state = 'CLOSED' AND product_deleted_at IS NULL
+				WHERE mentor_account_id IN (:mentors) AND NOT self_mentored AND state = 'CLOSED'
+				  AND product_deleted_at IS NULL
 				GROUP BY mentor_account_id, type
 				""").param("mentors", List.copyOf(mentorIds)).query(rs -> {
 			history.computeIfAbsent(rs.getObject("mentor_account_id", UUID.class), id -> new HashMap<>())
@@ -114,7 +119,7 @@ class MentorCapacity implements MentorWork {
 		}
 		this.jdbc.sql("SELECT j.mentor_account_id, count(*) FILTER (WHERE " + JobCounts.ON_TIME + ") AS on_time,"
 				+ " count(*) AS total FROM job.milestone m JOIN job.job j ON j.id = m.job_id"
-				+ " WHERE j.mentor_account_id IN (:mentors) AND " + JobCounts.ACCEPTED_DATED
+				+ " WHERE j.mentor_account_id IN (:mentors) AND NOT j.self_mentored AND " + JobCounts.ACCEPTED_DATED
 				+ " GROUP BY j.mentor_account_id")
 			.param("mentors", List.copyOf(new LinkedHashSet<>(mentorIds)))
 			.query(rs -> {
@@ -130,8 +135,8 @@ class MentorCapacity implements MentorWork {
 		}
 		return new LinkedHashSet<>(this.jdbc.sql("""
 				SELECT DISTINCT mentor_account_id FROM job.job
-				WHERE state = 'CLOSED' AND mentor_account_id IS NOT NULL AND product_deleted_at IS NULL
-				  AND job_types && CAST(:types AS TEXT[])
+				WHERE state = 'CLOSED' AND mentor_account_id IS NOT NULL AND NOT self_mentored
+				  AND product_deleted_at IS NULL AND job_types && CAST(:types AS TEXT[])
 				ORDER BY mentor_account_id
 				""").param("types", jobTypes.toArray(String[]::new)).query(UUID.class).list());
 	}

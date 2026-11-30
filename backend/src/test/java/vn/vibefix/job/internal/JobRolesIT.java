@@ -29,6 +29,8 @@ import vn.vibefix.job.JobRole;
 import vn.vibefix.job.JobRoles;
 import vn.vibefix.job.JobRoles.History;
 import vn.vibefix.job.JobRoles.RoleHistory;
+import vn.vibefix.job.MentorWork;
+import vn.vibefix.job.MentorWork.OnTime;
 import vn.vibefix.shared.Caller;
 import vn.vibefix.shared.Kind;
 import vn.vibefix.support.IntegrationTest;
@@ -55,6 +57,9 @@ class JobRolesIT extends IntegrationTest {
 
 	@Autowired
 	private JobPersonalData personalData;
+
+	@Autowired
+	private MentorWork work;
 
 	@Autowired
 	private PlatformTransactionManager transactions;
@@ -207,7 +212,62 @@ class JobRolesIT extends IntegrationTest {
 		assertThat(memberHistory.crew()).isEqualTo(new RoleHistory(1, Map.of("NEW_FEATURE", 1)));
 		assertThat(memberHistory.mentor()).isEqualTo(RoleHistory.EMPTY);
 		assertThat(this.roles.historyOf(customer)).as("a Customer's Jobs are no history")
-			.isEqualTo(new History(RoleHistory.EMPTY, RoleHistory.EMPTY));
+			.isEqualTo(new History(RoleHistory.EMPTY, RoleHistory.EMPTY, 0));
+	}
+
+	/**
+	 * AD-47 exception 10, R18, R52 (Story 25.8): leading one's own Job is no Mentor's track record. A Self-mentored
+	 * Job is in no Mentor history, work history, on-time figure or pool of the experienced of its Customer; it is
+	 * counted apart for them; and it counts for its member as any Job does. The same person's Job as someone else's
+	 * Mentor still counts as theirs.
+	 */
+	@Test
+	void aSelfMentoredJobIsNoMentorRecordOfItsCustomerAndCountsForItsMember() {
+		UUID lan = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
+		UUID member = student("Lê Thảo Vy");
+		UUID own = selfMentored(lan, "ACTIVE");
+		this.jdbc.sql("UPDATE job.job SET state = 'CLOSED', closing_at = :at, closed_at = :at WHERE id = :id")
+			.param("at", Timestamp.from(MutableClock.DEFAULT_INSTANT.minus(Duration.ofDays(18))))
+			.param("id", own)
+			.update();
+		milestone(own, "ACCEPTED", false);
+		crewRow(own, member, "RELEASED", true);
+		// One still running, with Accepted work: no finished Job yet, so it is counted nowhere.
+		milestone(selfMentored(lan, "ACTIVE"), "ACCEPTED", false);
+		onTime(own);
+
+		History history = this.roles.historyOf(lan);
+		assertThat(history.mentor()).as("no Job they mentored").isEqualTo(RoleHistory.EMPTY);
+		assertThat(history.crew()).isEqualTo(RoleHistory.EMPTY);
+		assertThat(history.selfMentored()).isEqualTo(1);
+		History memberHistory = this.roles.historyOf(member);
+		assertThat(memberHistory.crew()).as("it counts for its member").isEqualTo(new RoleHistory(1, Map.of("BUG_FIX", 1)));
+		assertThat(memberHistory.selfMentored()).isZero();
+		assertThat(this.work.workHistory(List.of(lan))).isEmpty();
+		assertThat(this.work.onTimeMilestones(List.of(lan))).containsEntry(lan, OnTime.NONE);
+		assertThat(this.work.experiencedIn(List.of("BUG_FIX"))).doesNotContain(lan);
+		assertThat(this.personalData.export(lan).orElseThrow().toString()).contains("selfMentored=true");
+
+		UUID other = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
+		UUID mentored = finished(other, lan, "CLOSED", true, "BUG_FIX");
+		milestone(mentored, "ACCEPTED", false);
+		onTime(mentored);
+		History both = this.roles.historyOf(lan);
+		assertThat(both.mentor()).isEqualTo(new RoleHistory(1, Map.of("BUG_FIX", 1)));
+		assertThat(both.selfMentored()).isEqualTo(1);
+		assertThat(this.work.workHistory(List.of(lan))).isEqualTo(Map.of(lan, Map.of("BUG_FIX", 1)));
+		assertThat(this.work.onTimeMilestones(List.of(lan))).containsEntry(lan, new OnTime(1, 1));
+		assertThat(this.work.experiencedIn(List.of("BUG_FIX"))).contains(lan);
+		assertThat(this.personalData.export(other).orElseThrow().toString()).contains("selfMentored=false")
+			.doesNotContain("selfMentored=true");
+	}
+
+	/** The Job's accepted Milestones get a due date and an on-time first handover, as M2 records it (FR-87). */
+	private void onTime(UUID job) {
+		this.jdbc.sql("""
+				UPDATE job.milestone SET due_on = DATE '2026-11-20', first_days_late = 0, first_submitted_at = accepted_at
+				WHERE job_id = :job AND accepted_at IS NOT NULL
+				""").param("job", job).update();
 	}
 
 	@Test
