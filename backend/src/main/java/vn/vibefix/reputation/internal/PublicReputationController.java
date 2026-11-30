@@ -44,7 +44,8 @@ class PublicReputationController {
 
 	/**
 	 * A Job Type in one role's history: how many Customers (as Mentor) or Mentors (as Crew member) it counts.
-	 * @param selfMentored how many of {@code count} were Self-mentored Jobs, tagged "Tự hướng dẫn" (R52); 0 as Mentor
+	 * @param selfMentored how many of the counterparts in {@code count} the person worked with in Self-mentored Jobs
+	 * alone, tagged "Tự hướng dẫn" (R52); 0 as Mentor
 	 */
 	record HistoryJobTypeView(String jobType, int count, int selfMentored) {
 	}

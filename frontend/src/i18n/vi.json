@@ -1033,7 +1033,7 @@
             "DOCUMENTATION": "Tài liệu"
           },
           "jobsByMode": {
-            "NORMAL": "Thuê người hướng dẫn",
+            "NORMAL": "Tìm người hướng dẫn",
             "SELF_MENTORED": "Khách hàng tự hướng dẫn"
           },
           "rates": {
@@ -1050,7 +1050,7 @@
             "RETURNED": "Giai đoạn có bàn giao bị trả lại",
             "RETURNS": "Số lượt trả lại bàn giao",
             "LATE": "Giai đoạn đã nghiệm thu có lần bàn giao đầu trễ hạn",
-            "AVERAGE_DAYS_LATE": "Số ngày trễ trung bình của những lần bàn giao đầu trễ hạn đó"
+            "AVERAGE_DAYS_LATE": "Số ngày trễ trung bình của lần bàn giao đầu trễ hạn (giai đoạn đã nghiệm thu)"
           },
           "disputesByOutcome": {
             "OPEN": "Đang mở",
@@ -2116,7 +2116,8 @@
         "sheetPerson": "Hồ sơ công khai",
         "sheetMetrics": "Mức phù hợp với công việc này",
         "approach": "Cách làm",
-        "roleLine": "{jobs} công việc hoàn thành · {portfolio}"
+        "roleLine": "{jobs} công việc hoàn thành · {portfolio}",
+        "roleLineSelf": "{jobs} công việc hoàn thành ({self} tự hướng dẫn) · {portfolio}"
       },
       "fit": {
         "empty": "Chưa có dữ liệu",
@@ -2126,7 +2127,7 @@
         "jobTypeMentor": "Đã làm {n} công việc {type} khi làm người hướng dẫn",
         "jobTypeCrew": "Đã làm {m} công việc {type} khi làm thành viên nhóm",
         "jobs": "{n} công việc",
-        "selfMentoredCrew": "tự hướng dẫn {k}",
+        "selfMentoredCrew": "{k} tự hướng dẫn",
         "onTime": "{k}/{n} giai đoạn",
         "verifications": "{k}/3: {names}",
         "rating": "Chấm sao khi làm người hướng dẫn: {rating}",
@@ -3490,7 +3491,7 @@
       "portfolioCount": "{n} mục hồ sơ năng lực",
       "selfMentoredJobs": "Tự hướng dẫn công việc của mình: {n}",
       "selfMentoredOfJobs": "Trong đó {n} công việc",
-      "selfMentoredByType": "tự hướng dẫn {k}",
+      "selfMentoredByType": "{k} tự hướng dẫn",
       "privacy": "Hồ sơ công khai không hiện cách liên lạc, số dư hay email trường, và không nêu tên khách hàng hay thành viên khác của công việc nào."
     },
     "split": {
@@ -4260,11 +4261,11 @@
     },
     "fitJobTypes": {
       "label": "Cùng loại công việc",
-      "hint": "Số công việc cùng loại người này đã hoàn thành có phần việc được chấp nhận: mỗi khách hàng tính một lần khi làm người hướng dẫn, mỗi người hướng dẫn tính một lần khi làm thành viên nhóm. Công việc do khách hàng tự hướng dẫn tính vào phần thành viên nhóm, được ghi riêng trong ngoặc là \"tự hướng dẫn\", và không tính vào phần người hướng dẫn."
+      "hint": "Số công việc cùng loại người này đã hoàn thành có phần việc được chấp nhận: mỗi khách hàng tính một lần khi làm người hướng dẫn, mỗi người hướng dẫn tính một lần khi làm thành viên nhóm. Công việc do khách hàng tự hướng dẫn tính vào phần thành viên nhóm và không tính vào phần người hướng dẫn; số trong ngoặc \"tự hướng dẫn\" là số người mà mọi công việc cùng loại làm với họ đều do họ tự hướng dẫn với tư cách khách hàng."
     },
     "fitDoneMentor": {
       "label": "Hoàn thành khi làm người hướng dẫn",
-      "hint": "Số công việc đã kết thúc có ít nhất một giai đoạn được chấp nhận, khi người này là người hướng dẫn."
+      "hint": "Số công việc đã kết thúc có ít nhất một giai đoạn được chấp nhận, khi người này là người hướng dẫn. Không tính công việc của chính họ mà họ tự hướng dẫn."
     },
     "fitDoneCrew": {
       "label": "Hoàn thành khi làm thành viên nhóm",
@@ -4272,11 +4273,11 @@
     },
     "fitOnTime": {
       "label": "Đúng hạn",
-      "hint": "Khi làm người hướng dẫn: số giai đoạn được chấp nhận đã bàn giao trước khi hết ngày đến hạn (giờ Việt Nam), trên tổng số giai đoạn có ngày đến hạn đã được chấp nhận."
+      "hint": "Khi làm người hướng dẫn: số giai đoạn được chấp nhận đã bàn giao trước khi hết ngày đến hạn (giờ Việt Nam), trên tổng số giai đoạn có ngày đến hạn đã được chấp nhận. Không tính công việc của chính họ mà họ tự hướng dẫn."
     },
     "fitActive": {
       "label": "Đang hướng dẫn",
-      "hint": "Số công việc người này đang hướng dẫn, từ lúc được chọn đến lúc công việc kết thúc."
+      "hint": "Số công việc người này đang hướng dẫn, từ lúc được chọn đến lúc công việc kết thúc. Không tính công việc của chính họ mà họ tự hướng dẫn."
     },
     "fitVerified": {
       "label": "Xác minh đang có",

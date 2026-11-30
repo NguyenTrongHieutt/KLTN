@@ -44,7 +44,8 @@ class FitMetrics {
 
 	/**
 	 * A Job Type of the Job Post found in the person's history, with its count in each role.
-	 * @param selfMentoredAsCrew how many of {@code asCrew} were Self-mentored Jobs, tagged "Tự hướng dẫn" (R52)
+	 * @param selfMentoredAsCrew how many of the counterparts in {@code asCrew} the person worked with in Self-mentored
+	 * Jobs alone, tagged "Tự hướng dẫn" (R52)
 	 */
 	record JobTypeMatch(String jobType, int asMentor, int asCrew, int selfMentoredAsCrew) {
 	}

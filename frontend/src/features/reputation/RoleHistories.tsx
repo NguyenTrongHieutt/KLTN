@@ -109,7 +109,7 @@ export function HistoryRegion({ histories, children }: { histories: Histories; c
 
 /**
  * One role's history in short, for a Bid card (UX-DR100): Jobs done, the Rating, and the Portfolio count; in the Crew
- * role also how many of those Jobs were Self-mentored.
+ * role also how many of those Jobs were Self-mentored, right after the count of Jobs it is a part of.
  */
 export function RoleSummaryLine({ role, summary, newcomer }: { role: 'mentor' | 'crew'; summary?: RoleSummary; newcomer: boolean }) {
   const held = summary && (summary.jobs > 0 || summary.count > 0 || summary.portfolio > 0)
@@ -121,12 +121,17 @@ export function RoleSummaryLine({ role, summary, newcomer }: { role: 'mentor' | 
       {held ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm">
           <span>
-            {t('screen.matching.bid.roleLine', {
-              jobs: summary.jobs,
-              portfolio: t('screen.person.portfolioCount', { n: summary.portfolio }),
-            })}
+            {role === 'crew' && summary.selfMentoredJobs > 0
+              ? t('screen.matching.bid.roleLineSelf', {
+                  jobs: summary.jobs,
+                  self: summary.selfMentoredJobs,
+                  portfolio: t('screen.person.portfolioCount', { n: summary.portfolio }),
+                })
+              : t('screen.matching.bid.roleLine', {
+                  jobs: summary.jobs,
+                  portfolio: t('screen.person.portfolioCount', { n: summary.portfolio }),
+                })}
           </span>
-          {role === 'crew' && summary.selfMentoredJobs > 0 && <SelfMentoredCount n={summary.selfMentoredJobs} />}
           <RatingLine
             average={summary.average}
             count={summary.count}

@@ -237,7 +237,7 @@ describe('"Việc tôi hướng dẫn" on CUS-7, and CUS-8 (UX-DR78, UX-DR66, UX
     expect(within(hung).getByText('Chấm sao khi làm người hướng dẫn: 4,8 sao (6 lượt)')).toBeInTheDocument()
     expect(within(hung).getByText('Tham gia vibefix từ 06/2026')).toBeInTheDocument()
     // No Self-mentored Job: nothing of the tag, the history line, or the Fit metrics' parenthesis.
-    expect(within(hung).queryByText(/Trong đó/)).toBeNull()
+    expect(within(hung).queryByText(/tự hướng dẫn\)/)).toBeNull()
     expect(within(hung).queryByText(/\(tự hướng dẫn/)).toBeNull()
     // A new user: every history metric is "Chưa có dữ liệu", with "Mới" beside them; their histories read "Chưa có";
     // the current active Jobs are a count, 0 included.
@@ -274,7 +274,8 @@ describe('"Việc tôi hướng dẫn" on CUS-7, and CUS-8 (UX-DR78, UX-DR66, UX
       'GET /api/v1/reputation/histories': () =>
         json([
           shortHistory('hungdm', {
-            mentor: { jobs: 2, average: 4.8, count: 6, portfolio: 2, selfMentoredJobs: 0 },
+            // The Mentor side never carries the mark; were it sent, the Mentor block must still not show it.
+            mentor: { jobs: 2, average: 4.8, count: 6, portfolio: 2, selfMentoredJobs: 1 },
             crew: { jobs: 3, average: 4, count: 1, portfolio: 1, selfMentoredJobs: 1 },
             newcomer: false,
           }),
@@ -285,18 +286,17 @@ describe('"Việc tôi hướng dẫn" on CUS-7, and CUS-8 (UX-DR78, UX-DR66, UX
     expect(await screen.findByText('Đỗ Mạnh Hùng')).toBeInTheDocument()
     const hung = screen.getAllByRole('listitem').filter((item) => item.hasAttribute('aria-labelledby'))[0]
     // The short history: the mark sits in the Crew role's block only.
-    const line = await within(hung).findByText('Trong đó 1 công việc')
+    const line = await within(hung).findByText('3 công việc hoàn thành (1 tự hướng dẫn) · 1 mục hồ sơ năng lực')
     const block = line.parentElement!.parentElement!
     expect(within(block).getByText('Khi làm thành viên nhóm')).toBeInTheDocument()
-    expect(within(line).getByText('Tự hướng dẫn')).toBeInTheDocument()
-    expect(within(hung).getAllByText(/Trong đó/)).toHaveLength(1)
+    expect(within(hung).getByText('2 công việc hoàn thành · 2 mục hồ sơ năng lực')).toBeInTheDocument()
     // The Fit metrics: the note follows the Crew part and the Crew-side metric only.
     expect(
-      within(hung).getByText('Đã làm 2 công việc Sửa lỗi khi làm người hướng dẫn · 3 khi làm thành viên nhóm (tự hướng dẫn 1)'),
+      within(hung).getByText('Đã làm 2 công việc Sửa lỗi khi làm người hướng dẫn · 3 khi làm thành viên nhóm (1 tự hướng dẫn)'),
     ).toBeInTheDocument()
-    expect(within(hung).getByText('3 công việc (tự hướng dẫn 1)')).toBeInTheDocument()
+    expect(within(hung).getByText('3 công việc (1 tự hướng dẫn)')).toBeInTheDocument()
     expect(within(hung).getByText('2 công việc')).toBeInTheDocument()
-    expect(within(hung).getAllByText(/\(tự hướng dẫn/)).toHaveLength(2)
+    expect(within(hung).getAllByText(/\(1 tự hướng dẫn\)/)).toHaveLength(3)
   })
 
   it('opens CUS-12 at ?ho-so= with the bid in full, PUB-4, and the Fit metrics', { timeout: 20_000 }, async () => {

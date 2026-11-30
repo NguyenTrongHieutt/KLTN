@@ -152,11 +152,12 @@ describe('ADM-9 Self-mentored Jobs and handover returns (FR-62, Story 25.8)', ()
             {
               group: 'milestones',
               counts: [
+                // The order the server sends: a group's keys by name.
+                { key: 'AVERAGE_DAYS_LATE', value: 32, unit: 'DAYS_TENTHS' },
+                { key: 'LATE', value: 5, unit: 'COUNT' },
                 { key: 'OVERDUE', value: 1, unit: 'COUNT' },
                 { key: 'RETURNED', value: 4, unit: 'COUNT' },
                 { key: 'RETURNS', value: 6, unit: 'COUNT' },
-                { key: 'LATE', value: 5, unit: 'COUNT' },
-                { key: 'AVERAGE_DAYS_LATE', value: 32, unit: 'DAYS_TENTHS' },
               ],
             },
           ],
@@ -165,7 +166,7 @@ describe('ADM-9 Self-mentored Jobs and handover returns (FR-62, Story 25.8)', ()
     renderAt('/quan-tri/thong-ke')
 
     const modes = await screen.findByRole('region', { name: 'Công việc đã đăng theo hình thức hướng dẫn' })
-    expect(within(modes).getByText('Thuê người hướng dẫn')).toBeInTheDocument()
+    expect(within(modes).getByText('Tìm người hướng dẫn')).toBeInTheDocument()
     expect(within(modes).getByText('Khách hàng tự hướng dẫn')).toBeInTheDocument()
     expect(within(modes).getByText('8')).toBeInTheDocument()
     expect(within(modes).getByText('3')).toBeInTheDocument()
@@ -176,10 +177,10 @@ describe('ADM-9 Self-mentored Jobs and handover returns (FR-62, Story 25.8)', ()
     expect(within(milestones).getByText('Giai đoạn có bàn giao bị trả lại')).toBeInTheDocument()
     expect(within(milestones).getByText('Số lượt trả lại bàn giao')).toBeInTheDocument()
     expect(within(milestones).getByText('Giai đoạn đã nghiệm thu có lần bàn giao đầu trễ hạn')).toBeInTheDocument()
-    expect(within(milestones).getByText('Số ngày trễ trung bình của những lần bàn giao đầu trễ hạn đó')).toBeInTheDocument()
+    expect(within(milestones).getByText('Số ngày trễ trung bình của lần bàn giao đầu trễ hạn (giai đoạn đã nghiệm thu)')).toBeInTheDocument()
     expect(within(milestones).getByText('3,2 ngày')).toBeInTheDocument()
     // Days have no natural maximum, so only the four counts get a bar.
-    const rows = within(milestones).getByText('Số ngày trễ trung bình của những lần bàn giao đầu trễ hạn đó').closest('div')!.parentElement!
+    const rows = within(milestones).getByText('Số ngày trễ trung bình của lần bàn giao đầu trễ hạn (giai đoạn đã nghiệm thu)').closest('div')!.parentElement!
     expect(rows.querySelector('[aria-hidden="true"]')).toBeNull()
     expect(milestones.querySelectorAll('[aria-hidden="true"]')).toHaveLength(4)
   })

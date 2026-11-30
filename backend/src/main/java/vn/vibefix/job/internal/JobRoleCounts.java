@@ -42,8 +42,8 @@ class JobRoleCounts implements PlatformCounts {
 			.query((rs, n) -> List.of(new Count(USERS_BY_JOB_ROLE, "CUSTOMER", rs.getLong("customers")),
 					new Count(USERS_BY_JOB_ROLE, "MENTOR", rs.getLong("mentors")),
 					// AD-47 exception 10 (B-19): a Customer who mentors their own Job holds one role in it, the combined
-					// one, so that Job counts them here once: not as a Customer and never as a Mentor. A Job they
-					// have not started to mentor (a Draft, or one with no Mentor yet) counts them as its Customer.
+					// one, so that Job counts them here once: not as a Customer and never as a Mentor. A Draft with the
+					// mode chosen has no Mentor yet and counts them as its Customer.
 					new Count(USERS_BY_JOB_ROLE, "SELF_MENTOR", rs.getLong("self_mentors")),
 					new Count(USERS_BY_JOB_ROLE, "CREW", rs.getLong("crew"))))
 			.single();

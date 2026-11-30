@@ -68,6 +68,9 @@ class StatisticsIT extends IntegrationTest {
 			.andExpect(jsonPath("$.groups[?(@.group == 'usersByVerification')].counts[?(@.key == 'LINKEDIN')].value").value(0))
 			.andExpect(jsonPath("$.groups[?(@.group == 'usersByVerification')].counts[?(@.key == 'STUDENT')].value").value(1))
 			.andExpect(jsonPath("$.groups[?(@.group == 'usersByJobRole')].counts[?(@.key == 'CUSTOMER')].value").value(0))
+			// Story 25.8: both modes are always sent, so that the split reads even with no Job of one of them.
+			.andExpect(jsonPath("$.groups[?(@.group == 'jobsByMode')].counts[?(@.key == 'NORMAL')].value").value(0))
+			.andExpect(jsonPath("$.groups[?(@.group == 'jobsByMode')].counts[?(@.key == 'SELF_MENTORED')].value").value(0))
 			// Story 20.3: usersByVerification's STUDENT replaces the students-by-verification group.
 			.andExpect(jsonPath("$.groups[?(@.group == 'studentsByVerification')]").isEmpty())
 			// Story 19.7: nobody is approved, so no Mentor or application count by decision exists.
@@ -113,6 +116,12 @@ class StatisticsIT extends IntegrationTest {
 		milestone(normal, Instant.parse("2026-11-19T03:00:00Z"), false, 0);
 		milestone(own, Instant.parse("2026-11-23T10:00:00Z"), false, 0);
 		this.jdbc.sql("UPDATE job.milestone SET handover_returns_used = 2 WHERE job_id = :job").param("job", own).update();
+		// A first handover five days late that is not accepted yet: lateness is counted over accepted Milestones, as the
+		// on-time rate is, so it is in neither figure.
+		milestone(only, Instant.parse("2026-11-25T10:00:00Z"), false, 0);
+		this.jdbc.sql("UPDATE job.milestone SET state = 'SUBMITTED', accepted_at = NULL WHERE job_id = :job")
+			.param("job", only)
+			.update();
 
 		String role = "$.groups[?(@.group == 'usersByJobRole')].counts[?(@.key == '%s')].value";
 		String mode = "$.groups[?(@.group == 'jobsByMode')].counts[?(@.key == '%s')].value";

@@ -171,7 +171,13 @@ describe('PUB-4, one public profile (UX-DR96, Story 21.3)', () => {
       'GET /api/v1/users/nam/reputation': () =>
         json(
           personReputation({
-            mentor: { ...emptyRole(), jobs: 1, jobTypes: [{ jobType: 'BUG_FIX', count: 1, selfMentored: 0 }] },
+            // The Mentor side never carries the mark; were it sent, the Mentor card must still not show it.
+            mentor: {
+              ...emptyRole(),
+              jobs: 1,
+              selfMentoredJobs: 1,
+              jobTypes: [{ jobType: 'BUG_FIX', count: 1, selfMentored: 1 }],
+            },
             crew: {
               ...emptyRole(),
               jobs: 3,
@@ -191,7 +197,7 @@ describe('PUB-4, one public profile (UX-DR96, Story 21.3)', () => {
     expect(within(asCrew).getByText('3 công việc hoàn thành')).toBeInTheDocument()
     const line = within(asCrew).getByText('Trong đó 1 công việc')
     expect(within(line).getByText('Tự hướng dẫn')).toBeInTheDocument()
-    expect(within(asCrew).getByText(/Sửa lỗi 2 \(tự hướng dẫn 1\) · Tính năng mới 1$/)).toBeInTheDocument()
+    expect(within(asCrew).getByText(/Sửa lỗi 2 \(1 tự hướng dẫn\) · Tính năng mới 1$/)).toBeInTheDocument()
     // Never in the Mentor card.
     const asMentor = screen.getByRole('region', { name: 'Khi làm người hướng dẫn' })
     expect(within(asMentor).getByText('1 công việc hoàn thành')).toBeInTheDocument()

@@ -30,7 +30,8 @@ import vn.vibefix.shared.PersonalDataSection;
 
 /**
  * {@code job}'s part in exports, erasure, and Product deletion (AD-24): the Customer's Jobs, the External
- * Access identifiers a Mentor or a Crew member entered (FR-66), the Crew recruitments a Mentor set, with their note
+ * Access identifiers a Mentor or a Crew member entered (FR-66), the Crew recruitments a Mentor (or a Customer who
+ * mentors their own Job) set, with their note
  * to applicants (Story 21.4), the reasons a member gave when leaving (Story 21.6), and the Agreement version a picked
  * applicant or a member last opened (Story 25.1b), which erasure and the retention run delete. Erasure and Product deletion delete
  * the Jobs and their screenshot files, and erasure deletes the person's identifiers and clears those reasons; a running
