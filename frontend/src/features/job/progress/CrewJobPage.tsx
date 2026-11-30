@@ -6,6 +6,7 @@ import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { useCrewMe, type CrewMe } from '@/features/crew/crewApi'
+import { DisputeSection } from '@/features/dispute/DisputeSection'
 import { LeaveJob } from '@/features/crew/LeaveJob'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { t } from '@/i18n/t'
@@ -113,6 +114,9 @@ function Content({ me }: { me: CrewMe }) {
             // While Starting, the step tracker above is the page.
             me.state !== 'STARTING' && <p className="text-body-sm text-muted-foreground">{t('screen.job.detail.notYet')}</p>
           )}
+          {/* A Dispute may be open before the Job starts (the Customer opens one while it agrees or sets up), and a
+              member of a Self-mentored Job's Crew side states there too; from Active on the progress overview holds it. */}
+          {!started && (me.state === 'AGREEMENT' || me.state === 'STARTING') && <DisputeSection jobId={jobId} selfMentoredOnly />}
         </>
       )}
     </>
@@ -129,6 +133,9 @@ function FormerDuties({ jobId, state }: { jobId: string; state: string }) {
   const closure = state === 'CLOSING' || state === 'CLOSED'
   return (
     <div className="flex flex-col gap-6">
+      {/* A member who left may still be on the Crew side of a Self-mentored Job's open Dispute (the to-do
+          `dispute.submit_statement` leads here): the read answers only then, and the section draws nothing otherwise. */}
+      <DisputeSection jobId={jobId} selfMentoredOnly />
       {closure ? (
         <ClosureSection jobId={jobId} />
       ) : (

@@ -32,6 +32,7 @@ import vn.vibefix.notification.Audience;
 import vn.vibefix.notification.NotificationRequest;
 import vn.vibefix.notification.Notifications;
 import vn.vibefix.notification.Recipient;
+import vn.vibefix.notification.Todos;
 import vn.vibefix.payment.Releases;
 import vn.vibefix.timers.Deadlines;
 
@@ -75,10 +76,13 @@ class DisputeExecution {
 
 	private final Crews crews;
 
+	private final Todos todos;
+
 	DisputeExecution(JdbcClient jdbc, Disputes disputes, DisputeDecisions decisions, MilestoneSettlements settlements,
 			Releases releases, JobFreezes freezes, Deadlines deadlines, Notifications notifications,
 			Administrators administrators, AuditLog auditLog, PlatformTransactionManager transactionManager, Clock clock,
-			Crews crews) {
+			Crews crews, Todos todos) {
+		this.todos = todos;
 		this.crews = crews;
 		this.jdbc = jdbc;
 		this.disputes = disputes;
@@ -140,9 +144,13 @@ class DisputeExecution {
 					.update();
 				this.auditLog.record(AuditEntry.of(AuditActor.system(), "dispute.dispute_decided",
 						AuditObject.of("dispute.dispute", dispute.id())).forJob(dispute.jobId()));
+				// A side that had not stated when the decision came has nothing left to do: in a System Dispute one
+				// statement makes it decidable, and the other side's to-do would outlive the Dispute.
+				this.todos.closeAll(Disputes.SUBMIT_STATEMENT, dispute.id());
 				DisputedJob job = this.freezes.lock(dispute.jobId()).orElseThrow();
 				List<Recipient> sides = new ArrayList<>(List.of(new Recipient(job.customerId(), Audience.CUSTOMER)));
-				if (job.mentorId() != null) {
+				// In a Self-mentored Job the other side is the Crew, told below as everyone who was ever active (AD-47).
+				if (job.mentorId() != null && !job.selfMentored()) {
 					sides.add(new Recipient(job.mentorId(), Audience.MENTOR));
 				}
 				this.crews.crewOf(dispute.jobId(), Selection.EVER_ACTIVE)

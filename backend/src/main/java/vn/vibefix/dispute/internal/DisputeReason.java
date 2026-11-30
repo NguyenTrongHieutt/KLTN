@@ -12,6 +12,12 @@ enum DisputeReason {
 	/** A Dispute is opened on a Job in Agreement, Starting, Active, or Closing (FR-52). */
 	JOB_NOT_DISPUTABLE,
 
+	/** A member of a Self-mentored Job opens a Dispute only while a Milestone is Held (AD-47 exception 7). */
+	NO_HELD_MILESTONE,
+
+	/** In a Self-mentored Job only the Customer or an active member opens a Dispute (AD-47 exception 7). */
+	ACTIVE_MEMBER_ONLY,
+
 	/** Only the Administrator who took the Dispute decides it (FR-54, AD-20). */
 	NOT_ASSIGNED,
 

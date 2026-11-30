@@ -105,9 +105,13 @@ class NotificationRegistry {
 			// The sending module resolves its own subject (AD-20).
 			return;
 		}
+		if (audience == Audience.DISPUTE_SIDE && subjectRecordId == null) {
+			throw new IllegalArgumentException("DISPUTE_SIDE needs the Dispute (" + key + ")");
+		}
 		boolean confirmed = this.lookups.stream()
 			.anyMatch(lookup -> lookup.audiences().contains(audience)
-					&& lookup.holds(accountId, audience, jobId, milestoneId));
+					&& (audience == Audience.DISPUTE_SIDE ? lookup.holdsOnRecord(accountId, audience, subjectRecordId)
+							: lookup.holds(accountId, audience, jobId, milestoneId)));
 		if (!confirmed) {
 			throw new IllegalArgumentException("The account is not confirmed as " + audience + " (" + key + ")");
 		}

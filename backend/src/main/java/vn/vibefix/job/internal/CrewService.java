@@ -335,6 +335,27 @@ class CrewService implements Crews {
 		return !countedActive(jobId).isEmpty();
 	}
 
+	@Override
+	@Transactional(readOnly = true)
+	public List<UUID> disputeCrewSideOf(UUID jobId) {
+		List<Row> counted = countedActive(jobId);
+		if (!counted.isEmpty()) {
+			return counted.stream().map(Row::studentId).distinct().toList();
+		}
+		// A Held Milestone always records when it was funded (the table's milestone_funded_check).
+		Instant funded = this.jdbc.sql("""
+				SELECT min(funded_at) FROM job.milestone WHERE job_id = :job AND removed_at IS NULL
+				    AND state IN ('FUNDED', 'REVISION_REQUESTED', 'SUBMITTED')
+				""").param("job", jobId).query(Timestamp.class).optional().map(Timestamp::toInstant).orElse(null);
+		if (funded == null) {
+			return List.of();
+		}
+		return wouldBeParties(jobId, funded, this.clock.instant()).stream()
+			.map(span -> span.row().studentId())
+			.distinct()
+			.toList();
+	}
+
 	/**
 	 * Whether the account's row on the Job was released as {@code LEFT} after it was active, a lock's included (AD-41):
 	 * what "· đã rời" reads, also after the Job ends, and never the Job's state.

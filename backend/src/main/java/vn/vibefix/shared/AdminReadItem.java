@@ -40,6 +40,14 @@ public record AdminReadItem(AdminReadScope scope, @Nullable UUID objectId) {
 	}
 
 	/**
+	 * The grant of a Self-mentored Job's Dispute (AD-47, AD-20, R15): the Crew Chat in place of the Job Chat, since the
+	 * Customer and the Crew, its two sides, talk there; never split versions.
+	 */
+	public static Set<AdminReadItem> forSelfMentoredDispute() {
+		return Set.of(all(AdminReadScope.CREW_CHAT));
+	}
+
+	/**
 	 * An escalated Team Issue's grant: the Crew Chat; the Rating itself is read through {@code reputation}.
 	 */
 	public static Set<AdminReadItem> forEscalatedTeamIssue() {

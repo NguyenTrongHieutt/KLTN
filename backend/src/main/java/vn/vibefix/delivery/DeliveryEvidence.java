@@ -51,12 +51,16 @@ public interface DeliveryEvidence {
 	 * @param links the links in the Mentor's order
 	 * @param daysLate how many days after the Milestone's due date in force the handover came, 0 when on time (FR-87,
 	 * AD-48); {@code null} for a handover made before the figure was recorded
+	 * @param handedOverBy the account that handed over: the Mentor, or in a Self-mentored Job the active member
+	 * (FR-32, AD-47 exception 1); {@code null} once that account was erased
+	 * @param returned the Customer of a Self-mentored Job returned it (FR-86), which voided it
+	 * @param returnReason the Customer's reason for the return, in their words
 	 */
 	record Report(UUID handoverId, UUID milestoneId, int milestoneNumber, String milestoneTitle, int round, String status,
 			Instant submittedAt, @Nullable Instant decidedAt, boolean auto, @Nullable Instant voidedAt,
 			@Nullable String handoverCommit, List<CriterionStatus> criteria, @Nullable String previewUrl,
 			@Nullable String previewDomain, @Nullable String noPreviewReason, List<Image> images, List<Link> links,
-			@Nullable Integer daysLate) {
+			@Nullable Integer daysLate, @Nullable UUID handedOverBy, boolean returned, @Nullable String returnReason) {
 
 		public Report {
 			criteria = List.copyOf(criteria);

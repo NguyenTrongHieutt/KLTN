@@ -8527,6 +8527,10 @@
           "concern" : {
             "type" : "string"
           },
+          "crewSide" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "decidable" : {
             "type" : "boolean"
           },
@@ -8569,6 +8573,9 @@
           "reason" : {
             "type" : "string"
           },
+          "selfMentored" : {
+            "type" : "boolean"
+          },
           "statementDueAt" : {
             "type" : "string",
             "format" : "date-time"
@@ -8583,7 +8590,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "assigned", "assignedToMe", "concern", "decidable", "evidenceReadable", "id", "jobId", "jobTitle", "openedAt", "openedBy", "plannedRemains", "reason", "statementDueAt", "statements", "status" ]
+        "required" : [ "assigned", "assignedToMe", "concern", "crewSide", "decidable", "evidenceReadable", "id", "jobId", "jobTitle", "openedAt", "openedBy", "plannedRemains", "reason", "selfMentored", "statementDueAt", "statements", "status" ]
       },
       "AdminDisputeRow" : {
         "type" : "object",
@@ -12576,6 +12583,9 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "handedOverByName" : {
+            "type" : "string"
+          },
           "handoverCommit" : {
             "type" : "string"
           },
@@ -12608,6 +12618,12 @@
           "preview" : {
             "$ref" : "#/components/schemas/EvidencePreview"
           },
+          "returnReason" : {
+            "type" : "string"
+          },
+          "returned" : {
+            "type" : "boolean"
+          },
           "round" : {
             "type" : "integer",
             "format" : "int32"
@@ -12620,7 +12636,7 @@
             "format" : "date-time"
           }
         },
-        "required" : [ "auto", "criteria", "handoverId", "images", "links", "milestoneNumber", "milestoneTitle", "round", "status", "submittedAt" ]
+        "required" : [ "auto", "criteria", "handoverId", "images", "links", "milestoneNumber", "milestoneTitle", "returned", "round", "status", "submittedAt" ]
       },
       "EvidenceReportCriterion" : {
         "type" : "object",
@@ -14084,11 +14100,17 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "onSide" : {
+            "type" : "boolean"
+          },
           "open" : {
             "$ref" : "#/components/schemas/OpenDisputeView"
+          },
+          "selfMentored" : {
+            "type" : "boolean"
           }
         },
-        "required" : [ "audience", "canOpen", "jobId" ]
+        "required" : [ "audience", "canOpen", "jobId", "onSide", "selfMentored" ]
       },
       "JobDraftRequest" : {
         "type" : "object",

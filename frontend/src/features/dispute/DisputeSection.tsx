@@ -21,16 +21,40 @@ import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
  * open (UX-DR22), and "Mở tranh chấp" with the Open-Dispute dialog for the Customer and the Mentor
  * (UX-DR56): the reason, what freezes, what continues, and the other side's statement period. While it is
  * open, the other side sends its one statement with "Gửi trình bày" (FR-52), and both sides read them.
+ * <p>
+ * In a Self-mentored Job (Story 25.7c, AD-47) the two sides are the Customer and the Crew, never a Mentor: the
+ * texts name the Crew ("nhóm thực hiện"); a member who was on the Crew side when the Dispute opened (`onSide`) reads
+ * the reason and both statements, and may open one while a Milestone holds money; the Crew side has one statement,
+ * written by the first member to send it; a member who joined later reads only that a Dispute is open.
+ * `selfMentoredOnly` mounts it for a former member (their GET answers only when they were on the Crew side of a
+ * Self-mentored Job's Dispute), and keeps a normal Job's page as it was.
  */
-export function DisputeSection({ jobId }: { jobId: string }) {
+export function DisputeSection({ jobId, selfMentoredOnly = false }: { jobId: string; selfMentoredOnly?: boolean }) {
   const dispute = useJobDispute(jobId)
   // An auxiliary part of the page: nothing while loading or when the read fails.
-  return dispute.data && (dispute.data.open || dispute.data.canOpen || dispute.data.decided) ? (
+  return dispute.data &&
+    (!selfMentoredOnly || dispute.data.selfMentored) &&
+    (dispute.data.open || dispute.data.canOpen || dispute.data.decided) ? (
     <Content jobId={jobId} data={dispute.data} />
   ) : null
 }
 
+/** Who reads the section: a normal Job's reader, or one of the three readers of a Self-mentored Job's. */
+type Mode = 'normal' | 'customer' | 'member' | 'later'
+
+function modeOf(data: JobDispute): Mode {
+  if (!data.selfMentored) {
+    return 'normal'
+  }
+  if (data.audience !== 'CREW') {
+    return 'customer'
+  }
+  // With none open, an active member is of the Crew and may open one; `onSide` speaks of the open Dispute only.
+  return data.onSide || !data.open ? 'member' : 'later'
+}
+
 function Content({ jobId, data }: { jobId: string; data: JobDispute }) {
+  const mode = modeOf(data)
   const ids = useId()
   const toasts = useToasts()
   const queryClient = useQueryClient()
@@ -58,12 +82,15 @@ function Content({ jobId, data }: { jobId: string; data: JobDispute }) {
         <Snowflake aria-hidden="true" className="size-5 shrink-0 text-primary" />
         <div className="flex min-w-0 grow flex-col gap-1">
           <p className="font-semibold">{t('screen.dispute.banner')}</p>
-          <p className="text-muted-foreground">
-            {t(`screen.dispute.openedBy.${data.open.openedBy}` as MessageKey, { time: formatDayMonthTime(data.open.openedAt) })}
-          </p>
-          {data.audience !== 'CREW' && (
-            <Statements jobId={jobId} data={data} />
+          {mode === 'later' ? (
+            // Joined after it opened: not on its Crew side, so neither the reason nor the statements are theirs to read.
+            <p className="text-muted-foreground">{t('screen.dispute.notOnSide')}</p>
+          ) : (
+            <p className="text-muted-foreground">
+              {t(`screen.dispute.openedBy.${data.open.openedBy}` as MessageKey, { time: formatDayMonthTime(data.open.openedAt) })}
+            </p>
           )}
+          {(data.audience !== 'CREW' || mode === 'member') && <Statements jobId={jobId} data={data} mode={mode} />}
         </div>
       </div>
     )
@@ -92,10 +119,9 @@ function Content({ jobId, data }: { jobId: string; data: JobDispute }) {
           <DialogPopup className="z-[70]">
             <Dialog.Title className="text-h2">{t('screen.dispute.title')}</Dialog.Title>
             <Dialog.Description className="flex flex-col gap-2 text-body-sm">
-              <span>{t('screen.dispute.freezes')}</span>
-              <span>{t('screen.dispute.continues')}</span>
-              <span>{t('screen.dispute.decides')}</span>
-              <span>{t('screen.dispute.period')}</span>
+              {DIALOG_LINES[mode].map((line) => (
+                <span key={line}>{t(line)}</span>
+              ))}
             </Dialog.Description>
             <label htmlFor={`${ids}-reason`} className="text-label">
               {t('screen.dispute.reason')}
@@ -127,8 +153,33 @@ function Content({ jobId, data }: { jobId: string; data: JobDispute }) {
   )
 }
 
-/** The statements both sides read, and the other side's "Gửi trình bày" while it may still send one. */
-function Statements({ jobId, data }: { jobId: string; data: JobDispute }) {
+/** What the Open-Dispute dialog says, line by line, to each reader: the sides are named for the Job's mode. */
+const DIALOG_LINES: Record<Mode, MessageKey[]> = {
+  normal: ['screen.dispute.freezes', 'screen.dispute.continues', 'screen.dispute.decides', 'screen.dispute.period'],
+  customer: [
+    'screen.dispute.sidesCrew',
+    'screen.dispute.freezes',
+    'screen.dispute.continues',
+    'screen.dispute.decidesSelf',
+    'screen.dispute.periodCrew',
+  ],
+  member: [
+    'screen.dispute.sidesMember',
+    'screen.dispute.freezesMember',
+    'screen.dispute.continues',
+    'screen.dispute.decidesSelf',
+    'screen.dispute.periodMember',
+  ],
+  // A member who joined later opens nothing, so the dialog is never drawn for them.
+  later: [],
+}
+
+/**
+ * The statements both sides read, and the other side's "Gửi trình bày" while it may still send one. In a Self-mentored
+ * Job the reason is read here too, and the Crew side's one statement is the first member's: the form says so, and the
+ * other members read the statement with no form.
+ */
+function Statements({ jobId, data, mode }: { jobId: string; data: JobDispute; mode: Mode }) {
   const ids = useId()
   const toasts = useToasts()
   const queryClient = useQueryClient()
@@ -158,11 +209,24 @@ function Statements({ jobId, data }: { jobId: string; data: JobDispute }) {
         setText('')
         toasts.success(t('screen.dispute.statementSent'))
       },
-      onError: (failure) => setError(problemMessage(failure, { module: 'dispute' }).text),
+      onError: (failure) => {
+        setError(problemMessage(failure, { module: 'dispute' }).text)
+        if (mode === 'member') {
+          // Another member may have written the Crew side's statement first: read the Dispute again.
+          void queryClient.invalidateQueries({ queryKey: ['dispute', jobId] })
+        }
+      },
     })
   }
+  const crewSide = mode === 'member'
   return (
     <div className="mt-2 flex flex-col gap-2">
+      {mode !== 'normal' && (
+        <div className="rounded-md bg-background p-3">
+          <p className="text-caption text-muted-foreground">{t('screen.dispute.openedReason')}</p>
+          <p className="break-words whitespace-pre-line">{open.reason}</p>
+        </div>
+      )}
       {open.statements.map((statement) => (
         <div key={statement.side} className="rounded-md bg-background p-3">
           <p className="text-caption text-muted-foreground">
@@ -171,15 +235,26 @@ function Statements({ jobId, data }: { jobId: string; data: JobDispute }) {
           <p className="break-words whitespace-pre-line">{statement.text}</p>
         </div>
       ))}
+      {crewSide && !open.canState && open.statements.some((statement) => statement.side === 'CREW') && (
+        <p className="text-caption text-muted-foreground">{t('screen.dispute.crewStatementDone')}</p>
+      )}
       {open.canState && (
         <div className="flex flex-col gap-2">
           <label htmlFor={`${ids}-statement`} className="text-label">
-            {t('screen.dispute.statementLabel', { date: formatDayMonthTime(open.statementDueAt) })}
+            {t(crewSide ? 'screen.dispute.statementLabelCrew' : 'screen.dispute.statementLabel', {
+              date: formatDayMonthTime(open.statementDueAt),
+            })}
           </label>
+          {crewSide && (
+            <p id={`${ids}-statement-hint`} className="text-caption text-muted-foreground">
+              {t('screen.dispute.statementOnce')}
+            </p>
+          )}
           <textarea
             id={`${ids}-statement`}
             value={text}
             maxLength={4000}
+            aria-describedby={crewSide ? `${ids}-statement-hint` : undefined}
             onChange={(event) => setText(event.target.value)}
             className={cn(inputClass, 'min-h-24')}
           />

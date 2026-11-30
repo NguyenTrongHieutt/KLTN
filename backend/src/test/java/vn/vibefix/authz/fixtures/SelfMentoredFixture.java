@@ -785,14 +785,22 @@ public class SelfMentoredFixture implements MatrixFixture {
 		enrol(this.disputeAdmin, "tranh-chap-tu-huong-dan");
 		Instant opened = WRITTEN.plus(Duration.ofHours(2));
 		Timestamp at = Timestamp.from(opened);
-		grant(this.disputeAdmin, job, AdminReadItem.forDispute(), dispute, grant -> this.jdbc.sql("""
+		// Story 25.7 (AD-47 exception 7, B-08): the active member opened it, so the Customer is the other side and states;
+		// its Crew side is the members who counted then, and its grant reads the Crew Chat in place of the Job Chat.
+		grant(this.disputeAdmin, job, AdminReadItem.forSelfMentoredDispute(), dispute, grant -> this.jdbc.sql("""
 				INSERT INTO dispute.dispute (id, job_id, product_id, opened_by, opener_account_id, reason, concern, milestone_id,
-				    job_state, status, opened_at, response_days, statement_due_at, assigned_admin_id, assigned_at, grant_id)
-				VALUES (:id, :job, :product, 'CUSTOMER', :customer, 'Giai đoạn chưa đạt', 'HELD_MILESTONE', :milestone, 'ACTIVE',
-				    'OPEN', :at, 5, :due, :admin, :at, :grant)
-				""").param("id", dispute).param("job", job).param("product", product).param("customer", this.customer)
+				    job_state, status, opened_at, response_days, statement_due_at, assigned_admin_id, assigned_at, grant_id,
+				    self_mentored)
+				VALUES (:id, :job, :product, 'CREW', :member, 'Khách không nghiệm thu', 'HELD_MILESTONE', :milestone, 'ACTIVE',
+				    'OPEN', :at, 5, :due, :admin, :at, :grant, TRUE)
+				""").param("id", dispute).param("job", job).param("product", product).param("member", this.active)
 			.param("milestone", milestone).param("at", at).param("due", Timestamp.from(opened.plus(Duration.ofDays(5))))
 			.param("admin", this.disputeAdmin).param("grant", grant).update());
+		for (UUID member : List.of(this.active, this.activeParty, this.canaryMember)) {
+			this.jdbc.sql("""
+					INSERT INTO dispute.crew_side (id, dispute_id, member_account_id, created_at) VALUES (:id, :dispute, :member, :at)
+					""").param("id", UUID.randomUUID()).param("dispute", dispute).param("member", member).param("at", at).update();
+		}
 		this.jdbc.sql("UPDATE job.job SET frozen_at = :at WHERE id = :job").param("at", at).param("job", job).update();
 		this.jdbc.sql("INSERT INTO timers.frozen_job (job_id, frozen_at) VALUES (:job, :at)")
 			.param("job", job)

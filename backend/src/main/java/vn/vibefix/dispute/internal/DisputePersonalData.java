@@ -20,10 +20,11 @@ import vn.vibefix.shared.PersonalDataSection;
 
 /**
  * {@code dispute}'s part in exports, erasure, and Product deletion (AD-24): a person exports the Disputes
- * they opened and the Team Issues they raised; erasure clears them as the opener, the raiser, or the
- * Mentor; an open Dispute on a Job whose Customer or Mentor the person is blocks it, since its decision needs
- * both parties (Story 20.4), and so does a Team Issue not ended, since its ending names both parties; deleting a
- * Product deletes its Disputes and Team Issues. The Job's parties and title come from {@code job}.
+ * they opened and the Team Issues they raised; erasure clears them as the opener, the raiser, the
+ * Mentor, or a member of a Self-mentored Job's Crew side (AD-47 exception 7); an open Dispute on a Job whose Customer
+ * or Mentor the person is, or on whose stored Crew side they are, blocks it, since its decision needs both parties
+ * (Story 20.4), and so does a Team Issue not ended, since its ending names both parties; deleting a Product deletes
+ * its Disputes, their Crew sides and its Team Issues. The Job's parties and title come from {@code job}.
  * <p>
  * Split Resolutions are financial records under NFR-10's legal retention (AD-24, A-01): a Product deletion and the retention
  * run never delete them or their statements, an erasure only clears the people, and a person exports their own reasons and
@@ -49,6 +50,7 @@ class DisputePersonalData implements PersonalDataParticipant {
 	@Override
 	public Set<String> tables() {
 		return Set.of("dispute.dispute", "dispute.decision", "dispute.execution", "dispute.team_issue", "dispute.statement",
+				"dispute.crew_side",
 				"dispute.split_resolution", "dispute.split_resolution_statement");
 	}
 
@@ -127,6 +129,10 @@ class DisputePersonalData implements PersonalDataParticipant {
 			.param("id", accountId)
 			.update();
 		this.jdbc.sql("UPDATE dispute.statement SET account_id = NULL WHERE account_id = :id").param("id", accountId).update();
+		// The Dispute keeps that it had a Crew side, without the person.
+		this.jdbc.sql("UPDATE dispute.crew_side SET member_account_id = NULL WHERE member_account_id = :id")
+			.param("id", accountId)
+			.update();
 		this.jdbc.sql("UPDATE dispute.team_issue SET raiser_account_id = NULL WHERE raiser_account_id = :id")
 			.param("id", accountId)
 			.update();
@@ -148,7 +154,7 @@ class DisputePersonalData implements PersonalDataParticipant {
 
 	@Override
 	public void deleteProduct(UUID productId) {
-		for (String table : List.of("dispute.execution", "dispute.decision", "dispute.statement")) {
+		for (String table : List.of("dispute.execution", "dispute.decision", "dispute.statement", "dispute.crew_side")) {
 			this.jdbc.sql("DELETE FROM %s WHERE dispute_id IN (SELECT id FROM dispute.dispute WHERE product_id = :id)"
 				.formatted(table)).param("id", productId).update();
 		}
@@ -157,18 +163,26 @@ class DisputePersonalData implements PersonalDataParticipant {
 	}
 
 	/**
-	 * Each open Dispute on a Job whose Customer or Mentor the account is ({@code DISPUTE_OPEN}), and each Job with a
+	 * Each open Dispute on a Job whose Customer or Mentor the account is, or on whose Crew side it is
+	 * ({@code DISPUTE_OPEN}), and each Job with a
 	 * Team Issue not ended that the account raised or answers ({@code TEAM_ISSUE_OPEN}), each with its Job's title.
 	 */
 	@Override
 	public List<ErasureBlocker> erasureBlockers(UUID accountId) {
 		List<ErasureBlocker> blockers = new ArrayList<>();
+		// A side of an open Dispute: the Job's Customer or Mentor, or in a Self-mentored Job a member of the Crew side
+		// stored on it (AD-47 exception 7), who may still have to state.
+		Set<UUID> onCrewSide = Set.copyOf(this.jdbc.sql("""
+				SELECT d.job_id FROM dispute.dispute d JOIN dispute.crew_side s ON s.dispute_id = d.id
+				WHERE d.status = 'OPEN' AND s.member_account_id = :id
+				""").param("id", accountId).query(UUID.class).list());
 		this.jdbc.sql("SELECT job_id FROM dispute.dispute WHERE status = 'OPEN' ORDER BY job_id")
 			.query(UUID.class)
 			.list()
 			.forEach(jobId -> this.jobs.getObject()
 				.job(jobId)
-				.filter(job -> accountId.equals(job.customerId()) || accountId.equals(job.mentorId()))
+				.filter(job -> accountId.equals(job.customerId()) || accountId.equals(job.mentorId())
+						|| onCrewSide.contains(jobId))
 				.ifPresent(job -> blockers.add(new ErasureBlocker("dispute", DISPUTE_OPEN, jobId, job.title()))));
 		this.jdbc.sql("""
 				SELECT DISTINCT job_id FROM dispute.team_issue

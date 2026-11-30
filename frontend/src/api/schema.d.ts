@@ -3977,6 +3977,8 @@ export interface components {
             assigned: boolean;
             assignedToMe: boolean;
             concern: string;
+            /** Format: int32 */
+            crewSide: number;
             decidable: boolean;
             decision?: components["schemas"]["DecisionView"];
             evidenceReadable: boolean;
@@ -3993,6 +3995,7 @@ export interface components {
             openedBy: string;
             plannedRemains: boolean;
             reason: string;
+            selfMentored: boolean;
             /** Format: date-time */
             statementDueAt: string;
             statements: components["schemas"]["AdminStatementView"][];
@@ -5432,6 +5435,7 @@ export interface components {
             daysLate?: number;
             /** Format: date-time */
             decidedAt?: string;
+            handedOverByName?: string;
             handoverCommit?: string;
             /** Format: uuid */
             handoverId: string;
@@ -5442,6 +5446,8 @@ export interface components {
             milestoneTitle: string;
             noPreviewReason?: string;
             preview?: components["schemas"]["EvidencePreview"];
+            returnReason?: string;
+            returned: boolean;
             /** Format: int32 */
             round: number;
             status: string;
@@ -5950,7 +5956,9 @@ export interface components {
             decided?: components["schemas"]["DecidedDisputeView"];
             /** Format: uuid */
             jobId: string;
+            onSide: boolean;
             open?: components["schemas"]["OpenDisputeView"];
+            selfMentored: boolean;
         };
         JobDraftRequest: {
             appUsers?: string;

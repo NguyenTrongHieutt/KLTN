@@ -8,6 +8,7 @@ import { ApiError } from '@/lib/apiClient'
 import { formatDayMonth } from '@/lib/dates'
 import { problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
+import { useJobDispute } from '@/features/dispute/disputeApi'
 import {
   useCancellation,
   useCancellationCommand,
@@ -114,6 +115,10 @@ function Content({ jobId, data }: { jobId: string; data: Cancellation }) {
   const party = data.audience !== 'CREW'
   // A counted member of a Self-mentored Job reads the proposal and answers it; a normal Job's Crew only reads.
   const member = selfMentored && !party
+  // The "Mở tranh chấp" anchor leads to the Dispute section on this page, which draws only while a Dispute is open or
+  // may be opened. A member opens one only while a Milestone holds money: once the read says they may not, no link.
+  const dispute = useJobDispute(jobId)
+  const disputeHere = !member || !dispute.data || !!(dispute.data.open || dispute.data.canOpen || dispute.data.decided)
   const lead = data.canCancelAlone
     ? 'screen.cancellation.aloneLead'
     : member
@@ -149,10 +154,18 @@ function Content({ jobId, data }: { jobId: string; data: Cancellation }) {
           )}
           {proposal.unanswered && (!member || proposal.mayAnswer) && (
             <p className="flex flex-wrap items-center gap-2">
-              {t(proposal.mine ? 'screen.cancellation.unanswered' : 'screen.cancellation.unansweredOther')}
-              <a href="#tranh-chap" className="text-primary underline-offset-4 hover:underline">
-                {t('screen.cancellation.openDispute')}
-              </a>
+              {t(
+                proposal.mine
+                  ? 'screen.cancellation.unanswered'
+                  : member
+                    ? 'screen.cancellation.self.unansweredMember'
+                    : 'screen.cancellation.unansweredOther',
+              )}
+              {disputeHere && (
+                <a href="#tranh-chap" className="text-primary underline-offset-4 hover:underline">
+                  {t('screen.cancellation.openDispute')}
+                </a>
+              )}
             </p>
           )}
         </div>
@@ -172,9 +185,11 @@ function Content({ jobId, data }: { jobId: string; data: Cancellation }) {
           )}
           <p className="flex flex-wrap items-center gap-2">
             {t(member ? 'screen.cancellation.self.refusedMember' : 'screen.cancellation.self.refused')}
-            <a href="#tranh-chap" className="text-primary underline-offset-4 hover:underline">
-              {t('screen.cancellation.openDispute')}
-            </a>
+            {disputeHere && (
+              <a href="#tranh-chap" className="text-primary underline-offset-4 hover:underline">
+                {t('screen.cancellation.openDispute')}
+              </a>
+            )}
           </p>
         </div>
       )}

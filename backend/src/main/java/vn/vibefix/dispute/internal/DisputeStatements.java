@@ -73,12 +73,17 @@ class DisputeStatements {
 
 	/**
 	 * "Gửi trình bày".
-	 * @throws ApiException {@code NOT_FOUND} without an open Dispute; {@code FORBIDDEN NOT_THE_OTHER_SIDE};
+	 * @throws ApiException {@code NOT_FOUND} without an open Dispute, or for a member who is not on its Crew side;
+	 * {@code FORBIDDEN NOT_THE_OTHER_SIDE};
 	 * {@code CONFLICT STATEMENT_ALREADY_SENT}; {@code VALIDATION}
 	 */
 	@Transactional
 	void submit(UUID jobId, UUID account, Side side, String text) {
 		Dispute dispute = this.disputes.open(jobId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+		if (side == Side.CREW && !this.disputes.onCrewSide(dispute.id(), account)) {
+			// The Crew side is this Dispute's own, read again here: the caller checked the one that was open then.
+			throw new ApiException(ErrorCode.NOT_FOUND);
+		}
 		if (!mayState(dispute, side)) {
 			throw new ApiException(ErrorCode.FORBIDDEN, DisputeReason.NOT_THE_OTHER_SIDE);
 		}
@@ -102,6 +107,11 @@ class DisputeStatements {
 			throw new ApiException(ErrorCode.CONFLICT, DisputeReason.STATEMENT_ALREADY_SENT);
 		}
 		this.todos.close(Disputes.SUBMIT_STATEMENT, account, dispute.id());
+		if (side == Side.CREW) {
+			// The first member of the Crew side to answer wrote its one statement (AD-47 exception 7).
+			this.disputes.crewSide(dispute.id())
+				.forEach(member -> this.todos.close(Disputes.SUBMIT_STATEMENT, member, dispute.id()));
+		}
 		this.auditLog.record(AuditEntry.of(AuditActor.user(account), "dispute.statement_submitted",
 				AuditObject.of("dispute.dispute", dispute.id())).forJob(jobId));
 		String title = this.posts.post(jobId).map(JobPosts.JobPostState::title).orElse("");
