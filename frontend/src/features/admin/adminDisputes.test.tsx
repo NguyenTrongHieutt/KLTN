@@ -472,7 +472,7 @@ describe('ADM-4 Dispute decisions on a Milestone nobody worked on (Story 25.6)',
     renderAt('/quan-tri/tranh-chap/d1')
 
     const reason = await screen.findByText(
-      'Giai đoạn này không có thành viên nào tham gia từ khi được thanh toán, nên chỉ có thể hoàn tiền cho khách hàng.',
+      'Giai đoạn này không có thành viên nào được chia tiền, nên chỉ có thể hoàn tiền cho khách hàng.',
     )
     const release = screen.getByLabelText('Giải ngân cho nhóm thực hiện (VND)')
     const refund = screen.getByLabelText('Hoàn lại cho khách hàng (VND)')

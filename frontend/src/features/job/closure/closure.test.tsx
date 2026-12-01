@@ -110,6 +110,7 @@ const crewMe = {
   canLeave: true,
   codeJob: true,
   partyMilestones: [],
+  forfeitMilestones: [],
 }
 
 describe('JOB-1 closure section (FR-37, FR-67, UX-DR55)', () => {

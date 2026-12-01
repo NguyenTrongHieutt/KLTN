@@ -1040,7 +1040,7 @@ class CrewPickIT extends IntegrationTest {
 			.andExpect(jsonPath("$.status").value("PICKED"))
 			.andExpect(jsonPath("$.selfMentored").value(true))
 			.andExpect(jsonPath("$.mentorName").value("Nguyễn Thị Lan"))
-			.andExpect(jsonPath("$.panel.selfMentoredNoticeVersion").value("1.0"))
+			.andExpect(jsonPath("$.panel.selfMentoredNoticeVersion").value("1.1"))
 			.andExpect(jsonPath("$.panel.scope").doesNotExist())
 			.andExpect(jsonPath("$.panel.milestones.length()").value(0));
 		this.mvc.perform(put("/api/v1/mentor/jobs/" + own + "/agreement").with(as(this.lan)).with(csrf())
@@ -1065,16 +1065,16 @@ class CrewPickIT extends IntegrationTest {
 		// N-35 is part of the commitment: without its current version nothing is signed.
 		sign(this.minh, own, "1.0", true).andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.reason").value("SELF_MENTORED_NOTICE_OUTDATED"));
-		signUnderTheCustomer(own, "0.9").andExpect(status().isBadRequest())
+		signUnderTheCustomer(own, "1.0").andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.reason").value("SELF_MENTORED_NOTICE_OUTDATED"));
 		assertThat(applicationState(application)).isEqualTo("PICKED null");
 		assertThat(count("SELECT count(*) FROM matching.nda_signature WHERE job_id = :job", Map.of("job", own))).isZero();
 
-		signUnderTheCustomer(own, "1.0").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("JOINED"));
+		signUnderTheCustomer(own, "1.1").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("JOINED"));
 		assertThat(text("""
 				SELECT nda_version || ' ' || commitment_version || ' ' || self_mentored_notice_version
 				FROM matching.nda_signature WHERE job_id = :job AND account_id = :account
-				""", Map.of("job", own, "account", this.minh))).isEqualTo("2.0 1.0 1.0");
+				""", Map.of("job", own, "account", this.minh))).isEqualTo("2.0 1.0 1.1");
 		assertThat(text("SELECT status FROM job.crew_row WHERE job_id = :job AND member_account_id = :account",
 				Map.of("job", own, "account", this.minh))).isEqualTo("ACTIVE");
 		// AD-47 exception 12 (c), Story 25.4: the Customer hears once, by the Customer's type, which names the member.

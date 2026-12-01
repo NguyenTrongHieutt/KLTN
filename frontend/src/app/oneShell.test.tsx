@@ -110,6 +110,7 @@ describe('JOB-H, the role in each Job (UX-DR87, Story 20.6)', () => {
           canLeave: false,
           codeJob: true,
           partyMilestones: [],
+          forfeitMilestones: [],
         }),
     })
     renderAt('/cong-viec/c')
@@ -132,6 +133,7 @@ describe('JOB-H, the role in each Job (UX-DR87, Story 20.6)', () => {
           canLeave: false,
           codeJob: true,
           partyMilestones: [],
+          forfeitMilestones: [],
         }),
     })
     renderAt('/cong-viec/d')

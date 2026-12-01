@@ -235,6 +235,7 @@ class SelfMentoredCancellationIT extends IntegrationTest {
 	/**
 	 * AD-28: the Job is busy when a leaver completes the agreement, so nothing applies then; at the date the Deadline
 	 * comes again while the Job is busy, never telling the Customer "unanswered", and applies once the marker is gone.
+	 * The marker is a settlement's: under an acceptance's no member leaves (R72, {@code SelfMentoredSplitIT}).
 	 */
 	@Test
 	void aBusyJobDelaysACompleteAgreementAndAFrozenOneRefusesTheLastAnswer() throws Exception {
@@ -246,7 +247,7 @@ class SelfMentoredCancellationIT extends IntegrationTest {
 			.isOne();
 		assertThat(openTodos("job.answer_cancellation", this.minh)).isOne();
 		this.jdbc.sql("""
-				UPDATE job.job SET frozen_at = NULL, busy_operation_key = 'test:busy', busy_purpose = 'ACCEPTANCE',
+				UPDATE job.job SET frozen_at = NULL, busy_operation_key = 'test:busy', busy_purpose = 'SETTLEMENT',
 				    busy_subject = 'test', busy_since = now() WHERE id = :id
 				""").param("id", this.job).update();
 
@@ -273,7 +274,11 @@ class SelfMentoredCancellationIT extends IntegrationTest {
 		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("CANCELLED");
 	}
 
-	/** R56: a locked member no longer counts, and with nobody left to ask nothing is agreed by default. */
+	/**
+	 * R56: a locked member no longer counts, and with nobody left to ask nothing is agreed by default: the proposal
+	 * waits. R72: the members who left have no part of the Held Milestone, so the page says the Customer may cancel
+	 * alone, which they do by withdrawing the proposal and cancelling.
+	 */
 	@Test
 	void aLockedMemberNoLongerCountsAndNobodyLeftAgreesNothing() throws Exception {
 		String proposal = proposed();
@@ -287,7 +292,7 @@ class SelfMentoredCancellationIT extends IntegrationTest {
 		this.mvc.perform(get("/api/v1/boards/" + this.job + "/cancellation").with(as(this.lan))).andExpect(status().isOk())
 			.andExpect(jsonPath("$.proposal.status").value("OPEN"))
 			.andExpect(jsonPath("$.proposal.asked").value(0))
-			.andExpect(jsonPath("$.noMember").value("CREW_WAS_ACTIVE"));
+			.andExpect(jsonPath("$.noMember").value("ALONE"));
 		this.clock.advance(Duration.ofDays(5).plusMinutes(1));
 		this.poller.runDue();
 		awaitListeners();
@@ -296,6 +301,12 @@ class SelfMentoredCancellationIT extends IntegrationTest {
 				+ proposal + "'")).isEqualTo("OPEN:true");
 		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("ACTIVE");
 		assertThat(notices("job.cancellation_unanswered", this.lan)).isOne();
+
+		this.mvc.perform(post("/api/v1/boards/" + this.job + "/cancellation/withdraw").with(as(this.lan)).with(csrf()))
+			.andExpect(status().isOk());
+		cancel().andExpect(status().isOk());
+		awaitListeners();
+		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("CANCELLED");
 	}
 
 	/**
@@ -348,7 +359,7 @@ class SelfMentoredCancellationIT extends IntegrationTest {
 		this.poller.runDue();
 		awaitListeners();
 		assertThat(notices("job.cancellation_unanswered", this.lan)).isOne();
-		this.jdbc.sql("UPDATE job.job SET busy_operation_key = 'test:busy', busy_purpose = 'ACCEPTANCE', busy_subject = 'test',"
+		this.jdbc.sql("UPDATE job.job SET busy_operation_key = 'test:busy', busy_purpose = 'SETTLEMENT', busy_subject = 'test',"
 				+ " busy_since = now() WHERE id = :id").param("id", this.job).update();
 
 		leave(this.minh);

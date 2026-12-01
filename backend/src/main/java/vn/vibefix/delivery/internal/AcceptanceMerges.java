@@ -19,6 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
@@ -34,6 +35,7 @@ import vn.vibefix.job.JobBusy;
 import vn.vibefix.job.JobBusy.BusyJob;
 import vn.vibefix.job.MilestoneHandovers;
 import vn.vibefix.job.MilestoneHandovers.HandoverJob;
+import vn.vibefix.job.MilestoneSplits;
 import vn.vibefix.notification.Audience;
 import vn.vibefix.notification.NotificationRequest;
 import vn.vibefix.notification.Notifications;
@@ -46,6 +48,7 @@ import vn.vibefix.operations.OperationTicket;
 import vn.vibefix.repo.HandoverBranches;
 import vn.vibefix.repo.HandoverBranches.Unavailable;
 import vn.vibefix.shared.ApiException;
+import vn.vibefix.shared.ErrorCode;
 import vn.vibefix.shared.IdGenerator;
 import vn.vibefix.timers.DeadlineOutcome;
 
@@ -101,9 +104,16 @@ class AcceptanceMerges {
 	/** Looked up on use: {@link Decisions} requests merges here. */
 	private final ObjectProvider<Decisions> decisions;
 
+	private final MilestoneSplits splits;
+
+	private final TransactionTemplate transactions;
+
 	AcceptanceMerges(JdbcClient jdbc, JobBusy busy, ExternalOperations operations, MilestoneHandovers jobs,
 			HandoverBranches branches, Handovers handovers, AuditLog auditLog, Notifications notifications,
-			Administrators administrators, IdGenerator ids, Clock clock, ObjectProvider<Decisions> decisions) {
+			Administrators administrators, IdGenerator ids, Clock clock, ObjectProvider<Decisions> decisions,
+			MilestoneSplits splits, TransactionTemplate transactions) {
+		this.splits = splits;
+		this.transactions = transactions;
 		this.jdbc = jdbc;
 		this.busy = busy;
 		this.operations = operations;
@@ -119,8 +129,14 @@ class AcceptanceMerges {
 	}
 
 	/**
-	 * Reserves {@code ACCEPTANCE} on {@code version} and requests the merge, in the caller's transaction.
-	 * @throws ApiException {@code JOB_BUSY}; {@code STALE}; {@code CONFLICT JOB_FROZEN}
+	 * Reserves {@code ACCEPTANCE} on {@code version} and requests the merge, in the caller's transaction. Nothing is
+	 * merged for a Milestone whose release would have no split party (AD-29, R72): a merge is not taken back, and M5
+	 * would be refused after it. The check runs under the Job row lock the marker took, and no member of a Self-mentored
+	 * Job leaves while the marker is held, or after a failed merge while the Milestone stays Submitted on this handover
+	 * and the merge is not read back as unmerged ({@link UnresolvedAcceptances}). So the release that follows a merge finds the party this check found, unless an
+	 * account is locked meanwhile.
+	 * @throws ApiException {@code JOB_BUSY}; {@code STALE}; {@code CONFLICT JOB_FROZEN}; {@code GUARD_FAILED
+	 * NO_SPLIT_PARTY}
 	 */
 	void request(Handover handover, CodeRecord code, @Nullable UUID customerId, long version, List<Check> checks,
 			boolean auto) {
@@ -130,6 +146,9 @@ class AcceptanceMerges {
 				null, null, 0));
 		String key = ticket.key();
 		this.busy.reserve(handover.jobId(), JobBusy.Purpose.ACCEPTANCE, handover.id().toString(), version, key);
+		if (!this.splits.hasWouldBeSplitParty(handover.milestoneId())) {
+			throw new ApiException(ErrorCode.GUARD_FAILED, DeliveryReason.NO_SPLIT_PARTY);
+		}
 		this.jdbc.sql("""
 				INSERT INTO delivery.handover_acceptance (operation_key, handover_id, job_id, product_id, customer_account_id, auto,
 				    checks, status, requested_at)
@@ -152,7 +171,9 @@ class AcceptanceMerges {
 	/**
 	 * Auto-acceptance of a Code Job (FR-35): the same merge, by the System. A busy Job re-arms the
 	 * Deadline, and nothing is reserved then. Only {@link AutoAcceptance} calls it, in the Deadline's
-	 * transaction, with the Job row locked and not frozen, so {@code reserve} checks what this read.
+	 * transaction, with the Job row locked and not frozen, so {@code reserve} checks what this read. A handover
+	 * whose Milestone has no split party left is not merged and its Deadline is obsolete, as M5 would refuse it in a
+	 * Job without code (R72).
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	DeadlineOutcome requestAutomatically(Handover handover) {
@@ -163,6 +184,9 @@ class AcceptanceMerges {
 		}
 		if (job.busy().isPresent()) {
 			return DeadlineOutcome.REARM;
+		}
+		if (!this.splits.hasWouldBeSplitParty(handover.milestoneId())) {
+			return DeadlineOutcome.OBSOLETE;
 		}
 		request(handover, code, null, job.version(), List.of(), true);
 		return DeadlineOutcome.FIRED;
@@ -262,30 +286,55 @@ class AcceptanceMerges {
 				AuditObject.of("delivery.handover", acceptance.handoverId())).forJob(acceptance.jobId()));
 	}
 
-	/** The daily read-back of failed merges (SG-29): one GitHub shows merged is accepted now. */
-	@Transactional
+	/**
+	 * The daily read-back of failed merges (SG-29): one GitHub shows merged is accepted now, and one it shows unmerged
+	 * is marked so, which ends its hold on the members of a Self-mentored Job ({@link UnresolvedAcceptances}). Each
+	 * acceptance is read back in a transaction of its own, the latest first, so one that fails keeps no other from being
+	 * resolved.
+	 */
 	void reconcile() {
-		for (Acceptance acceptance : this.jdbc.sql("""
+		List<String> keys = this.jdbc.sql("""
 				SELECT a.operation_key FROM delivery.handover_acceptance a JOIN delivery.handover h ON h.id = a.handover_id
-				WHERE a.status = 'FAILED' AND h.status = 'SUBMITTED'
-				""").query(String.class).list().stream().map(this::find).flatMap(Optional::stream).toList()) {
-			CodeRecord code = this.handovers.code(acceptance.handoverId()).orElse(null);
+				WHERE a.status = 'FAILED' AND h.status = 'SUBMITTED' ORDER BY a.seq DESC
+				""").query(String.class).list();
+		for (String key : keys) {
 			try {
-				if (code == null || !this.branches.merged(acceptance.jobId(), code.pullNumber())) {
-					continue;
-				}
+				this.transactions.executeWithoutResult(status -> reconcile(key));
 			}
-			catch (Unavailable unavailable) {
-				log.warn("Failed merge {} was not read back: {}", acceptance.operationKey(), unavailable.getMessage());
-				continue;
+			catch (RuntimeException failure) {
+				log.warn("Failed merge {} was not reconciled: {}", key, failure.toString());
 			}
-			if (!accept(acceptance)) {
-				continue;
-			}
-			resolve(acceptance.operationKey(), "DONE");
-			this.auditLog.record(AuditEntry.of(AuditActor.system(), "delivery.acceptance_reconciled",
-					AuditObject.of("delivery.handover", acceptance.handoverId())).forJob(acceptance.jobId()));
 		}
+	}
+
+	private void reconcile(String operationKey) {
+		Acceptance acceptance = find(operationKey).filter(found -> "FAILED".equals(found.status())).orElse(null);
+		CodeRecord code = acceptance == null ? null : this.handovers.code(acceptance.handoverId()).orElse(null);
+		if (acceptance == null || code == null) {
+			return;
+		}
+		boolean merged;
+		try {
+			merged = this.branches.merged(acceptance.jobId(), code.pullNumber());
+		}
+		catch (Unavailable unavailable) {
+			log.warn("Failed merge {} was not read back: {}", operationKey, unavailable.getMessage());
+			return;
+		}
+		if (!merged) {
+			// The acceptance took no effect, so it holds no member of a Self-mentored Job any more (R72).
+			this.jdbc.sql("UPDATE delivery.handover_acceptance SET not_merged_at = :now WHERE operation_key = :key")
+				.param("now", Timestamp.from(this.clock.instant()))
+				.param("key", operationKey)
+				.update();
+			return;
+		}
+		if (!accept(acceptance)) {
+			return;
+		}
+		resolve(operationKey, "DONE");
+		this.auditLog.record(AuditEntry.of(AuditActor.system(), "delivery.acceptance_reconciled",
+				AuditObject.of("delivery.handover", acceptance.handoverId())).forJob(acceptance.jobId()));
 	}
 
 	private boolean accept(Acceptance acceptance) {

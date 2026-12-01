@@ -35,7 +35,7 @@ import vn.vibefix.shared.Gate;
  * JOB-1's "Hủy công việc" (FR-40, UX-DR16): the Customer or the Mentor proposes, the other side confirms
  * on the loaded Job version, and the proposer may withdraw; the active Crew reads the proposal. Everyone
  * else finds nothing. The Customer of a Self-mentored Job whose Held Milestone has no active member cancels at once
- * through the proposal command, or is refused it (R49; {@link Cancellations.NoMember}). In a Self-mentored Job the
+ * through the proposal command (R49 as R72 changed it; {@link Cancellations.NoMember}). In a Self-mentored Job the
  * members asked answer through their own command, the confirm command is not there, and with no Held Milestone the
  * proposal command cancels at once (AD-47 exception 6, Story 25.7).
  */
@@ -60,10 +60,9 @@ class CancellationController {
 	/**
 	 * @param held a Milestone holds money, which the confirmation refunds in full
 	 * @param canPropose the Job can be cancelled and nothing is open
-	 * @param noMember for the Customer of a Self-mentored Job whose Held Milestone has no active member (R49, UX-DR124):
-	 * {@code ALONE}, nobody was active since it was funded, so the proposal command cancels at once with the full refund;
-	 * {@code CREW_WAS_ACTIVE}, a member was, so the command is refused and the page offers recruiting again or a
-	 * Dispute. {@code null} everywhere else
+	 * @param noMember for the Customer of a Self-mentored Job whose Held Milestone has no active member (R49, R72,
+	 * UX-DR124): {@code ALONE}, the proposal command cancels at once with the full refund, since a member who left has
+	 * no part of the Milestone. {@code null} everywhere else
 	 * @param frozen a Dispute freezes the Job: nothing is cancelled at once, and no second Dispute opens
 	 * @param selfMentored a Self-mentored Job: with no Held Milestone the proposal command cancels at once, and with one
 	 * the members answer (AD-47 exception 6)
@@ -204,7 +203,7 @@ class CancellationController {
 		Proposal shown = open != null ? open : this.cancellations.latest(job.id()).orElse(null);
 		NoMember noMember = viewer.party() == null ? null : this.cancellations.noMember(job);
 		boolean canPropose = viewer.party() != null && open == null && Cancellations.CANCELLABLE.contains(job.state())
-				&& this.closures.open(job.id()).isEmpty() && noMember != NoMember.CREW_WAS_ACTIVE
+				&& this.closures.open(job.id()).isEmpty()
 				// A cancellation applied at once is a cascade, which a freeze refuses; a proposal is only a question.
 				&& (noMember != NoMember.ALONE || job.frozenAt() == null);
 		CancellationProposalView proposal = null;

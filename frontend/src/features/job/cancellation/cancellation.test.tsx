@@ -180,6 +180,7 @@ const crewMe = {
   canLeave: true,
   codeJob: true,
   partyMilestones: [],
+  forfeitMilestones: [],
 }
 
 /** A cancellation proposal of a Self-mentored Job: the Customer's, with two members asked and one agreed. */

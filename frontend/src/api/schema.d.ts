@@ -4587,7 +4587,7 @@ export interface components {
             /** Format: uuid */
             jobId: string;
             /** @enum {string} */
-            noMember?: "ALONE" | "CREW_WAS_ACTIVE";
+            noMember?: "ALONE";
             proposal?: components["schemas"]["CancellationProposalView"];
             selfMentored: boolean;
             state: string;
@@ -5055,6 +5055,7 @@ export interface components {
         CrewMeView: {
             canLeave: boolean;
             codeJob: boolean;
+            forfeitMilestones: number[];
             former: boolean;
             /** Format: uuid */
             jobId: string;

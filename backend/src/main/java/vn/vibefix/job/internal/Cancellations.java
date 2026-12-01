@@ -50,8 +50,9 @@ import vn.vibefix.timers.Deadlines;
  * is a Dispute's. Every command takes the Job row lock first (AD-4).
  *
  * <p>In a Self-mentored Job with a Held Milestone and no counted member, nobody is there to confirm, so the proposal
- * command decides at once (R49, AD-47 exceptions 1 and 6): the cancellation applies on the Customer's word alone when
- * no member was active since that Milestone was funded, and is refused otherwise ({@link NoMember}).
+ * command decides at once (R49, AD-47 exceptions 1 and 6): the cancellation applies on the Customer's word alone,
+ * with the full refund, because a member who left before the Milestone was accepted has no part of it (R72;
+ * {@link NoMember}).
  *
  * <p>In a Self-mentored Job the Customer is the Mentor, so nobody is "the other side" (AD-47 exception 6, Story 25.7).
  * With no Held Milestone the Customer's proposal command cancels at once, and the active members are told by the
@@ -91,12 +92,13 @@ class Cancellations {
 	}
 
 	/**
-	 * What decides the cancellation of a Self-mentored Job with a Held Milestone and no counted member (R49):
-	 * {@code ALONE}, nobody was active since the Milestone was funded, so the Customer cancels alone with the full
-	 * refund; {@code CREW_WAS_ACTIVE}, a member was, so the Customer recruits again or opens a Dispute.
+	 * What decides the cancellation of a Self-mentored Job with a Held Milestone and no counted member (R49 as R72
+	 * changed it on 2026-12-01): {@code ALONE}, the Customer cancels alone with the full refund. A member who left
+	 * before the Milestone was accepted has no part of it, so nobody else has a say; until R72 a Milestone a member had
+	 * been active on was refused here and sent to a Dispute. Kept as a name, which the view carries to the SPA.
 	 */
 	enum NoMember {
-		ALONE, CREW_WAS_ACTIVE
+		ALONE
 	}
 
 	/** @param alone applied on one side's word alone: after a stall, or in a Self-mentored Job with nobody to ask */
@@ -150,11 +152,9 @@ class Cancellations {
 
 	/**
 	 * Proposes the cancellation to the other side. In a Self-mentored Job with a Held Milestone and no counted member
-	 * it is decided here instead ({@link NoMember}): applied at once and kept as a confirmed proposal marked alone, or
-	 * refused.
+	 * it is decided here instead ({@link NoMember}): applied at once and kept as a confirmed proposal marked alone.
 	 * @throws ApiException {@code STALE STATE_CHANGED}; {@code CONFLICT CANCELLATION_OPEN} or
-	 * {@code CLOSURE_OPEN}; {@code VALIDATION}; {@code GUARD_FAILED CREW_WAS_ACTIVE}; for a cancellation applied at once,
-	 * the cascade's refusals
+	 * {@code CLOSURE_OPEN}; {@code VALIDATION}; for a cancellation applied at once, the cascade's refusals
 	 */
 	@Transactional
 	Proposal propose(UUID jobId, UUID account, Party party, long version, Scope scope, String reason) {
@@ -172,11 +172,7 @@ class Cancellations {
 		if (text.isEmpty() || text.length() > 2000) {
 			throw new ApiException(ErrorCode.VALIDATION);
 		}
-		NoMember noMember = noMember(job);
-		if (noMember == NoMember.CREW_WAS_ACTIVE) {
-			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.CREW_WAS_ACTIVE);
-		}
-		if (noMember == NoMember.ALONE) {
+		if (noMember(job) == NoMember.ALONE) {
 			return applyAlone(job, account, party, scope, text);
 		}
 		// AD-47 exception 6 (B-06): with no Held Milestone the Customer of a Self-mentored Job cancels alone, at once.
@@ -432,25 +428,16 @@ class Cancellations {
 	}
 
 	/**
-	 * Who decides the cancellation of a Self-mentored Job whose Held Milestone has no counted member now (R49; AD-4's
-	 * guard of M7's alone-cancel), or {@code null} where the usual rules apply: a normal Job, no Held Milestone, or a
-	 * member who is active. The command reads it under the Job lock; the view reads it unlocked, to say what the page
-	 * offers.
+	 * Who decides the cancellation of a Self-mentored Job whose Held Milestone has no counted member now (R49, R72;
+	 * AD-4's guard of M7's alone-cancel), or {@code null} where the usual rules apply: a normal Job, no Held Milestone,
+	 * or a member who is active. The command reads it under the Job lock; the view reads it unlocked, to say what the
+	 * page offers.
 	 */
 	@Nullable NoMember noMember(Job job) {
 		if (!job.selfMentored() || job.mentorId() == null || !CANCELLABLE.contains(job.state())) {
 			return null;
 		}
-		// A Held Milestone always records when it was funded (the table's milestone_funded_check).
-		Instant funded = this.jdbc.sql("""
-				SELECT min(funded_at) FROM job.milestone WHERE job_id = :job AND removed_at IS NULL
-				    AND state IN ('FUNDED', 'REVISION_REQUESTED', 'SUBMITTED')
-				""").param("job", job.id()).query(Timestamp.class).optional().map(Timestamp::toInstant).orElse(null);
-		if (funded == null || !this.crews.countedActive(job.id()).isEmpty()) {
-			return null;
-		}
-		return this.crews.wouldBeParties(job.id(), funded, this.clock.instant()).isEmpty() ? NoMember.ALONE
-				: NoMember.CREW_WAS_ACTIVE;
+		return held(job.id()) && this.crews.countedActive(job.id()).isEmpty() ? NoMember.ALONE : null;
 	}
 
 	/** Whether one side may cancel alone now. */

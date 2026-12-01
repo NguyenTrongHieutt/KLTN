@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { X } from 'lucide-react'
+import { TriangleAlert, X } from 'lucide-react'
 import { useId, useState } from 'react'
 import { FormField } from '@/components/FormField'
 import { fieldProps, inputClass } from '@/components/formField-props'
@@ -15,7 +15,9 @@ import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
  * with no code has no repository to speak of, and the split sentence names the Milestones the member stays a party of,
  * or with none only their post-Job duties (R9). The optional reason follows, marked as read by the Mentor alone. It
  * takes effect at once and cannot be undone. In a Self-mentored Job the Customer is the Mentor: the dialog says the
- * Customer reads the reason, and is told the member's name with the username (B-16, AD-47 exception 12 c).
+ * Customer reads the reason, and is told the member's name with the username (B-16, AD-47 exception 12 c). There a
+ * member who leaves before a Held Milestone is accepted has no part of its money (R72): the dialog warns of it in its
+ * own block, by an icon and words as well as colour, inside the description a screen reader reads with the title.
  */
 export function LeaveJob({ me }: { me: CrewMe }) {
   const [open, setOpen] = useState(false)
@@ -43,7 +45,8 @@ function LeaveDialog({ me, onClose }: { me: CrewMe; onClose: () => void }) {
         toasts.success(t('screen.crew.leave.done'))
         onClose()
       },
-      onError: (failure) => setError(problemMessage(failure, { module: 'job' }).text),
+      onError: (failure) =>
+        setError(problemMessage(failure, { module: 'job', operation: t('screen.crew.leave.busyOperation') }).text),
     })
   }
   return (
@@ -60,7 +63,15 @@ function LeaveDialog({ me, onClose }: { me: CrewMe; onClose: () => void }) {
               <X aria-hidden="true" className="size-5" />
             </Dialog.Close>
           </div>
-          <Dialog.Description className="text-body-sm">{notice(me)}</Dialog.Description>
+          <Dialog.Description className="flex flex-col gap-3 text-body-sm">
+            <span>{notice(me)}</span>
+            {me.forfeitMilestones.length > 0 && (
+              <span className="flex gap-3 rounded-md border-l-4 border-warning bg-warning-soft p-3">
+                <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
+                <span className="break-words">{t('screen.crew.leave.forfeit', { n: me.forfeitMilestones.join(', ') })}</span>
+              </span>
+            )}
+          </Dialog.Description>
           <FormField
             id={`${ids}-reason`}
             label={t('screen.crew.leave.reason')}

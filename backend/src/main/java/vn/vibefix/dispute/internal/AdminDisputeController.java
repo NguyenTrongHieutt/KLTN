@@ -67,8 +67,8 @@ class AdminDisputeController {
 
 	/**
 	 * The Held Milestone a decision settles.
-	 * @param refundOnly nothing can be released on it: a Self-mentored Job's Milestone no Crew member was active on since
-	 * it was funded has no split party, so the form offers the refund alone and says why before the step-up (AD-31)
+	 * @param refundOnly nothing can be released on it: a Self-mentored Job's Milestone with no member left who counted when
+	 * the Dispute froze the Job, or with only members picked too late, has no split party (R72, M-09), so the form offers the refund alone and says why before the step-up (AD-31)
 	 */
 	record HeldMilestoneView(UUID milestoneId, int number, String title, long releasableVnd, boolean refundOnly) {
 	}

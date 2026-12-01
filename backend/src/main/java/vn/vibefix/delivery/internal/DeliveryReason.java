@@ -126,6 +126,13 @@ enum DeliveryReason {
 	 * The Customer of a Self-mentored Job already returned this handover (FR-86): it is void, and the members hand over
 	 * again.
 	 */
-	HANDOVER_RETURNED
+	HANDOVER_RETURNED,
+
+	/**
+	 * A Self-mentored Code Job's handover with no member left who has a part of its Milestone (R72, AD-29): nothing is
+	 * merged for it, because the release that follows a merge would have no split party. {@code job} refuses the
+	 * acceptance of any other Job by the same name.
+	 */
+	NO_SPLIT_PARTY
 
 }

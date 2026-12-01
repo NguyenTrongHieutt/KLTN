@@ -33,6 +33,7 @@ const crewMe = (overrides: object = {}) => ({
   canLeave: true,
   codeJob: true,
   partyMilestones: [],
+  forfeitMilestones: [],
   selfMentored: false,
   ...overrides,
 })
@@ -174,6 +175,40 @@ describe('JOB-1 for a Crew member (FR-77, UX-DR104)', () => {
     expect(await screen.findByRole('checkbox', { name: /Đã xóa các preview/ })).toBeEnabled()
   })
 
+  /** R72: in a Self-mentored Job leaving before a Held Milestone is accepted loses its part, and the dialog says so. */
+  it('warns a member of a Self-mentored Job that leaving now loses the Held Milestone', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    fakeBackend(signedInUser, {
+      ...role({ role: 'CREW', crewKind: 'ACTIVE', left: false, noCrew: false }),
+      'GET /api/v1/jobs/j1/crew/me': () =>
+        json(crewMe({ state: 'ACTIVE', selfMentored: true, partyMilestones: [1], forfeitMilestones: [2] })),
+    })
+    renderAt('/cong-viec/j1')
+
+    await user.click(await screen.findByRole('button', { name: 'Rời công việc' }))
+    const dialog = await screen.findByRole('dialog', { name: `Rời công việc ${TITLE}?` })
+    expect(within(dialog).getByText(/Bạn vẫn là một bên trong phần chia tiền của Giai đoạn 1,/)).toBeInTheDocument()
+    const warning = within(dialog).getByText(
+      'Nếu rời bây giờ, bạn không được chia tiền của Giai đoạn 2. Trong công việc khách hàng tự hướng dẫn, thành viên rời trước khi giai đoạn được nghiệm thu thì không có phần của giai đoạn đó.',
+    )
+    // Part of the dialog's description, so a screen reader reads it with the title.
+    expect(dialog).toHaveAccessibleDescription(expect.stringContaining('bạn không được chia tiền của Giai đoạn 2'))
+    expect(warning).toBeVisible()
+  })
+
+  it('says nothing of a lost part where leaving loses none', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    fakeBackend(signedInUser, {
+      ...role({ role: 'CREW', crewKind: 'ACTIVE', left: false, noCrew: false }),
+      'GET /api/v1/jobs/j1/crew/me': () => json(crewMe({ state: 'ACTIVE', partyMilestones: [1] })),
+    })
+    renderAt('/cong-viec/j1')
+
+    await user.click(await screen.findByRole('button', { name: 'Rời công việc' }))
+    const dialog = await screen.findByRole('dialog', { name: `Rời công việc ${TITLE}?` })
+    expect(within(dialog).queryByText(/Nếu rời bây giờ/)).toBeNull()
+  })
+
   it('a non-Code Job drops the repository; no Milestone leaves only the duties', { timeout: 20_000 }, async () => {
     const user = userEvent.setup()
     fakeBackend(signedInUser, {
@@ -224,6 +259,22 @@ describe('JOB-1 for a Crew member (FR-77, UX-DR104)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Rời công việc' }))
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/quyền của bạn đã được thu hồi/)
+  })
+
+  it('says what to wait for when an acceptance is merging the handover', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    fakeBackend(signedInUser, {
+      ...role({ role: 'CREW', crewKind: 'ACTIVE', left: false, noCrew: false }),
+      'GET /api/v1/jobs/j1/crew/me': () => json(crewMe()),
+      'POST /api/v1/jobs/j1/crew/leave': () => json({ code: 'JOB_BUSY', status: 409 }, 409),
+    })
+    renderAt('/cong-viec/j1')
+
+    await user.click(await screen.findByRole('button', { name: 'Rời công việc' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Rời công việc' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Đợi lượt nghiệm thu đang được xử lý xong rồi thử lại.')
   })
 
   it('keeps a former member\'s data-deletion duty before the Job starts, with no way to the handovers', { timeout: 20_000 }, async () => {
@@ -417,7 +468,7 @@ describe('No member left in a Self-mentored Job (FR-85, R49, UX-DR124)', () => {
     )
     renderAt('/cong-viec/j1')
 
-    const banner = (await screen.findByText(/hủy giai đoạn đang giữ tiền và nhận hoàn tiền đầy đủ\./)).parentElement as HTMLElement
+    const banner = (await screen.findByText(/hủy giai đoạn này và nhận hoàn tiền đầy đủ, hoặc tuyển thành viên mới\./)).parentElement as HTMLElement
     expect(within(banner).getByRole('link', { name: 'Tuyển thành viên' })).toBeInTheDocument()
     // The banner holds the way out, so JOB-1's own section proposes nothing to nobody.
     expect(screen.queryByRole('button', { name: 'Đề nghị hủy' })).toBeNull()
@@ -437,45 +488,13 @@ describe('No member left in a Self-mentored Job (FR-85, R49, UX-DR124)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
-  it('says why a Held Milestone a member worked on is not cancelled alone, and offers a Dispute', { timeout: 20_000 }, async () => {
-    asTheCustomerWhoMentors(() => cancellation({ noMember: 'CREW_WAS_ACTIVE', canPropose: false }))
-    renderAt('/cong-viec/j1')
-
-    const banner = (
-      await screen.findByText(/Đã có thành viên làm giai đoạn đang giữ tiền này, nên bạn không tự hủy và nhận lại tiền một mình được\./)
-    ).parentElement as HTMLElement
-    expect(within(banner).getByText(/Bàn giao đã gửi vẫn nghiệm thu, yêu cầu sửa hoặc trả lại được\./)).toHaveAttribute('role', 'status')
-    expect(within(banner).getByRole('link', { name: 'Tuyển thành viên' })).toBeInTheDocument()
-    expect(within(banner).getByRole('link', { name: 'Mở tranh chấp' })).toHaveAttribute('href', '/cong-viec/j1#tranh-chap')
-    expect(within(banner).queryByRole('button', { name: 'Hủy giai đoạn đang giữ tiền' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Đề nghị hủy' })).toBeNull()
-  })
-
-  /** The epic's Dev Note: a Job that waits in Starting for a member says the Starting stall is the way out. */
-  it('says in Starting that the Job can be cancelled alone once the Starting period has passed', { timeout: 20_000 }, async () => {
-    fakeBackend(signedInUser, {
-      ...role({ role: 'CUSTOMER_MENTOR', left: false, noCrew: true }),
-      'GET /api/v1/jobs/j1': () => json({ ...selfMentoredJob, state: 'STARTING' }),
-      'GET /api/v1/boards/j1/cancellation': () =>
-        json(cancellation({ state: 'STARTING', noMember: 'CREW_WAS_ACTIVE', canPropose: false })),
-    })
-    renderAt('/cong-viec/j1')
-
-    const banner = (
-      await screen.findByText(/Nếu công việc vẫn chưa bắt đầu khi hết hạn chuẩn bị, bạn tự hủy được và nhận hoàn tiền đầy đủ\./)
-    ).parentElement as HTMLElement
-    expect(within(banner).getByRole('link', { name: 'Tuyển thành viên' })).toBeInTheDocument()
-    expect(within(banner).getByRole('link', { name: 'Mở tranh chấp' })).toBeInTheDocument()
-    expect(within(banner).queryByRole('button', { name: 'Hủy giai đoạn đang giữ tiền' })).toBeNull()
-  })
-
   /** FR-40, B-07: after the stall the Customer cancels alone whoever worked, so the banner must not say otherwise. */
   it('points to "Hủy công việc" once the Starting period has passed', { timeout: 20_000 }, async () => {
     fakeBackend(signedInUser, {
       ...role({ role: 'CUSTOMER_MENTOR', left: false, noCrew: true }),
       'GET /api/v1/jobs/j1': () => json({ ...selfMentoredJob, state: 'STARTING' }),
       'GET /api/v1/boards/j1/cancellation': () =>
-        json(cancellation({ state: 'STARTING', noMember: 'CREW_WAS_ACTIVE', canPropose: false, canCancelAlone: true })),
+        json(cancellation({ state: 'STARTING', noMember: 'ALONE', canPropose: false, canCancelAlone: true })),
     })
     renderAt('/cong-viec/j1')
 
@@ -484,7 +503,7 @@ describe('No member left in a Self-mentored Job (FR-85, R49, UX-DR124)', () => {
     ).parentElement as HTMLElement
     expect(within(banner).getByRole('link', { name: 'Hủy công việc' })).toHaveAttribute('href', '/cong-viec/j1#huy-cong-viec')
     expect(within(banner).queryByRole('link', { name: 'Mở tranh chấp' })).toBeNull()
-    expect(screen.queryByText(/bạn không tự hủy và nhận lại tiền một mình được/)).toBeNull()
+    expect(within(banner).queryByRole('button', { name: 'Hủy giai đoạn đang giữ tiền' })).toBeNull()
     // JOB-1's own section holds the command.
     expect(await screen.findByRole('button', { name: 'Hủy công việc một mình' })).toBeInTheDocument()
   })
@@ -500,14 +519,12 @@ describe('No member left in a Self-mentored Job (FR-85, R49, UX-DR124)', () => {
       'Công việc chưa có thành viên. Chưa ai bàn giao được. Hãy tuyển thành viên để công việc tiếp tục.',
     ).parentElement as HTMLElement
     expect(within(banner).queryByRole('button', { name: 'Hủy giai đoạn đang giữ tiền' })).toBeNull()
-    expect(screen.queryByText(/hủy giai đoạn đang giữ tiền và nhận hoàn tiền đầy đủ/)).toBeNull()
+    expect(screen.queryByText(/hủy giai đoạn này và nhận hoàn tiền đầy đủ/)).toBeNull()
   })
 
-  /** A Dispute already freezes the Job: the banner offers no second one, and says nothing a Dispute now decides. */
-  it('offers no Dispute while one freezes the Job', { timeout: 20_000 }, async () => {
-    asTheCustomerWhoMentors(() =>
-      cancellation({ noMember: 'CREW_WAS_ACTIVE', canPropose: false, frozen: true, proposal: openProposal }),
-    )
+  /** A Dispute freezes the Job: the banner offers no cancellation at once, which a freeze refuses, and no Dispute. */
+  it('offers no cancellation and no Dispute while a Dispute freezes the Job', { timeout: 20_000 }, async () => {
+    asTheCustomerWhoMentors(() => cancellation({ noMember: 'ALONE', canPropose: false, frozen: true, proposal: openProposal }))
     renderAt('/cong-viec/j1')
 
     expect(await screen.findByRole('button', { name: 'Rút đề nghị' })).toBeInTheDocument()
@@ -516,14 +533,14 @@ describe('No member left in a Self-mentored Job (FR-85, R49, UX-DR124)', () => {
     ).parentElement as HTMLElement
     expect(within(banner).getByRole('link', { name: 'Tuyển thành viên' })).toBeInTheDocument()
     expect(within(banner).queryByRole('link', { name: 'Mở tranh chấp' })).toBeNull()
-    expect(screen.queryByText(/bạn không tự hủy và nhận lại tiền một mình được/)).toBeNull()
+    expect(within(banner).queryByRole('button', { name: 'Hủy giai đoạn đang giữ tiền' })).toBeNull()
   })
 
-  it('shows the refusal when a member turned out to have worked on it', { timeout: 20_000 }, async () => {
+  it('shows the refusal when a Dispute froze the Job in the meantime', { timeout: 20_000 }, async () => {
     const user = userEvent.setup()
     asTheCustomerWhoMentors(() => cancellation({ noMember: 'ALONE' }), {
       'POST /api/v1/boards/j1/cancellation': () =>
-        json({ code: 'GUARD_FAILED', reason: 'CREW_WAS_ACTIVE', status: 422 }, 422),
+        json({ code: 'CONFLICT', reason: 'JOB_FROZEN', status: 409 }, 409),
     })
     renderAt('/cong-viec/j1')
 
@@ -532,7 +549,8 @@ describe('No member left in a Self-mentored Job (FR-85, R49, UX-DR124)', () => {
     await user.type(within(dialog).getByRole('textbox', { name: 'Lý do' }), 'Không còn ai')
     await user.click(within(dialog).getByRole('button', { name: 'Hủy giai đoạn đang giữ tiền' }))
 
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/Đã có thành viên làm giai đoạn đang giữ tiền/)
+    expect(await within(dialog).findByRole('alert')).not.toBeEmptyDOMElement()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 })
 

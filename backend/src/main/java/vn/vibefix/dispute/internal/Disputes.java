@@ -205,9 +205,9 @@ class Disputes {
 	/**
 	 * Fixes and stores the Crew side of a Self-mentored Job's Dispute as it opens (AD-47 exception 7, B-08): what
 	 * {@code job.disputeCrewSideOf} answers now, under the Job lock; nothing in a normal Job. A member who opens it must
-	 * be one of the counted active members, so the side is then those members and holds the opener.
+	 * be on that side: a counted active member, and one with a part of the Held Milestone where any member has one.
 	 * @throws ApiException {@code FORBIDDEN ACTIVE_MEMBER_ONLY} when the opener is not: they left or were locked since
-	 * the controller read their role, also where nobody counts and the side falls back to those who left
+	 * the controller read their role, or they were picked after the Held Milestone's handover was sent (M-09)
 	 */
 	private List<UUID> fixCrewSide(UUID disputeId, DisputedJob job, @Nullable UUID opener, Instant now) {
 		if (!job.selfMentored()) {

@@ -10,7 +10,8 @@ import org.jspecify.annotations.Nullable;
  * The busy marker (AD-28, AD-5): a precondition operation reserves the Job before its effect runs, and
  * its resolving transaction always releases it. While a Job is busy, every other J or M transition, a
  * Change Request taking effect, and a new Payment Order are refused with {@code JOB_BUSY}; the IPN, a
- * Dispute, chat, and work are not. Reserving and releasing do not change {@code Job.version}.
+ * Dispute, chat, and work are not. A member's leave is not either, except in a Self-mentored Job under an
+ * {@code ACCEPTANCE} marker (R72). Reserving and releasing do not change {@code Job.version}.
  */
 public interface JobBusy {
 

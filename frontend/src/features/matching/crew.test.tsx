@@ -1005,10 +1005,11 @@ describe('the commitment of a Self-mentored Job (FR-85, UX-DR124, R68, Story 25.
     expect(n19).not.toHaveTextContent('@minh-dev')
     expect(screen.queryByText(/^Người hướng dẫn Đỗ Mạnh Hùng đã chọn bạn/)).toBeNull()
     expect(
-      screen.getByRole('heading', { level: 3, name: 'Làm việc với khách hàng tự hướng dẫn · phiên bản 1.0' }),
+      screen.getByRole('heading', { level: 3, name: 'Làm việc với khách hàng tự hướng dẫn · phiên bản 1.1' }),
     ).toBeInTheDocument()
     const n35 = screen.getByText(/^Bạn làm việc dưới sự hướng dẫn của khách hàng Đỗ Mạnh Hùng/)
     expect(n35).toHaveTextContent('Khách hàng không vào được kho làm việc của nhóm')
+    expect(n35).toHaveTextContent('Nếu bạn rời công việc, hoặc tài khoản của bạn bị khóa, trước khi một giai đoạn được nghiệm thu, bạn không được chia tiền của giai đoạn đó.')
     // The projection is the Customer's saved draft, with the same way to read the whole of it.
     expect(screen.getByText('Sửa lỗi hai khách đặt trùng bàn cùng giờ.')).toBeInTheDocument()
     expect(screen.getByText('Giai đoạn 1 · Sửa lỗi trùng bàn')).toBeInTheDocument()
@@ -1021,7 +1022,7 @@ describe('the commitment of a Self-mentored Job (FR-85, UX-DR124, R68, Story 25.
     expect(screen.queryByText(/Phần của người hướng dẫn tối đa/)).toBeNull()
     // The commitment text points at N-35 and drops the two disclosure sentences.
     const text = screen.getByRole('region', { name: 'Toàn văn cam kết tham gia' })
-    expect(text).toHaveTextContent('"Làm việc với khách hàng tự hướng dẫn" ở đầu bảng này (phiên bản 1.0)')
+    expect(text).toHaveTextContent('"Làm việc với khách hàng tự hướng dẫn" ở đầu bảng này (phiên bản 1.1)')
     expect(text).not.toHaveTextContent('không biết tên, hồ sơ hay cách liên hệ')
 
     await user.click(screen.getByRole('checkbox', { name: /Tôi hiểu mã tôi và nhóm làm/ }))
@@ -1033,7 +1034,7 @@ describe('the commitment of a Self-mentored Job (FR-85, UX-DR124, R68, Story 25.
         commitmentVersion: '1.0',
         publicCodeAcknowledged: true,
         commitEmailNoticeAcknowledged: true,
-        selfMentoredNoticeVersion: '1.0',
+        selfMentoredNoticeVersion: '1.1',
       }),
     )
     expect(await screen.findByText('Bạn đã tham gia nhóm thực hiện Sửa lỗi đặt bàn.', { selector: 'p' })).toBeInTheDocument()

@@ -80,7 +80,8 @@ class Decisions {
 	/**
 	 * "Nghiệm thu giai đoạn": M5 on {@code version}, then the release; on a Code Job, the merge first.
 	 * @throws ApiException {@code FORBIDDEN CUSTOMER_ONLY}; {@code STALE HANDOVER_VOIDED}; {@code CONFLICT HANDOVER_DECIDED}; M5's refusals;
-	 * for a Code Job the busy marker's ({@code JOB_BUSY}, {@code STALE}, {@code CONFLICT JOB_FROZEN})
+	 * for a Code Job the busy marker's ({@code JOB_BUSY}, {@code STALE}, {@code CONFLICT JOB_FROZEN}), and
+	 * {@code GUARD_FAILED NO_SPLIT_PARTY} before anything is merged
 	 */
 	@Transactional
 	Handover accept(Viewer customer, UUID handoverId, long version, List<Check> checks) {

@@ -119,6 +119,16 @@ class JobBusyMarkers implements JobBusy {
 			.orElse(false);
 	}
 
+	/** Whether the Job's marker is one for {@code purpose}, read on the row the caller locked. */
+	static boolean isBusyWith(JdbcClient jdbc, UUID jobId, Purpose purpose) {
+		return jdbc.sql("SELECT coalesce(busy_purpose = :purpose, FALSE) FROM job.job WHERE id = :id")
+			.param("id", jobId)
+			.param("purpose", purpose.name())
+			.query(Boolean.class)
+			.optional()
+			.orElse(false);
+	}
+
 	private Optional<Busy> busy(UUID jobId) {
 		return this.jdbc.sql("""
 				SELECT busy_operation_key, busy_purpose, busy_subject, busy_since FROM job.job

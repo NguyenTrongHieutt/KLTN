@@ -171,24 +171,11 @@ enum JobReason {
 	/** A member answers a proposal once (AD-47, B-04). */
 	PROPOSAL_ANSWERED,
 
-	/**
-	 * A Change Request of a Self-mentored Job that needs the members' agreement, with no member who counts to ask and a
-	 * Held Milestone a member who left has a claim on (AD-47 exception 3, R49, R56): nobody's agreement is taken by
-	 * default.
-	 */
-	NO_MEMBER_TO_ASK,
-
 	/** J10 cancels a Job without Accepted work; one with Accepted work goes through Closing (FR-40). */
 	HAS_ACCEPTED_WORK,
 
 	/** One side cancels alone only after the Agreement or Starting deadline passed (FR-40). */
 	DEADLINE_NOT_PASSED,
-
-	/**
-	 * A Self-mentored Job with no member now, whose Held Milestone a member was active on since it was funded: the
-	 * Customer does not cancel it alone, and recruits again or opens a Dispute (R49, AD-47 exception 1).
-	 */
-	CREW_WAS_ACTIVE,
 
 	/** An External Access identifier the scanning rules read as a secret; it is an account, never a credential (FR-66). */
 	IDENTIFIER_LOOKS_LIKE_SECRET,
@@ -275,8 +262,8 @@ enum JobReason {
 	PARTY_ONLY,
 
 	/**
-	 * A release of a Self-mentored Job's Milestone that no Crew member was active on since it was funded: its split would
-	 * have no party, and the Customer is never one (AD-29, AD-31).
+	 * A release of a Self-mentored Job's Milestone whose split would have no party: no member who counts when it applies
+	 * (or who counted when a Dispute froze the Job) has a part of it, and the Customer is never one (AD-29, AD-31, R72).
 	 */
 	NO_SPLIT_PARTY
 

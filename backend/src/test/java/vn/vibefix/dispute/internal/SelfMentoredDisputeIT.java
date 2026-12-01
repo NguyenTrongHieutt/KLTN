@@ -42,8 +42,9 @@ import vn.vibefix.support.IntegrationTest;
 /**
  * Story 25.7, part c (FR-52 to FR-54, FR-59, AD-47 exception 7, B-05 a, B-08, AD-20, AD-31): a Dispute of a
  * Self-mentored Job. Its sides are the Customer and the Crew. The Customer or an active member opens it, a member only
- * while a Milestone is Held. The Crew side is fixed and stored at the opening: the counted active members or, with
- * none, those who were active since the Held Milestone's funding. The Crew's one statement is the opener's reason or,
+ * while a Milestone is Held. The Crew side is fixed and stored at the opening: the counted active members
+ * who would be split parties of the Held Milestone, every counted member where none would be, and nobody when no member
+ * counts (R72). The Crew's one statement is the opener's reason or,
  * when the Customer opened, the first member's answer, and the whole side reads both. The other side is never the
  * opener's own account. The grant reads the Crew Chat in place of the Job Chat, and the Evidence Package names who
  * handed over and why a handover was returned. A normal Job is as it was.
@@ -205,8 +206,9 @@ class SelfMentoredDisputeIT extends IntegrationTest {
 	}
 
 	/**
-	 * The second review's M1: the opener is judged again under the Job lock. With nobody counted the side falls back to
-	 * those who were active since the funding, and a member who left in between is on that list: they still open none.
+	 * The second review's M1: the opener is judged again under the Job lock. A member who left in between opens none,
+	 * and nothing is written: no Dispute, no Crew side, no freeze. That the side is empty with nobody counted is
+	 * {@code withNoActiveMemberNobodyIsOnTheCrewSide}'s.
 	 */
 	@Test
 	void aMemberWhoLeftSinceTheirRoleWasReadOpensNoDispute() throws Exception {
@@ -261,9 +263,12 @@ class SelfMentoredDisputeIT extends IntegrationTest {
 		state(this.vy).andExpect(status().isNotFound());
 	}
 
-	/** R49: with no active member the Crew side is whoever was active since the Held Milestone's funding. */
+	/**
+	 * R72 (2026-12-01): a member who left before the Held Milestone was accepted has no part of it, so with no active
+	 * member nobody is on the Crew side: those who left are not asked, not told and read nothing.
+	 */
 	@Test
-	void withNoActiveMemberTheCrewSideIsThoseActiveSinceTheFunding() throws Exception {
+	void withNoActiveMemberNobodyIsOnTheCrewSide() throws Exception {
 		released(this.vy);
 		released(this.minh);
 		// A member who left opens none, and without a Dispute reads none.
@@ -272,11 +277,47 @@ class SelfMentoredDisputeIT extends IntegrationTest {
 
 		open(this.lan).andExpect(status().isCreated());
 		UUID dispute = dispute();
-		assertThat(side(dispute)).containsExactlyInAnyOrder(this.vy, this.minh);
-		assertThat(openTodos(this.vy)).isOne();
-		read(this.vy).andExpect(status().isOk()).andExpect(jsonPath("$.open.canState").value(true))
-			.andExpect(jsonPath("$.canOpen").value(false));
-		state(this.vy).andExpect(status().isOk());
+		assertThat(side(dispute)).isEmpty();
+		assertThat(openTodos(this.vy)).isZero();
+		assertThat(notices("dispute.dispute_opened", this.vy)).isZero();
+		read(this.vy).andExpect(status().isNotFound());
+		state(this.vy).andExpect(status().isNotFound());
+	}
+
+	/**
+	 * M-09 with R72: a member picked after the Held Milestone's handover was sent has no part of it, and is not on the
+	 * side of those who have. They neither open the Dispute nor write the Crew's one statement.
+	 */
+	@Test
+	void aMemberPickedAfterTheHandoverIsNotOnTheSideOfThoseWithAPart() throws Exception {
+		handedOver();
+		this.clock.advance(Duration.ofMinutes(1));
+		UUID an = joined();
+
+		assertThatThrownBy(() -> this.transactions
+			.execute(status -> this.disputes.open(this.job, an, Disputes.Side.CREW, "Tôi muốn dừng công việc")))
+			.isInstanceOf(ApiException.class)
+			.hasMessageContaining("ACTIVE_MEMBER_ONLY");
+		assertThat(count("SELECT count(*) FROM dispute.dispute WHERE job_id = '" + this.job + "'")).isZero();
+
+		open(this.lan).andExpect(status().isCreated());
+		assertThat(side(dispute())).containsExactlyInAnyOrder(this.vy, this.minh);
+		assertThat(openTodos(an)).isZero();
+		assertThat(notices("dispute.dispute_opened", an)).isZero();
+	}
+
+	/** Where no member who counts has a part of the Held Milestone, the members who count are heard all the same. */
+	@Test
+	void whereNoMemberHasAPartTheMembersWhoCountAreTheSide() throws Exception {
+		handedOver();
+		released(this.vy);
+		released(this.minh);
+		this.clock.advance(Duration.ofMinutes(1));
+		UUID an = joined();
+
+		open(this.lan).andExpect(status().isCreated());
+		assertThat(side(dispute())).containsExactly(an);
+		assertThat(openTodos(an)).isOne();
 	}
 
 	@Test
@@ -449,8 +490,9 @@ class SelfMentoredDisputeIT extends IntegrationTest {
 				SELECT p.party_account_id FROM job.milestone_split_party p JOIN job.milestone_split s ON s.id = p.split_id
 				WHERE s.job_id = :job
 				""").param("job", this.job).query(UUID.class).list())
-			.as("those active since the funding and before the freeze; not Bình")
-			.containsExactlyInAnyOrder(this.vy, this.minh, an);
+			.as("the members when the Dispute froze the Job: Minh left after it and keeps his part, An left before it and"
+					+ " has none (R72), and Bình joined after it (M-09)")
+			.containsExactlyInAnyOrder(this.vy, this.minh);
 	}
 
 	private void selfMentored(UUID jobId) {
@@ -469,6 +511,15 @@ class SelfMentoredDisputeIT extends IntegrationTest {
 				""").param("id", UUID.randomUUID()).param("job", this.job).param("student", an)
 			.param("at", Timestamp.from(this.clock.instant())).update();
 		return an;
+	}
+
+	/** The Held Milestone waits for the Customer's decision on a handover sent now. */
+	private void handedOver() {
+		this.jdbc.sql("""
+				UPDATE job.milestone SET state = 'SUBMITTED', submitted_at = :at, handover_sent_at = :at, handover_id = :handover
+				WHERE id = :id
+				""").param("at", Timestamp.from(this.clock.instant())).param("handover", UUID.randomUUID())
+			.param("id", this.world.milestone()).update();
 	}
 
 	/** The member's row as a leave releases it: they were active until now. */

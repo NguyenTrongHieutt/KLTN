@@ -465,7 +465,9 @@ class JobPersonalData implements PersonalDataParticipant, GitHubLinkParticipant 
 	 * Review 2026-10-27 A-19: each Job with a Milestone funded no later than the end of the window of the account's
 	 * released Crew row, bounds inclusive as the party rule's, and still Held: neither released (Accepted or Settled) nor
 	 * cancelled. The former member joins its split, so it keeps them; a Job is listed once however many of its Milestones
-	 * wait.
+	 * wait. In a Self-mentored Job a member who left has no part of a Milestone not yet accepted (R72), so only one
+	 * who left after a Dispute froze the Job, whose settlement pays the members of the freeze, and who had joined in
+	 * time to be a party ({@link CrewService#JOINED_BY}), is kept.
 	 */
 	private List<PendingJob> pendingMilestoneJobs(UUID accountId) {
 		return this.jdbc.sql("""
@@ -473,9 +475,10 @@ class JobPersonalData implements PersonalDataParticipant, GitHubLinkParticipant 
 				WHERE EXISTS (SELECT 1 FROM job.milestone m JOIN job.crew_row r ON r.job_id = m.job_id
 				    WHERE m.job_id = j.id AND m.removed_at IS NULL AND m.funded_at IS NOT NULL AND m.state IN (:held)
 				      AND r.member_account_id = :id AND r.status = 'RELEASED' AND r.window_end IS NOT NULL
-				      AND m.funded_at <= r.window_end)
+				      AND m.funded_at <= r.window_end
+				      AND (NOT j.self_mentored OR (r.window_end >= j.frozen_at AND r.activated_at <= %s)))
 				ORDER BY j.id
-				""")
+				""".formatted(CrewService.JOINED_BY.formatted("m.state")))
 			.param("id", accountId)
 			.param("held", MilestoneState.held().stream().map(Enum::name).toList())
 			.query((rs, n) -> new PendingJob(rs.getObject("id", UUID.class), rs.getString("title")))

@@ -23,12 +23,16 @@ import vn.vibefix.identity.PersonDirectory;
 import vn.vibefix.identity.PersonDirectory.PersonCard;
 import vn.vibefix.job.CrewEmptied;
 import vn.vibefix.job.CrewMemberRemoved;
+import vn.vibefix.job.CrewLeaveHold;
+import vn.vibefix.job.JobBusy;
 import vn.vibefix.job.internal.CrewService.Row;
 import vn.vibefix.job.internal.Jobs.Job;
 import vn.vibefix.notification.Audience;
 import vn.vibefix.notification.NotificationRequest;
 import vn.vibefix.notification.Notifications;
 import vn.vibefix.notification.Recipient;
+import vn.vibefix.shared.ApiException;
+import vn.vibefix.shared.ErrorCode;
 import vn.vibefix.shared.IdGenerator;
 
 /**
@@ -72,8 +76,12 @@ class CrewDepartures {
 
 	private final IdGenerator ids;
 
+	private final List<CrewLeaveHold> holds;
+
 	CrewDepartures(JdbcClient jdbc, CrewService crews, ExternalAccessGrants externalAccess, MentorDirectory mentors,
-			PersonDirectory people, Notifications notifications, ApplicationEventPublisher events, IdGenerator ids) {
+			PersonDirectory people, Notifications notifications, ApplicationEventPublisher events, IdGenerator ids,
+			List<CrewLeaveHold> holds) {
+		this.holds = holds;
 		this.jdbc = jdbc;
 		this.crews = crews;
 		this.externalAccess = externalAccess;
@@ -88,14 +96,42 @@ class CrewDepartures {
 	 * "Rời công việc" (FR-82): under the Job row lock, first in the transaction (AD-4), the member's row is released and
 	 * everyone concerned is told.
 	 * @param note the reason, for JOB-9's Mentor alone; {@code null} for none
-	 * @throws vn.vibefix.shared.ApiException as {@link CrewService#leave}, {@code NOT_FOUND} for no such Job
+	 * @throws vn.vibefix.shared.ApiException as {@link CrewService#leave}, {@code NOT_FOUND} for no such Job;
+	 * {@code JOB_BUSY} for a member of a Self-mentored Job while an acceptance merges its Handover Commit, or after
+	 * that merge failed while the Milestone is still Submitted and the merge is not read back as unmerged
 	 */
 	@Transactional
 	void leave(UUID accountId, UUID jobId, @Nullable String note) {
 		Job job = this.crews.lockJob(jobId);
+		if (job.selfMentored() && held(job, accountId)) {
+			throw new ApiException(ErrorCode.JOB_BUSY);
+		}
 		Row row = this.crews.leave(job, accountId, note);
 		departed(job, row);
 		emptied(job);
+	}
+
+	/**
+	 * R72: the acceptance that is merging a Self-mentored Code Job's Handover Commit pays the members who are there when
+	 * M5 applies. None leaves in between, where the leave would cost them the Milestone the Customer has just accepted,
+	 * and with the last member gone would leave merged code with nobody to pay. A merge that failed may have merged all
+	 * the same, and M5 then applies at the daily read-back, so the current handover of a Milestone that is Submitted
+	 * now holds the members until then ({@link CrewLeaveHold}); once that Milestone left Submitted, by whichever
+	 * transition, nothing is held for it. Only a member is held: anyone else gets the leave's own refusal.
+	 */
+	private boolean held(Job job, UUID accountId) {
+		if (this.crews.rows(job.id()).stream().noneMatch(row -> row.active() && row.studentId().equals(accountId))) {
+			return false;
+		}
+		if (JobBusyMarkers.isBusyWith(this.jdbc, job.id(), JobBusy.Purpose.ACCEPTANCE)) {
+			return true;
+		}
+		return this.jdbc.sql("SELECT handover_id FROM job.milestone WHERE job_id = :job AND state = 'SUBMITTED'")
+			.param("job", job.id())
+			.query(UUID.class)
+			.list()
+			.stream()
+			.anyMatch(handover -> this.holds.stream().anyMatch(hold -> hold.holds(handover)));
 	}
 
 	/** What the Job's people hear of the release of {@code row}, an {@code ACTIVE} row as it was before. */
