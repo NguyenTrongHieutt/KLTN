@@ -352,9 +352,17 @@ class CrewService implements Crews {
 	 * handover a Submitted Milestone waits on was sent, and for a Milestone that is not Submitted, when a Dispute froze
 	 * the Job, if one did. {@code %s} is the Milestone's state, which a release has already left when it fixes the
 	 * parties.
+	 *
+	 * <p>
+	 * The send is {@code handover_sent_at}, not {@code submitted_at}: a Code Job's M2 applies when the runner has
+	 * copied the Handover Commit, minutes after the member sent it, and a member who signed in between is picked after
+	 * the handover. Such a signature moves the Job's version, so that M2 is refused as stale today; the limit does not
+	 * rest on that refusal. The earlier of the two times is read, so a Milestone that has only {@code submitted_at}
+	 * keeps that limit.
 	 */
 	private static final String JOINED_BY = """
-			CASE WHEN j.self_mentored THEN CASE WHEN %s = 'SUBMITTED' THEN m.submitted_at ELSE j.frozen_at END END""";
+			CASE WHEN j.self_mentored THEN CASE WHEN %s = 'SUBMITTED' THEN LEAST(m.handover_sent_at, m.submitted_at)
+			    ELSE j.frozen_at END END""";
 
 	/**
 	 * {@link #JOINED_BY} for a release on the Milestone, which was in {@code state} before it; {@code null} for no

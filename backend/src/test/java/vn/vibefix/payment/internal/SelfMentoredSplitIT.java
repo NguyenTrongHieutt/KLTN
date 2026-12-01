@@ -12,8 +12,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -33,6 +35,7 @@ import vn.vibefix.identity.GitHubLinkBlocker;
 import vn.vibefix.identity.GitHubLinkParticipant;
 import vn.vibefix.identity.internal.IdentityTestSupport;
 import vn.vibefix.identity.internal.Role;
+import vn.vibefix.job.MilestoneHandovers;
 import vn.vibefix.job.MilestoneSettlements;
 import vn.vibefix.job.MilestoneSplits;
 import vn.vibefix.job.MilestoneSplits.PercentLine;
@@ -80,6 +83,9 @@ class SelfMentoredSplitIT extends IntegrationTest {
 
 	@Autowired
 	private MilestoneSettlements settlements;
+
+	@Autowired
+	private MilestoneHandovers handovers;
 
 	@Autowired
 	private List<GitHubLinkParticipant> githubLinks;
@@ -482,6 +488,81 @@ class SelfMentoredSplitIT extends IntegrationTest {
 	}
 
 	/**
+	 * M-09 where M2 applies later than the handover was sent, as a Code Job's does once the runner has copied the
+	 * Handover Commit: a member who became active in between was picked after the handover, and is no party of its
+	 * release, though they were active before the Milestone became Submitted. The state is made by hand, through the
+	 * port and a Crew row written straight in: a real signature moves the Job's version and the copy's M2 is refused as
+	 * stale ({@code CodeHandoverIT}), and the limit must hold without that refusal.
+	 */
+	@Test
+	void aMemberWhoSignedWhileTheHandoverWasCopiedIsNoPartyOfItsRelease() throws Exception {
+		world(true);
+		Instant sent = this.clock.instant();
+		this.clock.advance(Duration.ofMinutes(2));
+		UUID an = TestPeople.student(this.jdbc, "Phạm Hoài An", true, List.of(TestPeople.REACT), "React",
+				LocalDate.parse("2026-09-30"));
+		member(an, Duration.ofMinutes(1));
+
+		this.handovers.submit(this.job, this.milestone, this.vy, 5, UUID.randomUUID(), null, sent);
+
+		assertThat(time("handover_sent_at")).as("the send").isEqualTo(sent.truncatedTo(ChronoUnit.MICROS));
+		assertThat(time("submitted_at")).as("M2's own time, after the copy")
+			.isEqualTo(this.clock.instant().truncatedTo(ChronoUnit.MICROS));
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew/me").with(as(this.vy))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.partyMilestones.length()").value(1));
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew/me").with(as(an))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.partyMilestones.length()").value(0));
+
+		this.settlements.settle(this.job, this.milestone, PRICE, 0);
+
+		UUID split = this.jdbc.sql("SELECT id FROM job.milestone_split WHERE milestone_id = :id").param("id", this.milestone)
+			.query(UUID.class).single();
+		assertThat(parties(split)).as("Minh and Vy, the members when Vy sent the handover")
+			.containsExactly(this.minh, this.vy);
+	}
+
+	/** M-09: a member who was active before the handover was sent is a party, however long after it M2 applied. */
+	@Test
+	void aMemberWhoSignedBeforeTheHandoverWasSentIsAPartyAfterItsCopy() throws Exception {
+		world(true);
+		UUID an = TestPeople.student(this.jdbc, "Phạm Hoài An", true, List.of(TestPeople.REACT), "React",
+				LocalDate.parse("2026-09-30"));
+		member(an, Duration.ZERO);
+		this.clock.advance(Duration.ofMinutes(1));
+		Instant sent = this.clock.instant();
+		this.clock.advance(Duration.ofMinutes(2));
+
+		this.handovers.submit(this.job, this.milestone, this.vy, 5, UUID.randomUUID(), null, sent);
+		this.settlements.settle(this.job, this.milestone, PRICE, 0);
+
+		UUID split = this.jdbc.sql("SELECT id FROM job.milestone_split WHERE milestone_id = :id").param("id", this.milestone)
+			.query(UUID.class).single();
+		assertThat(parties(split)).containsExactly(this.minh, this.vy, an);
+	}
+
+	/** A send time ahead of the clock is now: the limit is never later than the handover itself. */
+	@Test
+	void theSendTimeIsNeverAfterTheHandover() throws Exception {
+		world(true);
+		this.handovers.submit(this.job, this.milestone, this.vy, 5, UUID.randomUUID(), null,
+				this.clock.instant().plus(Duration.ofMinutes(5)));
+
+		assertThat(time("handover_sent_at")).isEqualTo(this.clock.instant().truncatedTo(ChronoUnit.MICROS));
+		assertThat(time("handover_sent_at")).isEqualTo(time("submitted_at"));
+	}
+
+	/** A handover with no send time of its own, as an Assessment Job's, was sent when M2 applied. */
+	@Test
+	void aHandoverWithNoSendTimeWasSentWhenItWasRecorded() throws Exception {
+		world(true);
+		this.clock.advance(Duration.ofMinutes(3));
+		this.handovers.submit(this.job, this.milestone, this.vy, 5, UUID.randomUUID());
+
+		assertThat(time("handover_sent_at")).isEqualTo(this.clock.instant().truncatedTo(ChronoUnit.MICROS));
+		assertThat(time("handover_sent_at")).isEqualTo(time("submitted_at"));
+	}
+
+	/**
 	 * M-09 at a Dispute's settlement (AD-31): on a Milestone that is not Submitted, a member picked after the Dispute
 	 * froze the Job is no party; with nobody else, nothing can be released, and the check before the decision says so.
 	 */
@@ -658,6 +739,12 @@ class SelfMentoredSplitIT extends IntegrationTest {
 		awaitListeners();
 		return this.jdbc.sql("SELECT id FROM job.milestone_split WHERE milestone_id = :id").param("id", this.milestone)
 			.query(UUID.class).single();
+	}
+
+	/** A time of the Milestone, as the database keeps it. */
+	private Instant time(String column) {
+		return this.jdbc.sql("SELECT " + column + " FROM job.milestone WHERE id = :id").param("id", this.milestone)
+			.query((rs, n) -> rs.getTimestamp(1).toInstant()).single();
 	}
 
 	/** The split's parties in their fixed order. */

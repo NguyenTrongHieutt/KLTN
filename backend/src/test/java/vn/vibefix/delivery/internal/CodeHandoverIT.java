@@ -1463,6 +1463,15 @@ class CodeHandoverIT extends IntegrationTest {
 		assertThat(milestoneState()).isEqualTo("SUBMITTED");
 		assertThat(daysLate(submission)).isZero();
 		assertThat(firstDaysLate()).isZero();
+		// AD-29, the money check's M-09: the Milestone keeps the send, which a Self-mentored Job reads as the latest time
+		// a member may have joined to be a split party, apart from the time M2 applied.
+		assertThat(milestoneTime("handover_sent_at")).isEqualTo(Instant.parse("2026-01-05T16:58:00Z"));
+		assertThat(milestoneTime("submitted_at")).as("M2 applied after the copy").isAfter(Instant.parse("2026-01-05T17:00:00Z"));
+	}
+
+	private Instant milestoneTime(String column) {
+		return this.jdbc.sql("SELECT " + column + " FROM job.milestone WHERE id = :id").param("id", this.milestone)
+			.query((rs, n) -> rs.getTimestamp(1).toInstant()).single();
 	}
 
 	/** FR-87: the Job's own copy of {@code REWORK_DAYS} decides, never today's setting (AD-7). */
