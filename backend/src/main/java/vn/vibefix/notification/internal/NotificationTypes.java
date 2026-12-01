@@ -973,11 +973,13 @@ class NotificationTypes implements NotificationCatalog {
 			Set.of(Audience.MENTOR, Audience.CREW_EVER_ACTIVE), Channel.IN_APP_AND_EMAIL, EmailClass.TRANSACTIONAL, "check",
 			Set.of("job"));
 
-	/** FR-54: the decision was carried out; the Job unfroze. */
+	/**
+	 * FR-54: the decision was carried out; the Job unfroze. A normal Job tells both sides and everyone who was ever on
+	 * the Crew; a Self-mentored Job tells the Customer and the Dispute's Crew side.
+	 */
 	static final NotificationType DISPUTE_DISPUTE_DECIDED = new NotificationType("dispute.dispute_decided",
-			Set.of(Audience.CUSTOMER, Audience.MENTOR, Audience.CREW_EVER_ACTIVE), Channel.IN_APP_AND_EMAIL,
-			EmailClass.TRANSACTIONAL, "check",
-			Set.of("job"));
+			Set.of(Audience.CUSTOMER, Audience.MENTOR, Audience.CREW_EVER_ACTIVE, Audience.DISPUTE_SIDE),
+			Channel.IN_APP_AND_EMAIL, EmailClass.TRANSACTIONAL, "check", Set.of("job"));
 
 	/** A cancellation proposal waits for the other side (FR-40): until confirmed or withdrawn. */
 	static final TodoType JOB_ANSWER_CANCELLATION = new TodoType("job.answer_cancellation",

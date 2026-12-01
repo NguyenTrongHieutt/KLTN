@@ -45,7 +45,7 @@ class M8Settle implements JobLifecycle.Step {
 		}
 		// AD-29, AD-31: a release needs a split party, checked before any write; a Self-mentored Job may have none.
 		if (((Number) applying.input(RELEASE)).longValue() > 0) {
-			this.splits.requireParty(applying.job(), applying.milestoneId(), applying.now());
+			this.splits.requireParty(applying.job(), applying.milestoneId(), applying.from(), applying.now());
 		}
 	}
 
@@ -64,7 +64,7 @@ class M8Settle implements JobLifecycle.Step {
 		if (((Number) applying.input(RELEASE)).longValue() > 0) {
 			UUID jobId = applying.job().id();
 			this.splits.createAtRelease(applying.job(), applying.milestoneId(), this.numbers.number(jobId, applying.milestoneId()),
-					applying.now());
+					applying.from(), applying.now());
 		}
 	}
 

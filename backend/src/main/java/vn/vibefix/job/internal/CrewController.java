@@ -70,7 +70,8 @@ class CrewController {
 	 * @param canLeave an {@code ACTIVE} member of a Job in Agreement, Starting or Active
 	 * @param codeJob a Code Job: leaving ends write access to its Working Repository
 	 * @param partyMilestones the numbers N-28 names for an {@code ACTIVE} member: the Held Milestones and those with a
-	 * split not {@code FINAL} where they are a party (R9); empty for a former member
+	 * split not {@code FINAL} where they are a party (R9), without a Held Milestone of a Self-mentored Job that they
+	 * joined too late to be a party of (the money check's M-09); empty for a former member
 	 * @param selfMentored the Customer mentors the Job (FR-85): the Leave dialog says the Customer reads the reason and
 	 * is told the member's name (B-16, AD-47 exception 12 c)
 	 */

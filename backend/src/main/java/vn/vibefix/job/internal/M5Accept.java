@@ -96,7 +96,7 @@ class M5Accept implements JobLifecycle.Step {
 		}
 		// AD-29: a release needs a split party. A handover's member is always one, so this never fires; it is a guard
 		// here, before every write of the transition, and never a refusal after one.
-		this.splits.requireParty(applying.job(), applying.milestoneId(), applying.now());
+		this.splits.requireParty(applying.job(), applying.milestoneId(), applying.from(), applying.now());
 	}
 
 	@Override
@@ -115,7 +115,7 @@ class M5Accept implements JobLifecycle.Step {
 		Job job = applying.job();
 		boolean auto = applying.trigger() == Trigger.AUTO;
 		this.splits.createAtRelease(job, applying.milestoneId(), this.numbers.number(job.id(), applying.milestoneId()),
-				applying.now());
+				applying.from(), applying.now());
 		// A Self-mentored Job's open cancellation asked the members about this Milestone while it was held.
 		this.moot.heldChanged(job);
 		if (auto) {

@@ -406,6 +406,53 @@ class SelfMentoredDisputeIT extends IntegrationTest {
 			.andExpect(jsonPath("$.open.statements").isEmpty());
 	}
 
+	/**
+	 * FR-54, AD-47 exception 7 (confirmed by the author on 2026-12-01): the decision is told to the Customer and to the
+	 * Crew side fixed at the opening, and to nobody else who is or was on the Crew. A member picked after the Dispute
+	 * froze the Job is no party of the release it decides (the money check's M-09).
+	 */
+	@Test
+	void theDecisionIsToldToTheCustomerAndTheCrewSideAndToNobodyElseOfTheCrew() throws Exception {
+		Administrator ha = AdministratorTestSupport.create(this.context, "ha.phuong@vibefix.test", "Hà Phương");
+		// An was a member and left before the Dispute: on no side while members count.
+		UUID an = joined();
+		released(an);
+		this.clock.advance(Duration.ofMinutes(1));
+		open(this.vy).andExpect(status().isCreated());
+		UUID dispute = dispute();
+		assertThat(side(dispute)).containsExactlyInAnyOrder(this.vy, this.minh);
+		state(this.lan).andExpect(status().isOk());
+		this.clock.advance(Duration.ofMinutes(1));
+		// Since the opening Bình joined and Minh left: Bình is a member and on no side, Minh is on the side and gone.
+		UUID binh = joined();
+		released(this.minh);
+		RequestPostProcessor admin = IdentityTestSupport.signedIn(this.sessions, ha.accountId(), Role.ADMINISTRATOR,
+				this.clock.instant());
+		this.mvc.perform(post("/api/v1/admin/disputes/" + dispute + "/take").with(admin).with(csrf()))
+			.andExpect(status().isOk());
+
+		this.mvc.perform(post("/api/v1/admin/disputes/" + dispute + "/decision").with(admin).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"releaseVnd\":" + HeldCrewJob.PRICE + ",\"refundVnd\":0,\"nextState\":\"CANCEL\","
+					+ "\"reasoning\":\"Nhóm đã làm xong giai đoạn\",\"stepUpCode\":\""
+					+ AdministratorTestSupport.code(ha, this.clock.instant()) + "\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("DECIDED"))
+			.andExpect(jsonPath("$.execution.status").value("DONE"));
+
+		assertThat(notices("dispute.dispute_decided", this.lan)).isOne();
+		assertThat(notices("dispute.dispute_decided", this.vy)).as("on the side").isOne();
+		assertThat(notices("dispute.dispute_decided", this.minh)).as("on the side, though gone").isOne();
+		assertThat(notices("dispute.dispute_decided", binh)).as("joined after the opening, on no side").isZero();
+		assertThat(notices("dispute.dispute_decided", an)).as("left before the opening, on no side").isZero();
+		assertThat(this.jdbc.sql("""
+				SELECT p.party_account_id FROM job.milestone_split_party p JOIN job.milestone_split s ON s.id = p.split_id
+				WHERE s.job_id = :job
+				""").param("job", this.job).query(UUID.class).list())
+			.as("those active since the funding and before the freeze; not Bình")
+			.containsExactlyInAnyOrder(this.vy, this.minh, an);
+	}
+
 	private void selfMentored(UUID jobId) {
 		this.jdbc.sql("""
 				UPDATE job.job SET self_mentored = TRUE, self_mentored_notice_version = '1.0',
@@ -413,7 +460,7 @@ class SelfMentoredDisputeIT extends IntegrationTest {
 				""").param("id", jobId).update();
 	}
 
-	/** A third member who signed after the Dispute opened. */
+	/** One more member, who signs now. */
 	private UUID joined() {
 		UUID an = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
 		this.jdbc.sql("""

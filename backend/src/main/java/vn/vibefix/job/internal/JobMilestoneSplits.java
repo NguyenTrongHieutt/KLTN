@@ -52,6 +52,13 @@ import vn.vibefix.timers.Deadlines;
  * drafter and never as a party, so the Customer's payment never flows back. With one party it is final at once as
  * {@code SOLE_MEMBER}; with none, the release was refused by {@link #requireParty} before any write. The party at
  * position 0 receives the rounding remainder in every Job.
+ *
+ * <p>
+ * In a Self-mentored Job a member who joined after the work was handed over is no party of that release (the money
+ * check's M-09, decided by the author on 2026-12-01): the Customer picks the Crew, picks when to accept and drafts the
+ * split, so a late pick must not open a way for the payment to come back. The limit is
+ * {@link CrewService#joinedBy}, read by the release's guard, by the party fixing and by {@code dispute}'s check alike.
+ * A handover that is returned or sent back for a revision and handed over again moves the limit to the new handover.
  */
 @Component
 class JobMilestoneSplits implements MilestoneSplits {
@@ -126,11 +133,13 @@ class JobMilestoneSplits implements MilestoneSplits {
 	 * holds. With one party it is {@code FINAL} with a System-authored version at 100% ({@code MENTOR_ONLY}, or
 	 * {@code SOLE_MEMBER} in a Self-mentored Job), and {@link MilestoneSplitFinalized} is published in the same apply;
 	 * otherwise it waits in {@code AWAITING_DRAFT}.
+	 * @param from the Milestone's state before the release, which decides how late a member of a Self-mentored Job
+	 * may have joined ({@link CrewService#joinedBy})
 	 * @throws IllegalStateException with no party: the release's guard, {@link #requireParty}, was not run
 	 */
-	void createAtRelease(Job job, UUID milestoneId, int number, Instant release) {
+	void createAtRelease(Job job, UUID milestoneId, int number, String from, Instant release) {
 		Instant funded = fundedAt(milestoneId);
-		List<Party> parties = partiesOf(job, funded, release);
+		List<Party> parties = partiesOf(job, funded, release, this.crews.joinedBy(milestoneId, from));
 		if (parties.isEmpty()) {
 			throw new IllegalStateException("A release with no split party was not refused: " + milestoneId);
 		}
@@ -203,10 +212,11 @@ class JobMilestoneSplits implements MilestoneSplits {
 	 * The parties a release at {@code release} fixes, from {@link CrewService#wouldBeParties}, the one definition
 	 * (AD-33). A normal Job: the Mentor at position 0, then each overlapping Crew row in creation order. A Self-mentored
 	 * Job: the overlapping Crew rows only, by their commitment signature ({@code activated_at}) and then the Crew row's
-	 * ID, so position 0 is the member who signed first (R58).
+	 * ID, so position 0 is the member who signed first (R58), and none who joined after {@code joinedBy} (M-09).
 	 */
-	private List<Party> partiesOf(Job job, Instant funded, Instant release) {
-		List<CrewService.ActiveSpan> spans = new ArrayList<>(this.crews.wouldBeParties(job.id(), funded, release));
+	private List<Party> partiesOf(Job job, Instant funded, Instant release, @Nullable Instant joinedBy) {
+		List<CrewService.ActiveSpan> spans = new ArrayList<>(
+				this.crews.wouldBeParties(job.id(), funded, release, joinedBy));
 		List<Party> parties = new ArrayList<>();
 		if (job.selfMentored()) {
 			// The lower Crew row ID as the database orders UUIDs, by their bytes: the text form sorts that way, and
@@ -236,11 +246,15 @@ class JobMilestoneSplits implements MilestoneSplits {
 	/**
 	 * The guard of a release (M5, and M8 with a release above 0), before any write (AD-4, AD-29, AD-31): a Self-mentored
 	 * Job's Milestone that no Crew member was active on since it was funded has no split party, and the Customer is
-	 * never one, so nothing can be released on it. A normal Job always has its Mentor.
+	 * never one, so nothing can be released on it. A member who joined after the handover was sent, or after a Dispute
+	 * froze the Job, is none either (M-09). A normal Job always has its Mentor.
+	 * @param from the Milestone's state before the release
 	 * @throws ApiException {@code GUARD_FAILED NO_SPLIT_PARTY}
 	 */
-	void requireParty(Job job, UUID milestoneId, Instant at) {
-		if (job.selfMentored() && this.crews.wouldBeParties(job.id(), fundedAt(milestoneId), at).isEmpty()) {
+	void requireParty(Job job, UUID milestoneId, String from, Instant at) {
+		if (job.selfMentored() && this.crews
+			.wouldBeParties(job.id(), fundedAt(milestoneId), at, this.crews.joinedBy(milestoneId, from))
+			.isEmpty()) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.NO_SPLIT_PARTY);
 		}
 	}
@@ -249,16 +263,20 @@ class JobMilestoneSplits implements MilestoneSplits {
 	@Transactional(readOnly = true)
 	public boolean hasWouldBeSplitParty(UUID milestoneId) {
 		// A normal Job's Mentor is always a party; a Milestone not funded yet has nothing to release.
-		Map.Entry<UUID, Timestamp> mode = this.jdbc.sql("""
-				SELECT j.id, m.funded_at FROM job.milestone m JOIN job.job j ON j.id = m.job_id
+		record Held(UUID jobId, Instant funded, String state) {
+		}
+		Held held = this.jdbc.sql("""
+				SELECT j.id, m.funded_at, m.state FROM job.milestone m JOIN job.job j ON j.id = m.job_id
 				WHERE m.id = :id AND j.self_mentored AND m.funded_at IS NOT NULL
 				""")
 			.param("id", milestoneId)
-			.query((rs, n) -> Map.entry(rs.getObject("id", UUID.class), rs.getTimestamp("funded_at")))
+			.query((rs, n) -> new Held(rs.getObject("id", UUID.class), rs.getTimestamp("funded_at").toInstant(),
+					rs.getString("state")))
 			.optional()
 			.orElse(null);
-		return mode == null
-				|| !this.crews.wouldBeParties(mode.getKey(), mode.getValue().toInstant(), this.clock.instant()).isEmpty();
+		return held == null || !this.crews
+			.wouldBeParties(held.jobId(), held.funded(), this.clock.instant(), this.crews.joinedBy(milestoneId, held.state()))
+			.isEmpty();
 	}
 
 	@Override
