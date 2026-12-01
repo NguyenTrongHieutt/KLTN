@@ -251,10 +251,11 @@ public interface MilestoneSplits {
 
 	/**
 	 * Whether a release of the Held Milestone would have a split party (AD-29, AD-31, AD-33): always in a normal Job,
-	 * whose Mentor is one; in a Self-mentored Job only when a Crew member was active at some time since the Milestone
-	 * was funded, and joined no later than the handover a Submitted Milestone waits on, or than the Dispute that froze
-	 * the Job where the Milestone is not Submitted (the money check's M-09). {@code dispute}'s decision reads it before
-	 * it records a release, because a recorded decision is final.
+	 * whose Mentor is one; in a Self-mentored Job only when a Crew member has a part of it (R72): one who is active and
+	 * unlocked now, or was when a Dispute froze the Job, and who joined no later than the handover a Submitted
+	 * Milestone waits on, or than that Dispute where the Milestone is not Submitted (the money check's M-09).
+	 * {@code dispute}'s decision reads it before it records a release, because a recorded decision is final, and
+	 * {@code delivery} before it requests a Code Job's acceptance merge, because a merge is not taken back.
 	 */
 	boolean hasWouldBeSplitParty(UUID milestoneId);
 

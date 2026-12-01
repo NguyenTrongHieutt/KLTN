@@ -51,28 +51,22 @@ function RecruitLink({ jobId }: { jobId: string }) {
 /**
  * The no-member banner of a Self-mentored Job (FR-85, FR-40, R49, UX-DR124): only a member hands over, so the Mentor's
  * "continue alone" does not apply. It reads the cancellation's own answer to know what to say and offer:
- * with no Held Milestone, recruit; with a Held Milestone nobody worked on since it was funded, recruit or cancel it
- * alone with the full refund; with one a member worked on, why it cannot be cancelled alone, and recruit or open a
- * Dispute. A Job still Starting adds that the Starting stall is the way out, and once that stall passed the banner
- * points to JOB-1's "Hủy công việc", which cancels alone whoever worked (B-07). It offers nothing the page would
- * refuse: no cancellation at once while a proposal is open or a Dispute freezes the Job, and no second Dispute. While
- * the answer loads it says only to recruit, which holds in every case. The sentence alone is the live region.
+ * with no Held Milestone, recruit; with a Held Milestone, recruit or cancel it alone with the full refund, since a
+ * member who left before it was accepted has no part of it (R72). Once the Starting stall passed the banner points to
+ * JOB-1's "Hủy công việc", which cancels alone (B-07). It offers nothing the page would refuse: no cancellation at
+ * once while a proposal is open or a Dispute freezes the Job. While the answer loads it says only to recruit, which
+ * holds in every case. The sentence alone is the live region.
  */
 function NoMemberBanner({ jobId }: { jobId: string }) {
   const cancellation = useCancellation(jobId).data
   const [asking, setAsking] = useState(false)
   const stallPassed = cancellation?.canCancelAlone === true
   const alone = !stallPassed && cancellation?.noMember === 'ALONE' && cancellation.canPropose
-  const crewWasActive = !stallPassed && cancellation?.noMember === 'CREW_WAS_ACTIVE' && !cancellation.frozen
   const text: MessageKey = stallPassed
     ? 'screen.crew.noCrew.selfMentorStallPassed'
     : alone
       ? 'screen.crew.noCrew.selfMentorAlone'
-      : crewWasActive
-        ? cancellation.state === 'STARTING'
-          ? 'screen.crew.noCrew.selfMentorStarting'
-          : 'screen.crew.noCrew.selfMentorCrewWasActive'
-        : 'screen.crew.noCrew.selfMentor'
+      : 'screen.crew.noCrew.selfMentor'
   return (
     <div className={banner}>
       <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
@@ -89,11 +83,6 @@ function NoMemberBanner({ jobId }: { jobId: string }) {
         <Button type="button" variant="destructive" size="compact" onClick={() => setAsking(true)}>
           {t('screen.crew.noCrew.cancelHeld')}
         </Button>
-      )}
-      {crewWasActive && (
-        <Link to={`/cong-viec/${jobId}#tranh-chap`} className={compact}>
-          {t('screen.cancellation.openDispute')}
-        </Link>
       )}
       {asking && cancellation && <CancelHeldDialog cancellation={cancellation} onClose={() => setAsking(false)} />}
     </div>

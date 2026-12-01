@@ -223,7 +223,8 @@ class ChangeRequests {
 	 * A proposal; the Mentor's carries its impact.
 	 * @throws ApiException {@code STALE STATE_CHANGED}; {@code GUARD_FAILED NO_CONFIRMED_AGREEMENT} or
 	 * {@code HELD_PRICE_CHANGE}; {@code CONFLICT CHANGE_REQUEST_OPEN}; {@code VALIDATION MILESTONE_FINAL};
-	 * {@code VALIDATION AGREEMENT_INCOMPLETE} with the FR-16 {@code problems}; {@code VALIDATION}
+	 * {@code VALIDATION AGREEMENT_INCOMPLETE} with the FR-16 {@code problems}; {@code VALIDATION};
+	 * {@code CONFLICT JOB_FROZEN} in a Self-mentored Job a Dispute freezes, for all but later dates alone (R72)
 	 */
 	@Transactional
 	ChangeRequest propose(UUID jobId, UUID account, Party party, long version, @Nullable String description,
@@ -272,6 +273,12 @@ class ChangeRequests {
 		// confirmation to agree (AD-47 exception 3, R19, R57).
 		boolean datesAlone = job.selfMentored() && laterDatesThatShortenNothing(live.values(), current, items, changes);
 		boolean asks = job.selfMentored() && !datesAlone && !this.crews.countedActive(jobId).isEmpty();
+		// R72: while a Dispute freezes the Job the parties of its Held Milestone are those of the freeze, who may have
+		// left since and are not the members this request would ask; with none who counts it would apply at once. So only
+		// later dates that shorten nobody's time are proposed meanwhile.
+		if (job.selfMentored() && !datesAlone && job.frozenAt() != null) {
+			throw new ApiException(ErrorCode.CONFLICT, JobReason.JOB_FROZEN);
+		}
 		Instant answerBy = asks ? now.plus(Duration.ofDays(answerDays(jobId))) : null;
 		this.jdbc.sql("""
 				INSERT INTO job.change_request (id, job_id, proposer, proposer_account_id, description, impact, items, changes,
@@ -360,11 +367,9 @@ class ChangeRequests {
 	/**
 	 * A Self-mentored Job's proposal (AD-47 exception 3, R19, R56, R57): later due dates that shorten nobody's time take
 	 * effect at once; any other change asks every member who counts now, who answer through {@link #answer} by the
-	 * request's {@code answerBy}. With no member who counts, Story 25.4's rule for a cancellation holds here too (R49):
-	 * the change takes effect at once where nobody else has a claim, and is refused where a Held Milestone has a
-	 * would-be split party who left.
-	 * @throws ApiException {@code GUARD_FAILED NO_MEMBER_TO_ASK}, which rolls the proposal back; for a change applied
-	 * at once, what {@link #applyAgreed} refuses
+	 * request's {@code answerBy}. With no member who counts, the rule for a cancellation holds here too (R49, R72):
+	 * the change takes effect at once, since a member who left has no part of a Held Milestone.
+	 * @throws ApiException for a change applied at once, what {@link #applyAgreed} refuses
 	 */
 	private ChangeRequest proposedByTheCustomerWhoMentors(Job job, ChangeRequest request) {
 		if (request.datesMovedAlone()) {
@@ -376,9 +381,6 @@ class ChangeRequests {
 			.toList();
 		Instant answerBy = request.answerBy();
 		if (members.isEmpty() || answerBy == null) {
-			if (formerMemberHasAClaim(job.id())) {
-				throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.NO_MEMBER_TO_ASK);
-			}
 			return applyAgreed(job, request);
 		}
 		this.deadlines.schedule(new DeadlineRequest(ChangeRequestAnswer.KEY, request.id(), request.id().toString(), job.id(),
@@ -586,19 +588,6 @@ class ChangeRequests {
 			this.deadlines.schedule(new DeadlineRequest(ChangeRequestAnswer.KEY, request.id(),
 					request.id() + ":agreed:" + memberId, jobId, this.clock.instant()));
 		}
-	}
-
-	/**
-	 * Whether a Held Milestone of the Job has a would-be split party (AD-33's one definition), asked where no member
-	 * counts now: someone who was active since its funding and left, whose share a change could cut unasked.
-	 */
-	private boolean formerMemberHasAClaim(UUID jobId) {
-		// A Held Milestone always records when it was funded (the table's milestone_funded_check).
-		Instant funded = this.jdbc.sql("""
-				SELECT min(funded_at) FROM job.milestone WHERE job_id = :job AND removed_at IS NULL
-				    AND state IN ('FUNDED', 'REVISION_REQUESTED', 'SUBMITTED')
-				""").param("job", jobId).query(Timestamp.class).optional().map(Timestamp::toInstant).orElse(null);
-		return funded != null && !this.crews.wouldBeParties(jobId, funded, this.clock.instant()).isEmpty();
 	}
 
 	/** The Job's own period for a cancellation's confirmation, which the members' answer to a request shares (R57). */

@@ -48,7 +48,8 @@ import vn.vibefix.timers.Deadlines;
  *
  * <p>
  * A Self-mentored Job's split has no Mentor party (AD-29, AD-47, Story 25.6): its parties are the overlapping Crew rows
- * only, in the order of their commitment signatures, and the Customer, who is the Mentor there, is recorded as its
+ * only, none who left before the release or before its parties were fixed (R72), in the order of their commitment
+ * signatures, and the Customer, who is the Mentor there, is recorded as its
  * drafter and never as a party, so the Customer's payment never flows back. With one party it is final at once as
  * {@code SOLE_MEMBER}; with none, the release was refused by {@link #requireParty} before any write. The party at
  * position 0 receives the rounding remainder in every Job.
@@ -209,14 +210,15 @@ class JobMilestoneSplits implements MilestoneSplits {
 	}
 
 	/**
-	 * The parties a release at {@code release} fixes, from {@link CrewService#wouldBeParties}, the one definition
+	 * The parties a release at {@code release} fixes, from {@link CrewService#partiesOfARelease}, the one definition
 	 * (AD-33). A normal Job: the Mentor at position 0, then each overlapping Crew row in creation order. A Self-mentored
-	 * Job: the overlapping Crew rows only, by their commitment signature ({@code activated_at}) and then the Crew row's
-	 * ID, so position 0 is the member who signed first (R58), and none who joined after {@code joinedBy} (M-09).
+	 * Job: the Crew rows that definition keeps, none who left before the release (R72) and none who joined after
+	 * {@code joinedBy} (M-09), by their commitment signature ({@code activated_at}) and then the Crew row's ID, so
+	 * position 0 is the member who signed first (R58).
 	 */
 	private List<Party> partiesOf(Job job, Instant funded, Instant release, @Nullable Instant joinedBy) {
-		List<CrewService.ActiveSpan> spans = new ArrayList<>(
-				this.crews.wouldBeParties(job.id(), funded, release, joinedBy));
+		List<CrewService.ActiveSpan> spans = new ArrayList<>(this.crews.partiesOfARelease(job.selfMentored(), job.id(), funded,
+				release, joinedBy, job.frozenAt()));
 		List<Party> parties = new ArrayList<>();
 		if (job.selfMentored()) {
 			// The lower Crew row ID as the database orders UUIDs, by their bytes: the text form sorts that way, and
@@ -245,15 +247,15 @@ class JobMilestoneSplits implements MilestoneSplits {
 
 	/**
 	 * The guard of a release (M5, and M8 with a release above 0), before any write (AD-4, AD-29, AD-31): a Self-mentored
-	 * Job's Milestone that no Crew member was active on since it was funded has no split party, and the Customer is
-	 * never one, so nothing can be released on it. A member who joined after the handover was sent, or after a Dispute
-	 * froze the Job, is none either (M-09). A normal Job always has its Mentor.
+	 * Job's Milestone with no member left who worked on it has no split party, and the Customer is never one, so nothing
+	 * can be released on it. A member who left before the release is none (R72), nor is one who joined after the
+	 * handover was sent or after a Dispute froze the Job (M-09). A normal Job always has its Mentor.
 	 * @param from the Milestone's state before the release
 	 * @throws ApiException {@code GUARD_FAILED NO_SPLIT_PARTY}
 	 */
 	void requireParty(Job job, UUID milestoneId, String from, Instant at) {
 		if (job.selfMentored() && this.crews
-			.wouldBeParties(job.id(), fundedAt(milestoneId), at, this.crews.joinedBy(milestoneId, from))
+			.partiesOfARelease(true, job.id(), fundedAt(milestoneId), at, this.crews.joinedBy(milestoneId, from), job.frozenAt())
 			.isEmpty()) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.NO_SPLIT_PARTY);
 		}
@@ -263,19 +265,20 @@ class JobMilestoneSplits implements MilestoneSplits {
 	@Transactional(readOnly = true)
 	public boolean hasWouldBeSplitParty(UUID milestoneId) {
 		// A normal Job's Mentor is always a party; a Milestone not funded yet has nothing to release.
-		record Held(UUID jobId, Instant funded, String state) {
+		record Held(UUID jobId, Instant funded, String state, @Nullable Instant frozen) {
 		}
 		Held held = this.jdbc.sql("""
-				SELECT j.id, m.funded_at, m.state FROM job.milestone m JOIN job.job j ON j.id = m.job_id
+				SELECT j.id, m.funded_at, m.state, j.frozen_at FROM job.milestone m JOIN job.job j ON j.id = m.job_id
 				WHERE m.id = :id AND j.self_mentored AND m.funded_at IS NOT NULL
 				""")
 			.param("id", milestoneId)
 			.query((rs, n) -> new Held(rs.getObject("id", UUID.class), rs.getTimestamp("funded_at").toInstant(),
-					rs.getString("state")))
+					rs.getString("state"), Optional.ofNullable(rs.getTimestamp("frozen_at")).map(Timestamp::toInstant).orElse(null)))
 			.optional()
 			.orElse(null);
 		return held == null || !this.crews
-			.wouldBeParties(held.jobId(), held.funded(), this.clock.instant(), this.crews.joinedBy(milestoneId, held.state()))
+			.partiesOfARelease(true, held.jobId(), held.funded(), this.clock.instant(),
+					this.crews.joinedBy(milestoneId, held.state()), held.frozen())
 			.isEmpty();
 	}
 

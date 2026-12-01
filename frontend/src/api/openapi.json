@@ -10169,7 +10169,7 @@
           },
           "noMember" : {
             "type" : "string",
-            "enum" : [ "ALONE", "CREW_WAS_ACTIVE" ]
+            "enum" : [ "ALONE" ]
           },
           "proposal" : {
             "$ref" : "#/components/schemas/CancellationProposalView"
@@ -11534,6 +11534,13 @@
           "codeJob" : {
             "type" : "boolean"
           },
+          "forfeitMilestones" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
           "former" : {
             "type" : "boolean"
           },
@@ -11565,7 +11572,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "canLeave", "codeJob", "former", "jobId", "mentorName", "partyMilestones", "productName", "selfMentored", "state", "title" ]
+        "required" : [ "canLeave", "codeJob", "forfeitMilestones", "former", "jobId", "mentorName", "partyMilestones", "productName", "selfMentored", "state", "title" ]
       },
       "CrewMemberView" : {
         "type" : "object",

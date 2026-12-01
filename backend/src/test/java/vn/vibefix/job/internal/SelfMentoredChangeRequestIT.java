@@ -517,19 +517,23 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 				+ "' AND version_no = 2")).isEqualTo(1_200_000);
 	}
 
-	/** R49's rule for a change: members who left keep a claim on the Held Milestone, so nothing but a later date applies. */
+	/**
+	 * R72: members who left before the Held Milestone was accepted have no part of it, so with nobody left to ask the
+	 * Customer's change takes effect at once, as where nobody ever joined.
+	 */
 	@Test
-	void withNoMemberToAskAndAHeldClaimOnlyALaterDateIsPossible() throws Exception {
+	void withEveryMemberGoneTheCustomerChangesAlone() throws Exception {
 		for (UUID member : List.of(this.vy, this.minh)) {
 			leave(member);
 		}
 		awaitListeners();
 
-		propose(scope()).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.reason").value("NO_MEMBER_TO_ASK"));
-		assertThat(count("SELECT count(*) FROM job.change_request WHERE job_id = '" + this.job + "'")).isZero();
+		propose(scope()).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.open").doesNotExist())
+			.andExpect(jsonPath("$.history[0].status").value("APPLIED"));
+		assertThat(text("SELECT content ->> 'scope' FROM job.confirmed_agreement WHERE job_id = '" + this.job
+				+ "' AND version_no = 2")).isEqualTo("Đánh giá và sửa lỗi");
 		assertThat(count("SELECT count(*) FROM job.proposal_answer")).isZero();
-
-		propose(dueDate(LATER)).andExpect(status().isCreated()).andExpect(jsonPath("$.history[0].status").value("APPLIED"));
 	}
 
 	/** Nobody ever joined: no one else has a claim, so the Customer's change takes effect at once. */
@@ -544,6 +548,21 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 				+ "' AND version_no = 2")).isEqualTo("Đánh giá và sửa lỗi");
 		assertThat(count("SELECT count(*) FROM job.proposal_answer")).isZero();
 		assertThat(count("SELECT count(*) FROM timers.deadline WHERE kind = 'job.change_request_answer'")).isZero();
+	}
+
+	/**
+	 * R72: while a Dispute freezes the Job the parties of its Held Milestone are those of the freeze, so no change but
+	 * later dates alone is proposed, with members or with none.
+	 */
+	@Test
+	void underADisputesFreezeNoOtherChangeIsProposed() throws Exception {
+		this.jdbc.sql("UPDATE job.job SET frozen_at = now() WHERE id = :job").param("job", this.job).update();
+
+		propose(scope()).andExpect(status().isConflict()).andExpect(jsonPath("$.reason").value("JOB_FROZEN"));
+
+		this.jdbc.sql("DELETE FROM job.crew_row WHERE job_id = :job").param("job", this.job).update();
+		propose(scope()).andExpect(status().isConflict()).andExpect(jsonPath("$.reason").value("JOB_FROZEN"));
+		assertThat(count("SELECT count(*) FROM job.change_request")).isZero();
 	}
 
 	@Test

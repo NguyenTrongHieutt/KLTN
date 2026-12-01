@@ -63,9 +63,10 @@ class CrewCommitments {
 	/**
 	 * The version of N-35, the commitment's part for a Self-mentored Job (FR-85, R68): the member works under the
 	 * Customer, who reads their application and may contact them in the Crew Chat, and an Administrator deciding a
-	 * Dispute may read that chat. Its legal wording waits for OQ5.
+	 * Dispute may read that chat. Version 1.1 (2026-12-01, R72) adds that a member who leaves before a Milestone is
+	 * accepted has no part of its money. Its legal wording waits for OQ5.
 	 */
-	static final String SELF_MENTORED_NOTICE_VERSION = "1.0";
+	static final String SELF_MENTORED_NOTICE_VERSION = "1.1";
 
 	/** The signature period after a pick (FR-81, AD-7): not pausable. */
 	static final Duration SIGN_PERIOD = Duration.ofDays(3);

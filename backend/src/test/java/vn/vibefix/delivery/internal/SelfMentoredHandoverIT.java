@@ -347,11 +347,12 @@ class SelfMentoredHandoverIT extends IntegrationTest {
 	}
 
 	/**
-	 * AD-47 exception 1 (Story 25.4's deferred check): a Submitted handover stays decidable after its member, and every
-	 * member, left; a decision with nobody left to tell still applies, and Auto-acceptance still runs.
+	 * AD-47 exception 1 as R72 narrowed it: after every member left, a Submitted handover can still be returned, with
+	 * nobody left to tell and nobody left to hand over again. It can no longer be accepted, by the Customer or by
+	 * Auto-acceptance ({@code SelfMentoredSplitIT}).
 	 */
 	@Test
-	void aSubmittedHandoverStaysDecidableAfterEveryMemberLeft() throws Exception {
+	void aSubmittedHandoverIsStillReturnedAfterEveryMemberLeft() throws Exception {
 		world(true, 2, null);
 		String first = handedOver(this.vy, 5);
 		leave(this.vy);

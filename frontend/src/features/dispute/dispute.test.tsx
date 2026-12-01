@@ -218,7 +218,7 @@ describe('JOB-1 Disputes of a Self-mentored Job (AD-47, Story 25.7c)', () => {
     await user.type(within(dialog).getByLabelText('Lý do'), 'Khách không nghiệm thu')
     await user.click(within(dialog).getByRole('button', { name: 'Mở tranh chấp' }))
 
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/Chỉ thành viên đang hoạt động mới mở được tranh chấp/)
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/chỉ thành viên đang trong nhóm và có phần ở giai đoạn đang giữ tiền mới mở được/)
   })
 
   it('shows a member on the Crew side both statements and sends the Crew side\'s one', { timeout: 20_000 }, async () => {
@@ -335,6 +335,7 @@ describe('JOB-1 Disputes of a Self-mentored Job (AD-47, Story 25.7c)', () => {
       canLeave: false,
       codeJob: true,
       partyMilestones: [],
+      forfeitMilestones: [],
     }
     fakeBackend(signedInUser, {
       ...inEveryJob('CREW'),
@@ -362,6 +363,7 @@ describe('JOB-1 Disputes of a Self-mentored Job (AD-47, Story 25.7c)', () => {
           canLeave: false,
           codeJob: true,
           partyMilestones: [],
+          forfeitMilestones: [],
         }),
       'GET /api/v1/boards/j1/dispute': () =>
         json({ jobId: 'j1', audience: 'CREW', selfMentored: false, onSide: false, canOpen: false, open: { ...open, mine: false } }),
@@ -416,6 +418,7 @@ describe('JOB-1 Disputes (FR-52, UX-DR22, UX-DR56)', () => {
           canLeave: false,
           codeJob: true,
           partyMilestones: [],
+          forfeitMilestones: [],
         }),
       'GET /api/v1/boards/j1/progress': () => json({ ...progress, audience: 'CREW' }),
       'GET /api/v1/boards/j1/dispute': () =>

@@ -94,8 +94,10 @@ class M5Accept implements JobLifecycle.Step {
 		if (applying.job().code() && !applying.has("merged")) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.HANDOVER_NOT_MERGED);
 		}
-		// AD-29: a release needs a split party. A handover's member is always one, so this never fires; it is a guard
-		// here, before every write of the transition, and never a refusal after one.
+		// AD-29: a release needs a split party, checked here, before every write of the transition. A Self-mentored
+		// Job's handover has none once every member with a part of it left (R72). A Code Job's merge is not requested
+		// for such a handover and no member leaves while it runs or, after a failure, is unresolved, so after a merge
+		// only an account locked meanwhile can leave M5 without a party.
 		this.splits.requireParty(applying.job(), applying.milestoneId(), applying.from(), applying.now());
 	}
 

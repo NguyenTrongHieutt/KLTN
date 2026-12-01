@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -169,8 +170,8 @@ class CrewService implements Crews {
 
 	/**
 	 * The member leaves (FR-82, AD-41, UX-DR104): their {@code ACTIVE} row is released as {@code LEFT}, its window ending
-	 * now, with the reason they gave, and it cannot be undone. A busy marker or a freeze blocks nothing. The caller holds
-	 * the Job lock.
+	 * now, with the reason they gave, and it cannot be undone. A freeze blocks nothing; what holds a leave back in a
+	 * Self-mentored Job is the caller's check ({@link CrewDepartures#leave}). The caller holds the Job lock.
 	 * @param note the reason, for JOB-9's Mentor alone; {@code null} for none
 	 * @return the row as it was before
 	 * @throws ApiException {@code NOT_FOUND} for an account with no {@code ACTIVE} row; {@code GUARD_FAILED LEAVE_CLOSED}
@@ -298,24 +299,11 @@ class CrewService implements Crews {
 	 * that was {@code ACTIVE} at some time between the two, bounds inclusive, in Crew row creation order. A row's window
 	 * runs from {@code activated_at} to {@code window_end}; an unreleased row of a locked account ends at its lock time,
 	 * also before the lock's listener released it, and never before it became active (A-07); any other row runs to
-	 * {@code at}. The one definition of who was active on a Milestone, read under the Job lock the caller holds.
-	 *
-	 * <p>
-	 * This form has no latest joining time. R49's alone-cancel guard (AD-4), a Change Request's former-member guard and
-	 * the Dispute's Crew side read it, each asking who was active on a Held Milestone at all. A release, its no-party
-	 * guards (AD-29, AD-31) and {@code dispute}'s check before a decision read the form below.
+	 * {@code at}. The one definition of who was active on a Milestone, read under the Job lock the caller holds. With
+	 * {@code joinedBy}, only the rows that became active no later than it ({@link #joinedBy}); with none, every row.
+	 * Only {@link #partiesOfARelease} reads it.
 	 */
-	List<ActiveSpan> wouldBeParties(UUID jobId, Instant funded, Instant at) {
-		return wouldBeParties(jobId, funded, at, null);
-	}
-
-	/**
-	 * {@link #wouldBeParties(UUID, Instant, Instant)} as a release reads it: with {@code joinedBy}, only the rows that
-	 * became active no later than it ({@link #joinedBy}); with none, every row. {@code dispute}'s check before a
-	 * decision reads it unlocked, which is safe while the Job is frozen: the limit cannot move, a row that was active
-	 * stays one, and M8's own guard reads it again under the lock.
-	 */
-	List<ActiveSpan> wouldBeParties(UUID jobId, Instant funded, Instant at, @Nullable Instant joinedBy) {
+	private List<ActiveSpan> wouldBeParties(UUID jobId, Instant funded, Instant at, @Nullable Instant joinedBy) {
 		List<Row> ever = rows(jobId)
 			.stream()
 			.filter(row -> row.activatedAt() != null && (joinedBy == null || !row.activatedAt().isAfter(joinedBy)))
@@ -345,6 +333,43 @@ class CrewService implements Crews {
 	}
 
 	/**
+	 * The split parties a release at {@code at} fixes, the one definition (AD-33): the release, its no-party guards
+	 * (AD-29, AD-31) and {@code dispute}'s check before a decision read it.
+	 *
+	 * <p>
+	 * A normal Job: every row that was active on the Milestone, so a member who left keeps the time they were active.
+	 * A Self-mentored Job (decided by the author on 2026-12-01, R72): a member who leaves before the Milestone is
+	 * accepted has no part of it, and a member whose account was locked is counted as one who left. So an acceptance
+	 * fixes only the rows that are active and unlocked at {@code at}. A Dispute's settlement fixes the rows that still
+	 * counted when the Dispute froze the Job ({@code fixedAt}): a member who leaves while the Job is frozen keeps their
+	 * part, because a recorded decision is final and its release must still find the party it was decided for, and a
+	 * member is of the whole Milestone there who was active from its funding to the freeze. In both, none who joined
+	 * after {@code joinedBy} (M-09). A Code Job's acceptance merges its Handover Commit before M5 applies; no member
+	 * leaves while that merge runs or, after it failed, is not yet resolved ({@link CrewDepartures#leave}), so the
+	 * members the Customer accepted for are those at M5, unless an account is locked meanwhile.
+	 *
+	 * <p>
+	 * {@code dispute}'s check before a decision reads it unlocked, which is safe while the Job is frozen: neither limit
+	 * can move, a row that was active at the freeze stays one, and M8's own guard reads it again under the lock.
+	 * @param fixedAt when a Dispute froze the Job, if one holds it now: the time that fixed its settlement's parties
+	 */
+	List<ActiveSpan> partiesOfARelease(boolean selfMentored, UUID jobId, Instant funded, Instant at,
+			@Nullable Instant joinedBy, @Nullable Instant fixedAt) {
+		List<ActiveSpan> spans = wouldBeParties(jobId, funded, at, joinedBy);
+		if (!selfMentored) {
+			return spans;
+		}
+		if (fixedAt == null) {
+			return spans.stream().filter(ActiveSpan::activeAtEnd).toList();
+		}
+		return spans.stream()
+			.filter(span -> !span.to().isBefore(fixedAt))
+			.map(span -> new ActiveSpan(span.row(), span.from(), span.to(), !span.from().isAfter(funded),
+					span.activeAtEnd()))
+			.toList();
+	}
+
+	/**
 	 * The latest time a Crew row may have become active to be a split party of a release on the Milestone, as SQL over
 	 * {@code job.milestone m} and {@code job.job j} (AD-29, the money check's M-09, decided by the author on
 	 * 2026-12-01): none in a normal Job. In a Self-mentored Job the Customer picks the Crew, picks when to accept and
@@ -360,7 +385,7 @@ class CrewService implements Crews {
 	 * rest on that refusal. The earlier of the two times is read, so a Milestone that has only {@code submitted_at}
 	 * keeps that limit.
 	 */
-	private static final String JOINED_BY = """
+	static final String JOINED_BY = """
 			CASE WHEN j.self_mentored THEN CASE WHEN %s = 'SUBMITTED' THEN LEAST(m.handover_sent_at, m.submitted_at)
 			    ELSE j.frozen_at END END""";
 
@@ -391,21 +416,33 @@ class CrewService implements Crews {
 	@Transactional(readOnly = true)
 	public List<UUID> disputeCrewSideOf(UUID jobId) {
 		List<Row> counted = countedActive(jobId);
-		if (!counted.isEmpty()) {
-			return counted.stream().map(Row::studentId).distinct().toList();
-		}
-		// A Held Milestone always records when it was funded (the table's milestone_funded_check).
-		Instant funded = this.jdbc.sql("""
-				SELECT min(funded_at) FROM job.milestone WHERE job_id = :job AND removed_at IS NULL
-				    AND state IN ('FUNDED', 'REVISION_REQUESTED', 'SUBMITTED')
-				""").param("job", jobId).query(Timestamp.class).optional().map(Timestamp::toInstant).orElse(null);
-		if (funded == null) {
+		if (counted.isEmpty()) {
+			// R72: a member who left has no part of the Held Milestone, so nobody is left to speak for the Crew.
 			return List.of();
 		}
-		return wouldBeParties(jobId, funded, this.clock.instant()).stream()
-			.map(span -> span.row().studentId())
-			.distinct()
-			.toList();
+		record Held(UUID id, String state) {
+		}
+		Held held = this.jdbc.sql("""
+				SELECT id, state FROM job.milestone WHERE job_id = :job AND removed_at IS NULL AND state IN (:held)
+				ORDER BY funded_at, id LIMIT 1
+				""")
+			.param("job", jobId)
+			.param("held", MilestoneState.held().stream().map(Enum::name).toList())
+			.query((rs, n) -> new Held(rs.getObject("id", UUID.class), rs.getString("state")))
+			.optional()
+			.orElse(null);
+		Instant joinedBy = held == null ? null : joinedBy(held.id(), held.state());
+		if (joinedBy != null) {
+			// M-09: a member picked after the handover was sent has no part of that Milestone, and does not speak for
+			// those who have. Where nobody has a part, the members who count are heard all the same.
+			List<Row> parties = counted.stream()
+				.filter(row -> row.activatedAt() != null && !row.activatedAt().isAfter(joinedBy))
+				.toList();
+			if (!parties.isEmpty()) {
+				counted = parties;
+			}
+		}
+		return counted.stream().map(Row::studentId).distinct().toList();
 	}
 
 	/**
@@ -420,28 +457,44 @@ class CrewService implements Crews {
 	}
 
 	/**
-	 * The Milestone numbers N-28 names for a member about to leave (R9): each Held Milestone, and each Milestone with a
-	 * split not {@code FINAL} where the account is a party, from 1 in the Agreement's order. A Held Milestone of a
-	 * Self-mentored Job that the member joined too late to be a party of ({@link #JOINED_BY}) is not named.
+	 * What N-28 tells a member about to leave, as Milestone numbers from 1 in the Agreement's order.
+	 * @param party the Milestones they stay a split party of (R9)
+	 * @param forfeited the Milestones whose part they lose by leaving now (R72), in a Self-mentored Job only
 	 */
-	List<Integer> partyMilestones(UUID jobId, UUID accountId) {
-		return this.jdbc.sql("SELECT n FROM (SELECT m.state, " + JOINED_BY.formatted("m.state") + """
+	record LeaveMilestones(List<Integer> party, List<Integer> forfeited) {
+	}
+
+	/**
+	 * {@link LeaveMilestones} for an {@code ACTIVE} member. They stay a party of each Milestone with a split not
+	 * {@code FINAL} where they are one, and of each Held Milestone of a normal Job. In a Self-mentored Job a Held
+	 * Milestone is lost by leaving before it is accepted (R72), unless a Dispute froze the Job, whose settlement fixes
+	 * who was a member at the freeze ({@link #partiesOfARelease}). A Held Milestone of a Self-mentored Job that the
+	 * member joined too late to be a party of ({@link #JOINED_BY}) is in neither list.
+	 */
+	LeaveMilestones leaveMilestones(Job job, UUID accountId) {
+		List<Integer> held = this.jdbc.sql("SELECT n FROM (SELECT m.state, " + JOINED_BY.formatted("m.state") + """
 				 AS joined_by,
 				        CAST(row_number() OVER (ORDER BY m.position, m.created_at, m.id) AS INTEGER) AS n
 				    FROM job.milestone m JOIN job.job j ON j.id = m.job_id
 				    WHERE m.job_id = :job AND m.removed_at IS NULL) numbered
 				WHERE state IN (:held) AND (joined_by IS NULL OR EXISTS (SELECT 1 FROM job.crew_row c
 				    WHERE c.job_id = :job AND c.member_account_id = :id AND c.activated_at <= numbered.joined_by))
-				UNION
-				SELECT s.milestone_number FROM job.milestone_split s JOIN job.milestone_split_party p ON p.split_id = s.id
-				WHERE s.job_id = :job AND s.status <> 'FINAL' AND p.party_account_id = :id
 				ORDER BY 1
 				""")
-			.param("job", jobId)
+			.param("job", job.id())
 			.param("id", accountId)
 			.param("held", MilestoneState.held().stream().map(Enum::name).toList())
 			.query(Integer.class)
 			.list();
+		List<Integer> open = this.jdbc.sql("""
+				SELECT s.milestone_number FROM job.milestone_split s JOIN job.milestone_split_party p ON p.split_id = s.id
+				WHERE s.job_id = :job AND s.status <> 'FINAL' AND p.party_account_id = :id
+				ORDER BY 1
+				""").param("job", job.id()).param("id", accountId).query(Integer.class).list();
+		if (job.selfMentored() && job.frozenAt() == null) {
+			return new LeaveMilestones(open, held);
+		}
+		return new LeaveMilestones(Stream.concat(held.stream(), open.stream()).distinct().sorted().toList(), List.of());
 	}
 
 	/** Whether the account is locked now (AD-19): {@code identity.lockedAmong}. */

@@ -167,21 +167,21 @@ class SelfMentoredCrewIT extends IntegrationTest {
 	}
 
 	/**
-	 * R49: Vy and Minh worked since the Milestone was funded, so with both gone the Customer does not take the money back
-	 * alone; the page offers recruiting again or a Dispute, and recruiting again works.
+	 * R72 (2026-12-01), which changed R49: Vy and Minh worked since the Milestone was funded and left before it was
+	 * accepted, so they have no part of it. With both gone the Customer may cancel alone, or recruit again; recruiting
+	 * again works, and nothing was cancelled by their leaving.
 	 */
 	@Test
-	void aHeldMilestoneAMemberWorkedOnIsNotCancelledAlone() throws Exception {
+	void aHeldMilestoneWhoseMembersLeftMayBeCancelledAloneOrRecruitedFor() throws Exception {
 		cancellation().andExpect(jsonPath("$.noMember").doesNotExist()).andExpect(jsonPath("$.canPropose").value(true));
 		leave(this.vy, null).andExpect(status().isNoContent());
 		leave(this.minh, null).andExpect(status().isNoContent());
 		awaitListeners();
 
-		cancellation().andExpect(jsonPath("$.noMember").value("CREW_WAS_ACTIVE"))
-			.andExpect(jsonPath("$.canPropose").value(false))
+		cancellation().andExpect(jsonPath("$.noMember").value("ALONE"))
+			.andExpect(jsonPath("$.canPropose").value(true))
 			.andExpect(jsonPath("$.canCancelAlone").value(false))
 			.andExpect(jsonPath("$.held").value(true));
-		cancel().andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.reason").value("CREW_WAS_ACTIVE"));
 
 		assertThat(count("SELECT count(*) FROM job.cancellation_proposal WHERE job_id = '" + this.job + "'")).isZero();
 		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("ACTIVE");
@@ -222,21 +222,32 @@ class SelfMentoredCrewIT extends IntegrationTest {
 		awaitListeners();
 	}
 
-	/** A window that ends exactly when the Milestone is funded counts as work on it: the bound is included. */
+	/**
+	 * R72: the members who worked on the Held Milestone left before it was accepted, so the Customer's cancellation
+	 * command applies at once with the full refund.
+	 */
 	@Test
-	void aMemberWhoLeftTheMomentTheMilestoneWasFundedCounts() throws Exception {
+	void aHeldMilestoneWhoseMembersLeftIsCancelledAloneWithTheFullRefund() throws Exception {
 		leave(this.vy, null).andExpect(status().isNoContent());
 		leave(this.minh, null).andExpect(status().isNoContent());
 		awaitListeners();
-		this.jdbc.sql("UPDATE job.milestone SET funded_at = :at WHERE id = :id").param("at", Timestamp.from(this.clock.instant()))
-			.param("id", this.world.milestone()).update();
 
-		cancellation().andExpect(jsonPath("$.noMember").value("CREW_WAS_ACTIVE"));
+		cancel().andExpect(status().isOk())
+			.andExpect(jsonPath("$.state").value("CANCELLED"))
+			.andExpect(jsonPath("$.proposal.status").value("CONFIRMED"));
+
+		assertThat(text("SELECT status || ':' || alone FROM job.cancellation_proposal WHERE job_id = '" + this.job + "'"))
+			.isEqualTo("CONFIRMED:true");
+		assertThat(text("SELECT state FROM job.milestone WHERE id = '" + this.world.milestone() + "'")).isEqualTo("CANCELLED");
+		await().atMost(Duration.ofSeconds(10)).until(() -> this.ledger.releasable(this.world.milestone()) == 0);
+		assertThat(text("SELECT reason || ':' || amount_vnd FROM payment.refund WHERE milestone_id = '" + this.world.milestone()
+				+ "'")).isEqualTo("CANCELLED:" + HeldCrewJob.PRICE);
+		awaitListeners();
 	}
 
-	/** A member who joined after the funding and left again worked on the Milestone, however briefly. */
+	/** R72: a member who joined after the funding and left again has no part of the Milestone either. */
 	@Test
-	void aMemberWhoJoinedAfterTheFundingAndLeftCounts() throws Exception {
+	void aMemberWhoJoinedAfterTheFundingAndLeftHasNoSay() throws Exception {
 		leaveBeforeTheFunding();
 		cancellation().andExpect(jsonPath("$.noMember").value("ALONE"));
 		Timestamp joined = Timestamp.from(this.clock.instant().plus(Duration.ofMinutes(1)));
@@ -249,13 +260,11 @@ class SelfMentoredCrewIT extends IntegrationTest {
 			.param("member", TestPeople.student(this.jdbc, "Lê Văn Hải", true, java.util.List.of(TestPeople.REACT), "React",
 					java.time.LocalDate.parse("2026-09-30")))
 			.param("joined", joined).param("left", left).update();
-		// Seen once that time has passed: a signature the Clock has not reached yet is no work on the Milestone, for
-		// this guard as for a release (the one definition, Story 25.6).
-		cancellation().andExpect(jsonPath("$.noMember").value("ALONE"));
 		this.clock.advance(Duration.ofMinutes(3));
 
-		cancellation().andExpect(jsonPath("$.noMember").value("CREW_WAS_ACTIVE"));
-		cancel().andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.reason").value("CREW_WAS_ACTIVE"));
+		cancellation().andExpect(jsonPath("$.noMember").value("ALONE")).andExpect(jsonPath("$.canPropose").value(true));
+		cancel().andExpect(status().isOk()).andExpect(jsonPath("$.state").value("CANCELLED"));
+		awaitListeners();
 	}
 
 	/** A pick that never signed did no work: it does not stand between the Customer and the refund. */

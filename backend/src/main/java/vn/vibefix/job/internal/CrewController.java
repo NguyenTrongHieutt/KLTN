@@ -69,14 +69,18 @@ class CrewController {
 	 * @param former the member's row was released; only their window stays theirs (AD-41)
 	 * @param canLeave an {@code ACTIVE} member of a Job in Agreement, Starting or Active
 	 * @param codeJob a Code Job: leaving ends write access to its Working Repository
-	 * @param partyMilestones the numbers N-28 names for an {@code ACTIVE} member: the Held Milestones and those with a
-	 * split not {@code FINAL} where they are a party (R9), without a Held Milestone of a Self-mentored Job that they
-	 * joined too late to be a party of (the money check's M-09); empty for a former member
+	 * @param partyMilestones the numbers N-28 names for an {@code ACTIVE} member as Milestones they stay a split party
+	 * of after leaving (R9): those with a split not {@code FINAL} where they are a party, and the Held Milestones of a
+	 * normal Job or of a Self-mentored Job a Dispute froze; empty for a former member
+	 * @param forfeitMilestones the Held Milestones of a Self-mentored Job whose part an {@code ACTIVE} member loses by
+	 * leaving now (R72), without one they joined too late to be a party of (the money check's M-09); empty in a normal
+	 * Job and for a former member
 	 * @param selfMentored the Customer mentors the Job (FR-85): the Leave dialog says the Customer reads the reason and
 	 * is told the member's name (B-16, AD-47 exception 12 c)
 	 */
 	record CrewMeView(UUID jobId, String title, JobState state, String productName, String mentorName, boolean former,
-			boolean canLeave, boolean codeJob, List<Integer> partyMilestones, boolean selfMentored) {
+			boolean canLeave, boolean codeJob, List<Integer> partyMilestones, List<Integer> forfeitMilestones,
+			boolean selfMentored) {
 	}
 
 	/** "Rời công việc", at most {@value #MAX_LEFT_NOTE} characters of reason; blank means none. */
@@ -141,16 +145,20 @@ class CrewController {
 		boolean active = kind == Relationship.ACTIVE;
 		UUID mentor = job.mentorId();
 		PersonFacts facts = mentor == null ? null : this.profiles.factsOf(List.of(mentor)).get(mentor);
+		CrewService.LeaveMilestones leaving = active ? this.crews.leaveMilestones(job, account)
+				: new CrewService.LeaveMilestones(List.of(), List.of());
 		return new CrewMeView(jobId, job.title(), job.state(),
 				this.products.find(job.productId()).map(ProductDirectory.ProductInfo::name).orElse(""),
 				facts == null ? "" : facts.displayName(), !active, active && CrewService.LEAVES.contains(job.state()), job.code(),
-				active ? this.crews.partyMilestones(jobId, account) : List.of(), job.selfMentored());
+				leaving.party(), leaving.forfeited(), job.selfMentored());
 	}
 
 	/**
-	 * "Rời công việc" (FR-82, AD-41): at once and for good, at any time before Closing, whatever a busy marker or a freeze
-	 * holds; no version, since it acts on the caller's own row.
-	 * @throws ApiException {@code NOT_FOUND} with no {@code ACTIVE} row; {@code GUARD_FAILED LEAVE_CLOSED} in Closing
+	 * "Rời công việc" (FR-82, AD-41): at once and for good, at any time before Closing, also while a Dispute freezes the
+	 * Job; no version, since it acts on the caller's own row. In a Self-mentored Job it waits for an acceptance whose
+	 * merge runs or is not resolved yet (R72).
+	 * @throws ApiException {@code NOT_FOUND} with no {@code ACTIVE} row; {@code GUARD_FAILED LEAVE_CLOSED} in Closing;
+	 * {@code JOB_BUSY} for that acceptance
 	 */
 	@PostMapping("/api/v1/jobs/{jobId}/crew/leave")
 	@ResponseStatus(HttpStatus.NO_CONTENT)

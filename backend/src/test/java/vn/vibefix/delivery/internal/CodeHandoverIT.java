@@ -133,6 +133,9 @@ class CodeHandoverIT extends IntegrationTest {
 	private OperationWorker worker;
 
 	@Autowired
+	private AcceptanceMerges acceptanceMerges;
+
+	@Autowired
 	private ScriptedPreviewChecks previews;
 
 	@Autowired
@@ -1115,6 +1118,224 @@ class CodeHandoverIT extends IntegrationTest {
 		assertThat(notifications("job.handover_returned", this.vy)).isOne();
 		assertThat(notifications("repo.acceptance_head_moved", admin)).as("a return alerts no Administrator").isZero();
 		assertThat(notifications("job.handover_voided", this.lan)).isZero();
+	}
+
+	/**
+	 * R72 with AD-29 and AD-5: a Self-mentored Code Job's handover whose members all left has no split party, so nothing
+	 * is merged for it. "Nghiệm thu giai đoạn" is refused before the merge is requested and Auto-acceptance ends
+	 * without one, because a merge is not taken back and M5 would be refused after it.
+	 */
+	@Test
+	void aSelfMentoredHandoverWithNoMemberLeftIsNeverMerged() throws Exception {
+		selfMentored();
+		UUID handover = handedOver();
+		fundForRelease();
+		this.clock.setInstant(this.clock.instant().plus(Duration.ofMinutes(1)));
+		vyLeaves();
+
+		accept(handover, version()).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("NO_SPLIT_PARTY"));
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/busy").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(jsonPath("$.busy").value(false));
+		assertThat(mergeRequests(handover)).as("no acceptance and no merge operation").isZero();
+
+		Instant due = ((Timestamp) autoAcceptance(handover).get("due_at")).toInstant();
+		this.clock.setInstant(due.plus(Duration.ofMinutes(1)));
+		this.poller.runDue();
+		this.worker.runDue(Lane.GITHUB_SHORT);
+
+		assertThat(autoAcceptance(handover)).containsEntry("status", "OBSOLETE");
+		assertThat(mergeRequests(handover)).isZero();
+		assertThat(GITHUB.mergedPulls).doesNotContain(this.intermediary + "#" + pull(handover));
+		assertThat(milestoneState()).isEqualTo("SUBMITTED");
+		assertThat(releases()).isZero();
+	}
+
+	/**
+	 * R72: while the acceptance merges the Handover Commit, a member of a Self-mentored Job cannot leave, so the merge
+	 * is followed by its release to the members the Customer accepted for.
+	 */
+	@Test
+	void noMemberOfASelfMentoredJobLeavesWhileTheAcceptanceMerges() throws Exception {
+		selfMentored();
+		UUID handover = handedOver();
+		fundForRelease();
+		accept(handover, version()).andExpect(status().isOk()).andExpect(jsonPath("$.acceptance").value("MERGING"));
+
+		this.mvc.perform(post("/api/v1/jobs/" + this.job + "/crew/leave").with(as(this.vy, Role.STUDENT)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(jsonPath("$.code").value("JOB_BUSY"));
+
+		this.worker.runDue(Lane.GITHUB_SHORT);
+
+		assertThat(acceptance(handover)).isEqualTo("DONE");
+		assertThat(milestoneState()).isEqualTo("ACCEPTED");
+		assertThat(releases()).isOne();
+		assertThat(this.jdbc.sql("""
+				SELECT p.party_account_id FROM job.milestone_split_party p JOIN job.milestone_split s ON s.id = p.split_id
+				WHERE s.milestone_id = :id
+				""").param("id", this.milestone).query(UUID.class).list()).containsExactly(this.vy);
+	}
+
+	/**
+	 * R72: a merge that failed may have merged on GitHub all the same, and the daily read-back then accepts for the members
+	 * who are there. So no member leaves before that read-back; once it shows the pull request unmerged, the acceptance
+	 * took no effect and the member leaves as before.
+	 */
+	@Test
+	void noMemberOfASelfMentoredJobLeavesUntilAFailedMergeIsReadBack() throws Exception {
+		selfMentored();
+		UUID handover = handedOver();
+		fundForRelease();
+		accept(handover, version()).andExpect(status().isOk());
+		mergeFails(handover);
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/busy").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(jsonPath("$.busy").value(false));
+
+		vyAsksToLeave().andExpect(jsonPath("$.code").value("JOB_BUSY"));
+
+		this.acceptanceMerges.reconcile();
+
+		assertThat(acceptance(handover)).isEqualTo("FAILED");
+		assertThat(milestoneState()).isEqualTo("SUBMITTED");
+		vyAsksToLeave().andExpect(status().isNoContent());
+	}
+
+	/** R72: the failed merge had merged, and the read-back pays the member who could not leave meanwhile. */
+	@Test
+	void aFailedMergeThatHadMergedIsPaidToTheMemberWhoCouldNotLeave() throws Exception {
+		selfMentored();
+		UUID handover = handedOver();
+		fundForRelease();
+		accept(handover, version()).andExpect(status().isOk());
+		mergeFails(handover);
+		GITHUB.mergedPulls.add(this.intermediary + "#" + pull(handover));
+
+		vyAsksToLeave().andExpect(jsonPath("$.code").value("JOB_BUSY"));
+
+		this.acceptanceMerges.reconcile();
+
+		assertThat(acceptance(handover)).isEqualTo("DONE");
+		assertThat(milestoneState()).isEqualTo("ACCEPTED");
+		assertThat(releases()).isOne();
+		assertThat(this.jdbc.sql("""
+				SELECT p.party_account_id FROM job.milestone_split_party p JOIN job.milestone_split s ON s.id = p.split_id
+				WHERE s.milestone_id = :id
+				""").param("id", this.milestone).query(UUID.class).list()).containsExactly(this.vy);
+	}
+
+	/**
+	 * R72: the hold is the Submitted Milestone's. M7 and M8 take a Milestone out of Submitted without touching its
+	 * handover, and nothing is held for it afterwards, also when the failed merge is never read back as unmerged. The
+	 * state is set by SQL to test that alone: in the product M7 from Submitted ends the Job too, and the path a member
+	 * can leave after is M8 with the Job going on, which this does not walk.
+	 */
+	@Test
+	void aFailedMergeHoldsNoMemberOnceItsMilestoneIsNoLongerSubmitted() throws Exception {
+		selfMentored();
+		UUID handover = handedOver();
+		fundForRelease();
+		accept(handover, version()).andExpect(status().isOk());
+		mergeFails(handover);
+		GITHUB.mergedPulls.add(this.intermediary + "#" + pull(handover));
+		vyAsksToLeave().andExpect(jsonPath("$.code").value("JOB_BUSY"));
+
+		// The Milestone out of Submitted, its handover row as it was.
+		this.jdbc.sql("UPDATE job.milestone SET state = 'CANCELLED' WHERE id = :id").param("id", this.milestone).update();
+		this.acceptanceMerges.reconcile();
+
+		assertThat(acceptance(handover)).as("M5 is refused for a Milestone that is not Submitted").isEqualTo("FAILED");
+		vyAsksToLeave().andExpect(status().isNoContent());
+	}
+
+	/** R72: the Customer's next decision on the handover ends the hold of a failed merge. */
+	@Test
+	void aRevisionAfterAFailedMergeEndsTheHold() throws Exception {
+		selfMentored();
+		UUID handover = handedOver();
+		fundForRelease();
+		accept(handover, version()).andExpect(status().isOk());
+		mergeFails(handover);
+		vyAsksToLeave().andExpect(jsonPath("$.code").value("JOB_BUSY"));
+
+		requestRevision(handover).andExpect(status().isOk());
+
+		vyAsksToLeave().andExpect(status().isNoContent());
+	}
+
+	/** R72: only a member is held; anyone else gets the leave's own answer. */
+	@Test
+	void aFailedMergeAnswersNobodyButAMemberWithBusy() throws Exception {
+		selfMentored();
+		UUID handover = handedOver();
+		fundForRelease();
+		accept(handover, version()).andExpect(status().isOk());
+		mergeFails(handover);
+
+		this.mvc.perform(post("/api/v1/jobs/" + this.job + "/crew/leave").with(as(this.lan, Role.CUSTOMER)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isNotFound());
+	}
+
+	/** A normal Job's member leaves whatever an acceptance does: the hold is the mode's (R72). */
+	@Test
+	void inANormalJobAMemberLeavesAfterAFailedMerge() throws Exception {
+		UUID handover = handedOver();
+		fundForRelease();
+		accept(handover, version()).andExpect(status().isOk());
+		mergeFails(handover);
+
+		vyAsksToLeave().andExpect(status().isNoContent());
+	}
+
+	/** GitHub refuses every attempt of the handover's acceptance merge: the acceptance ends {@code FAILED}. */
+	private void mergeFails(UUID handover) {
+		String prefix = "PUT /repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary + "/pulls";
+		GITHUB.unavailable.add(prefix);
+		try {
+			for (int attempt = 0; attempt < 8; attempt++) {
+				this.jdbc.sql("""
+						UPDATE operations.external_operation SET next_attempt_at = :now
+						WHERE type = 'delivery.acceptance_merge' AND status = 'PENDING' AND payload ->> 'handoverId' = :handover
+						""").param("now", Timestamp.from(this.clock.instant())).param("handover", handover.toString()).update();
+				this.worker.runDue(Lane.GITHUB_SHORT);
+			}
+			org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(15)).until(() -> "FAILED".equals(acceptance(handover)));
+		}
+		finally {
+			GITHUB.unavailable.remove(prefix);
+		}
+	}
+
+	private ResultActions vyAsksToLeave() throws Exception {
+		return this.mvc.perform(post("/api/v1/jobs/" + this.job + "/crew/leave").with(as(this.vy, Role.STUDENT)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{}"));
+	}
+
+	/** The Job becomes Self-mentored: Vy, its one member, hands over. */
+	private void selfMentored() {
+		this.jdbc.sql("""
+				UPDATE job.job SET self_mentored = TRUE, self_mentored_notice_version = '1.0',
+				    mentor_account_id = customer_account_id, selected_application_id = NULL WHERE id = :id
+				""").param("id", this.job).update();
+		this.maker = this.vy;
+		this.makerRole = Role.STUDENT;
+	}
+
+	/** Vy's Crew row as a leave releases it. */
+	private void vyLeaves() {
+		Timestamp now = Timestamp.from(this.clock.instant());
+		this.jdbc.sql("""
+				UPDATE job.crew_row SET status = 'RELEASED', released_at = :now, released_reason = 'LEFT', window_end = :now
+				WHERE job_id = :job AND member_account_id = :member
+				""").param("now", now).param("job", this.job).param("member", this.vy).update();
+	}
+
+	/** The acceptances recorded and the merges requested for the handover. */
+	private long mergeRequests(UUID handover) {
+		return this.jdbc.sql("""
+				SELECT (SELECT count(*) FROM delivery.handover_acceptance WHERE handover_id = :id)
+				    + (SELECT count(*) FROM operations.external_operation
+				        WHERE type = 'delivery.acceptance_merge' AND payload ->> 'handoverId' = :text)
+				""").param("id", handover).param("text", handover.toString()).query(Long.class).single();
 	}
 
 	@Test

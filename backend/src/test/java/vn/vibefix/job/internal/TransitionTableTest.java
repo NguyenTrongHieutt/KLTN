@@ -119,7 +119,7 @@ class TransitionTableTest {
 		// R49, AD-4: M7's third trigger, the Customer of a Self-mentored Job alone. Its guard is the command's
 		// (Cancellations.noMember), because it binds that trigger only: a confirmed cancellation needs no such check.
 		assertThat(Transition.M7.trigger()).contains("Self-mentored Job").contains("the Customer alone")
-			.contains("no Crew member was active since its M1").contains("R49");
+			.contains("a member who left has no part of it").contains("R49").contains("R72");
 		assertThat(Transition.J1.auditAction()).isEqualTo("job.transition_j1");
 	}
 

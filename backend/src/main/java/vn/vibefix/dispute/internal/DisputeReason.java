@@ -15,7 +15,10 @@ enum DisputeReason {
 	/** A member of a Self-mentored Job opens a Dispute only while a Milestone is Held (AD-47 exception 7). */
 	NO_HELD_MILESTONE,
 
-	/** In a Self-mentored Job only the Customer or an active member opens a Dispute (AD-47 exception 7). */
+	/**
+	 * In a Self-mentored Job only the Customer or a member of the Crew side opens a Dispute: a member who counts and
+	 * would be a split party of a Held Milestone, or any member who counts when none would be (AD-47 exception 7, R72).
+	 */
 	ACTIVE_MEMBER_ONLY,
 
 	/** Only the Administrator who took the Dispute decides it (FR-54, AD-20). */
@@ -70,8 +73,8 @@ enum DisputeReason {
 	PARTY_ONLY,
 
 	/**
-	 * A decision that releases money on a Self-mentored Job's Milestone no Crew member was active on since it was funded:
-	 * its split would have no party, so the decision can only refund (FR-54, AD-29, AD-31).
+	 * A decision that releases money on a Self-mentored Job's Milestone whose split would have no party, because no
+	 * member who counted at the freeze has a part of it: the decision can only refund (FR-54, AD-29, AD-31, R72).
 	 */
 	NO_SPLIT_PARTY,
 

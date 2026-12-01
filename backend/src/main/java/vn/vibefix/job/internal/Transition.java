@@ -174,7 +174,7 @@ enum Transition {
 
 	M7(Machine.MILESTONE, milestone(MilestoneState.held()), milestone(MilestoneState.CANCELLED), Set.of(USER),
 			"Confirmed cancellation (FR-40), a Change Request removing it (FR-36), or, in a Self-mentored Job with no "
-					+ "active member, the Customer alone while no Crew member was active since its M1 (FR-85, R49)",
+					+ "active member, the Customer alone: a member who left has no part of it (FR-85, R49, R72)",
 			List.of(),
 			List.of(new Effect("payment", "Full refund (FR-43)")), true, true),
 

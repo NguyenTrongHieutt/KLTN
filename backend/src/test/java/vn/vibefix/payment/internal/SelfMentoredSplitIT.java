@@ -419,11 +419,14 @@ class SelfMentoredSplitIT extends IntegrationTest {
 				LocalDate.parse("2026-09-30"));
 		member(an, Duration.ZERO);
 
-		// The leave notice names the Held Milestone to those who would be parties of it, and not to An.
+		// The leave notice names the Held Milestone to those who would be parties of it, as the part they lose by
+		// leaving now (R72), and not to An.
 		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew/me").with(as(this.vy))).andExpect(status().isOk())
-			.andExpect(jsonPath("$.partyMilestones.length()").value(1))
-			.andExpect(jsonPath("$.partyMilestones[0]").value(1));
+			.andExpect(jsonPath("$.forfeitMilestones.length()").value(1))
+			.andExpect(jsonPath("$.forfeitMilestones[0]").value(1))
+			.andExpect(jsonPath("$.partyMilestones.length()").value(0));
 		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew/me").with(as(an))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.forfeitMilestones.length()").value(0))
 			.andExpect(jsonPath("$.partyMilestones.length()").value(0));
 
 		decide(this.lan, handover, 6).andExpect(status().isOk());
@@ -449,7 +452,7 @@ class SelfMentoredSplitIT extends IntegrationTest {
 				LocalDate.parse("2026-09-30"));
 		member(an, Duration.ZERO);
 		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew/me").with(as(an))).andExpect(status().isOk())
-			.andExpect(jsonPath("$.partyMilestones.length()").value(0));
+			.andExpect(jsonPath("$.forfeitMilestones.length()").value(0));
 		this.clock.advance(Duration.ofMinutes(1));
 		this.mvc.perform(post("/api/v1/handovers/" + first + "/return").with(as(this.lan)).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON).content("{\"version\":6,\"reason\":\"Thiếu mục 9\"}"))
@@ -457,7 +460,7 @@ class SelfMentoredSplitIT extends IntegrationTest {
 		awaitListeners();
 		// Held again and not Submitted: no limit, so the leave notice names it to An too.
 		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew/me").with(as(an))).andExpect(status().isOk())
-			.andExpect(jsonPath("$.partyMilestones.length()").value(1));
+			.andExpect(jsonPath("$.forfeitMilestones.length()").value(1));
 		this.clock.advance(Duration.ofMinutes(1));
 
 		String second = handedOver(7);
@@ -478,7 +481,7 @@ class SelfMentoredSplitIT extends IntegrationTest {
 				LocalDate.parse("2026-09-30"));
 		member(an, Duration.ZERO);
 		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew/me").with(as(an))).andExpect(status().isOk())
-			.andExpect(jsonPath("$.partyMilestones.length()").value(1));
+			.andExpect(jsonPath("$.forfeitMilestones.length()").value(1));
 
 		this.settlements.settle(this.job, this.milestone, PRICE, 0);
 
@@ -509,9 +512,9 @@ class SelfMentoredSplitIT extends IntegrationTest {
 		assertThat(time("submitted_at")).as("M2's own time, after the copy")
 			.isEqualTo(this.clock.instant().truncatedTo(ChronoUnit.MICROS));
 		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew/me").with(as(this.vy))).andExpect(status().isOk())
-			.andExpect(jsonPath("$.partyMilestones.length()").value(1));
+			.andExpect(jsonPath("$.forfeitMilestones.length()").value(1));
 		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew/me").with(as(an))).andExpect(status().isOk())
-			.andExpect(jsonPath("$.partyMilestones.length()").value(0));
+			.andExpect(jsonPath("$.forfeitMilestones.length()").value(0));
 
 		this.settlements.settle(this.job, this.milestone, PRICE, 0);
 
@@ -625,6 +628,260 @@ class SelfMentoredSplitIT extends IntegrationTest {
 		UUID split = this.jdbc.sql("SELECT id FROM job.milestone_split WHERE milestone_id = :id").param("id", this.milestone)
 			.query(UUID.class).single();
 		assertThat(parties(split)).containsExactly(this.minh, this.vy);
+	}
+
+	/**
+	 * R72, decided by the author on 2026-12-01: in a Self-mentored Job a member who leaves before the Milestone is
+	 * accepted has no part of its money, the member who handed it over included. The leave notice says so first.
+	 */
+	@Test
+	void aMemberWhoLeftBeforeTheAcceptanceIsNoPartyOfIt() throws Exception {
+		world(true);
+		String handover = handedOver(5);
+		this.clock.advance(Duration.ofMinutes(1));
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew/me").with(as(this.vy))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.forfeitMilestones[0]").value(1))
+			.andExpect(jsonPath("$.partyMilestones.length()").value(0));
+
+		leave(this.vy).andExpect(status().isNoContent());
+		awaitListeners();
+		this.clock.advance(Duration.ofMinutes(1));
+		decide(this.lan, handover, jobVersion()).andExpect(status().isOk());
+		awaitListeners();
+
+		UUID split = this.jdbc.sql("SELECT id FROM job.milestone_split WHERE milestone_id = :id").param("id", this.milestone)
+			.query(UUID.class).single();
+		assertThat(parties(split)).as("Minh stayed; Vy, who handed over, left before the acceptance").containsExactly(this.minh);
+		assertThat(text("SELECT status FROM job.milestone_split WHERE id = '" + split + "'")).as("one party, paid at once")
+			.isEqualTo("FINAL");
+	}
+
+	/** R72: with every member gone before the acceptance there is no party, so nothing is released on the Milestone. */
+	@Test
+	void withEveryMemberGoneBeforeTheAcceptanceNothingIsReleased() throws Exception {
+		world(true);
+		String handover = handedOver(5);
+		this.clock.advance(Duration.ofMinutes(1));
+		leave(this.vy).andExpect(status().isNoContent());
+		leave(this.minh).andExpect(status().isNoContent());
+		awaitListeners();
+
+		assertThat(this.splits.hasWouldBeSplitParty(this.milestone)).isFalse();
+		decide(this.lan, handover, jobVersion()).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("NO_SPLIT_PARTY"));
+		assertThat(text("SELECT state FROM job.milestone WHERE id = '" + this.milestone + "'")).isEqualTo("SUBMITTED");
+		assertThat(count("SELECT count(*) FROM job.milestone_split")).isZero();
+		assertThat(count("SELECT count(*) FROM payment.ledger_entry WHERE entry_type <> 'FUND'")).isZero();
+	}
+
+	/** R72: a member whose account was locked is counted as one who left, also before the lock's listener released the row. */
+	@Test
+	void aMemberWhoseAccountWasLockedBeforeTheAcceptanceIsNoPartyOfIt() throws Exception {
+		world(true);
+		String handover = handedOver(5);
+		this.clock.advance(Duration.ofMinutes(1));
+		this.jdbc.sql("UPDATE identity.account SET locked_at = :at, lock_reason = 'Vi phạm quy tắc' WHERE id = :id")
+			.param("at", Timestamp.from(this.clock.instant())).param("id", this.minh).update();
+		this.clock.advance(Duration.ofMinutes(1));
+
+		decide(this.lan, handover, jobVersion()).andExpect(status().isOk());
+		awaitListeners();
+
+		UUID split = this.jdbc.sql("SELECT id FROM job.milestone_split WHERE milestone_id = :id").param("id", this.milestone)
+			.query(UUID.class).single();
+		assertThat(parties(split)).containsExactly(this.vy);
+	}
+
+	/**
+	 * R72 at a Dispute: the settlement fixes who was a member when the Dispute froze the Job. A member who leaves while
+	 * it is frozen keeps their part, so that a decision the Administrator recorded still finds its party, and the leave
+	 * notice names the Milestone as one they stay a party of.
+	 */
+	@Test
+	void aMemberWhoLeavesWhileADisputeFreezesTheJobKeepsTheirPart() throws Exception {
+		world(true);
+		this.jdbc.sql("UPDATE job.job SET frozen_at = :at WHERE id = :id").param("at", Timestamp.from(this.clock.instant()))
+			.param("id", this.job).update();
+		this.clock.advance(Duration.ofMinutes(1));
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew/me").with(as(this.vy))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.partyMilestones[0]").value(1))
+			.andExpect(jsonPath("$.forfeitMilestones.length()").value(0));
+
+		leave(this.vy).andExpect(status().isNoContent());
+		leave(this.minh).andExpect(status().isNoContent());
+		awaitListeners();
+		this.clock.advance(Duration.ofMinutes(1));
+
+		assertThat(this.splits.hasWouldBeSplitParty(this.milestone)).as("the decision may still release").isTrue();
+		this.settlements.settle(this.job, this.milestone, 400_000, PRICE - 400_000);
+
+		UUID split = this.jdbc.sql("SELECT id FROM job.milestone_split WHERE milestone_id = :id").param("id", this.milestone)
+			.query(UUID.class).single();
+		assertThat(parties(split)).containsExactly(this.minh, this.vy);
+	}
+
+	/** R72 at a Dispute: a member who left before the Dispute froze the Job is no party of its settlement. */
+	@Test
+	void aMemberWhoLeftBeforeTheDisputeFrozeTheJobIsNoPartyOfItsSettlement() throws Exception {
+		world(true);
+		leave(this.vy).andExpect(status().isNoContent());
+		awaitListeners();
+		this.clock.advance(Duration.ofMinutes(1));
+		this.jdbc.sql("UPDATE job.job SET frozen_at = :at WHERE id = :id").param("at", Timestamp.from(this.clock.instant()))
+			.param("id", this.job).update();
+		this.clock.advance(Duration.ofMinutes(1));
+
+		this.settlements.settle(this.job, this.milestone, 400_000, PRICE - 400_000);
+
+		UUID split = this.jdbc.sql("SELECT id FROM job.milestone_split WHERE milestone_id = :id").param("id", this.milestone)
+			.query(UUID.class).single();
+		assertThat(parties(split)).containsExactly(this.minh);
+	}
+
+	/**
+	 * R72 for a Code Job, whose acceptance merges its Handover Commit before M5 applies: while that merge runs no
+	 * member leaves, so the members the Customer accepted for are there when M5 applies. The leave works again once the
+	 * merge ended.
+	 */
+	@Test
+	void noMemberLeavesWhileAnAcceptanceMerges() throws Exception {
+		world(true);
+		handedOver(5);
+		this.clock.advance(Duration.ofMinutes(1));
+		merging(this.clock.instant());
+
+		leave(this.vy).andExpect(jsonPath("$.code").value("JOB_BUSY"));
+		assertThat(text("SELECT status FROM job.crew_row WHERE job_id = '" + this.job + "' AND member_account_id = '" + this.vy
+				+ "'")).isEqualTo("ACTIVE");
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew/me").with(as(this.vy))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.forfeitMilestones[0]").value(1));
+
+		mergeEnded();
+		leave(this.vy).andExpect(status().isNoContent());
+	}
+
+	/** The mode's rule only: a normal Job's member, who keeps their part, leaves while an acceptance merges. */
+	@Test
+	void inANormalJobAMemberLeavesWhileAnAcceptanceMerges() throws Exception {
+		world(false);
+		this.clock.advance(Duration.ofMinutes(1));
+		merging(this.clock.instant());
+
+		leave(this.vy).andExpect(status().isNoContent());
+	}
+
+	/**
+	 * R72 at a Dispute, the bound: a member who leaves at the very time the Dispute froze the Job was a member at the
+	 * freeze. They keep their part, and their account is kept for it.
+	 */
+	@Test
+	void aMemberWhoLeavesAtTheTimeOfTheFreezeKeepsTheirPart() throws Exception {
+		world(true);
+		this.clock.advance(Duration.ofMinutes(1));
+		this.jdbc.sql("UPDATE job.job SET frozen_at = :at WHERE id = :id").param("at", Timestamp.from(this.clock.instant()))
+			.param("id", this.job).update();
+		leave(this.vy).andExpect(status().isNoContent());
+		awaitListeners();
+		assertThat(time("frozen_at", "job.job", this.job)).isEqualTo(time("window_end", "job.crew_row", this.job, this.vy));
+		assertThat(blockers(this.vy)).contains("MILESTONE_PENDING");
+		this.clock.advance(Duration.ofMinutes(1));
+
+		this.settlements.settle(this.job, this.milestone, 400_000, PRICE - 400_000);
+
+		UUID split = this.jdbc.sql("SELECT id FROM job.milestone_split WHERE milestone_id = :id").param("id", this.milestone)
+			.query(UUID.class).single();
+		assertThat(parties(split)).containsExactly(this.minh, this.vy);
+	}
+
+	/**
+	 * R72 and what keeps an account (the review's M2): a member who left a Self-mentored Job has no part of the Held
+	 * Milestone, so it keeps neither their account nor their GitHub link. One who left after a Dispute froze the Job
+	 * stays a party of its settlement, and is kept.
+	 */
+	@Test
+	void aLeaverOfTheModeIsKeptOnlyWhereTheirPartIsFixed() throws Exception {
+		world(true);
+		handedOver(5);
+		this.clock.advance(Duration.ofMinutes(1));
+		leave(this.vy).andExpect(status().isNoContent());
+		awaitListeners();
+		assertThat(blockers(this.vy)).doesNotContain("MILESTONE_PENDING");
+		assertThat(linkBlockers(this.vy)).doesNotContain("MILESTONE_PENDING");
+
+		this.clock.advance(Duration.ofMinutes(1));
+		this.jdbc.sql("UPDATE job.job SET frozen_at = :at WHERE id = :id").param("at", Timestamp.from(this.clock.instant()))
+			.param("id", this.job).update();
+		this.clock.advance(Duration.ofMinutes(1));
+		leave(this.minh).andExpect(status().isNoContent());
+		awaitListeners();
+
+		assertThat(blockers(this.minh)).contains("MILESTONE_PENDING");
+		assertThat(linkBlockers(this.minh)).contains("MILESTONE_PENDING");
+		assertThat(blockers(this.vy)).as("Vy left before the freeze").doesNotContain("MILESTONE_PENDING");
+	}
+
+	/** The mode's rule only: in a normal Job a member who left is a party of the Held Milestone's split, and is kept. */
+	@Test
+	void inANormalJobALeaverOfAHeldMilestoneIsKept() throws Exception {
+		world(false);
+		this.clock.advance(Duration.ofMinutes(1));
+		leave(this.vy).andExpect(status().isNoContent());
+		awaitListeners();
+
+		assertThat(blockers(this.vy)).contains("MILESTONE_PENDING");
+		assertThat(linkBlockers(this.vy)).contains("MILESTONE_PENDING");
+	}
+
+	/**
+	 * R72: Auto-acceptance is an acceptance. With every member gone it accepts nothing, and a member picked afterwards
+	 * has no part of that handover (M-09), so the Customer's own acceptance stays refused.
+	 */
+	@Test
+	void autoAcceptanceOfAHandoverWithNoMemberLeftAcceptsNothing() throws Exception {
+		world(true);
+		String handover = handedOver(5);
+		this.clock.advance(Duration.ofMinutes(1));
+		leave(this.vy).andExpect(status().isNoContent());
+		leave(this.minh).andExpect(status().isNoContent());
+		awaitListeners();
+		Instant due = this.jdbc.sql("SELECT due_at FROM timers.deadline WHERE kind = 'delivery.auto_acceptance' AND subject_id = :id")
+			.param("id", UUID.fromString(handover)).query((rs, n) -> rs.getTimestamp(1).toInstant()).single();
+		this.clock.setInstant(due.plus(Duration.ofMinutes(1)));
+		this.poller.runDue();
+		awaitListeners();
+
+		assertThat(text("SELECT status FROM timers.deadline WHERE kind = 'delivery.auto_acceptance' AND subject_id = '" + handover
+				+ "'")).isEqualTo("OBSOLETE");
+		assertThat(text("SELECT state FROM job.milestone WHERE id = '" + this.milestone + "'")).isEqualTo("SUBMITTED");
+		assertThat(count("SELECT count(*) FROM job.milestone_split")).isZero();
+
+		UUID an = TestPeople.student(this.jdbc, "Phạm Hoài An", true, List.of(TestPeople.REACT), "React",
+				LocalDate.parse("2026-09-30"));
+		member(an, Duration.ZERO);
+		assertThat(this.splits.hasWouldBeSplitParty(this.milestone)).as("An was picked after the handover").isFalse();
+		decide(this.lan, handover, jobVersion()).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("NO_SPLIT_PARTY"));
+	}
+
+	/** R72 is the mode's rule: in a normal Job a member who left before the acceptance is a party, as before (R9). */
+	@Test
+	void inANormalJobAMemberWhoLeftBeforeTheAcceptanceIsStillAParty() throws Exception {
+		world(false);
+		String handover = handedOver(5);
+		this.clock.advance(Duration.ofMinutes(1));
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew/me").with(as(this.vy))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.partyMilestones[0]").value(1))
+			.andExpect(jsonPath("$.forfeitMilestones.length()").value(0));
+
+		leave(this.vy).andExpect(status().isNoContent());
+		awaitListeners();
+		this.clock.advance(Duration.ofMinutes(1));
+		decide(this.lan, handover, jobVersion()).andExpect(status().isOk());
+		awaitListeners();
+
+		UUID split = this.jdbc.sql("SELECT id FROM job.milestone_split WHERE milestone_id = :id").param("id", this.milestone)
+			.query(UUID.class).single();
+		assertThat(parties(split)).contains(this.hung, this.vy, this.minh);
 	}
 
 	/** M-09 is the mode's rule: in a normal Job a member picked after the handover is a party, as before (FR-81). */
@@ -768,6 +1025,16 @@ class SelfMentoredSplitIT extends IntegrationTest {
 		return handover;
 	}
 
+	/** "Rời công việc". */
+	private ResultActions leave(UUID member) throws Exception {
+		return this.mvc.perform(post("/api/v1/jobs/" + this.job + "/crew/leave").with(as(member)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{}"));
+	}
+
+	private long jobVersion() {
+		return count("SELECT version FROM job.job WHERE id = '" + this.job + "'");
+	}
+
 	private ResultActions decide(UUID account, String handover, long version) throws Exception {
 		return this.mvc.perform(post("/api/v1/handovers/" + handover + "/accept").with(as(account)).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
@@ -851,6 +1118,34 @@ class SelfMentoredSplitIT extends IntegrationTest {
 		return this.jdbc.sql("""
 				SELECT coalesce(sum(amount_vnd), 0) FROM payment.ledger_entry WHERE entry_type = 'RELEASE' AND party_account_id = :id
 				""").param("id", account).query(Long.class).single();
+	}
+
+	/** When the Job froze, and when a member's Crew row ended, as the database keeps them. */
+	private Instant time(String column, String table, UUID jobId, UUID... member) {
+		String where = member.length == 0 ? " WHERE id = :job" : " WHERE job_id = :job AND member_account_id = :member";
+		var query = this.jdbc.sql("SELECT " + column + " FROM " + table + where).param("job", jobId);
+		return (member.length == 0 ? query : query.param("member", member[0])).query((rs, n) -> rs.getTimestamp(1).toInstant())
+			.single();
+	}
+
+	/** The busy marker as a Code Job's acceptance reserves it while its Handover Commit is merged. */
+	private void merging(Instant since) {
+		this.jdbc.sql("""
+				UPDATE job.job SET busy_operation_key = 'acceptance-1', busy_purpose = 'ACCEPTANCE', busy_since = :at WHERE id = :id
+				""").param("at", Timestamp.from(since)).param("id", this.job).update();
+	}
+
+	/** The marker goes when the merge resolves, before M5. */
+	private void mergeEnded() {
+		this.jdbc.sql("""
+				UPDATE job.job SET busy_operation_key = NULL, busy_purpose = NULL, busy_subject = NULL, busy_since = NULL
+				WHERE id = :id
+				""").param("id", this.job).update();
+	}
+
+	private List<String> linkBlockers(UUID account) {
+		return this.githubLinks.stream().flatMap(participant -> participant.githubLinkBlockers(account).stream())
+			.map(GitHubLinkBlocker::reason).toList();
 	}
 
 	private List<String> blockers(UUID account) {
