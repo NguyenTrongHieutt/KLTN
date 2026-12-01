@@ -106,15 +106,22 @@ class M2Submit implements JobLifecycle.Step {
 	@Override
 	public void apply(Applying applying) {
 		UUID handover = (UUID) applying.input("handoverId");
+		// When the handover was sent: a Code Job's M2 applies once the runner has copied the Handover Commit, so the
+		// send is earlier than this moment, and never later.
+		Instant given = applying.has("sentAt") ? (Instant) applying.input("sentAt") : applying.now();
+		Instant sent = given.isAfter(applying.now()) ? applying.now() : given;
 		applying.set("submitted_at", applying.now());
+		// AD-29, M-09: in a Self-mentored Job a member who became active after the send is no party of the release
+		// that answers this handover. The limit is the send, so that the time the copy takes can never let one in,
+		// whatever the version check above refuses.
+		applying.set("handover_sent_at", sent);
 		applying.set("handover_id", handover);
 		applying.set("overdue_since", null);
 		// FR-87, AD-48: every handover records its days late against the due date in force at this moment, read before
-		// this statement clears the overdue flag. They count from when the Mentor sent it: a Code Job's M2 applies once
-		// the runner has copied the Handover Commit, and that wait is not the team's lateness. The first handover
-		// decides "on time"; a later handover or a later due date never rewrites that.
-		Instant sent = applying.has("sentAt") ? (Instant) applying.input("sentAt") : applying.now();
-		int daysLate = this.dueDates.daysLate(applying.milestoneId(), sent.isAfter(applying.now()) ? applying.now() : sent);
+		// this statement clears the overdue flag. They count from when the Mentor sent it: the wait for the copy is not
+		// the team's lateness. The first handover decides "on time"; a later handover or a later due date never
+		// rewrites that.
+		int daysLate = this.dueDates.daysLate(applying.milestoneId(), sent);
 		applying.set("days_late", daysLate);
 		applying.fact("daysLate", String.valueOf(daysLate));
 		Boolean first = this.jdbc.sql("SELECT first_submitted_at IS NULL FROM job.milestone WHERE id = :id")
