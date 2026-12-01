@@ -298,13 +298,28 @@ class CrewService implements Crews {
 	 * that was {@code ACTIVE} at some time between the two, bounds inclusive, in Crew row creation order. A row's window
 	 * runs from {@code activated_at} to {@code window_end}; an unreleased row of a locked account ends at its lock time,
 	 * also before the lock's listener released it, and never before it became active (A-07); any other row runs to
-	 * {@code at}. The one definition: the release's party fixing (AD-29), R49's alone-cancel guard (AD-4) and the
-	 * no-party guards of a release (AD-31) read only this. The commands read it under the Job lock their caller holds;
-	 * {@code dispute}'s check before a decision reads it unlocked, which is safe because the set only grows: a row that
-	 * was active stays one, and M8's own guard reads it again under the lock.
+	 * {@code at}. The one definition of who was active on a Milestone, read under the Job lock the caller holds.
+	 *
+	 * <p>
+	 * This form has no latest joining time. R49's alone-cancel guard (AD-4), a Change Request's former-member guard and
+	 * the Dispute's Crew side read it, each asking who was active on a Held Milestone at all. A release, its no-party
+	 * guards (AD-29, AD-31) and {@code dispute}'s check before a decision read the form below.
 	 */
 	List<ActiveSpan> wouldBeParties(UUID jobId, Instant funded, Instant at) {
-		List<Row> ever = rows(jobId).stream().filter(row -> row.activatedAt() != null).toList();
+		return wouldBeParties(jobId, funded, at, null);
+	}
+
+	/**
+	 * {@link #wouldBeParties(UUID, Instant, Instant)} as a release reads it: with {@code joinedBy}, only the rows that
+	 * became active no later than it ({@link #joinedBy}); with none, every row. {@code dispute}'s check before a
+	 * decision reads it unlocked, which is safe while the Job is frozen: the limit cannot move, a row that was active
+	 * stays one, and M8's own guard reads it again under the lock.
+	 */
+	List<ActiveSpan> wouldBeParties(UUID jobId, Instant funded, Instant at, @Nullable Instant joinedBy) {
+		List<Row> ever = rows(jobId)
+			.stream()
+			.filter(row -> row.activatedAt() != null && (joinedBy == null || !row.activatedAt().isAfter(joinedBy)))
+			.toList();
 		if (ever.isEmpty()) {
 			return List.of();
 		}
@@ -327,6 +342,35 @@ class CrewService implements Crews {
 					row.active() && lockedAt == null));
 		}
 		return spans;
+	}
+
+	/**
+	 * The latest time a Crew row may have become active to be a split party of a release on the Milestone, as SQL over
+	 * {@code job.milestone m} and {@code job.job j} (AD-29, the money check's M-09, decided by the author on
+	 * 2026-12-01): none in a normal Job. In a Self-mentored Job the Customer picks the Crew, picks when to accept and
+	 * drafts the split, so a member picked after the work was handed over is no party of it: the time is when the
+	 * handover a Submitted Milestone waits on was sent, and for a Milestone that is not Submitted, when a Dispute froze
+	 * the Job, if one did. {@code %s} is the Milestone's state, which a release has already left when it fixes the
+	 * parties.
+	 */
+	private static final String JOINED_BY = """
+			CASE WHEN j.self_mentored THEN CASE WHEN %s = 'SUBMITTED' THEN m.submitted_at ELSE j.frozen_at END END""";
+
+	/**
+	 * {@link #JOINED_BY} for a release on the Milestone, which was in {@code state} before it; {@code null} for no
+	 * limit. A release reads it under the Job lock; {@code dispute}'s check before a decision reads it unlocked, while
+	 * the Job is frozen and neither time can change. The Administrator's page asks the same of a decided Dispute's
+	 * Milestone, after the thaw, where the answer decides nothing.
+	 */
+	@Nullable Instant joinedBy(UUID milestoneId, String state) {
+		return this.jdbc
+			.sql("SELECT " + JOINED_BY.formatted(":state")
+					+ " AS joined_by FROM job.milestone m JOIN job.job j ON j.id = m.job_id WHERE m.id = :id")
+			.param("id", milestoneId)
+			.param("state", state)
+			.query((rs, n) -> Optional.ofNullable(rs.getTimestamp("joined_by")).map(Timestamp::toInstant))
+			.single()
+			.orElse(null);
 	}
 
 	@Override
@@ -369,12 +413,17 @@ class CrewService implements Crews {
 
 	/**
 	 * The Milestone numbers N-28 names for a member about to leave (R9): each Held Milestone, and each Milestone with a
-	 * split not {@code FINAL} where the account is a party, from 1 in the Agreement's order.
+	 * split not {@code FINAL} where the account is a party, from 1 in the Agreement's order. A Held Milestone of a
+	 * Self-mentored Job that the member joined too late to be a party of ({@link #JOINED_BY}) is not named.
 	 */
 	List<Integer> partyMilestones(UUID jobId, UUID accountId) {
-		return this.jdbc.sql("""
-				SELECT n FROM (SELECT state, CAST(row_number() OVER (ORDER BY position, created_at, id) AS INTEGER) AS n
-				    FROM job.milestone WHERE job_id = :job AND removed_at IS NULL) numbered WHERE state IN (:held)
+		return this.jdbc.sql("SELECT n FROM (SELECT m.state, " + JOINED_BY.formatted("m.state") + """
+				 AS joined_by,
+				        CAST(row_number() OVER (ORDER BY m.position, m.created_at, m.id) AS INTEGER) AS n
+				    FROM job.milestone m JOIN job.job j ON j.id = m.job_id
+				    WHERE m.job_id = :job AND m.removed_at IS NULL) numbered
+				WHERE state IN (:held) AND (joined_by IS NULL OR EXISTS (SELECT 1 FROM job.crew_row c
+				    WHERE c.job_id = :job AND c.member_account_id = :id AND c.activated_at <= numbered.joined_by))
 				UNION
 				SELECT s.milestone_number FROM job.milestone_split s JOIN job.milestone_split_party p ON p.split_id = s.id
 				WHERE s.job_id = :job AND s.status <> 'FINAL' AND p.party_account_id = :id

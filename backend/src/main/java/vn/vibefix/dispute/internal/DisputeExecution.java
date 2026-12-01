@@ -41,7 +41,8 @@ import vn.vibefix.timers.Deadlines;
  * release and the refund in one transaction, refused unless they sum to what is releasable; (3) the
  * decided next state; (4) only then the unfreeze of the Job and its Deadlines. Each step commits on its
  * own and is recorded; a failing step makes it {@code EXECUTION_FAILED}, keeps the Job frozen, and tells
- * every Administrator; a retry runs the steps left. The last step decides the Dispute and tells both sides.
+ * every Administrator; a retry runs the steps left. The last step decides the Dispute and tells both sides: in a
+ * normal Job the Crew too, in a Self-mentored Job the Customer and the Dispute's Crew side.
  */
 @Component
 class DisputeExecution {
@@ -149,17 +150,25 @@ class DisputeExecution {
 				this.todos.closeAll(Disputes.SUBMIT_STATEMENT, dispute.id());
 				DisputedJob job = this.freezes.lock(dispute.jobId()).orElseThrow();
 				List<Recipient> sides = new ArrayList<>(List.of(new Recipient(job.customerId(), Audience.CUSTOMER)));
-				// In a Self-mentored Job the other side is the Crew, told below as everyone who was ever active (AD-47).
-				if (job.mentorId() != null && !job.selfMentored()) {
-					sides.add(new Recipient(job.mentorId(), Audience.MENTOR));
+				if (job.selfMentored()) {
+					// The other side is the Crew side fixed at the opening (AD-47 exception 7, B-08), and nobody else of
+					// the Crew is told (EXPERIENCE.md's inventory; confirmed by the author on 2026-12-01): a member who
+					// is on no side cannot read the decision.
+					this.disputes.crewSide(dispute.id())
+						.forEach(member -> sides.add(new Recipient(member, Audience.DISPUTE_SIDE)));
 				}
-				this.crews.crewOf(dispute.jobId(), Selection.EVER_ACTIVE)
-					.stream()
-					.map(CrewMember::studentId)
-					.distinct()
-					.forEach(student -> sides.add(new Recipient(student, Audience.CREW_EVER_ACTIVE)));
+				else {
+					if (job.mentorId() != null) {
+						sides.add(new Recipient(job.mentorId(), Audience.MENTOR));
+					}
+					this.crews.crewOf(dispute.jobId(), Selection.EVER_ACTIVE)
+						.stream()
+						.map(CrewMember::studentId)
+						.distinct()
+						.forEach(student -> sides.add(new Recipient(student, Audience.CREW_EVER_ACTIVE)));
+				}
 				this.notifications.send(new NotificationRequest(DECIDED, dispute.id(), sides, Map.of("job", job.title()),
-						"/cong-viec/" + dispute.jobId(), dispute.jobId(), null));
+						"/cong-viec/" + dispute.jobId(), dispute.jobId(), dispute.id()));
 			}
 			default -> throw new IllegalArgumentException("No step " + step);
 		}

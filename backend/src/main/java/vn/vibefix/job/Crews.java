@@ -69,7 +69,8 @@ public interface Crews {
 	 * {@code job.disputeCrewSideOf} (AD-47 exception 7, B-08): the Crew side of a Dispute opened on the Job now, which
 	 * {@code dispute} stores on it. The counted {@code ACTIVE} members (AD-41 counting); when there are none, every
 	 * account whose Crew row was {@code ACTIVE} at any time since the Held Milestone's M1, leavers included (AD-33's
-	 * would-be split parties); empty when neither exists. In Crew row creation order. The caller holds the Job lock.
+	 * would-be split parties, without a release's latest joining time); empty when neither exists. In Crew row creation
+	 * order. The caller holds the Job lock.
 	 */
 	List<UUID> disputeCrewSideOf(UUID jobId);
 

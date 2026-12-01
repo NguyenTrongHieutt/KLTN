@@ -401,6 +401,170 @@ class SelfMentoredSplitIT extends IntegrationTest {
 	}
 
 	/**
+	 * The money check's M-09, decided by the author on 2026-12-01: a member picked after the handover was sent is no
+	 * party of the release that answers it, so a late pick opens no way for the Customer's payment to come back.
+	 */
+	@Test
+	void aMemberPickedAfterTheHandoverIsNoPartyOfItsRelease() throws Exception {
+		world(true);
+		String handover = handedOver(5);
+		this.clock.advance(Duration.ofMinutes(1));
+		UUID an = TestPeople.student(this.jdbc, "Phạm Hoài An", true, List.of(TestPeople.REACT), "React",
+				LocalDate.parse("2026-09-30"));
+		member(an, Duration.ZERO);
+
+		// The leave notice names the Held Milestone to those who would be parties of it, and not to An.
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew/me").with(as(this.vy))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.partyMilestones.length()").value(1))
+			.andExpect(jsonPath("$.partyMilestones[0]").value(1));
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew/me").with(as(an))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.partyMilestones.length()").value(0));
+
+		decide(this.lan, handover, 6).andExpect(status().isOk());
+		awaitListeners();
+
+		UUID split = this.jdbc.sql("SELECT id FROM job.milestone_split WHERE milestone_id = :id").param("id", this.milestone)
+			.query(UUID.class).single();
+		assertThat(parties(split)).as("Minh and Vy, the members when Vy handed over").containsExactly(this.minh, this.vy);
+	}
+
+	/**
+	 * M-09: the limit is the handover the release answers. A member picked after a handover that the Customer then
+	 * returned is a party of the handover that follows, having been a member while that work was done.
+	 */
+	@Test
+	void aMemberPickedBeforeTheHandoverThatIsAcceptedIsAParty() throws Exception {
+		world(true);
+		this.jdbc.sql("UPDATE job.job SET rules = rules || CAST('{\"HANDOVER_RETURN_LIMIT\":2}' AS JSONB) WHERE id = :id")
+			.param("id", this.job).update();
+		String first = handedOver(5);
+		this.clock.advance(Duration.ofMinutes(1));
+		UUID an = TestPeople.student(this.jdbc, "Phạm Hoài An", true, List.of(TestPeople.REACT), "React",
+				LocalDate.parse("2026-09-30"));
+		member(an, Duration.ZERO);
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew/me").with(as(an))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.partyMilestones.length()").value(0));
+		this.clock.advance(Duration.ofMinutes(1));
+		this.mvc.perform(post("/api/v1/handovers/" + first + "/return").with(as(this.lan)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"version\":6,\"reason\":\"Thiếu mục 9\"}"))
+			.andExpect(status().isOk());
+		awaitListeners();
+		// Held again and not Submitted: no limit, so the leave notice names it to An too.
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew/me").with(as(an))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.partyMilestones.length()").value(1));
+		this.clock.advance(Duration.ofMinutes(1));
+
+		String second = handedOver(7);
+		decide(this.lan, second, 8).andExpect(status().isOk());
+		awaitListeners();
+
+		UUID split = this.jdbc.sql("SELECT id FROM job.milestone_split WHERE milestone_id = :id").param("id", this.milestone)
+			.query(UUID.class).single();
+		assertThat(parties(split)).containsExactly(this.minh, this.vy, an);
+	}
+
+	/** M-09: a member who signs at the very time the handover is sent is a party; the limit is inclusive. */
+	@Test
+	void aMemberWhoSignedWhenTheHandoverWasSentIsAParty() throws Exception {
+		world(true);
+		seededHandover();
+		UUID an = TestPeople.student(this.jdbc, "Phạm Hoài An", true, List.of(TestPeople.REACT), "React",
+				LocalDate.parse("2026-09-30"));
+		member(an, Duration.ZERO);
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew/me").with(as(an))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.partyMilestones.length()").value(1));
+
+		this.settlements.settle(this.job, this.milestone, PRICE, 0);
+
+		UUID split = this.jdbc.sql("SELECT id FROM job.milestone_split WHERE milestone_id = :id").param("id", this.milestone)
+			.query(UUID.class).single();
+		assertThat(parties(split)).containsExactly(this.minh, this.vy, an);
+	}
+
+	/**
+	 * M-09 at a Dispute's settlement (AD-31): on a Milestone that is not Submitted, a member picked after the Dispute
+	 * froze the Job is no party; with nobody else, nothing can be released, and the check before the decision says so.
+	 */
+	@Test
+	void aMemberPickedAfterTheDisputeFrozeTheJobIsNoPartyOfItsSettlement() throws Exception {
+		world(true);
+		this.jdbc.sql("UPDATE job.job SET frozen_at = :at WHERE id = :id").param("at", Timestamp.from(this.clock.instant()))
+			.param("id", this.job).update();
+		this.clock.advance(Duration.ofMinutes(1));
+		UUID an = TestPeople.student(this.jdbc, "Phạm Hoài An", true, List.of(TestPeople.REACT), "React",
+				LocalDate.parse("2026-09-30"));
+		member(an, Duration.ZERO);
+		assertThat(this.splits.hasWouldBeSplitParty(this.milestone)).isTrue();
+
+		this.settlements.settle(this.job, this.milestone, 400_000, PRICE - 400_000);
+
+		UUID split = this.jdbc.sql("SELECT id FROM job.milestone_split WHERE milestone_id = :id").param("id", this.milestone)
+			.query(UUID.class).single();
+		assertThat(parties(split)).as("the members before the freeze; An came after it").containsExactly(this.minh, this.vy);
+	}
+
+	/** M-09: with only members picked after the freeze, the settlement releases nothing. */
+	@Test
+	void withOnlyMembersPickedAfterTheFreezeNothingIsReleased() throws Exception {
+		world(true);
+		this.jdbc.sql("""
+				UPDATE job.crew_row SET status = 'RELEASED', released_reason = 'LEFT', released_at = :end, window_end = :end WHERE job_id = :job
+				""").param("end", Timestamp.from(this.clock.instant().minus(Duration.ofMinutes(3)))).param("job", this.job).update();
+		this.jdbc.sql("UPDATE job.job SET frozen_at = :at WHERE id = :id").param("at", Timestamp.from(this.clock.instant()))
+			.param("id", this.job).update();
+		this.clock.advance(Duration.ofMinutes(1));
+		UUID an = TestPeople.student(this.jdbc, "Phạm Hoài An", true, List.of(TestPeople.REACT), "React",
+				LocalDate.parse("2026-09-30"));
+		member(an, Duration.ZERO);
+
+		assertThat(this.splits.hasWouldBeSplitParty(this.milestone)).isFalse();
+		assertThatThrownBy(() -> this.settlements.settle(this.job, this.milestone, 400_000, PRICE - 400_000))
+			.hasMessageContaining("NO_SPLIT_PARTY");
+		assertThat(count("SELECT count(*) FROM job.milestone_split")).isZero();
+		// Without the freeze An is a member of a Held Milestone like any other.
+		this.jdbc.sql("UPDATE job.job SET frozen_at = NULL WHERE id = :id").param("id", this.job).update();
+		assertThat(this.splits.hasWouldBeSplitParty(this.milestone)).isTrue();
+	}
+
+	/** M-09: a Submitted Milestone's limit is its handover also at a Dispute's settlement, not the later freeze. */
+	@Test
+	void atASettlementOfASubmittedMilestoneTheLimitIsItsHandover() throws Exception {
+		world(true);
+		seededHandover();
+		this.clock.advance(Duration.ofMinutes(1));
+		UUID an = TestPeople.student(this.jdbc, "Phạm Hoài An", true, List.of(TestPeople.REACT), "React",
+				LocalDate.parse("2026-09-30"));
+		member(an, Duration.ZERO);
+		this.clock.advance(Duration.ofMinutes(1));
+		this.jdbc.sql("UPDATE job.job SET frozen_at = :at WHERE id = :id").param("at", Timestamp.from(this.clock.instant()))
+			.param("id", this.job).update();
+
+		this.settlements.settle(this.job, this.milestone, PRICE, 0);
+
+		UUID split = this.jdbc.sql("SELECT id FROM job.milestone_split WHERE milestone_id = :id").param("id", this.milestone)
+			.query(UUID.class).single();
+		assertThat(parties(split)).containsExactly(this.minh, this.vy);
+	}
+
+	/** M-09 is the mode's rule: in a normal Job a member picked after the handover is a party, as before (FR-81). */
+	@Test
+	void inANormalJobAMemberPickedAfterTheHandoverIsStillAParty() throws Exception {
+		world(false);
+		String handover = handedOver(5);
+		this.clock.advance(Duration.ofMinutes(1));
+		UUID an = TestPeople.student(this.jdbc, "Phạm Hoài An", true, List.of(TestPeople.REACT), "React",
+				LocalDate.parse("2026-09-30"));
+		member(an, Duration.ZERO);
+
+		decide(this.lan, handover, 6).andExpect(status().isOk());
+		awaitListeners();
+
+		UUID split = this.jdbc.sql("SELECT id FROM job.milestone_split WHERE milestone_id = :id").param("id", this.milestone)
+			.query(UUID.class).single();
+		assertThat(parties(split)).contains(this.hung, this.vy, this.minh, an);
+	}
+
+	/**
 	 * An Active Assessment Job with Milestone 1 Funded at {@code PRICE} one minute ago, and on its Crew Vy, who signed five
 	 * minutes ago, and Minh, whose Crew row is newer and who signed ten minutes ago. Self-mentored, Lan is its Mentor too;
 	 * else Hùng is.
@@ -490,19 +654,31 @@ class SelfMentoredSplitIT extends IntegrationTest {
 
 	/** Vy hands the Milestone over, in a normal Job Hùng does, and Lan accepts it: the release creates the split. */
 	private UUID accepted() throws Exception {
+		decide(this.lan, handedOver(5), 6).andExpect(status().isOk());
+		awaitListeners();
+		return this.jdbc.sql("SELECT id FROM job.milestone_split WHERE milestone_id = :id").param("id", this.milestone)
+			.query(UUID.class).single();
+	}
+
+	/** The split's parties in their fixed order. */
+	private List<UUID> parties(UUID split) {
+		return this.jdbc.sql("SELECT party_account_id FROM job.milestone_split_party WHERE split_id = :id ORDER BY position")
+			.param("id", split).query(UUID.class).list();
+	}
+
+	/** Vy hands the Milestone over at the Job's {@code version}, in a normal Job Hùng does: it waits for Lan's decision. */
+	private String handedOver(long version) throws Exception {
 		boolean selfMentored = this.jdbc.sql("SELECT self_mentored FROM job.job WHERE id = :id").param("id", this.job)
 			.query(Boolean.class).single();
-		String json = "{\"milestoneId\":\"" + this.milestone + "\",\"version\":5,\"criteria\":[{\"criterionId\":\"" + this.criterion
+		String json = "{\"milestoneId\":\"" + this.milestone + "\",\"version\":" + version + ",\"criteria\":[{\"criterionId\":\"" + this.criterion
 				+ "\",\"met\":true,\"note\":\"Đã rà đủ chín mục.\"}]"
 				+ ",\"links\":[{\"kind\":\"DOCUMENT\",\"url\":\"https://docs.google.com/document/d/bao-cao\",\"label\":\"Báo cáo\"}]}";
 		String handover = JsonPath.read(this.mvc
 			.perform(post("/api/v1/boards/" + this.job + "/handovers").with(as(selfMentored ? this.vy : this.hung)).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON).content(json))
 			.andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString(), "$.handoverId");
-		decide(this.lan, handover, 6).andExpect(status().isOk());
 		awaitListeners();
-		return this.jdbc.sql("SELECT id FROM job.milestone_split WHERE milestone_id = :id").param("id", this.milestone)
-			.query(UUID.class).single();
+		return handover;
 	}
 
 	private ResultActions decide(UUID account, String handover, long version) throws Exception {
