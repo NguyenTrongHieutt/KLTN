@@ -12,7 +12,10 @@ import vn.vibefix.job.JobDrafts;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 
-/** {@link JobDrafts} through {@link Jobs#create}, with every rule CUS-6's save has. */
+/**
+ * {@link JobDrafts} through {@link Jobs#createFollowUp}, with every rule CUS-6's save has: the Draft gets a Product
+ * of its own, copied from the Product it follows (AD-49).
+ */
 @Component
 class JobDraftsFromFollowUps implements JobDrafts {
 
@@ -34,9 +37,10 @@ class JobDraftsFromFollowUps implements JobDrafts {
 				throw new ApiException(ErrorCode.VALIDATION);
 			}
 		}
-		return this.jobs.create(customerId, productId,
+		return this.jobs.createFollowUp(customerId, productId,
 				// A follow-up is drafted as a normal Job; its Customer may choose the mode on the Draft (FR-85).
-				new Jobs.Draft(title, problem, expected, null, null, types, List.copyOf(skillIds), null, null, false));
+				new Jobs.Draft(title, problem, expected, null, null, types, List.copyOf(skillIds), null, null, false,
+						Set.of()));
 	}
 
 }

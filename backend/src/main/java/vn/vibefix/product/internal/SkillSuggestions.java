@@ -12,8 +12,8 @@ import vn.vibefix.catalog.Skill;
 import vn.vibefix.github.GitHubException;
 import vn.vibefix.github.GitHubRepositories;
 import vn.vibefix.github.SourceApp;
+import vn.vibefix.product.AiTool;
 import vn.vibefix.product.internal.Products.Product;
-import vn.vibefix.product.internal.Products.Tool;
 import vn.vibefix.product.internal.SourceAppBindings.Bound;
 import vn.vibefix.product.internal.SourceAppBindings.Checked;
 import vn.vibefix.shared.ApiException;
@@ -29,9 +29,9 @@ import vn.vibefix.shared.ErrorCode;
 class SkillSuggestions {
 
 	/** The catalog's tool match keys (addendum B7) for each AI tool of CUS-3. */
-	static final Map<Tool, String> TOOL_KEYS = Map.of(Tool.LOVABLE, "Lovable", Tool.BOLT, "Bolt.new", Tool.REPLIT,
-			"Replit", Tool.V0, "v0", Tool.BASE44, "Base44", Tool.CURSOR, "Cursor", Tool.CLAUDE_CODE, "Claude Code",
-			Tool.CODEX, "Codex");
+	static final Map<AiTool, String> TOOL_KEYS = Map.of(AiTool.LOVABLE, "Lovable", AiTool.BOLT, "Bolt.new", AiTool.REPLIT,
+			"Replit", AiTool.V0, "v0", AiTool.BASE44, "Base44", AiTool.CURSOR, "Cursor", AiTool.CLAUDE_CODE, "Claude Code",
+			AiTool.CODEX, "Codex");
 
 	private final Products products;
 
@@ -69,6 +69,10 @@ class SkillSuggestions {
 	}
 
 	private List<String> languages(Product product) {
+		if (!product.linked()) {
+			// AD-49, R82: with no linked repository the Skills come from the AI tools only.
+			return List.of();
+		}
 		Checked checked = this.bindings.forProduct(product.customerId(), product.id(), product.repositoryId(),
 				product.repositoryFullName());
 		Bound bound = checked.bound();

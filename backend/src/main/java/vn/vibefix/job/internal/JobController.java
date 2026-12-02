@@ -13,7 +13,9 @@ import java.util.UUID;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
@@ -35,13 +37,16 @@ import vn.vibefix.files.PreparedFile;
 import vn.vibefix.identity.ActiveAccount;
 import vn.vibefix.identity.GitHubGate;
 import vn.vibefix.identity.MentorDirectory;
+import vn.vibefix.job.HandoverObject;
 import vn.vibefix.job.JobSelection;
 import vn.vibefix.job.internal.JobLifecycle.Actor;
 import vn.vibefix.job.internal.Jobs.Draft;
 import vn.vibefix.job.internal.Jobs.Job;
 import vn.vibefix.job.internal.Jobs.Screenshot;
 import vn.vibefix.job.internal.Jobs.SkillOnJob;
+import vn.vibefix.product.AiTool;
 import vn.vibefix.product.ProductDirectory;
+import vn.vibefix.product.ProductDrafts;
 import vn.vibefix.shared.Access;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.Caller;
@@ -61,18 +66,36 @@ import vn.vibefix.shared.Gate;
 class JobController {
 
 	/**
-	 * What CUS-6 sends; every answer but the title may wait until publishing.
-	 * @param selfMentored "Tôi tự hướng dẫn" (FR-85); absent means a normal Job
+	 * CUS-6's first step, "Sản phẩm của bạn" (FR-7, AD-49): the Product the Draft creates, and saves with each save.
+	 * @param demoUrl the running demo's {@code https} address, optional
 	 */
-	record JobDraftRequest(@Nullable UUID productId, @NotBlank @Size(max = 120) String title,
+	record JobProductRequest(@NotBlank @Size(max = 80) String name, @NotBlank @Size(max = 1000) String description,
+			@NotNull @NotEmpty Set<@NotNull AiTool> tools,
+			@Nullable @Size(max = 300) @Pattern(regexp = "^https://\\S+$") String demoUrl) {
+
+		ProductDrafts.Details details() {
+			return new ProductDrafts.Details(this.name, this.description, this.tools, this.demoUrl);
+		}
+
+	}
+
+	/**
+	 * What CUS-6 sends; every answer but the Product's step and the title may wait until publishing.
+	 * @param product the first step, which a new Draft creates its Product from (AD-49)
+	 * @param selfMentored "Tôi tự hướng dẫn" (FR-85); absent means a normal Job
+	 * @param wantedObjects the answer to "Bạn muốn nhận gì?" (R90), a hint; absent means no answer
+	 */
+	record JobDraftRequest(@NotNull @Valid JobProductRequest product, @NotBlank @Size(max = 120) String title,
 			@Nullable @Size(max = 2000) String problem, @Nullable @Size(max = 2000) String expected,
 			@Nullable @Size(max = 1000) String appUsers, @Nullable @Size(max = 1000) String doneCheck,
 			@NotNull Set<@NotNull JobType> jobTypes, @NotNull List<@NotNull UUID> skillIds, @Nullable Budget budget,
-			@Nullable LocalDate deadline, @Nullable Boolean selfMentored) {
+			@Nullable LocalDate deadline, @Nullable Boolean selfMentored,
+			@Nullable Set<@NotNull HandoverObject> wantedObjects) {
 
 		Draft draft() {
 			return new Draft(this.title, this.problem, this.expected, this.appUsers, this.doneCheck, this.jobTypes,
-					this.skillIds, this.budget, this.deadline, Boolean.TRUE.equals(this.selfMentored));
+					this.skillIds, this.budget, this.deadline, Boolean.TRUE.equals(this.selfMentored),
+					this.wantedObjects == null ? Set.of() : Set.copyOf(this.wantedObjects));
 		}
 
 	}
@@ -104,13 +127,15 @@ class JobController {
 	 * One Job as CUS-6 edits it and JOB-1 shows it; an Open Job Post has its opening and lapse times,
 	 * and from J3 on the Job has its Mentor and the NDA's due time (FR-15). A Self-mentored Job ({@code selfMentored},
 	 * FR-85) names no Mentor apart from its Customer and has no NDA. Whether CUS-6 offers the mode is in the session.
+	 * @param wantedObjects the Customer's hint of what they want to receive (R90); empty when they answered nothing
 	 */
 	record JobView(UUID id, UUID productId, String productName, JobState state, String title, @Nullable String problem,
 			@Nullable String expected, @Nullable String appUsers, @Nullable String doneCheck, List<JobType> jobTypes,
 			List<SkillView> skills, @Nullable Budget budget, @Nullable LocalDate deadline, List<ScreenshotView> screenshots,
 			Instant createdAt, Instant updatedAt, long version, @Nullable Instant openedAt, @Nullable Instant lapsesAt,
 			@Nullable JobMentorView mentor, @Nullable Instant selectedAt, @Nullable Instant ndaDueAt,
-			boolean canCancelSelection, boolean agreementShared, boolean agreementConfirmed, boolean selfMentored) {
+			boolean canCancelSelection, boolean agreementShared, boolean agreementConfirmed, boolean selfMentored,
+			List<HandoverObject> wantedObjects) {
 	}
 
 	/** A decision at the Job version the screen loaded (AD-23). */
@@ -168,14 +193,14 @@ class JobController {
 			.toList();
 	}
 
-	/** CUS-6 "Lưu nháp" on a new Job. */
+	/**
+	 * CUS-6 "Lưu nháp" on a new Job: the Draft and its Product, created together (AD-49, R73). No GitHub account is
+	 * needed (D1), and at most 5 Drafts a day are created ({@code RATE_LIMITED PRODUCT_LIMIT}, R80).
+	 */
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	JobCreatedView create(@Valid @RequestBody JobDraftRequest body) {
-		if (body.productId() == null) {
-			throw new ApiException(ErrorCode.NOT_FOUND);
-		}
-		return new JobCreatedView(this.jobs.create(customer(), body.productId(), body.draft()));
+		return new JobCreatedView(this.jobs.create(customer(), body.product().details(), body.draft()));
 	}
 
 	@GetMapping("/{jobId}")
@@ -183,27 +208,28 @@ class JobController {
 		return view(this.jobs.find(customerOf(jobId), jobId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)));
 	}
 
-	/** CUS-6 "Lưu nháp" on the Customer's Draft. */
+	/** CUS-6 "Lưu nháp" on the Customer's Draft, with its Product's first step (AD-49). */
 	@PutMapping("/{jobId}")
 	JobView update(@PathVariable UUID jobId, @Valid @RequestBody JobDraftRequest body) {
 		UUID customer = customerOf(jobId);
-		this.jobs.update(customer, jobId, body.draft());
+		this.jobs.update(customer, jobId, body.product().details(), body.draft());
 		return view(this.jobs.find(customer, jobId).orElseThrow());
 	}
 
 	/**
-	 * CUS-6 "Đăng tin", after N-3: J1 makes a normal Job's Draft an Open Job Post (FR-9); GitHub must be linked (FR-80).
-	 * A Self-mentored Job's Draft takes J11 instead, after N-34, and enters Agreement at once (FR-85). The step checks the
-	 * Draft's mode again under the Job's lock.
+	 * CUS-6 "Đăng tin", after N-3: J1 makes a normal Job's Draft an Open Job Post (FR-9), with or without a linked
+	 * GitHub account (D1, R78). A Self-mentored Job's Draft takes J11 instead, after N-34, and enters Agreement at
+	 * once (FR-85): the mode records the Customer as the Job's Mentor, so GitHub must be linked (FR-80, R79). The step
+	 * checks the Draft's mode again under the Job's lock.
 	 */
 	@PostMapping("/{jobId}/publish")
 	JobView publish(@PathVariable UUID jobId, @Valid @RequestBody(required = false) @Nullable JobPublishRequest body) {
 		UUID customer = customerOf(jobId);
-		this.gitHub.requireGitHubLinked(customer);
 		Job job = this.jobs.find(customer, jobId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		if (!job.selfMentored()) {
 			return transition(jobId, Transition.J1);
 		}
+		this.gitHub.requireGitHubLinked(customer);
 		String notice = body == null ? null : body.selfMentoredNoticeVersion();
 		this.lifecycle.apply(Transition.J11, jobId, Actor.user(customer), Trigger.USER,
 				notice == null ? Map.of() : Map.of("noticeVersion", notice));
@@ -273,7 +299,8 @@ class JobController {
 				job.selectedAt() == null || job.selfMentored() ? null : job.selectedAt().plus(JobSelection.NDA_PERIOD),
 				job.state() == JobState.SELECTING && job.selectedAt() != null
 						&& !this.clock.instant().isBefore(job.selectedAt().plus(JobSelection.NDA_PERIOD)),
-				this.agreements.shared(job.id()), job.agreementVersionNo() != null, job.selfMentored());
+				this.agreements.shared(job.id()), job.agreementVersionNo() != null, job.selfMentored(),
+				job.wantedObjects());
 	}
 
 	private @Nullable JobMentorView mentor(Job job) {

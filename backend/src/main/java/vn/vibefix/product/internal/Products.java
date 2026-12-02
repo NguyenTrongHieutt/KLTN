@@ -29,7 +29,9 @@ import vn.vibefix.audit.AuditEntry;
 import vn.vibefix.audit.AuditLog;
 import vn.vibefix.audit.AuditObject;
 import vn.vibefix.github.GitHubRepositories.RepositoryMetadata;
+import vn.vibefix.product.AiTool;
 import vn.vibefix.product.ProductDeleted;
+import vn.vibefix.product.ProductDrafts;
 import vn.vibefix.product.internal.RepositoryChecks.Passed;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
@@ -38,19 +40,15 @@ import vn.vibefix.shared.PersonalData;
 import vn.vibefix.shared.RateLimitedException;
 
 /**
- * A Customer's Products (FR-7): registration after every repository check, the Source App, the published workflow,
- * and the three acknowledgments, at most 5 a day (AD-34), with no scan (vibefix scans no code, Story 23.1); the
- * list; one Product's detail; and its deletion while no Job pins it (AD-24).
+ * A Customer's Products (FR-7, AD-49): the Product a Job Draft creates, with no repository, at most 5 a day (AD-34,
+ * the brake on posting); registration after every repository check, the Source App, the published workflow, and the
+ * three acknowledgments, with no scan (vibefix scans no code, Story 23.1); the list; one Product's detail; and its
+ * deletion while no Job pins it (AD-24).
  */
 @Component
-class Products {
+class Products implements ProductDrafts {
 
 	static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
-
-	/** The AI tools CUS-3 step 1 offers (FR-7, OQ7). */
-	enum Tool {
-		LOVABLE, BOLT, REPLIT, V0, BASE44, CURSOR, CLAUDE_CODE, CODEX, OTHER
-	}
 
 	/**
 	 * {@code vibefix.product.*}.
@@ -72,21 +70,30 @@ class Products {
 	}
 
 	/** A registration as CUS-3 submits it. */
-	record Registration(String repositoryUrl, Set<Tool> tools, String name, String description,
+	record Registration(String repositoryUrl, Set<AiTool> tools, String name, String description,
 			@Nullable String demoUrl, @Nullable String publicNoticeVersion, @Nullable String copyPermissionVersion,
 			@Nullable String detectionNoticeVersion) {
 	}
 
 	/**
-	 * A Product as its row holds it.
-	 * @param sourceStatus its last known Source App and workflow status (Story 23.5c)
+	 * A Product as its row holds it. A Product with no linked repository (AD-49) has none of the repository's values,
+	 * no acknowledgment and no Source status: they are all present or all absent.
+	 * @param repositoryId the linked repository's permanent GitHub ID; none while no repository is linked
+	 * @param sourceStatus its last known Source App and workflow status (Story 23.5c); none while no repository is linked
 	 * @param sourceCheckedAt when a check last found it; none since the status migration until a check reads it
 	 * @param workflowBlob the accepted {@code vibefix.yml} blob the file matched, while {@code READY}
 	 */
-	record Product(UUID id, UUID customerId, String name, String description, @Nullable String demoUrl, List<Tool> tools,
-			long repositoryId, String repositoryFullName, String repositoryOwnerType, String defaultBranch,
-			@Nullable String forkParent, String noticeVersion, Instant acknowledgedAt, Instant createdAt,
-			SourceStatuses.Status sourceStatus, @Nullable Instant sourceCheckedAt, @Nullable String workflowBlob) {
+	record Product(UUID id, UUID customerId, String name, String description, @Nullable String demoUrl, List<AiTool> tools,
+			@Nullable Long repositoryId, @Nullable String repositoryFullName, @Nullable String repositoryOwnerType,
+			@Nullable String defaultBranch, @Nullable String forkParent, @Nullable String noticeVersion,
+			@Nullable Instant acknowledgedAt, Instant createdAt, SourceStatuses.@Nullable Status sourceStatus,
+			@Nullable Instant sourceCheckedAt, @Nullable String workflowBlob) {
+
+		/** Whether a GitHub repository is linked. */
+		boolean linked() {
+			return this.repositoryId != null;
+		}
+
 	}
 
 	private static final String COLUMNS = """
@@ -128,6 +135,98 @@ class Products {
 	}
 
 	/**
+	 * The Product of a new Job Draft (AD-49, R73): the first step's answers and no repository, so none of the link
+	 * step's statements either. The day's limit, which was the registration limit, is counted here (R80).
+	 */
+	@Override
+	@Transactional
+	public UUID create(UUID customerId, Details details) {
+		Instant now = this.clock.instant();
+		requireUnderLimit(customerId, now);
+		UUID id = this.ids.newId();
+		this.jdbc.sql("""
+				INSERT INTO product.product (id, customer_account_id, name, description, demo_url, ai_tools, created_at,
+				    source_status)
+				VALUES (:id, :customer, :name, :description, :demo, CAST(:tools AS TEXT[]), :now, NULL)
+				""")
+			.param("id", id)
+			.param("customer", customerId)
+			.param("name", details.name().strip())
+			.param("description", details.description().strip())
+			.param("demo", demo(details.demoUrl()))
+			.param("tools", tools(details.tools()))
+			.param("now", Timestamp.from(now))
+			.update();
+		this.auditLog.record(AuditEntry.of(AuditActor.user(customerId), "product.created",
+				AuditObject.of("product.product", id)));
+		return id;
+	}
+
+	@Override
+	@Transactional
+	public UUID createFrom(UUID customerId, UUID sourceProductId) {
+		UUID id = this.ids.newId();
+		int created = this.jdbc.sql("""
+				INSERT INTO product.product (id, customer_account_id, name, description, demo_url, ai_tools, created_at,
+				    source_status)
+				SELECT :id, customer_account_id, name, description, demo_url, ai_tools, :now, NULL
+				FROM product.product
+				WHERE id = :source AND customer_account_id = :customer AND deleted_at IS NULL
+				""")
+			.param("id", id)
+			.param("source", sourceProductId)
+			.param("customer", customerId)
+			.param("now", Timestamp.from(this.clock.instant()))
+			.update();
+		if (created == 0) {
+			throw new ApiException(ErrorCode.NOT_FOUND);
+		}
+		this.auditLog.record(AuditEntry.of(AuditActor.user(customerId), "product.created",
+				AuditObject.of("product.product", id)));
+		return id;
+	}
+
+	@Override
+	@Transactional
+	public void update(UUID customerId, UUID productId, Details details) {
+		int saved = this.jdbc.sql("""
+				UPDATE product.product
+				SET name = :name, description = :description, demo_url = :demo, ai_tools = CAST(:tools AS TEXT[])
+				WHERE id = :id AND customer_account_id = :customer AND deleted_at IS NULL
+				""")
+			.param("id", productId)
+			.param("customer", customerId)
+			.param("name", details.name().strip())
+			.param("description", details.description().strip())
+			.param("demo", demo(details.demoUrl()))
+			.param("tools", tools(details.tools()))
+			.update();
+		if (saved == 0) {
+			throw new ApiException(ErrorCode.NOT_FOUND);
+		}
+	}
+
+	/** @throws RateLimitedException {@code PRODUCT_LIMIT}, until the next Vietnam day */
+	private void requireUnderLimit(UUID customerId, Instant now) {
+		Instant today = LocalDate.ofInstant(now, VIETNAM).atStartOfDay(VIETNAM).toInstant();
+		int created = this.jdbc.sql("""
+				SELECT count(*) FROM product.product WHERE customer_account_id = :customer AND created_at >= :today
+				""").param("customer", customerId).param("today", Timestamp.from(today)).query(Integer.class).single();
+		if (created >= this.properties.perDay()) {
+			throw new RateLimitedException(Duration.between(now, today.atZone(VIETNAM).plusDays(1).toInstant()),
+					ProductReason.PRODUCT_LIMIT);
+		}
+	}
+
+	private static @Nullable String demo(@Nullable String demoUrl) {
+		return demoUrl == null || demoUrl.isBlank() ? null : demoUrl.strip();
+	}
+
+	private static String tools(Set<AiTool> tools) {
+		return "{" + String.join(",", EnumSet.copyOf(tools).stream().map(Enum::name).toList()) + "}";
+	}
+
+	/**
 	 * Registers the Product after checking the repository again, through the Source App and with the published
 	 * workflow (the wizard's checks are hints); the draft's Source App binding becomes the Product's. Its status is
 	 * {@code READY} with the blob its file matched, checked now (Story 23.5c).
@@ -142,14 +241,7 @@ class Products {
 			throw new ApiException(ErrorCode.VALIDATION, ProductReason.NOTICE_REQUIRED);
 		}
 		Instant now = this.clock.instant();
-		Instant today = LocalDate.ofInstant(now, VIETNAM).atStartOfDay(VIETNAM).toInstant();
-		int registered = this.jdbc.sql("""
-				SELECT count(*) FROM product.product WHERE customer_account_id = :customer AND created_at >= :today
-				""").param("customer", customerId).param("today", Timestamp.from(today)).query(Integer.class).single();
-		if (registered >= this.properties.perDay()) {
-			throw new RateLimitedException(Duration.between(now, today.atZone(VIETNAM).plusDays(1).toInstant()),
-					ProductReason.PRODUCT_LIMIT);
-		}
+		requireUnderLimit(customerId, now);
 		Passed passed = this.checks.check(customerId, registration.repositoryUrl(), true);
 		RepositoryMetadata repository = passed.repository();
 		UUID id = this.ids.newId();
@@ -166,9 +258,8 @@ class Products {
 				.param("customer", customerId)
 				.param("name", registration.name().strip())
 				.param("description", registration.description().strip())
-				.param("demo", registration.demoUrl() == null || registration.demoUrl().isBlank() ? null
-						: registration.demoUrl().strip())
-				.param("tools", "{" + String.join(",", EnumSet.copyOf(registration.tools()).stream().map(Enum::name).toList()) + "}")
+				.param("demo", demo(registration.demoUrl()))
+				.param("tools", tools(registration.tools()))
 				.param("repositoryId", repository.id())
 				.param("fullName", repository.fullName())
 				.param("ownerType", repository.ownerType())
@@ -241,13 +332,15 @@ class Products {
 		Array tools = rs.getArray("ai_tools");
 		Timestamp acknowledged = rs.getTimestamp("acknowledged_at");
 		Timestamp checked = rs.getTimestamp("source_checked_at");
+		String status = rs.getString("source_status");
 		return new Product(rs.getObject("id", UUID.class), rs.getObject("customer_account_id", UUID.class),
 				rs.getString("name"), rs.getString("description"), rs.getString("demo_url"),
-				Arrays.stream((String[]) tools.getArray()).map(Tool::valueOf).toList(), rs.getLong("repository_github_id"),
-				rs.getString("repository_full_name"), rs.getString("repository_owner_type"),
-				rs.getString("repository_default_branch"), rs.getString("repository_fork_parent"),
-				rs.getString("copy_permission_version"), acknowledged.toInstant(), rs.getTimestamp("created_at").toInstant(),
-				SourceStatuses.Status.valueOf(rs.getString("source_status")), checked == null ? null : checked.toInstant(),
+				Arrays.stream((String[]) tools.getArray()).map(AiTool::valueOf).toList(),
+				rs.getObject("repository_github_id", Long.class), rs.getString("repository_full_name"),
+				rs.getString("repository_owner_type"), rs.getString("repository_default_branch"),
+				rs.getString("repository_fork_parent"), rs.getString("copy_permission_version"),
+				acknowledged == null ? null : acknowledged.toInstant(), rs.getTimestamp("created_at").toInstant(),
+				status == null ? null : SourceStatuses.Status.valueOf(status), checked == null ? null : checked.toInstant(),
 				rs.getString("workflow_blob"));
 	}
 

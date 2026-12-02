@@ -102,7 +102,10 @@ class ProductPersonalData implements PersonalDataParticipant, GitHubLinkParticip
 			product.put("aiTools", rs.getString("tools"));
 			product.put("sourceRepository", rs.getString("repository_full_name"));
 			product.put("acknowledgmentsVersion", rs.getString("copy_permission_version"));
-			product.put("acknowledgedAt", rs.getTimestamp("acknowledged_at").toInstant().toString());
+			// A Product with no linked repository (AD-49) has no repository and no acknowledgment.
+			if (rs.getTimestamp("acknowledged_at") != null) {
+				product.put("acknowledgedAt", rs.getTimestamp("acknowledged_at").toInstant().toString());
+			}
 			product.put("registeredAt", rs.getTimestamp("created_at").toInstant().toString());
 			if (rs.getTimestamp("deleted_at") != null) {
 				product.put("deletedAt", rs.getTimestamp("deleted_at").toInstant().toString());

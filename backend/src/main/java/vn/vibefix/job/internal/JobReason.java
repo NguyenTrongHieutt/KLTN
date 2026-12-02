@@ -84,6 +84,12 @@ enum JobReason {
 	/** J6 and M1 wait for the confirmed Agreement (FR-17). */
 	AGREEMENT_NOT_CONFIRMED,
 
+	/**
+	 * The Job's Product has no linked repository (AD-49), and the Agreement cannot be completed yet: Story 26.1's
+	 * stop, until Stories 26.3 and 26.7 give such a Job its start.
+	 */
+	REPOSITORY_NOT_LINKED,
+
 	/** Another Code Job of the Product is in Starting, Active, or Closing (AD-4). */
 	PRODUCT_HAS_RUNNING_JOB,
 

@@ -34,9 +34,9 @@ import vn.vibefix.files.FileUpload;
 import vn.vibefix.files.PreparedFile;
 import vn.vibefix.files.StoredFile;
 import vn.vibefix.files.StoredFiles;
+import vn.vibefix.job.HandoverObject;
 import vn.vibefix.job.JobUploads;
-import vn.vibefix.product.ProductDirectory;
-import vn.vibefix.product.ProductDirectory.ProductInfo;
+import vn.vibefix.product.ProductDrafts;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 import vn.vibefix.shared.IdGenerator;
@@ -60,10 +60,11 @@ class Jobs {
 	/**
 	 * What CUS-6 saves; every field but the title may wait until publishing.
 	 * @param selfMentored the mode "Tôi tự hướng dẫn" (FR-85), which a Draft may set and clear freely
+	 * @param wantedObjects the answer to "Bạn muốn nhận gì?" (R90): a hint, possibly empty
 	 */
 	record Draft(String title, @Nullable String problem, @Nullable String expected, @Nullable String appUsers,
 			@Nullable String doneCheck, Set<JobType> jobTypes, List<UUID> skillIds, @Nullable Budget budget,
-			@Nullable LocalDate deadline, boolean selfMentored) {
+			@Nullable LocalDate deadline, boolean selfMentored, Set<HandoverObject> wantedObjects) {
 	}
 
 	record Screenshot(UUID fileId, String fileName, long sizeBytes, Instant addedAt) {
@@ -76,6 +77,7 @@ class Jobs {
 	 * One Job row.
 	 * @param selfMentored the Job's mode (FR-85, AD-47): the Customer is also the Mentor, from J11 or J12 on; on a Draft
 	 * the mode is only a choice, and the Job has no Mentor yet
+	 * @param wantedObjects the Customer's hint of what they want to receive (R90), in the enum's order; binds nobody
 	 */
 	record Job(UUID id, UUID productId, UUID customerId, JobState state, String title, @Nullable String problem,
 			@Nullable String expected, @Nullable String appUsers, @Nullable String doneCheck, List<JobType> jobTypes,
@@ -83,7 +85,7 @@ class Jobs {
 			Instant createdAt, Instant updatedAt, long version, @Nullable Instant openedAt, @Nullable Instant lapsesAt,
 			@Nullable Instant frozenAt, @Nullable Integer agreementVersionNo, @Nullable Instant hiddenAt,
 			@Nullable UUID mentorId, @Nullable UUID selectedApplicationId, @Nullable Instant selectedAt,
-			boolean selfMentored) {
+			boolean selfMentored, List<HandoverObject> wantedObjects) {
 
 		/** A Code Job: one whose Job Types are not Assessment alone (FR-8). */
 		boolean code() {
@@ -101,12 +103,13 @@ class Jobs {
 	static final String COLUMNS = """
 			id, product_id, customer_account_id, state, title, problem, expected, app_users, done_check, job_types,
 			skill_ids, skill_names, budget, deadline, created_at, updated_at, version, opened_at, lapses_at, frozen_at,
-			agreement_version_no, hidden_at, mentor_account_id, selected_application_id, selected_at, self_mentored
+			agreement_version_no, hidden_at, mentor_account_id, selected_application_id, selected_at, self_mentored,
+			wanted_objects
 			""";
 
 	private final JdbcClient jdbc;
 
-	private final ProductDirectory products;
+	private final ProductDrafts products;
 
 	private final Catalog catalog;
 
@@ -120,7 +123,7 @@ class Jobs {
 
 	private final boolean selfMentoredJobs;
 
-	Jobs(JdbcClient jdbc, ProductDirectory products, Catalog catalog, StoredFiles files, AuditLog auditLog, IdGenerator ids,
+	Jobs(JdbcClient jdbc, ProductDrafts products, Catalog catalog, StoredFiles files, AuditLog auditLog, IdGenerator ids,
 			Clock clock, @Value("${vibefix.features.self-mentored-jobs:false}") boolean selfMentoredJobs) {
 		this.selfMentoredJobs = selfMentoredJobs;
 		this.jdbc = jdbc;
@@ -133,27 +136,42 @@ class Jobs {
 	}
 
 	/**
-	 * Drafts a Job on the Customer's Product.
-	 * @throws ApiException {@code NOT_FOUND} for a Product that is not the Customer's; as {@link #check}
+	 * Drafts a Job and creates its Product, in one transaction (AD-49, R73): the Product has no repository, and
+	 * neither row exists without the other. The Draft is checked first, so a refused Draft counts no Product.
+	 * @throws ApiException as {@link #check}
+	 * @throws vn.vibefix.shared.RateLimitedException {@code PRODUCT_LIMIT} past the day's Job Drafts (AD-34, R80)
 	 */
 	@Transactional
-	UUID create(UUID customerId, UUID productId, Draft draft) {
-		ProductInfo product = this.products.find(productId)
-			.filter(found -> found.customerId().equals(customerId))
-			.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+	UUID create(UUID customerId, ProductDrafts.Details product, Draft draft) {
 		check(draft, List.of());
+		return insert(customerId, this.products.create(customerId, product), draft);
+	}
+
+	/**
+	 * Drafts a follow-up Job (FR-11) with a Product of its own, which takes the first-step answers of the Product it
+	 * follows and no repository (AD-49), in one transaction.
+	 * @throws ApiException {@code NOT_FOUND} for a source Product that is not the Customer's; as {@link #check}
+	 */
+	@Transactional
+	UUID createFollowUp(UUID customerId, UUID sourceProductId, Draft draft) {
+		check(draft, List.of());
+		return insert(customerId, this.products.createFrom(customerId, sourceProductId), draft);
+	}
+
+	private UUID insert(UUID customerId, UUID productId, Draft draft) {
 		UUID id = this.ids.newId();
 		Instant now = this.clock.instant();
 		List<Skill> skills = this.catalog.byIds(draft.skillIds());
 		this.jdbc.sql("""
 				INSERT INTO job.job (id, product_id, customer_account_id, state, title, problem, expected, app_users,
-				    done_check, job_types, skill_ids, skill_names, budget, deadline, self_mentored, created_at, updated_at)
+				    done_check, job_types, skill_ids, skill_names, budget, deadline, self_mentored, wanted_objects,
+				    created_at, updated_at)
 				VALUES (:id, :product, :customer, 'DRAFT', :title, :problem, :expected, :appUsers, :doneCheck,
 				    CAST(:types AS TEXT[]), CAST(:skillIds AS UUID[]), CAST(:skillNames AS TEXT[]), :budget, :deadline,
-				    :selfMentored, :now, :now)
+				    :selfMentored, CAST(:wanted AS TEXT[]), :now, :now)
 				""")
 			.param("id", id)
-			.param("product", product.id())
+			.param("product", productId)
 			.param("customer", customerId)
 			.params(fields(draft, skills))
 			.param("now", Timestamp.from(now))
@@ -163,21 +181,22 @@ class Jobs {
 	}
 
 	/**
-	 * Saves the Customer's Draft.
+	 * Saves the Customer's Draft and its Product's first-step answers, in one transaction (AD-49).
 	 * @throws ApiException {@code NOT_FOUND} for a Job that is not the Customer's; {@code CONFLICT
 	 * JOB_NOT_DRAFT} once published; as {@link #check}
 	 */
 	@Transactional
-	void update(UUID customerId, UUID jobId, Draft draft) {
+	void update(UUID customerId, UUID jobId, ProductDrafts.Details product, Draft draft) {
 		Job job = lockDraft(customerId, jobId);
 		check(draft, job.skillIds());
+		this.products.update(customerId, job.productId(), product);
 		List<Skill> skills = this.catalog.byIds(draft.skillIds());
 		this.jdbc.sql("""
 				UPDATE job.job
 				SET title = :title, problem = :problem, expected = :expected, app_users = :appUsers,
 				    done_check = :doneCheck, job_types = CAST(:types AS TEXT[]), skill_ids = CAST(:skillIds AS UUID[]),
 				    skill_names = CAST(:skillNames AS TEXT[]), budget = :budget, deadline = :deadline,
-				    self_mentored = :selfMentored, updated_at = :now
+				    self_mentored = :selfMentored, wanted_objects = CAST(:wanted AS TEXT[]), updated_at = :now
 				WHERE id = :id
 				""")
 			.param("id", jobId)
@@ -217,6 +236,7 @@ class Jobs {
 		fields.put("budget", draft.budget() == null ? null : draft.budget().name());
 		fields.put("deadline", draft.deadline() == null ? null : Date.valueOf(draft.deadline()));
 		fields.put("selfMentored", draft.selfMentored());
+		fields.put("wanted", "{" + String.join(",", draft.wantedObjects().stream().sorted().map(Enum::name).toList()) + "}");
 		return fields;
 	}
 
@@ -365,7 +385,8 @@ class Jobs {
 				instant(rs.getTimestamp("lapses_at")), instant(rs.getTimestamp("frozen_at")),
 				rs.getObject("agreement_version_no", Integer.class), instant(rs.getTimestamp("hidden_at")),
 				rs.getObject("mentor_account_id", UUID.class), rs.getObject("selected_application_id", UUID.class),
-				instant(rs.getTimestamp("selected_at")), rs.getBoolean("self_mentored"));
+				instant(rs.getTimestamp("selected_at")), rs.getBoolean("self_mentored"),
+				Arrays.stream(strings(rs.getArray("wanted_objects"))).map(HandoverObject::valueOf).sorted().toList());
 	}
 
 	private static @Nullable Instant instant(@Nullable Timestamp timestamp) {

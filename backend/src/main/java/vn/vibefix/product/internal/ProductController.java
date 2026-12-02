@@ -32,9 +32,9 @@ import vn.vibefix.github.SourceApp;
 import vn.vibefix.github.SourceApp.PublishedWorkflow;
 import vn.vibefix.identity.ActiveAccount;
 import vn.vibefix.identity.GitHubGate;
+import vn.vibefix.product.AiTool;
 import vn.vibefix.product.internal.Products.Product;
 import vn.vibefix.product.internal.Products.Registration;
-import vn.vibefix.product.internal.Products.Tool;
 import vn.vibefix.product.internal.SourceAppBindings.ProductBinding;
 import vn.vibefix.shared.Access;
 import vn.vibefix.shared.ApiException;
@@ -91,7 +91,7 @@ class ProductController {
 	}
 
 	record ProductRegistrationRequest(@NotBlank @Size(max = 300) String repositoryUrl,
-			@NotNull @NotEmpty Set<@NotNull Tool> tools, @NotBlank @Size(max = 80) String name,
+			@NotNull @NotEmpty Set<@NotNull AiTool> tools, @NotBlank @Size(max = 80) String name,
 			@NotBlank @Size(max = 1000) String description,
 			@Nullable @Size(max = 300) @Pattern(regexp = "^https://\\S+$") String demoUrl,
 			@Nullable String publicNoticeVersion, @Nullable String copyPermissionVersion,
@@ -111,10 +111,11 @@ class ProductController {
 	}
 
 	/**
-	 * One Product as CUS-2 and CUS-4 show it.
+	 * One Product as CUS-2 and CUS-4 show it. A Product with no linked repository (AD-49) has no repository name,
+	 * address, owner type, default branch or Source status.
 	 * @param sourceApp its Source App installation on CUS-4, once bound; none on CUS-2
 	 * @param sourceStatus its last known Source App and workflow status, read without a GitHub call: the Workflow
-	 * status badge (Story 23.5c)
+	 * status badge (Story 23.5c); none while no repository is linked
 	 * @param sourceCheckedAt when a check last read it; none for a Product no check has read since the status began
 	 * @param defaultBranch the default branch as last read, where "Thêm file workflow ↗" adds the file
 	 * @param workflowEndsOn on CUS-4, the last day of the version its file matched while that day is
@@ -122,16 +123,17 @@ class ProductController {
 	 * @param installUrl on CUS-4 while the Source App is missing, GitHub's install page for the App with no state; none
 	 * when GitHub cannot name it now, and on CUS-2
 	 */
-	record ProductView(UUID id, String name, String description, @Nullable String demoUrl, List<Tool> tools,
-			String repositoryFullName, String repositoryUrl, String repositoryOwnerType, @Nullable String forkParent,
-			Instant createdAt, int jobs, @Nullable SourceAppView sourceApp, SourceStatuses.Status sourceStatus,
-			@Nullable Instant sourceCheckedAt, String defaultBranch, @Nullable LocalDate workflowEndsOn,
-			@Nullable String installUrl) {
+	record ProductView(UUID id, String name, String description, @Nullable String demoUrl, List<AiTool> tools,
+			@Nullable String repositoryFullName, @Nullable String repositoryUrl, @Nullable String repositoryOwnerType,
+			@Nullable String forkParent, Instant createdAt, int jobs, @Nullable SourceAppView sourceApp,
+			SourceStatuses.@Nullable Status sourceStatus, @Nullable Instant sourceCheckedAt, @Nullable String defaultBranch,
+			@Nullable LocalDate workflowEndsOn, @Nullable String installUrl) {
 
 		static ProductView of(Product product, @Nullable SourceAppView sourceApp, @Nullable LocalDate workflowEndsOn,
 				@Nullable String installUrl) {
 			return new ProductView(product.id(), product.name(), product.description(), product.demoUrl(), product.tools(),
-					product.repositoryFullName(), "https://github.com/" + product.repositoryFullName(),
+					product.repositoryFullName(),
+					product.linked() ? "https://github.com/" + product.repositoryFullName() : null,
 					product.repositoryOwnerType(), product.forkParent(), product.createdAt(), 0, sourceApp,
 					product.sourceStatus(), product.sourceCheckedAt(), product.defaultBranch(), workflowEndsOn, installUrl);
 		}

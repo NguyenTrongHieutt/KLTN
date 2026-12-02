@@ -268,7 +268,7 @@ class SourceStatuses {
 	private @Nullable Row lock(UUID productId) {
 		return this.jdbc.sql("""
 				SELECT customer_account_id, repository_full_name, source_status, workflow_blob FROM product.product
-				WHERE id = :id AND deleted_at IS NULL FOR UPDATE
+				WHERE id = :id AND deleted_at IS NULL AND repository_github_id IS NOT NULL FOR UPDATE
 				""")
 			.param("id", productId)
 			.query((rs, n) -> new Row(rs.getObject("customer_account_id", UUID.class), rs.getString("repository_full_name"),

@@ -118,7 +118,7 @@ class SourceChecks implements ProductSources {
 		return this.jdbc.sql("""
 				SELECT customer_account_id, repository_github_id, repository_full_name, repository_default_branch
 				FROM product.product
-				WHERE id = :id AND deleted_at IS NULL
+				WHERE id = :id AND deleted_at IS NULL AND repository_github_id IS NOT NULL
 				""").param("id", productId).query((rs, n) -> new Registered(productId, rs.getObject("customer_account_id", UUID.class),
 				rs.getLong("repository_github_id"), rs.getString("repository_full_name"),
 				rs.getString("repository_default_branch"))).optional();
@@ -176,6 +176,14 @@ class SourceChecks implements ProductSources {
 
 	@Override
 	public Optional<Set<Long>> contributors(UUID productId) {
+		Boolean unlinked = this.jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM product.product
+				    WHERE id = :id AND deleted_at IS NULL AND repository_github_id IS NULL)
+				""").param("id", productId).query(Boolean.class).single();
+		if (unlinked) {
+			// AD-49, R85: no repository is linked, so nobody is its contributor and the guard has nothing to refuse.
+			return Optional.of(Set.of());
+		}
 		try {
 			Row product = row(productId);
 			Checked checked = this.bindings.forProduct(product.customerId(), productId, product.githubId(),
@@ -420,10 +428,11 @@ class SourceChecks implements ProductSources {
 		}
 	}
 
+	/** The Product's linked repository; a Product with none (AD-49) has no Source to check and is not found here. */
 	private Row row(UUID productId) {
 		return this.jdbc.sql("""
 				SELECT customer_account_id, name, repository_full_name, repository_github_id, repository_default_branch
-				FROM product.product WHERE id = :id AND deleted_at IS NULL
+				FROM product.product WHERE id = :id AND deleted_at IS NULL AND repository_github_id IS NOT NULL
 				""")
 			.param("id", productId)
 			.query((rs, n) -> new Row(rs.getObject("customer_account_id", UUID.class), rs.getString("name"),
