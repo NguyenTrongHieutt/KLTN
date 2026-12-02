@@ -130,13 +130,14 @@ class AcceptanceMerges {
 
 	/**
 	 * Reserves {@code ACCEPTANCE} on {@code version} and requests the merge, in the caller's transaction. Nothing is
-	 * merged for a Milestone whose release would have no split party (AD-29, R72): a merge is not taken back, and M5
-	 * would be refused after it. The check runs under the Job row lock the marker took, and no member of a Self-mentored
+	 * merged for a Milestone that is no longer Submitted on this handover (a Dispute settled it and the Job went on),
+	 * nor for one whose release would have no split party (AD-29, R72): a merge is not taken back, and M5 would be
+	 * refused after it. The checks run under the Job row lock the marker took, and no member of a Self-mentored
 	 * Job leaves while the marker is held, or after a failed merge while the Milestone stays Submitted on this handover
-	 * and the merge is not read back as unmerged ({@link UnresolvedAcceptances}). So the release that follows a merge finds the party this check found, unless an
-	 * account is locked meanwhile.
-	 * @throws ApiException {@code JOB_BUSY}; {@code STALE}; {@code CONFLICT JOB_FROZEN}; {@code GUARD_FAILED
-	 * NO_SPLIT_PARTY}
+	 * and the merge is not read back as unmerged ({@link UnresolvedAcceptances}). So the release that follows a merge
+	 * finds the party this check found, unless an account is locked meanwhile.
+	 * @throws ApiException {@code JOB_BUSY}; {@code STALE}; {@code CONFLICT JOB_FROZEN}; {@code CONFLICT
+	 * HANDOVER_DECIDED}; {@code GUARD_FAILED NO_SPLIT_PARTY}
 	 */
 	void request(Handover handover, CodeRecord code, @Nullable UUID customerId, long version, List<Check> checks,
 			boolean auto) {
@@ -146,6 +147,10 @@ class AcceptanceMerges {
 				null, null, 0));
 		String key = ticket.key();
 		this.busy.reserve(handover.jobId(), JobBusy.Purpose.ACCEPTANCE, handover.id().toString(), version, key);
+		// A Dispute's settlement leaves the handover as it was and may let the Job go on: M5 would refuse after the merge.
+		if (!this.jobs.awaitsDecision(handover.milestoneId(), handover.id())) {
+			throw new ApiException(ErrorCode.CONFLICT, DeliveryReason.HANDOVER_DECIDED);
+		}
 		if (!this.splits.hasWouldBeSplitParty(handover.milestoneId())) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, DeliveryReason.NO_SPLIT_PARTY);
 		}
@@ -182,6 +187,10 @@ class AcceptanceMerges {
 		if (code == null || job == null || !"ACTIVE".equals(job.state())) {
 			return DeadlineOutcome.OBSOLETE;
 		}
+		// Asked before the marker: a Deadline of a handover that is decided ends, and is not armed again and again.
+		if (!this.jobs.awaitsDecision(handover.milestoneId(), handover.id())) {
+			return DeadlineOutcome.OBSOLETE;
+		}
 		if (job.busy().isPresent()) {
 			return DeadlineOutcome.REARM;
 		}
@@ -204,6 +213,17 @@ class AcceptanceMerges {
 						JSON.readValue(rs.getString("checks"), new TypeReference<List<Check>>() {
 						}), rs.getString("status")))
 			.optional();
+	}
+
+	/**
+	 * Whether the acceptance's Milestone is still Submitted on its handover, so that M5 can follow the merge
+	 * ({@link MilestoneHandovers#awaitsDecision}).
+	 */
+	@Transactional(readOnly = true)
+	boolean awaitsDecision(String operationKey) {
+		return find(operationKey).flatMap(acceptance -> this.handovers.find(acceptance.handoverId()))
+			.map(handover -> this.jobs.awaitsDecision(handover.milestoneId(), handover.id()))
+			.orElse(false);
 	}
 
 	/** The latest acceptance of the handover, for its Delivery Report. */

@@ -22,7 +22,8 @@ import vn.vibefix.repo.HandoverBranches.Unavailable;
 /**
  * {@value AcceptanceMerges#TYPE} (FR-33, AD-5, AD-11, AD-28): the precondition operation of a Code Job's
  * acceptance, manual or Auto-acceptance, under the {@code ACCEPTANCE} busy marker. It runs only while the
- * marker is its own; a frozen Job waits. It never reads the Working head (D9): it merges the handover's pull
+ * marker is its own and its Milestone is still Submitted on the handover; a frozen Job waits. It never reads the
+ * Working head (D9): it merges the handover's pull
  * request with {@code merge_method: merge} and {@code sha} = the Handover Commit, and reads {@code merged}
  * back; only then does the resolving transaction apply M5 and the release. GitHub's 409 (the handover branch
  * no longer holds that commit) is the precondition violation, resolved as M3. When M3 is refused nothing is
@@ -74,9 +75,15 @@ class AcceptanceMergeOperation implements OperationHandler {
 		}
 		HandoverBranches branches = this.branches.getObject();
 		try {
-			if (!branches.merged(jobId, pull)
-					&& !branches.merge(jobId, pull, commit, "Bàn giao Giai đoạn " + run.payload().get("number"))) {
-				return new Outcome.Transient("MERGE_NOT_READ_BACK");
+			if (!branches.merged(jobId, pull)) {
+				// The request checked this under the Job row lock and the marker has kept the Milestone there since. It
+				// is asked again at the effect that is not taken back, for a request queued before that check existed.
+				if (!this.merges.getObject().awaitsDecision(run.key())) {
+					return new Outcome.Obsolete("MILESTONE_MOVED_ON");
+				}
+				if (!branches.merge(jobId, pull, commit, "Bàn giao Giai đoạn " + run.payload().get("number"))) {
+					return new Outcome.Transient("MERGE_NOT_READ_BACK");
+				}
 			}
 		}
 		catch (HeadMoved moved) {

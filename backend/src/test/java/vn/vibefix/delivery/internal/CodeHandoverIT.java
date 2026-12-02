@@ -1310,6 +1310,67 @@ class CodeHandoverIT extends IntegrationTest {
 			.contentType(MediaType.APPLICATION_JSON).content("{}"));
 	}
 
+	/**
+	 * A Dispute's settlement takes the Milestone out of Submitted and leaves its handover and its pull request as they
+	 * were, and the Job may go on. Nothing is merged for that handover afterwards, by the Customer or by
+	 * Auto-acceptance: a merge is not taken back, and M5 would be refused after it. The Milestone's state is set by
+	 * SQL, as M8 leaves it.
+	 */
+	@Test
+	void aHandoverWhoseMilestoneWasSettledIsNeverMerged() throws Exception {
+		UUID handover = handedOver();
+		fundForRelease();
+		this.jdbc.sql("UPDATE job.milestone SET state = 'SETTLED', settled_at = :now WHERE id = :id")
+			.param("now", Timestamp.from(this.clock.instant()))
+			.param("id", this.milestone)
+			.update();
+
+		accept(handover, version()).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.reason").value("HANDOVER_DECIDED"));
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/busy").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(jsonPath("$.busy").value(false));
+		assertThat(mergeRequests(handover)).as("no acceptance and no merge operation").isZero();
+
+		// The Deadline ends also while the acceptance of another Milestone holds the marker: it is not armed again.
+		Instant due = ((Timestamp) autoAcceptance(handover).get("due_at")).toInstant();
+		this.clock.setInstant(due.plus(Duration.ofMinutes(1)));
+		this.jdbc.sql("""
+				UPDATE job.job SET busy_operation_key = 'test:busy', busy_purpose = 'ACCEPTANCE', busy_subject = 'test',
+				    busy_since = :now WHERE id = :id
+				""").param("now", Timestamp.from(this.clock.instant())).param("id", this.job).update();
+		this.poller.runDue();
+		this.worker.runDue(Lane.GITHUB_SHORT);
+
+		assertThat(autoAcceptance(handover)).containsEntry("status", "OBSOLETE");
+		assertThat(mergeRequests(handover)).isZero();
+		assertThat(GITHUB.mergedPulls).doesNotContain(this.intermediary + "#" + pull(handover));
+	}
+
+	/**
+	 * The merge operation asks again before the merge, which is not taken back. The busy marker keeps a Milestone where
+	 * it is, so the state here is set by SQL: it stands for a merge that was queued before the request's own check
+	 * existed.
+	 */
+	@Test
+	void aQueuedMergeIsNotDoneOnceItsMilestoneIsNoLongerSubmitted() throws Exception {
+		UUID handover = handedOver();
+		fundForRelease();
+		accept(handover, version()).andExpect(status().isOk()).andExpect(jsonPath("$.acceptance").value("MERGING"));
+		this.jdbc.sql("UPDATE job.milestone SET state = 'SETTLED', settled_at = :now WHERE id = :id")
+			.param("now", Timestamp.from(this.clock.instant()))
+			.param("id", this.milestone)
+			.update();
+
+		this.worker.runDue(Lane.GITHUB_SHORT);
+
+		org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(15)).until(() -> "FAILED".equals(acceptance(handover)));
+		assertThat(GITHUB.mergedPulls).doesNotContain(this.intermediary + "#" + pull(handover));
+		assertThat(mergeOperation(handover)).isEqualTo("OBSOLETE MILESTONE_MOVED_ON");
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/busy").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(jsonPath("$.busy").value(false));
+		assertThat(releases()).isZero();
+	}
+
 	/** The Job becomes Self-mentored: Vy, its one member, hands over. */
 	private void selfMentored() {
 		this.jdbc.sql("""

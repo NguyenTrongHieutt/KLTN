@@ -95,6 +95,14 @@ class JobHandovers implements MilestoneHandovers {
 	}
 
 	@Override
+	@Transactional(readOnly = true)
+	public boolean awaitsDecision(UUID milestoneId, UUID handoverId) {
+		return this.jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM job.milestone WHERE id = :id AND state = 'SUBMITTED' AND handover_id = :handover)
+				""").param("id", milestoneId).param("handover", handoverId).query(Boolean.class).single();
+	}
+
+	@Override
 	@Transactional
 	public Optional<Decided> autoAccept(UUID jobId, UUID milestoneId, UUID handoverId) {
 		return this.lifecycle

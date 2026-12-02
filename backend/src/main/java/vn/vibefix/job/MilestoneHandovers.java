@@ -131,6 +131,14 @@ public interface MilestoneHandovers {
 	Decided accept(UUID jobId, UUID milestoneId, UUID customerId, long expectedVersion, UUID handoverId);
 
 	/**
+	 * Whether the Milestone is Submitted on this handover, so that a decision on it can still apply. A Dispute's
+	 * settlement (M8) takes a Milestone out of Submitted, leaves its handover as it was, and may let the Job go on (a
+	 * cancellation, M7, ends the Job as well). {@code delivery} asks under the Job row lock before it requests a Code
+	 * Job's acceptance merge, and again before the merge itself, which is not taken back (FR-33, AD-5).
+	 */
+	boolean awaitsDecision(UUID milestoneId, UUID handoverId);
+
+	/**
 	 * M5 by Auto-acceptance (FR-35) for the Milestone's current handover, applied by the System.
 	 * @return what M5 recorded, or empty when the Milestone moved on, the handover is not its current
 	 * one, or the Job is frozen; nothing is written then
