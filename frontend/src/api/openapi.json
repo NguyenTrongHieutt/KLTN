@@ -14172,9 +14172,8 @@
             "maxLength" : 2000,
             "minLength" : 0
           },
-          "productId" : {
-            "type" : "string",
-            "format" : "uuid"
+          "product" : {
+            "$ref" : "#/components/schemas/JobProductRequest"
           },
           "selfMentored" : {
             "type" : "boolean"
@@ -14190,9 +14189,17 @@
             "type" : "string",
             "maxLength" : 120,
             "minLength" : 0
+          },
+          "wantedObjects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            },
+            "uniqueItems" : true
           }
         },
-        "required" : [ "jobTypes", "skillIds", "title" ]
+        "required" : [ "jobTypes", "product", "skillIds", "title" ]
       },
       "JobFundingView" : {
         "type" : "object",
@@ -14414,9 +14421,47 @@
           },
           "title" : {
             "type" : "string"
+          },
+          "wantedObjects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            }
           }
         },
-        "required" : [ "id", "jobTypes", "need", "openedAt", "productDescription", "productId", "productName", "productTools", "screenshots", "selfMentored", "skills", "title" ]
+        "required" : [ "id", "jobTypes", "need", "openedAt", "productDescription", "productId", "productName", "productTools", "screenshots", "selfMentored", "skills", "title", "wantedObjects" ]
+      },
+      "JobProductRequest" : {
+        "type" : "object",
+        "properties" : {
+          "demoUrl" : {
+            "type" : "string",
+            "maxLength" : 300,
+            "minLength" : 0,
+            "pattern" : "^https://\\S+$"
+          },
+          "description" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 80,
+            "minLength" : 0
+          },
+          "tools" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "LOVABLE", "BOLT", "REPLIT", "V0", "BASE44", "CURSOR", "CLAUDE_CODE", "CODEX", "OTHER" ]
+            },
+            "minItems" : 1,
+            "uniqueItems" : true
+          }
+        },
+        "required" : [ "description", "name", "tools" ]
       },
       "JobProgressView" : {
         "type" : "object",
@@ -14685,9 +14730,16 @@
           "version" : {
             "type" : "integer",
             "format" : "int64"
+          },
+          "wantedObjects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            }
           }
         },
-        "required" : [ "agreementConfirmed", "agreementShared", "canCancelSelection", "createdAt", "id", "jobTypes", "productId", "productName", "screenshots", "selfMentored", "skills", "state", "title", "updatedAt", "version" ]
+        "required" : [ "agreementConfirmed", "agreementShared", "canCancelSelection", "createdAt", "id", "jobTypes", "productId", "productName", "screenshots", "selfMentored", "skills", "state", "title", "updatedAt", "version", "wantedObjects" ]
       },
       "LeaveRequest" : {
         "type" : "object",
@@ -16301,7 +16353,7 @@
             "format" : "date"
           }
         },
-        "required" : [ "createdAt", "defaultBranch", "description", "id", "jobs", "name", "repositoryFullName", "repositoryOwnerType", "repositoryUrl", "sourceStatus", "tools" ]
+        "required" : [ "createdAt", "description", "id", "jobs", "name", "tools" ]
       },
       "ProfileRequest" : {
         "type" : "object",
