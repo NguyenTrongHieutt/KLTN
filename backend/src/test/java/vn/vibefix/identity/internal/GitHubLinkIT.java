@@ -421,10 +421,13 @@ class GitHubLinkIT extends IntegrationTest {
 		UUID mentor = unlinked(Role.MENTOR);
 		UUID student = unlinked(Role.STUDENT);
 		// Story 20.2: a Job-scoped command reads the caller's role in the Job first, so each caller holds one here.
+		// The Draft is a Self-mentored one: publishing it records its Customer as the Mentor, so it needs the link
+		// (R79), while a normal Draft is published with no GitHub account (D1, Story 26.1).
 		UUID draft = UUID.randomUUID();
 		this.jdbc.sql("""
-				INSERT INTO job.job (id, product_id, customer_account_id, state, title, job_types, created_at, updated_at)
-				VALUES (:id, :product, :customer, 'DRAFT', 'Sửa lỗi đặt bàn', ARRAY['BUG_FIX'], :now, :now)
+				INSERT INTO job.job (id, product_id, customer_account_id, state, title, job_types, self_mentored, created_at,
+				    updated_at)
+				VALUES (:id, :product, :customer, 'DRAFT', 'Sửa lỗi đặt bàn', ARRAY['BUG_FIX'], TRUE, :now, :now)
 				""").param("id", draft).param("product", UUID.randomUUID()).param("customer", customer)
 			.param("now", Timestamp.from(this.clock.instant())).update();
 		UUID selecting = job("SELECTING", mentor);
