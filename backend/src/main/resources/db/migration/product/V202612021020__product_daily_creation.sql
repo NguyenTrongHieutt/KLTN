@@ -10,3 +10,5 @@ CREATE TABLE product.daily_creation (
     created             INTEGER NOT NULL CHECK (created > 0),
     PRIMARY KEY (customer_account_id)
 );
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON product.daily_creation TO ${runtime_role};
