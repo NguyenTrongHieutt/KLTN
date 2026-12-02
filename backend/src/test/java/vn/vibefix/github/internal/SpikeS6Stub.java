@@ -322,6 +322,86 @@ final class SpikeS6Stub implements AutoCloseable {
 	/** The issuer's clock: the probe's tests run at 2026-11-09T03:00:00Z. */
 	volatile Instant now = Instant.parse("2026-11-09T03:00:00Z");
 
+	/**
+	 * Spike S7: whether the contents endpoint keeps the {@code author} and {@code committer} dates it is given
+	 * (a commit is then the same in two repositories given the same values); else it stamps its own, which differ
+	 * from one call to the next, as a GitHub that ignores them would.
+	 */
+	volatile boolean contentsHonourDates = true;
+
+	/**
+	 * With {@link #contentsHonourDates} off: GitHub stamps the same date of its own on every commit, so that two
+	 * repositories given the same values still hold the same commit, by coincidence, though not the dates asked.
+	 */
+	volatile boolean contentsOwnDatesIdentical;
+
+	/**
+	 * Spike S7: the contents endpoint signs the commits it makes (each signature is its own, as GitHub's carry a
+	 * time), so two repositories hold different commits though the dates are kept; a Git database commit made with
+	 * the same signature is the same object.
+	 */
+	volatile boolean contentsSignCommits;
+
+	/** Spike S7: an archive address stops working once the token that asked for it is revoked. */
+	volatile boolean zipDiesOnRevoke;
+
+	/** Spike S7: the address the zipball redirect names, instead of the stand-in's own (empty: its own). */
+	volatile String zipAddressOverride = "";
+
+	/** Spike S7: the status the zipball request answers instead of a redirect (0: a redirect). */
+	volatile int zipballStatus;
+
+	/** Spike S7: {@code PATCH default_branch} answers 200 but changes nothing. */
+	volatile boolean defaultBranchPatchIgnored;
+
+	/** Spike S7: the first branch pushed to an empty repository does not become its default branch. */
+	volatile boolean firstPushKeepsDefault;
+
+	/** The token that asked for each archive address, by the address's repository and commit. */
+	private final Map<String, String> addressTokens = Collections.synchronizedMap(new LinkedHashMap<>());
+
+	/**
+	 * Spike S7: a commit made through the Git database endpoints differs from the one made through the contents
+	 * endpoint with the same values, as a signature GitHub adds to one of them would make it.
+	 */
+	volatile boolean gitDatabaseCommitsDiffer;
+
+	/** Spike S7: {@code PATCH /repos/{owner}/{repo}} with a {@code default_branch} is refused with 422. */
+	volatile boolean defaultBranchRefused;
+
+	/** Spike S7: every pull request is refused as GitHub refuses one whose branches have no history in common. */
+	volatile boolean pullsHaveNoHistory;
+
+	/** What the archive address's storage serves. */
+	enum ZipAnswer {
+
+		/** The zip file. */
+		ZIP,
+
+		/** 404, as a storage that does not know the address. */
+		NOT_FOUND,
+
+		/** 200 with an HTML page asking to sign in. */
+		SIGN_IN_PAGE
+
+	}
+
+	volatile ZipAnswer zipAnswer = ZipAnswer.ZIP;
+
+	/** How many fetches of an archive address are served before it expires and answers 404. */
+	volatile int zipServedBeforeExpiry = Integer.MAX_VALUE;
+
+	/** What the archive address carries as GitHub's own short-lived credential: built at run time. */
+	static final String ZIP_CREDENTIAL = String.join("", "arch", "ive", "-", "cred", "ential", "-", "9f3a1c");
+
+	/** The Authorization and Cookie header of each archive-storage request, {@code none} when there was none. */
+	final List<String> archiveAuthorizations = Collections.synchronizedList(new ArrayList<>());
+
+	final List<String> archiveCookies = Collections.synchronizedList(new ArrayList<>());
+
+	/** How many times archive storage was asked, served or not. */
+	final AtomicLong archiveFetches = new AtomicLong();
+
 	private final RSAKey key = TestKeys.jwk(KEY_ID);
 
 	private final HttpServer server;
@@ -339,7 +419,27 @@ final class SpikeS6Stub implements AutoCloseable {
 	/** Each commit's files, by path. */
 	private final Map<String, Map<String, String>> trees = Collections.synchronizedMap(new LinkedHashMap<>());
 
+	/** Spike S7: a tree by its own hash, as the Git database endpoints name one. */
+	private final Map<String, Map<String, String>> treesByHash = Collections.synchronizedMap(new LinkedHashMap<>());
+
+	/** Spike S7: what a commit made through the contents or Git database endpoints says of itself. */
+	private final Map<String, CommitData> commitData = Collections.synchronizedMap(new LinkedHashMap<>());
+
+	/** What the Customer's workflow file holds, as the source's first commit had it. */
+	private final String customerWorkflow;
+
 	private final Map<Long, Run> runs = Collections.synchronizedMap(new LinkedHashMap<>());
+
+	/** Spike S7: a commit as GitHub reads it back: its tree, message, author, committer (with dates) and parents. */
+	record CommitData(String tree, String message, Map<String, String> author, Map<String, String> committer,
+			List<String> parents, @Nullable String signature) {
+
+		CommitData(String tree, String message, Map<String, String> author, Map<String, String> committer,
+				List<String> parents) {
+			this(tree, message, author, committer, parents, null);
+		}
+
+	}
 
 	/** A repository: its branches as commit lists (head last), people, and pull requests. */
 	static final class Repo {
@@ -353,6 +453,9 @@ final class SpikeS6Stub implements AutoCloseable {
 		volatile String defaultBranch = "main";
 
 		final Map<String, List<String>> branches = Collections.synchronizedMap(new LinkedHashMap<>());
+
+		/** Commits the repository holds that no branch reaches: made through the Git database, or left by a forced move. */
+		final Set<String> orphans = Collections.synchronizedSet(new HashSet<>());
 
 		final Map<String, String> collaborators = Collections.synchronizedMap(new LinkedHashMap<>());
 
@@ -448,6 +551,7 @@ final class SpikeS6Stub implements AutoCloseable {
 
 	/** @param customerWorkflow what the Customer added as {@code .github/workflows/vibefix.yml} */
 	SpikeS6Stub(String customerWorkflow) throws IOException {
+		this.customerWorkflow = customerWorkflow.replace("\r\n", "\n");
 		Repo source = add(SOURCE, 9001, true);
 		String first = commit(Map.of("README.md", "# Quán Mây\n"));
 		String second = commit(Map.of("README.md", "# Quán Mây\n", CUSTOMER_PATH, customerWorkflow.replace("\r\n", "\n")));
@@ -521,6 +625,21 @@ final class SpikeS6Stub implements AutoCloseable {
 		Map<String, String> tree = new LinkedHashMap<>(list.isEmpty() ? Map.of() : this.trees.get(list.getLast()));
 		tree.put(path, content);
 		list.add(commit(tree));
+	}
+
+	/** Spike S7: the source as a new repository that holds nothing but the workflow file, in one commit. */
+	void onlyTheWorkflow() {
+		repository(SOURCE).branches.put("main", new ArrayList<>(List.of(commit(Map.of(CUSTOMER_PATH, this.customerWorkflow)))));
+	}
+
+	/** Spike S7: a branch of another repository whose history is {@code branch} of this one, so that they are related. */
+	void shareHistory(String fromRepository, String branch, String toRepository, String toBranch) {
+		repository(toRepository).branches.put(toBranch, new ArrayList<>(repository(fromRepository).branches.get(branch)));
+	}
+
+	/** Spike S7: a repository that exists and is empty, as {@code POST /orgs/{org}/repos} leaves one. */
+	void addEmptyRepository(String fullName) {
+		add(fullName, this.ids.incrementAndGet(), true);
 	}
 
 	/** The invitee accepts every pending invitation: a collaborator with the invitation's permission. */
@@ -607,6 +726,9 @@ final class SpikeS6Stub implements AutoCloseable {
 				return;
 			}
 			sendBytes(exchange, logs(run));
+		}
+		else if (path.startsWith("/blob-zip/")) {
+			archive(exchange, request, path.substring("/blob-zip/".length()));
 		}
 		else if (method.equals("GET") && path.equals("/app")) {
 			long app = issuer(request);
@@ -732,9 +854,82 @@ final class SpikeS6Stub implements AutoCloseable {
 			}
 			send(exchange, 200, describe(repo));
 		}
+		else if (method.equals("PATCH") && (matcher = match("/repos/([^/]+/[^/]+)", path)) != null) {
+			Repo repo = repository(matcher.group(1));
+			if (repo == null) {
+				send(exchange, 404, Map.of("message", "Not Found"));
+				return;
+			}
+			if (refuse(exchange, request, repo, "administration", "write")) {
+				return;
+			}
+			String branch = body.path("default_branch").asString("");
+			if (!branch.isEmpty()) {
+				if (this.defaultBranchRefused || !repo.branches.containsKey(branch)) {
+					send(exchange, 422, Map.of("message", "Validation Failed"));
+					return;
+				}
+				if (!this.defaultBranchPatchIgnored) {
+					repo.defaultBranch = branch;
+				}
+			}
+			send(exchange, 200, describe(repo));
+		}
 		else {
 			send(exchange, 404, Map.of("message", "Not Found", "path", path));
 		}
+	}
+
+	/**
+	 * Spike S7: the archive's storage, behind the address GitHub's redirect names: reached with no credential of
+	 * the probe's, only the one in the address itself.
+	 */
+	private void archive(HttpExchange exchange, Seen request, String rest) throws IOException {
+		String authorization = request.authorization();
+		String cookie = exchange.getRequestHeaders().getFirst("Cookie");
+		this.archiveAuthorizations.add(authorization == null ? "none" : authorization);
+		this.archiveCookies.add(cookie == null ? "none" : cookie);
+		long fetch = this.archiveFetches.incrementAndGet();
+		String[] parts = rest.split("/");
+		Repo repo = parts.length == 3 ? repository(parts[0] + "/" + parts[1]) : null;
+		Map<String, String> tree = repo == null ? null : this.trees.get(parts[2]);
+		String asker = repo == null ? null : this.addressTokens.get(repo.fullName + "/" + parts[2]);
+		boolean died = this.zipDiesOnRevoke && asker != null && this.revoked.contains(asker);
+		if (repo == null || tree == null || request.query() == null || !request.query().contains("sig=" + ZIP_CREDENTIAL)
+				|| fetch > this.zipServedBeforeExpiry || this.zipAnswer == ZipAnswer.NOT_FOUND || died) {
+			sendText(exchange, 404, "text/html", "<html>Not Found</html>");
+			return;
+		}
+		if (this.zipAnswer == ZipAnswer.SIGN_IN_PAGE) {
+			sendText(exchange, 200, "text/html; charset=utf-8", "<html><title>Sign in to GitHub</title></html>");
+			return;
+		}
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		String root = repo.fullName.replace('/', '-') + "-" + parts[2].substring(0, 7);
+		try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+			for (Map.Entry<String, String> file : new java.util.TreeMap<>(tree).entrySet()) {
+				zip.putNextEntry(new ZipEntry(root + "/" + file.getKey()));
+				zip.write(file.getValue().getBytes(StandardCharsets.UTF_8));
+				zip.closeEntry();
+			}
+		}
+		exchange.getResponseHeaders().add("Content-Type", "application/zip");
+		exchange.getResponseHeaders().add("Content-Disposition", "attachment; filename=" + root + ".zip");
+		exchange.sendResponseHeaders(200, bytes.size());
+		try (OutputStream out = exchange.getResponseBody()) {
+			out.write(bytes.toByteArray());
+		}
+		exchange.close();
+	}
+
+	private static void sendText(HttpExchange exchange, int status, String contentType, String text) throws IOException {
+		byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+		exchange.getResponseHeaders().add("Content-Type", contentType);
+		exchange.sendResponseHeaders(status, bytes.length);
+		try (OutputStream out = exchange.getResponseBody()) {
+			out.write(bytes);
+		}
+		exchange.close();
 	}
 
 	private void mint(HttpExchange exchange, Seen request, long installation) throws IOException {
@@ -797,8 +992,131 @@ final class SpikeS6Stub implements AutoCloseable {
 				return;
 			}
 			String branch = body.path("ref").asString().replaceFirst("^refs/heads/", "");
-			repo.branches.put(branch, new ArrayList<>(List.of(body.path("sha").asString())));
+			repo.branches.put(branch, history(repo, body.path("sha").asString()));
 			send(exchange, 201, Map.of("ref", body.path("ref").asString()));
+		}
+		else if (method.equals("POST") && rest.equals("git/commits")) {
+			// Spike S7: the Git database's commit; on an empty repository GitHub answers 409.
+			if (refuse(exchange, request, repo, "contents", "write")) {
+				return;
+			}
+			if (repo.branches.isEmpty()) {
+				send(exchange, 409, Map.of("message", "Git Repository is empty."));
+				return;
+			}
+			String tree = body.path("tree").asString("");
+			Map<String, String> files = this.treesByHash.get(tree);
+			if (files == null) {
+				send(exchange, 422, Map.of("message", "Tree SHA does not exist"));
+				return;
+			}
+			List<String> parents = new ArrayList<>();
+			body.path("parents").forEach(parent -> parents.add(parent.asString()));
+			Map<String, String> author = person(body.path("author"), true);
+			Map<String, String> committer = person(body.path("committer"), true);
+			String message = body.path("message").asString("");
+			String signature = body.path("signature").asString("");
+			String sha = addressed(tree, parents, message, author, committer,
+					signature + (this.gitDatabaseCommitsDiffer ? "|differs" : ""));
+			this.trees.put(sha, files);
+			this.commitData.put(sha, new CommitData(tree, message, author, committer, parents, signature.isEmpty() ? null : signature));
+			if (!repo.branches.values().stream().anyMatch(list -> list.contains(sha))) {
+				repo.orphans.add(sha);
+			}
+			send(exchange, 201, map("sha", sha, "message", message, "author", author, "committer", committer, "tree",
+					Map.of("sha", tree), "parents", parents.stream().map(parent -> Map.of("sha", parent)).toList(),
+					"verification", verification(sha, signature.isEmpty() ? null : signature)));
+		}
+		else if (method.equals("GET") && (matcher = match("git/commits/([0-9a-f]{40})", rest)) != null) {
+			if (refuse(exchange, request, repo, "contents", "read")) {
+				return;
+			}
+			String sha = matcher.group(1);
+			CommitData data = this.commitData.get(sha);
+			if (!holds(repo, sha)) {
+				send(exchange, 404, Map.of("message", "Not Found"));
+				return;
+			}
+			if (data == null) {
+				// A commit the stand-in made without author or committer: only its identity is known.
+				send(exchange, 200, map("sha", sha));
+				return;
+			}
+			send(exchange, 200, map("sha", sha, "message", data.message(), "author", data.author(), "committer", data.committer(),
+					"tree", Map.of("sha", data.tree()), "parents",
+					data.parents().stream().map(parent -> Map.of("sha", parent)).toList(), "verification",
+					verification(sha, data.signature())));
+		}
+		else if (method.equals("PATCH") && (matcher = match("git/refs/heads/(.+)", rest)) != null) {
+			if (refuse(exchange, request, repo, "contents", "write")) {
+				return;
+			}
+			List<String> current = repo.branches.get(matcher.group(1));
+			String sha = body.path("sha").asString("");
+			if (current == null) {
+				send(exchange, 422, Map.of("message", "Reference does not exist"));
+				return;
+			}
+			if (!holds(repo, sha)) {
+				send(exchange, 422, Map.of("message", "Object does not exist"));
+				return;
+			}
+			List<String> next = history(repo, sha);
+			if (!body.path("force").asBoolean(false) && !next.containsAll(current)) {
+				send(exchange, 422, Map.of("message", "Update is not a fast forward"));
+				return;
+			}
+			if (!current.isEmpty() && !next.contains(current.getLast())) {
+				repo.orphans.add(current.getLast());
+			}
+			repo.branches.put(matcher.group(1), new ArrayList<>(next));
+			send(exchange, 200, map("ref", "refs/heads/" + matcher.group(1), "object", Map.of("sha", sha, "type", "commit")));
+		}
+		else if (method.equals("GET") && (matcher = match("zipball/(.+)", rest)) != null) {
+			if (refuse(exchange, request, repo, "contents", "read")) {
+				return;
+			}
+			String ref = matcher.group(1);
+			List<String> branch = repo.branches.get(ref);
+			String sha = ref.matches("[0-9a-f]{40}") ? ref : branch == null || branch.isEmpty() ? null : branch.getLast();
+			if (sha == null || !this.trees.containsKey(sha) || !holds(repo, sha)) {
+				send(exchange, 404, Map.of("message", "Not Found"));
+				return;
+			}
+			if (this.zipballStatus != 0) {
+				send(exchange, this.zipballStatus, Map.of("message", "Server Error"));
+				return;
+			}
+			this.addressTokens.put(repo.fullName + "/" + sha, bearer(request));
+			String override = this.zipAddressOverride;
+			exchange.getResponseHeaders().add("Location", override.isEmpty() ? apiUrl() + "/blob-zip/" + repo.fullName + "/" + sha
+					+ "?sig=" + ZIP_CREDENTIAL : override + "?sig=" + ZIP_CREDENTIAL);
+			exchange.sendResponseHeaders(302, -1);
+			exchange.close();
+		}
+		else if (method.equals("GET") && (matcher = match("compare/(.+)\\.\\.\\.(.+)", rest)) != null) {
+			if (refuse(exchange, request, repo, "contents", "read")) {
+				return;
+			}
+			List<String> base = repo.branches.get(matcher.group(1));
+			List<String> head = repo.branches.get(matcher.group(2));
+			if (base == null || head == null) {
+				send(exchange, 404, Map.of("message", "No commit found for SHA: " + (base == null ? matcher.group(1) : matcher.group(2))));
+				return;
+			}
+			String common = null;
+			for (String commit : head) {
+				if (base.contains(commit)) {
+					common = commit;
+				}
+			}
+			if (common == null) {
+				send(exchange, 404, Map.of("message", "No common ancestor between " + matcher.group(1) + " and " + matcher.group(2)
+						+ "."));
+				return;
+			}
+			send(exchange, 200, map("status", "ahead", "ahead_by", head.size() - head.indexOf(common) - 1, "behind_by",
+					base.size() - base.indexOf(common) - 1, "merge_base_commit", Map.of("sha", common)));
 		}
 		else if (method.equals("GET") && (matcher = match("collaborators/([^/]+)/permission", rest)) != null) {
 			if (refuse(exchange, request, repo, "metadata", "read")) {
@@ -876,6 +1194,18 @@ final class SpikeS6Stub implements AutoCloseable {
 				send(exchange, 422, Map.of("message", "Validation Failed"));
 				return;
 			}
+			if (head.equals(base)) {
+				send(exchange, 422, map("message", "Validation Failed", "errors",
+						List.of(map("resource", "PullRequest", "code", "custom", "message", "No commits between " + base + " and "
+								+ head))));
+				return;
+			}
+			if (this.pullsHaveNoHistory || repo.branches.get(head).stream().noneMatch(repo.branches.get(base)::contains)) {
+				send(exchange, 422, map("message", "Validation Failed", "errors",
+						List.of(map("resource", "PullRequest", "code", "custom", "message", "The " + head
+								+ " branch has no history in common with " + base))));
+				return;
+			}
 			int number = repo.pulls.size() + 1;
 			repo.pulls.put(number, new Pull(number, head, base));
 			send(exchange, 201, Map.of("number", number));
@@ -895,12 +1225,16 @@ final class SpikeS6Stub implements AutoCloseable {
 				return;
 			}
 			List<String> base = repo.branches.get(pull.base);
+			String baseHead = base.getLast();
 			for (String commit : head) {
 				if (!base.contains(commit)) {
 					base.add(commit);
 				}
 			}
 			String merge = commit(this.trees.getOrDefault(head.getLast(), Map.of()));
+			// A merge has two parents: the base's head and the pull request's.
+			this.commitData.put(merge, new CommitData("", "Merge pull request #" + pull.number, Map.of(), Map.of(),
+					List.of(baseHead, head.getLast())));
 			base.add(merge);
 			pull.merged = true;
 			pull.state = "closed";
@@ -986,10 +1320,103 @@ final class SpikeS6Stub implements AutoCloseable {
 		}
 		String content = new String(Base64.getMimeDecoder().decode(request.body().path("content").asString("")), StandardCharsets.UTF_8);
 		tree.put(file, content);
+		JsonNode author = request.body().path("author");
+		JsonNode committer = request.body().path("committer");
+		if (author.isObject() || committer.isObject()) {
+			// Spike S7: a commit with its author and committer is a hash of them, its tree, parent and message, so
+			// two repositories given the same values hold the same commit, unless the dates are not kept.
+			Map<String, String> by = person(author.isObject() ? author : committer, this.contentsHonourDates);
+			Map<String, String> with = person(committer.isObject() ? committer : author, this.contentsHonourDates);
+			String message = request.body().path("message").asString("");
+			String treeHash = treeHash(tree);
+			this.treesByHash.put(treeHash, Map.copyOf(tree));
+			List<String> parents = parent == null ? List.of() : List.of(parent);
+			// A signature is its own each time, as GitHub's carry a time: signed commits never repeat.
+			String signature = this.contentsSignCommits ? "stub-signature-" + this.commits.incrementAndGet() : null;
+			String addressed = addressed(treeHash, parents, message, by, with, signature);
+			this.trees.put(addressed, Map.copyOf(tree));
+			this.commitData.put(addressed, new CommitData(treeHash, message, by, with, parents, signature));
+			list.add(addressed);
+			send(exchange, existing == null ? 201 : 200, map("content", Map.of("path", file, "sha", blobSha(content)), "commit",
+					map("sha", addressed, "author", by, "committer", with, "parents",
+							parents.stream().map(sha -> Map.of("sha", sha)).toList(), "verification",
+							verification(addressed, signature))));
+			return;
+		}
 		String commit = commit(tree);
 		list.add(commit);
 		send(exchange, existing == null ? 201 : 200, map("content", Map.of("path", file, "sha", blobSha(content)), "commit",
 				map("sha", commit, "parents", parent == null ? List.of() : List.of(Map.of("sha", parent)))));
+	}
+
+	/**
+	 * A person as a commit names one: name, email and date. A GitHub that does not keep the date stamps its own,
+	 * one second later each time.
+	 */
+	private Map<String, String> person(JsonNode node, boolean keepDate) {
+		Map<String, String> person = new LinkedHashMap<>();
+		person.put("name", node.path("name").asString(""));
+		person.put("email", node.path("email").asString(""));
+		person.put("date", keepDate ? node.path("date").asString("")
+				: this.now.plusSeconds(this.contentsOwnDatesIdentical ? 0 : this.commits.incrementAndGet()).toString());
+		return person;
+	}
+
+	/** {@code verification}, as GitHub shows it: signed commits carry their signature and its payload. */
+	private static Map<String, Object> verification(String sha, @Nullable String signature) {
+		return signature == null || signature.isEmpty()
+				? map("verified", false, "reason", "unsigned", "signature", null, "payload", null)
+				: map("verified", true, "reason", "valid", "signature", signature, "payload", "payload of " + sha);
+	}
+
+	/**
+	 * A commit's SHA from what Git hashes into it (a signature too), so equal values make equal commits in
+	 * different repositories.
+	 */
+	private static String addressed(String tree, List<String> parents, String message, Map<String, String> author,
+			Map<String, String> committer, @Nullable String signature) {
+		try {
+			String text = "tree " + tree + "\nparents " + parents + "\nauthor " + author + "\ncommitter " + committer
+					+ (signature == null || signature.isEmpty() ? "" : "\ngpgsig " + signature) + "\n\n" + message;
+			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(text.getBytes(StandardCharsets.UTF_8)));
+		}
+		catch (GeneralSecurityException ex) {
+			throw new IllegalStateException(ex);
+		}
+	}
+
+	private static String treeHash(Map<String, String> tree) {
+		StringBuilder text = new StringBuilder("tree");
+		new java.util.TreeMap<>(tree).forEach((path, content) -> text.append('\n').append(path).append(':').append(blobSha(content)));
+		try {
+			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(text.toString().getBytes(StandardCharsets.UTF_8)));
+		}
+		catch (GeneralSecurityException ex) {
+			throw new IllegalStateException(ex);
+		}
+	}
+
+	/** Whether the repository holds the commit: a branch reaches it, or it was made there and no branch does. */
+	private static boolean holds(Repo repo, String sha) {
+		synchronized (repo.branches) {
+			return repo.orphans.contains(sha) || repo.branches.values().stream().anyMatch(list -> list.contains(sha));
+		}
+	}
+
+	/** The commits a branch pointing at {@code sha} would list: a branch's own history up to it, else its parent chain. */
+	private List<String> history(Repo repo, String sha) {
+		synchronized (repo.branches) {
+			for (List<String> list : repo.branches.values()) {
+				int at = list.indexOf(sha);
+				if (at >= 0) {
+					return new ArrayList<>(list.subList(0, at + 1));
+				}
+			}
+		}
+		CommitData data = this.commitData.get(sha);
+		List<String> chain = data == null || data.parents().isEmpty() ? new ArrayList<>() : history(repo, data.parents().getFirst());
+		chain.add(sha);
+		return chain;
 	}
 
 	private @Nullable Map<String, String> tree(Repo repo, String ref) {
@@ -1363,8 +1790,8 @@ final class SpikeS6Stub implements AutoCloseable {
 		return existing == null || existing.isEmpty() || commits.contains(existing.getLast());
 	}
 
-	private static void push(Repo target, String branch, List<String> commits) {
-		if (target.branches.isEmpty()) {
+	private void push(Repo target, String branch, List<String> commits) {
+		if (target.branches.isEmpty() && !this.firstPushKeepsDefault) {
 			target.defaultBranch = branch;
 		}
 		target.branches.put(branch, new ArrayList<>(commits));

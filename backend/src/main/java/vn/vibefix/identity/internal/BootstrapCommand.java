@@ -41,11 +41,14 @@ class BootstrapCommand implements ApplicationRunner, ExitCodeGenerator {
 	/** Spike S6's probe, in {@code github.internal}; named here so this command lets it run. */
 	static final String SPIKE_S6 = "spike-s6";
 
+	/** Spike S7's probe, in {@code github.internal} beside Spike S6's; named here so this command lets it run. */
+	static final String SPIKE_S7 = "spike-s7";
+
 	/** Story 23.4's dev command, in {@code github.internal}; named here so this command lets it run. */
 	static final String RUNNER_DISPATCH = "runner-dispatch";
 
 	private static final Set<String> OTHER_COMMANDS = Set.of(SpikeS1Command.COMMAND, SPIKE_S4, SPIKE_S2,
-			SpikeS5Command.COMMAND, SPIKE_S6, RUNNER_DISPATCH);
+			SpikeS5Command.COMMAND, SPIKE_S6, SPIKE_S7, RUNNER_DISPATCH);
 
 	static final String PASSWORD_VARIABLE = "VIBEFIX_ADMIN_PASSWORD";
 
@@ -79,7 +82,7 @@ class BootstrapCommand implements ApplicationRunner, ExitCodeGenerator {
 	public void run(ApplicationArguments args) {
 		String command = this.environment.getProperty("vibefix.cli.command");
 		if (command != null && OTHER_COMMANDS.contains(command)) {
-			// Another command's run (Stories 1.14, 2.1, 4.5, 19.5 and 23.4, and Spike S6); it answers for itself.
+			// Another command's run (Stories 1.14, 2.1, 4.5, 19.5 and 23.4, and Spikes S6 and S7); it answers for itself.
 			this.exitCode = 0;
 			return;
 		}
@@ -91,7 +94,9 @@ class BootstrapCommand implements ApplicationRunner, ExitCodeGenerator {
 					+ PASSWORD_VARIABLE + ". Also: --vibefix.cli.command=" + SpikeS1Command.COMMAND
 					+ " --repo=<owner/name> with " + SpikeS1Command.TOKEN_VARIABLE + ", " + SPIKE_S4 + " (deploy/README.md, \"Spike S4\"), "
 					+ SPIKE_S2 + " (\"Spike S2\"), " + SpikeS5Command.COMMAND + " (\"Spike S5\"), " + SPIKE_S6
-					+ " (\"Spike S6\": copies on the Customer's Actions and the runner's, tokens through OIDC), and "
+					+ " (\"Spike S6\": copies on the Customer's Actions and the runner's, tokens through OIDC), " + SPIKE_S7
+						+ " (\"Spike S7\": a start from a platform commit, a Final Merge into an unrelated repository, a download"
+						+ " with no GitHub account), and "
 					+ RUNNER_DISPATCH + " (\"Actions exchange on the dev stack\": a handover copy on the runner), dev only.");
 			this.exitCode = 2;
 			return;
