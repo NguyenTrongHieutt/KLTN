@@ -101,6 +101,7 @@ class MatrixFilesTest {
 	static final Map<String, String> ON_A_DRAFT_OR_POST = Map.of("PUT /api/v1/jobs/{jobId}", "edits the Draft (FR-8)",
 			"POST /api/v1/jobs/{jobId}/screenshots", "adds a screenshot to the Draft",
 			"DELETE /api/v1/jobs/{jobId}/screenshots/{screenshotId}", "removes the Draft's screenshot",
+			"PUT /api/v1/jobs/{jobId}/repository", "links a repository to the Draft's Product (AD-49)",
 			"POST /api/v1/jobs/{jobId}/publish", "publishes the Draft (J1)",
 			"POST /api/v1/jobs/{jobId}/withdraw", "returns an Open Job Post to Draft (J2)",
 			"POST /api/v1/jobs/{jobId}/selection/cancel", "cancels the post's selection before the NDA",
