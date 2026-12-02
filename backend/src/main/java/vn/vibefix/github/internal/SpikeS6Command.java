@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
@@ -118,12 +119,37 @@ import vn.vibefix.github.PlatformRepositories;
  * {@code FAIL}, a token not revoked, or a refusal (any stack other than {@code dev} whatever the
  * arguments, no organization or runner configured, or an exchange port that cannot be bound), 2 for a
  * wrong invocation or a file that cannot be read.
+ * <p>
+ * <b>Spike S7</b> (2026-12-02): the same class answers {@code --vibefix.cli.command=spike-s7
+ * --part=a|b|c}, since its helpers are private. It asks three things of real GitHub for the job-first
+ * change, with the published {@code vibefix.yml} and {@code s6-copy.yml} unchanged:
+ * <ul>
+ * <li>{@code a}: two new empty private repositories start from one commit the platform makes (the
+ * contents endpoint with fixed content, message, author, committer and dates, else the Git database
+ * endpoints and a forced move of the Working Repository's default branch), and the first handover then
+ * opens a pull request that merges at its pinned {@code sha}; with {@code --fallback}, both repositories
+ * stay empty, the first handover becomes the Intermediary's first content with no pull request, and
+ * {@code main} is created at it and made the default branch before a second handover merges;</li>
+ * <li>{@code b}: the Final Merge on the Customer's Actions into a {@code --source} repository whose
+ * history has nothing in common with the Intermediary's, and GitHub's compare answer for it;</li>
+ * <li>{@code c}: GitHub's zip archive address for the Intermediary's head, fetched with no credential at
+ * all (with {@code --print-address} it is printed, with {@code --wait-expiry} it is fetched again six
+ * minutes later).</li>
+ * </ul>
+ * A refusal of the case S7 asks about ({@code --prefix} reused, a source that already holds the
+ * Intermediary's head or the Final Merge's branch, nothing to download) exits 2 with "Refused: ...".
  */
 @Component
 @Profile("cli")
 class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 
 	static final String COMMAND = "spike-s6";
+
+	/** Spike S7's probe: the same class, with its own parts. */
+	static final String COMMAND_S7 = "spike-s7";
+
+	/** The branch Story 26's fallback makes the Intermediary's default. */
+	static final String MAIN = "main";
 
 	/** The Customer's workflow file, as published in {@code deploy/customer/}. */
 	static final String CUSTOMER_WORKFLOW = "vibefix.yml";
@@ -168,6 +194,15 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 	private static final String BOM = String.valueOf((char) 0xFEFF);
 
 	private static final int MAX_LOG_BYTES = 16 * 1024 * 1024;
+
+	/** Spike S7 part c counts an archive's bytes and keeps none; past this many it stops counting. */
+	private static final long MAX_ARCHIVE_BYTES = 1024L * 1024 * 1024;
+
+	/** What a download's {@code Content-Disposition} proposes as its file name. */
+	private static final Pattern FILE_NAME = Pattern.compile("filename\\*?=\"?([^\";]+)\"?");
+
+	/** Spike S7 part a: the platform commit's author and committer, nobody's account, the same in both repositories. */
+	private static final String START_EMAIL = "vibefix@example.invalid";
 
 	/** A refusal that names the plan: what a Free organization answers for a ruleset on a private repository. */
 	private static final Pattern PLAN_REFUSAL = Pattern.compile("upgrade|\\bpro\\b|\\bteam\\b|private repositor",
@@ -217,12 +252,34 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 
 	}
 
-	/** How long the probe waits: a run's polls and its limit, and the search by {@code run-name} after a 204. */
-	record Waits(Duration runPoll, Duration runWait, Duration findPoll, Duration findWait) {
+	/**
+	 * How long the probe waits: a run's polls and its limit, the search by {@code run-name} after a 204, and
+	 * (Spike S7, part c's {@code --wait-expiry}) how long an archive address is left before it is fetched again.
+	 */
+	record Waits(Duration runPoll, Duration runWait, Duration findPoll, Duration findWait, Duration expiryWait) {
+
+		/** GitHub's archive address for a private repository lasts five minutes: the probe waits six. */
+		static final Duration EXPIRY = Duration.ofMinutes(6);
 
 		/** The job's own timeout is 15 minutes; the wait adds the queue. */
 		static final Waits GITHUB = new Waits(Duration.ofSeconds(10), Duration.ofMinutes(20), Duration.ofSeconds(5),
 				Duration.ofSeconds(60));
+
+		Waits(Duration runPoll, Duration runWait, Duration findPoll, Duration findWait) {
+			this(runPoll, runWait, findPoll, findWait, EXPIRY);
+		}
+
+	}
+
+	/**
+	 * Spike S7's refusal of a case it does not ask about: the message is printed after "Refused: " and the
+	 * probe exits 2. A check lets it through instead of turning it into a FAIL.
+	 */
+	private static final class Refused extends RuntimeException {
+
+		Refused(String message) {
+			super(message);
+		}
 
 	}
 
@@ -469,7 +526,94 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 
 		@Nullable String mergeCommit;
 
+		/** Spike S7 part a: the platform commit as each repository's contents endpoint answered it. */
+		@Nullable Start startIntermediary;
+
+		@Nullable Start startWorking;
+
+		/** Spike S7 part a: the date asked for in both platform commits. */
+		@Nullable String startDate;
+
+		/** Spike S7 part b: how many parents the Intermediary's head has (a merge has two), or -1 when it is not known. */
+		int headParents = -1;
+
 		final Timings timings = new Timings();
+
+	}
+
+	/**
+	 * Spike S7's arguments: the common {@link Invocation} (whose customer and tampered ref stay empty) and the
+	 * flags no S6 part has.
+	 * @param fallback part a's {@code --fallback}
+	 * @param printAddress part c's {@code --print-address}
+	 * @param waitExpiry part c's {@code --wait-expiry}
+	 */
+	private record Seven(Invocation base, boolean fallback, boolean printAddress, boolean waitExpiry) {
+	}
+
+	/**
+	 * Spike S7 part a: what the contents endpoint answered for one repository's platform commit.
+	 * @param verified {@code commit.verification.verified}: whether GitHub signed the commit
+	 * @param reason {@code commit.verification.reason}
+	 */
+	private record Start(String sha, String authorDate, String committerDate, boolean verified, String reason) {
+
+		boolean keeps(String asked) {
+			return asked.equals(this.authorDate) && asked.equals(this.committerDate);
+		}
+
+		/** Whether GitHub signed the commit: it says so, or gives a reason other than "unsigned". */
+		boolean signed() {
+			return this.verified || (!this.reason.isEmpty() && !"unsigned".equals(this.reason));
+		}
+
+	}
+
+	/** Part c's archive address and its token, as the checks pass them on. */
+	private static final class Archive {
+
+		@Nullable URI address;
+
+		@Nullable Instant issuedAt;
+
+		/** The token that asked for the address: kept alive until check 3 revokes it. */
+		@Nullable InstallationToken token;
+
+		/** Whether the token was revoked, and GitHub's answer to it. */
+		boolean revocationDone;
+
+		int revoked;
+
+		/** Whether the fetch with the token alive (check 2) served the zip file. */
+		boolean servedWhileAlive;
+
+		/** Whether the fetch after the revocation (check 4) served the zip file. */
+		boolean servedAfterRevocation;
+
+	}
+
+	/** What one signed-out fetch of an archive address answered. */
+	private record Served(int status, String contentType, String fileName, long size, boolean zip, String redirectHost) {
+
+		boolean ok() {
+			return this.status == 200 && this.zip;
+		}
+
+		String describe() {
+			StringBuilder line = new StringBuilder("HTTP ").append(this.status)
+				.append(", content type ")
+				.append(this.contentType.isEmpty() ? "-" : this.contentType)
+				.append(", file name ")
+				.append(this.fileName.isEmpty() ? "-" : this.fileName)
+				.append(", ")
+				.append(this.size)
+				.append(" bytes, ")
+				.append(this.zip ? "the bytes begin as a zip file" : "the bytes do not begin as a zip file");
+			if (!this.redirectHost.isEmpty()) {
+				line.append(", redirected to ").append(this.redirectHost);
+			}
+			return line.toString();
+		}
 
 	}
 
@@ -502,6 +646,9 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 
 	private volatile int exitCode;
 
+	/** What the commits, pull requests and merges the probe makes are called: this command's name. */
+	private volatile String label = "Spike S6";
+
 	@Autowired
 	SpikeS6Command(GitHubAppsClient apps, PlatformRepositories repositories, Environment environment, Clock clock) {
 		this(apps, repositories, environment, clock, Waits.GITHUB, Listening.GITHUB, System.out, System.err);
@@ -521,14 +668,19 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 
 	@Override
 	public void run(ApplicationArguments args) {
-		if (!COMMAND.equals(this.environment.getProperty("vibefix.cli.command"))) {
+		String command = this.environment.getProperty("vibefix.cli.command");
+		if (!COMMAND.equals(command) && !COMMAND_S7.equals(command)) {
 			this.exitCode = 0;
 			return;
 		}
 		// Before the arguments: any stack but dev is refused, however the probe was called.
 		if (this.environment.acceptsProfiles(Profiles.of("prod")) || !this.environment.acceptsProfiles(Profiles.of("dev"))) {
-			this.err.println("Refused: " + COMMAND + " runs on the dev stack only");
+			this.err.println("Refused: " + command + " runs on the dev stack only");
 			this.exitCode = 1;
+			return;
+		}
+		if (COMMAND_S7.equals(command)) {
+			runS7(args);
 			return;
 		}
 		// Plain http on loopback reaches only a stand-in issuer's runs: GitHub's runs need https.
@@ -754,7 +906,7 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 		record(checks, settings);
 		Check runner = check(2, "Platform App and runner", () -> platformAndRunner(organization, runnerName, inputs, state));
 		record(checks, runner);
-		Check customer = check(3, "Source App and customer file", () -> sourceAndFile(inputs, source, state));
+		Check customer = check(3, "Source App and customer file", () -> sourceAndFile(3, inputs, source, state));
 		record(checks, customer);
 		// Nothing is created unless the organization, the runner and the Customer's side are as the design needs them.
 		boolean create = settings.outcome() == Outcome.OK && runner.outcome() == Outcome.OK && customer.outcome() == Outcome.OK;
@@ -776,7 +928,7 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 		record(checks, copy.outcome() == Outcome.OK && state.j7 != null ? check(7, "J7 run verified", () -> verified(state))
 				: skipped(7, "J7 run verified"));
 		record(checks, state.intermediary != null && state.working != null
-				? check(8, "Actions disabled on both", () -> actionsDisabled(state))
+				? check(8, "Actions disabled on both", () -> actionsDisabled(8, state))
 				: skipped(8, "Actions disabled on both"));
 		record(checks, state.intermediary != null ? check(9, "ruleset on private Intermediary", () -> ruleset(state))
 				: skipped(9, "ruleset on private Intermediary"));
@@ -910,7 +1062,7 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 	 * The Source App as the design needs it (exactly Contents and Metadata read and Actions write, no event,
 	 * installed on the source only), the source's head, and its {@code vibefix.yml} as published.
 	 */
-	private Check sourceAndFile(Inputs inputs, String sourceName, State state) {
+	private Check sourceAndFile(int number, Inputs inputs, String sourceName, State state) {
 		ProbeApp app = inputs.sourceApp();
 		GitHubHttp.Answer registration = http().send("GET", "/app", jwt(app), null);
 		Map<String, String> permissions = permissions(registration.body());
@@ -941,7 +1093,7 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 			state.sourceHead = head[0];
 			state.sourceBot = slug + "[bot]";
 		}
-		return new Check(3, "Source App and customer file", ok ? Outcome.OK : Outcome.FAIL, registration.status(),
+		return new Check(number, "Source App and customer file", ok ? Outcome.OK : Outcome.FAIL, registration.status(),
 				"slug=" + (slug.isEmpty() ? "-" : slug) + " permissions=" + permissions + " events=" + events
 						+ (registered ? "" : " (expected permissions=" + new TreeMap<>(SOURCE_APP_PERMISSIONS) + " events=[])")
 						+ "; repository_selection=" + installed.selection() + " repositories=" + names
@@ -1042,7 +1194,7 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 						+ shortSha(state.sourceHead) + ")"));
 	}
 
-	private Check actionsDisabled(State state) {
+	private Check actionsDisabled(int number, State state) {
 		List<Repo> both = List.of(state.intermediary, state.working);
 		return withPlatform(Set.of(state.intermediary.id(), state.working.id()), Map.of("administration", "read"), token -> {
 			List<String> found = new ArrayList<>();
@@ -1057,7 +1209,7 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 				found.add(repository.fullName() + " enabled=" + (enabled.isMissingNode() ? "absent (HTTP " + answer.status() + ")"
 						: enabled.asString()));
 			}
-			return new Check(8, "Actions disabled on both", ok ? Outcome.OK : Outcome.FAIL, status, String.join(", ", found));
+			return new Check(number, "Actions disabled on both", ok ? Outcome.OK : Outcome.FAIL, status, String.join(", ", found));
 		});
 	}
 
@@ -1336,14 +1488,16 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 						prefix, organization, runnerName, invocation.exchangeUrl(), inputs, exchange, state))
 				: skipped(6, "copy H2 to handover, pull request");
 		record(checks, pull2);
-		Check merged = pull2.outcome() == Outcome.OK ? check(7, "merge pull request 2 at H2", () -> merge(state))
+		Check merged = pull2.outcome() == Outcome.OK
+				? check(7, "merge pull request 2 at H2", () -> merge(7, "merge pull request 2 at H2", state.pull2, state.h2,
+						"Spike S6: merge handover 2", state))
 				: skipped(7, "merge pull request 2 at H2");
 		record(checks, merged);
 		record(checks, merged.outcome() == Outcome.OK ? check(8, "pull request 1 after the merge", () -> firstPull(state))
 				: skipped(8, "pull request 1 after the merge"));
 		record(checks, merged.outcome() == Outcome.OK && state.mergeCommit != null
 				? check(9, "Final Merge on Customer's Actions",
-						() -> finalMerge(inputs, exchange, invocation.exchangeUrl(), invocation.source(), prefix, state))
+						() -> finalMerge(9, inputs, exchange, invocation.exchangeUrl(), invocation.source(), prefix, state, false))
 				: skipped(9, "Final Merge on Customer's Actions"));
 		record(checks, durations(10, state));
 		return false;
@@ -1417,12 +1571,13 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 						+ ": part c already ran on " + prefix + "; run part b with a new --prefix");
 			}
 		}
-		String file = "spike-s6/handover-" + handover + "-" + STAMP.format(this.clock.instant()) + ".md";
+		String file = this.label.toLowerCase(Locale.ROOT).replace(' ', '-') + "/handover-" + handover + "-"
+				+ STAMP.format(this.clock.instant()) + ".md";
 		return withPlatform(Set.of(working.id()), Map.of("contents", "write"), token -> {
 			Map<String, Object> body = new LinkedHashMap<>();
-			body.put("message", "Spike S6: handover " + handover);
+			body.put("message", this.label + ": handover " + handover);
 			body.put("content", Base64.getEncoder()
-				.encodeToString(("# Spike S6, handover " + handover + "\n").getBytes(StandardCharsets.UTF_8)));
+				.encodeToString(("# " + this.label + ", handover " + handover + "\n").getBytes(StandardCharsets.UTF_8)));
 			body.put("branch", working.defaultBranch());
 			GitHubHttp.Answer put = http().send("PUT", "/repos/" + working.fullName() + "/contents/" + file, token.value(), body);
 			String sha = put.body().path("commit").path("sha").asString("");
@@ -1451,6 +1606,15 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 	 */
 	private Check handover(int number, String name, int handover, String prefix, String organization, String runnerName,
 			String exchangeUrl, Inputs inputs, OidcExchange exchange, State state) {
+		return handover(number, name, handover, prefix, organization, runnerName, exchangeUrl, inputs, exchange, state, false);
+	}
+
+	/**
+	 * @param noPull Spike S7's {@code --fallback}: the copy lands as the Intermediary's first content, so its
+	 * only branch is its default branch, and the check is OK when GitHub refuses a pull request for it
+	 */
+	private Check handover(int number, String name, int handover, String prefix, String organization, String runnerName,
+			String exchangeUrl, Inputs inputs, OidcExchange exchange, State state, boolean noPull) {
 		Actions where = runnerActions(organization, runnerName, inputs, state);
 		Repo working = state.working;
 		Repo intermediary = state.intermediary;
@@ -1491,9 +1655,11 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 			.append(branch)
 			.append('=')
 			.append(shortSha(head));
-		Map<String, Object> request = Map.of("title", "Spike S6: handover " + handover, "head", branch, "base",
-				intermediary.defaultBranch(), "body",
-				"Spike S6, part c: handover " + handover + " of " + working.fullName() + " at " + sha + ".");
+		if (noPull) {
+			return noPullRequest(number, name, handover, branch, sha, working, state, ran.status(), detail.toString());
+		}
+		Map<String, Object> request = Map.of("title", this.label + ": handover " + handover, "head", branch, "base",
+				intermediary.defaultBranch(), "body", pullBody(handover, working, sha));
 		// GitHub documents pull_requests write alone for this, as vibefix's own handover asks. The S6 run of
 		// 2026-11-11 had it answer 422 on a private Intermediary, so a 422 is asked again as it was, telling a late
 		// branch apart, then with contents read added, telling a token that cannot see the branch apart.
@@ -1521,6 +1687,39 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 		return new Check(number, name, ok ? Outcome.OK : Outcome.FAIL, opened.status(), detail.toString());
 	}
 
+	private String pullBody(int handover, Repo working, String sha) {
+		// Spike S6 hands over in its part c, Spike S7 in its part a.
+		return this.label + ", part " + ("Spike S7".equals(this.label) ? "a" : "c") + ": handover " + handover + " of "
+				+ working.fullName() + " at " + sha + ".";
+	}
+
+	/**
+	 * Spike S7's {@code --fallback}, after the first copy landed in the empty Intermediary: its only branch is
+	 * {@code handover/<uuid>}, so that is its default branch, and a pull request from it has nothing to merge
+	 * into. OK when GitHub refuses one; a pull request that opens fails the check, since it would mean the
+	 * fallback is not needed.
+	 */
+	private Check noPullRequest(int number, String name, int handover, String branch, String sha, Repo working, State state,
+			int status, String copied) {
+		Repo intermediary = refreshed(state.intermediary);
+		state.intermediary = intermediary;
+		Map<String, Object> request = Map.of("title", this.label + ": handover " + handover, "head", branch, "base",
+				intermediary.defaultBranch(), "body", pullBody(handover, working, sha));
+		GitHubHttp.Answer opened = openPull(intermediary, Map.of("pull_requests", "write"), request);
+		// The asserted datum: the default branch read back after the first push is that push's branch.
+		boolean premise = branch.equals(intermediary.defaultBranch());
+		String detail = copied + ", default branch of " + intermediary.fullName() + " read back after the first push: "
+				+ intermediary.defaultBranch() + (premise ? " (the branch pushed: the first branch pushed to an empty repository is its default)"
+						: " (NOT the branch pushed, " + branch + ": the fallback's premise does not hold)");
+		if (opened.status() == 201) {
+			return new Check(number, name, Outcome.FAIL, opened.status(), detail + ", a pull request OPENED (#"
+					+ opened.body().path("number").asInt(0) + "): the first handover needs no fallback");
+		}
+		boolean refused = opened.status() >= 400 && opened.status() < 500;
+		return new Check(number, name, premise && refused ? Outcome.OK : Outcome.FAIL, opened.status(), detail
+				+ (refused ? ", no pull request can open, GitHub answers: " + message(opened) : ", no answer to the pull request"));
+	}
+
 	/**
 	 * The path report the run posted (FR-32), as the probe's own exchange took it: the range's paths are the
 	 * files the probe committed itself, so naming them here tells the author the run read the right range.
@@ -1537,12 +1736,13 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 				token -> http().send("POST", "/repos/" + intermediary.fullName() + "/pulls", token.value(), request));
 	}
 
-	private Check merge(State state) {
+	/** @param pullNumber the pull request merged, with {@code merge_method: merge} at the pinned {@code sha} */
+	private Check merge(int number, String name, int pullNumber, String sha, String title, State state) {
 		Repo intermediary = state.intermediary;
 		return withPlatform(Set.of(intermediary.id()), Map.of("contents", "write", "pull_requests", "write"), token -> {
-			String pull = "/repos/" + intermediary.fullName() + "/pulls/" + state.pull2;
+			String pull = "/repos/" + intermediary.fullName() + "/pulls/" + pullNumber;
 			GitHubHttp.Answer merged = http().send("PUT", pull + "/merge", token.value(),
-					Map.of("merge_method", "merge", "sha", state.h2, "commit_title", "Spike S6: merge handover 2"));
+					Map.of("merge_method", "merge", "sha", sha, "commit_title", title));
 			GitHubHttp.Answer readBack = http().send("GET", pull, token.value(), null);
 			String commit = merged.body().path("sha").asString("");
 			boolean ok = merged.status() == 200 && merged.body().path("merged").asBoolean(false)
@@ -1550,8 +1750,8 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 			if (ok) {
 				state.mergeCommit = commit;
 			}
-			return new Check(7, "merge pull request 2 at H2", ok ? Outcome.OK : Outcome.FAIL, merged.status(),
-					"#" + state.pull2 + " merge_method=merge sha=" + shortSha(state.h2) + ": merged="
+			return new Check(number, name, ok ? Outcome.OK : Outcome.FAIL, merged.status(),
+					"#" + pullNumber + " merge_method=merge sha=" + shortSha(sha) + ": merged="
 							+ merged.body().path("merged").asString("-") + " commit=" + shortSha(commit)
 							+ ", read back merged=" + readBack.body().path("merged").asString("-")
 							+ (merged.status() == 200 ? "" : " " + message(merged)));
@@ -1588,13 +1788,17 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 	 * narrowed to the Intermediary (contents read) and pushes it as the new branch
 	 * {@code vibefix/final-{prefix}} with its own {@code GITHUB_TOKEN}; the Source App reads it back.
 	 */
-	private Check finalMerge(Inputs inputs, OidcExchange exchange, String exchangeUrl, String sourceName, String prefix,
-			State state) {
+	private Check finalMerge(int number, Inputs inputs, OidcExchange exchange, String exchangeUrl, String sourceName,
+			String prefix, State state, boolean refuseExisting) {
 		Installed source = source(inputs, sourceName, state);
 		String branch = "vibefix/final-" + prefix;
 		String existing = sourceHead(source, branch);
 		if (!existing.isEmpty()) {
-			return new Check(9, "Final Merge on Customer's Actions", Outcome.FAIL, 200, branch + " exists on "
+			// Spike S7 refuses a branch that is there (nothing is dispatched); Spike S6 fails the check.
+			if (refuseExisting) {
+				throw new Refused(existingBranch(branch, source, existing));
+			}
+			return new Check(number, "Final Merge on Customer's Actions", Outcome.FAIL, 200, branch + " exists on "
 					+ source.repository() + " at " + shortSha(existing) + ": part c already ran on " + prefix);
 		}
 		Actions where = customerActions(inputs, state);
@@ -1610,13 +1814,881 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 				new OidcExchange.Grant(Set.of(state.intermediary.id()), FINAL_MERGE_PERMISSIONS), exchange);
 		state.timings.add("final-merge", ran);
 		if (!ran.ok()) {
-			return new Check(9, "Final Merge on Customer's Actions", Outcome.FAIL, ran.status(), ran.describe());
+			return new Check(number, "Final Merge on Customer's Actions", Outcome.FAIL, ran.status(), ran.describe());
 		}
 		String head = sourceHead(source, branch);
 		boolean ok = state.mergeCommit.equals(head);
-		return new Check(9, "Final Merge on Customer's Actions", ok ? Outcome.OK : Outcome.FAIL, ran.status(),
+		return new Check(number, "Final Merge on Customer's Actions", ok ? Outcome.OK : Outcome.FAIL, ran.status(),
 				ran.describe() + ", read back with the Source App " + source.repository() + " " + branch + "=" + shortSha(head)
-						+ (ok ? ", the Intermediary's merge commit" : " instead of " + shortSha(state.mergeCommit)));
+						+ (ok ? (refuseExisting ? ", the Intermediary's head, with " + (state.headParents < 0 ? "an unknown number of"
+								: String.valueOf(state.headParents)) + " parent(s) (a merge has two)" : ", the Intermediary's merge commit")
+								: " instead of " + shortSha(state.mergeCommit)));
+	}
+
+	/** Spike S7's refusal of a Final Merge branch that is already on the source. */
+	private static String existingBranch(String branch, Installed source, String existing) {
+		return branch + " exists on " + source.repository() + " at " + shortSha(existing)
+				+ ": delete it, or run part b with another --prefix";
+	}
+
+	/** How many parents a commit of the Intermediary has, or -1 when GitHub does not say. */
+	private int parentCount(Repo repository, String sha) {
+		GitHubHttp.Answer commit = withPlatform(Set.of(repository.id()), Map.of("contents", "read"), token -> http().send("GET",
+				"/repos/" + repository.fullName() + "/git/commits/" + sha, token.value(), null));
+		return commit.ok() && commit.body().path("parents").isArray() ? commit.body().path("parents").size() : -1;
+	}
+
+	// Spike S7: a start from a platform commit, a Final Merge into an unrelated repository, a download with no account.
+
+	private void runS7(ApplicationArguments args) {
+		this.label = "Spike S7";
+		Seven seven = parseS7(args, !OidcExchange.Issuer.GITHUB.equals(this.listening.issuer()));
+		if (seven == null) {
+			usageS7();
+			this.exitCode = 2;
+			return;
+		}
+		Invocation invocation = seven.base();
+		String part = invocation.part();
+		String organization = this.apps.properties().organization();
+		if (organization == null) {
+			this.err.println("Refused: vibefix.github.organization is not configured");
+			this.exitCode = 1;
+			return;
+		}
+		String runner = this.apps.properties().runnerRepository();
+		if (runner == null && "a".equals(part)) {
+			this.err.println("Refused: vibefix.github.runner-repository is not configured; part a needs the runner"
+					+ " (VIBEFIX_GITHUB_RUNNER_REPOSITORY in deploy/.env)");
+			this.exitCode = 1;
+			return;
+		}
+		Inputs inputs;
+		try {
+			inputs = read(invocation);
+		}
+		catch (IllegalArgumentException ex) {
+			// The message names the file's role, never what it holds.
+			this.err.println("Refused: " + ex.getMessage());
+			this.exitCode = 2;
+			return;
+		}
+		this.unrevoked.clear();
+		List<Check> checks = new ArrayList<>();
+		try {
+			if ("c".equals(part)) {
+				partC7(organization, invocation, seven, checks);
+			}
+			else {
+				OidcExchange exchange = new OidcExchange(this.listening.issuer(), this.clock, this::revoke);
+				try {
+					exchange.listen(new InetSocketAddress(this.listening.address(), invocation.exchangePort()));
+				}
+				catch (IOException | RuntimeException ex) {
+					this.err.println("Refused: the exchange cannot listen on port " + invocation.exchangePort());
+					this.exitCode = 1;
+					return;
+				}
+				// Ctrl+C or docker stop: the hook revokes every token still out before the JVM ends.
+				Thread closer = new Thread(exchange::close, "spike-s7-exchange-close");
+				Runtime.getRuntime().addShutdownHook(closer);
+				try {
+					if ("a".equals(part)) {
+						partA7(organization, runner, invocation, seven, inputs, exchange, checks);
+					}
+					else {
+						partB7(organization, invocation, inputs, exchange, checks);
+					}
+				}
+				finally {
+					// Every token the exchange issued and no run has given back is revoked here.
+					exchange.close();
+					try {
+						Runtime.getRuntime().removeShutdownHook(closer);
+					}
+					catch (IllegalStateException shuttingDown) {
+						// The hook is running already; its close waited for this one and does nothing more.
+					}
+				}
+			}
+		}
+		catch (Refused ex) {
+			this.err.println("Refused: " + ex.getMessage());
+			if (this.unrevoked.isEmpty()) {
+				this.exitCode = 2;
+			}
+			else {
+				// A refusal does not hide a token GitHub did not revoke.
+				this.err.println("Spike S7: " + this.unrevoked.size() + " token(s) were not revoked");
+				this.exitCode = 1;
+			}
+			return;
+		}
+		catch (GitHubException ex) {
+			// A read outside any check (a repository's lookup by name) that GitHub did not answer.
+			record(checks, new Check(0, "GitHub", Outcome.FAIL, ex.status(), ex.getMessage()));
+		}
+		boolean checkFailed = checks.stream().anyMatch(check -> check.outcome() == Outcome.FAIL);
+		boolean failed = checkFailed || !this.unrevoked.isEmpty();
+		this.out.println("Spike S7 part " + part + ": "
+				+ (checkFailed ? "at least one check FAILED" : "every check passed or was skipped")
+				+ (this.unrevoked.isEmpty() ? "" : ", but " + this.unrevoked.size() + " token(s) were not revoked"));
+		this.exitCode = failed ? 1 : 0;
+	}
+
+	/**
+	 * Part a: the first handover on a start the platform makes. Checks 1 to 4 are S6's (the organization, the
+	 * Platform App and runner, the two new private repositories); 5 and 6 write README.md as each repository's
+	 * first commit with the same values, 7 compares the heads (and, when they differ, makes the Intermediary's
+	 * commit in the Working Repository with the Git database endpoints), then H1 on Working, its copy and pull
+	 * request, its merge, Actions off, and the durations. With {@code --fallback} checks 5 to 7 are skipped and
+	 * the first handover becomes the Intermediary's first content instead.
+	 */
+	private void partA7(String organization, String runnerName, Invocation invocation, Seven seven, Inputs inputs,
+			OidcExchange exchange, List<Check> checks) {
+		String prefix = invocation.prefix() != null ? invocation.prefix() : "s7-" + PREFIX.format(this.clock.instant());
+		boolean fallback = seven.fallback();
+		String url = invocation.exchangeUrl();
+		this.out.println("Spike S7 part a on " + organization + ": " + (fallback
+				? "the fallback shape, both repositories empty until the first handover" : "one platform commit in both repositories")
+				+ ", " + prefix + "-intermediary and " + prefix + "-working, the runner " + organization + "/" + runnerName
+				+ ", the exchange " + url + " on port " + invocation.exchangePort());
+		// Refused before anything is written.
+		for (String name : List.of(prefix + "-intermediary", prefix + "-working")) {
+			if (platformRepository(organization, name) != null) {
+				throw new Refused(organization + "/" + name + " exists: the prefix " + prefix + " is in use, give another --prefix");
+			}
+		}
+		State state = new State();
+		// A date clearly unlike now (a day ago), so that GitHub's own stamp cannot pass for the one asked.
+		Instant startAt = this.clock.instant().minus(Duration.ofDays(1)).truncatedTo(ChronoUnit.SECONDS);
+		Check settings = check(1, "organization settings", () -> organizationSettings(organization, runnerName));
+		record(checks, settings);
+		Check runner = check(2, "Platform App and runner", () -> platformAndRunner(organization, runnerName, inputs, state));
+		record(checks, runner);
+		// Nothing is created unless the organization and the runner are as the design needs them.
+		boolean create = settings.outcome() == Outcome.OK && runner.outcome() == Outcome.OK;
+		Check intermediary = create
+				? check(3, "create private Intermediary", () -> createPrivate(3, "create private Intermediary", organization,
+						prefix + "-intermediary", repository -> state.intermediary = repository))
+				: skipped(3, "create private Intermediary");
+		record(checks, intermediary);
+		Check working = create
+				? check(4, "create private Working", () -> createPrivate(4, "create private Working", organization,
+						prefix + "-working", repository -> state.working = repository))
+				: skipped(4, "create private Working");
+		record(checks, working);
+		boolean created = create && intermediary.outcome() == Outcome.OK && working.outcome() == Outcome.OK;
+		if (fallback) {
+			partA7Fallback(organization, runnerName, prefix, url, inputs, exchange, created, state, checks);
+		}
+		else {
+			partA7Start(organization, runnerName, prefix, url, inputs, exchange, created, startAt, state, checks);
+		}
+		int disabled = fallback ? 14 : 11;
+		record(checks, state.intermediary != null && state.working != null
+				? check(disabled, "Actions disabled on both", () -> actionsDisabled(disabled, state))
+				: skipped(disabled, "Actions disabled on both"));
+		record(checks, durations(disabled + 1, state));
+	}
+
+	/** Part a's checks 5 to 10: the platform commit in both repositories, one commit, H1, its copy, its merge. */
+	private void partA7Start(String organization, String runnerName, String prefix, String url, Inputs inputs,
+			OidcExchange exchange, boolean created, Instant startAt, State state, List<Check> checks) {
+		Check start1 = created ? check(5, "platform commit on Intermediary",
+				() -> platformCommit(5, "platform commit on Intermediary", prefix, state.intermediary, startAt, true, state))
+				: skipped(5, "platform commit on Intermediary");
+		record(checks, start1);
+		Check start2 = start1.outcome() == Outcome.OK ? check(6, "platform commit on Working",
+				() -> platformCommit(6, "platform commit on Working", prefix, state.working, startAt, false, state))
+				: skipped(6, "platform commit on Working");
+		record(checks, start2);
+		Check one = start2.outcome() == Outcome.OK ? check(7, "one commit in both", () -> oneCommit(state))
+				: skipped(7, "one commit in both");
+		record(checks, one);
+		Check team = one.outcome() == Outcome.OK
+				? check(8, "commit H1 on Working", () -> commit(8, "commit H1 on Working", 1, prefix, state))
+				: skipped(8, "commit H1 on Working");
+		record(checks, team);
+		Check pull = team.outcome() == Outcome.OK
+				? check(9, "copy H1 to handover, pull request", () -> handover(9, "copy H1 to handover, pull request", 1, prefix,
+						organization, runnerName, url, inputs, exchange, state))
+				: skipped(9, "copy H1 to handover, pull request");
+		record(checks, pull);
+		record(checks, pull.outcome() == Outcome.OK
+				? check(10, "merge at the pinned sha", () -> merge(10, "merge at the pinned sha", state.pull1, state.h1,
+						this.label + ": merge handover 1", state))
+				: skipped(10, "merge at the pinned sha"));
+	}
+
+	/**
+	 * Part a with {@code --fallback}: checks 5 to 7 skipped, then the team's first commits on the empty Working
+	 * Repository (8), the first copy and GitHub's refusal of a pull request (9), {@code main} created at it and
+	 * made the default branch (10), and a second handover with its commit (11), copy and pull request (12), and
+	 * merge (13).
+	 */
+	private void partA7Fallback(String organization, String runnerName, String prefix, String url, Inputs inputs,
+			OidcExchange exchange, boolean created, State state, List<Check> checks) {
+		List<String> start = List.of("platform commit on Intermediary", "platform commit on Working", "one commit in both");
+		for (int i = 0; i < start.size(); i++) {
+			record(checks, new Check(5 + i, start.get(i), Outcome.SKIPPED, 0, "--fallback: both repositories stay empty"));
+		}
+		Check first = created ? check(8, "first commits on Working", () -> firstCommits(prefix, state))
+				: skipped(8, "first commits on Working");
+		record(checks, first);
+		Check copy = first.outcome() == Outcome.OK
+				? check(9, "copy H1, no pull request", () -> handover(9, "copy H1, no pull request", 1, prefix, organization,
+						runnerName, url, inputs, exchange, state, true))
+				: skipped(9, "copy H1, no pull request");
+		record(checks, copy);
+		Check main = copy.outcome() == Outcome.OK ? check(10, "main is the default branch", () -> fallbackMain(state))
+				: skipped(10, "main is the default branch");
+		record(checks, main);
+		Check second = main.outcome() == Outcome.OK
+				? check(11, "commit H2, a child of H1", () -> commit(11, "commit H2, a child of H1", 2, prefix, state))
+				: skipped(11, "commit H2, a child of H1");
+		record(checks, second);
+		Check pull = second.outcome() == Outcome.OK
+				? check(12, "copy H2 to handover, pull request", () -> handover(12, "copy H2 to handover, pull request", 2,
+						prefix, organization, runnerName, url, inputs, exchange, state))
+				: skipped(12, "copy H2 to handover, pull request");
+		record(checks, pull);
+		record(checks, pull.outcome() == Outcome.OK
+				? check(13, "merge at the pinned sha", () -> merge(13, "merge at the pinned sha", state.pull2, state.h2,
+						this.label + ": merge handover 2", state))
+				: skipped(13, "merge at the pinned sha"));
+	}
+
+	/**
+	 * README.md, the first commit of one empty repository, through the contents endpoint (GitHub's documented way
+	 * to make one: the Git database endpoints answer 409 on an empty repository) with every value fixed: the
+	 * content, message, author, committer and both dates are the same in both repositories, so the commit is the
+	 * same if GitHub keeps the dates it is given. The date asked is a day before the run, so that GitHub's own stamp
+	 * cannot pass for it. The dates GitHub answers are printed beside the ones asked, with whether it signed the commit.
+	 */
+	private Check platformCommit(int number, String name, String prefix, Repo repository, Instant at, boolean intermediary,
+			State state) {
+		String date = DateTimeFormatter.ISO_INSTANT.format(at);
+		state.startDate = date;
+		Map<String, Object> person = new LinkedHashMap<>();
+		person.put("name", "vibefix");
+		person.put("email", START_EMAIL);
+		person.put("date", date);
+		return withPlatform(Set.of(repository.id()), Map.of("contents", "write"), token -> {
+			Map<String, Object> body = new LinkedHashMap<>();
+			body.put("message", "Start of " + prefix);
+			body.put("content", Base64.getEncoder().encodeToString(("# " + prefix + "\n").getBytes(StandardCharsets.UTF_8)));
+			body.put("author", person);
+			body.put("committer", person);
+			GitHubHttp.Answer put = http().send("PUT", "/repos/" + repository.fullName() + "/contents/README.md", token.value(),
+					body);
+			JsonNode commit = put.body().path("commit");
+			String sha = commit.path("sha").asString("");
+			boolean made = put.status() == 201 && SHA.matcher(sha).matches();
+			JsonNode verification = commit.path("verification");
+			Start start = new Start(sha, commit.path("author").path("date").asString(""),
+					commit.path("committer").path("date").asString(""), verification.path("verified").asBoolean(false),
+					shown(verification.path("reason").asString("")));
+			if (made && intermediary) {
+				state.startIntermediary = start;
+			}
+			else if (made) {
+				state.startWorking = start;
+			}
+			return new Check(number, name, made ? Outcome.OK : Outcome.FAIL, put.status(),
+					made ? "README.md on " + repository.fullName() + ": commit " + shortSha(sha) + ", author.date "
+							+ (start.authorDate().isEmpty() ? "-" : start.authorDate()) + " and committer.date "
+							+ (start.committerDate().isEmpty() ? "-" : start.committerDate()) + " (asked " + date + "), "
+							+ commit.path("parents").size() + " parent(s), verification.verified=" + start.verified()
+							+ " reason=" + (start.reason().isEmpty() ? "-" : start.reason())
+							: message(put));
+		});
+	}
+
+	/**
+	 * Both heads, read back from GitHub: equal when the contents endpoint kept the dates. When they differ, the
+	 * Intermediary's commit is made in the Working Repository with the Git database endpoints, and the Working
+	 * Repository's default branch is moved to it by force: the one forced move of S7, on a repository the probe
+	 * created seconds ago with nobody invited. Neither way giving one commit fails the check, and R87's
+	 * fallback applies.
+	 */
+	private Check oneCommit(State state) {
+		Repo intermediary = refreshed(state.intermediary);
+		Repo working = refreshed(state.working);
+		state.intermediary = intermediary;
+		state.working = working;
+		String first = readHead(intermediary, intermediary.defaultBranch());
+		String second = readHead(working, working.defaultBranch());
+		Start a = state.startIntermediary;
+		Start b = state.startWorking;
+		String asked = state.startDate;
+		if (first == null || second == null || first.isEmpty() || second.isEmpty() || a == null || b == null || asked == null) {
+			return new Check(7, "one commit in both", Outcome.FAIL, 0, "a head cannot be read: " + intermediary.fullName() + " "
+					+ intermediary.defaultBranch() + "=" + headLabel(first == null || first.isEmpty() ? null : first) + ", "
+					+ working.fullName() + " " + working.defaultBranch() + "="
+					+ headLabel(second == null || second.isEmpty() ? null : second));
+		}
+		boolean kept = a.keeps(asked) && b.keeps(asked);
+		if (first.equals(second)) {
+			if (kept) {
+				return new Check(7, "one commit in both", Outcome.OK, 200, "one commit, by the contents endpoint: " + first
+						+ " is the head of " + intermediary.fullName() + " " + intermediary.defaultBranch() + " and of "
+						+ working.fullName() + " " + working.defaultBranch() + ", and both answers kept the dates asked ("
+						+ asked + ")");
+			}
+			return new Check(7, "one commit in both", Outcome.FAIL, 200, "the heads are equal (" + first + ") but GitHub changed the dates: "
+					+ dates(a, b, asked) + "; the heads agree by coincidence (GitHub's own stamps fell in the same second), not"
+					+ " because the contents endpoint kept what it was given, so the first way is not shown to work");
+		}
+		return gitDatabaseWay(intermediary, working, first, second, cause(a, b, asked));
+	}
+
+	private static String dates(Start a, Start b, String asked) {
+		return "the Intermediary's commit answered author.date " + a.authorDate() + " and committer.date " + a.committerDate()
+				+ ", Working's " + b.authorDate() + " and " + b.committerDate() + ", asked " + asked;
+	}
+
+	/** Why the two commits differ, from what GitHub answered: changed dates, a signature, or neither. */
+	private static String cause(Start a, Start b, String asked) {
+		List<String> causes = new ArrayList<>();
+		if (!(a.keeps(asked) && b.keeps(asked))) {
+			causes.add("GitHub changed the dates: " + dates(a, b, asked));
+		}
+		if (a.signed() || b.signed()) {
+			causes.add("GitHub signed the commit: verification.verified=" + a.verified() + "/" + b.verified() + " reason="
+					+ (a.reason().isEmpty() ? "-" : a.reason()) + "/" + (b.reason().isEmpty() ? "-" : b.reason()));
+		}
+		return causes.isEmpty() ? "the cause is not known: the dates were kept and neither commit is reported signed"
+				: String.join("; and ", causes);
+	}
+
+	private Check gitDatabaseWay(Repo intermediary, Repo working, String first, String second, String cause) {
+		String branch = working.defaultBranch();
+		String prelude = "the contents endpoint gave two commits, " + first + " on " + intermediary.fullName() + " and " + second
+				+ " on " + working.fullName() + " (" + cause + ")";
+		GitHubHttp.Answer read = withPlatform(Set.of(intermediary.id()), Map.of("contents", "read"), token -> http().send("GET",
+				"/repos/" + intermediary.fullName() + "/git/commits/" + first, token.value(), null));
+		JsonNode original = read.body();
+		String tree = original.path("tree").path("sha").asString("");
+		if (!read.ok() || !SHA.matcher(tree).matches()) {
+			return new Check(7, "one commit in both", Outcome.FAIL, read.status(), prelude
+					+ "; the Intermediary's commit cannot be read through the Git database endpoints: " + message(read));
+		}
+		Map<String, Object> create = new LinkedHashMap<>();
+		create.put("message", original.path("message").asString(""));
+		create.put("tree", tree);
+		create.put("parents", List.of());
+		create.put("author", person(original.path("author")));
+		create.put("committer", person(original.path("committer")));
+		// A signed commit is made again with the same signature (the endpoint accepts it), so that the copy can be
+		// the same object. Neither the signature nor its payload is ever printed.
+		String signature = original.path("verification").path("signature").asString("");
+		boolean signed = !signature.isEmpty() && !original.path("verification").path("payload").asString("").isEmpty();
+		if (signed) {
+			create.put("signature", signature);
+		}
+		String tried = signed ? "with the Intermediary's signature, the Intermediary's commit being signed" : "unsigned";
+		GitHubHttp.Answer[] answers = new GitHubHttp.Answer[2];
+		withPlatform(Set.of(working.id()), Map.of("contents", "write"), token -> {
+			answers[0] = http().send("POST", "/repos/" + working.fullName() + "/git/commits", token.value(), create);
+			String made = answers[0].body().path("sha").asString("");
+			if (answers[0].status() == 201 && SHA.matcher(made).matches()) {
+				// The forced move: nobody is invited, and the repository was created seconds ago.
+				answers[1] = http().send("PATCH", "/repos/" + working.fullName() + "/git/refs/heads/" + branch, token.value(),
+						Map.of("sha", made, "force", true));
+			}
+			return Boolean.TRUE;
+		});
+		String made = answers[0].body().path("sha").asString("");
+		if (answers[0].status() != 201) {
+			return new Check(7, "one commit in both", Outcome.FAIL, answers[0].status(),
+					prelude + "; the Git database endpoints refused the commit: " + message(answers[0]));
+		}
+		if (answers[1] == null || !answers[1].ok()) {
+			return new Check(7, "one commit in both", Outcome.FAIL, answers[1] == null ? 0 : answers[1].status(), prelude
+					+ "; the Git database endpoints made " + shortSha(made) + " but the move of " + branch + " was refused: "
+					+ (answers[1] == null ? "no answer" : message(answers[1])));
+		}
+		String now = readHead(working, branch);
+		boolean same = first.equals(now);
+		return new Check(7, "one commit in both", same ? Outcome.OK : Outcome.FAIL, answers[1].status(), prelude
+				+ "; then the Git database endpoints made " + shortSha(made) + " in " + working.fullName()
+				+ " (same tree, message, author, committer and dates, no parent, " + tried + ") and moved its " + branch
+				+ " to it by force: head " + (now == null || now.isEmpty() ? "unreadable" : now)
+				+ (same ? ", equal to the Intermediary's: one commit, by the Git database endpoints"
+						: " still differs from the Intermediary's " + first + ": neither way gave one commit (the second was tried "
+								+ tried + "), R87's fallback applies"));
+	}
+
+	private static Map<String, Object> person(JsonNode node) {
+		Map<String, Object> person = new LinkedHashMap<>();
+		person.put("name", node.path("name").asString(""));
+		person.put("email", node.path("email").asString(""));
+		person.put("date", node.path("date").asString(""));
+		return person;
+	}
+
+	/** The repository as GitHub shows it now: its default branch moves with its first push. */
+	private Repo refreshed(Repo repository) {
+		int slash = repository.fullName().indexOf('/');
+		Repo found = platformRepository(repository.fullName().substring(0, slash), repository.fullName().substring(slash + 1));
+		return found == null ? repository : found;
+	}
+
+	/**
+	 * {@code --fallback}: the Customer's code (one file, the Working Repository's root commit) and the team's first
+	 * push H1 on top of it. {@code s6-copy.yml} as published needs a {@code from_sha} that is a commit and a strict
+	 * ancestor of the commit copied, which a root commit has none of, so H1 is the first Handover Commit and its
+	 * range starts at the Customer's code.
+	 */
+	private Check firstCommits(String prefix, State state) {
+		Repo working = state.working;
+		String name = "first commits on Working";
+		GitHubHttp.Answer put = withPlatform(Set.of(working.id()), Map.of("contents", "write"), token -> {
+			Map<String, Object> body = new LinkedHashMap<>();
+			body.put("message", "The Customer's code of " + prefix);
+			body.put("content", Base64.getEncoder()
+				.encodeToString(("# " + prefix + ": the Customer's code stands in as this file\n").getBytes(StandardCharsets.UTF_8)));
+			return http().send("PUT", "/repos/" + working.fullName() + "/contents/README.md", token.value(), body);
+		});
+		String base = put.body().path("commit").path("sha").asString("");
+		if (put.status() != 201 || !SHA.matcher(base).matches()) {
+			return new Check(8, name, Outcome.FAIL, put.status(), "the Customer's code on the empty " + working.fullName() + ": "
+					+ message(put));
+		}
+		Check h1 = commit(8, name, 1, prefix, state);
+		if (h1.outcome() != Outcome.OK) {
+			return h1;
+		}
+		return new Check(8, name, Outcome.OK, h1.status(), "B=" + shortSha(base) + " (the Customer's code, the root commit; s6-copy.yml"
+				+ " needs a from_sha that is a strict ancestor, so a root Handover Commit cannot be copied), " + h1.detail());
+	}
+
+	/**
+	 * {@code --fallback}, after the first copy: {@code main} is created at the Handover Commit and made the
+	 * default branch (the first branch pushed to an empty repository is its default, here
+	 * {@code handover/<uuid>}), then both are read back from GitHub.
+	 */
+	private Check fallbackMain(State state) {
+		Repo intermediary = refreshed(state.intermediary);
+		String h1 = state.h1;
+		String before = intermediary.defaultBranch();
+		String name = "main is the default branch";
+		return withPlatform(Set.of(intermediary.id()), Map.of("contents", "write", "administration", "write"), token -> {
+			String path = "/repos/" + intermediary.fullName();
+			GitHubHttp.Answer created = http().send("POST", path + "/git/refs", token.value(),
+					Map.of("ref", "refs/heads/" + MAIN, "sha", h1));
+			if (created.status() != 201) {
+				return new Check(10, name, Outcome.FAIL, created.status(), "default branch " + before + "; creating " + MAIN
+						+ " at " + shortSha(h1) + " was refused: " + message(created));
+			}
+			String steps = "default branch was " + before + "; " + MAIN + " created at " + shortSha(h1) + " (HTTP "
+					+ created.status() + ")";
+			if (!MAIN.equals(before)) {
+				GitHubHttp.Answer patched = http().send("PATCH", path, token.value(), Map.of("default_branch", MAIN));
+				if (!patched.ok()) {
+					return new Check(10, name, Outcome.FAIL, patched.status(), steps + "; making it the default branch was refused: "
+							+ message(patched));
+				}
+				steps += "; default_branch set to " + MAIN + " (HTTP " + patched.status() + ")";
+			}
+			GitHubHttp.Answer repository = http().send("GET", path, token.value(), null);
+			GitHubHttp.Answer ref = http().send("GET", path + "/git/ref/heads/" + MAIN, token.value(), null);
+			String defaultBranch = repository.body().path("default_branch").asString("");
+			String head = ref.body().path("object").path("sha").asString("");
+			boolean ok = repository.ok() && MAIN.equals(defaultBranch) && h1.equals(head);
+			if (ok) {
+				state.intermediary = new Repo(intermediary.fullName(), intermediary.id(), MAIN, intermediary.privateRepository());
+			}
+			return new Check(10, name, ok ? Outcome.OK : Outcome.FAIL, repository.status(), steps + "; read back: default_branch="
+					+ (defaultBranch.isEmpty() ? "-" : defaultBranch) + ", " + MAIN + "=" + shortSha(head)
+					+ (ok ? "" : " (it must be " + MAIN + " at " + shortSha(h1) + ")"));
+		});
+	}
+
+	/**
+	 * Part b: the Final Merge into a {@code --source} repository whose history has nothing in common with the
+	 * Intermediary's (part a's repositories, by {@code --prefix}), and what GitHub says of the two branches.
+	 */
+	private void partB7(String organization, Invocation invocation, Inputs inputs, OidcExchange exchange, List<Check> checks) {
+		String prefix = invocation.prefix();
+		String source = invocation.source();
+		this.out.println("Spike S7 part b on " + organization + ": the Final Merge of " + prefix + "-intermediary into " + source
+				+ " on its own Actions, the exchange " + invocation.exchangeUrl() + " on port " + invocation.exchangePort());
+		Repo intermediary = platformRepository(organization, prefix + "-intermediary");
+		if (intermediary == null) {
+			throw new Refused("no " + organization + "/" + prefix + "-intermediary: run part a with --prefix=" + prefix + " first");
+		}
+		Head read = headOf(intermediary, intermediary.defaultBranch());
+		if (read.sha() == null) {
+			// A refusal or a server error is not "part a did not run": it is a failed read.
+			record(checks, new Check(0, "Intermediary's head", Outcome.FAIL, read.status(), "GitHub answered HTTP " + read.status()
+					+ " to the read of " + intermediary.fullName() + " " + intermediary.defaultBranch()));
+			return;
+		}
+		String head = read.sha();
+		if (head.isEmpty()) {
+			throw new Refused(intermediary.fullName() + " holds no commit on " + intermediary.defaultBranch()
+					+ ": part a did not run for " + prefix);
+		}
+		State state = new State();
+		state.intermediary = intermediary;
+		state.mergeCommit = head;
+		state.headParents = parentCount(intermediary, head);
+		Check customer = check(1, "Source App and customer file", () -> sourceAndFile(1, inputs, source, state));
+		record(checks, customer);
+		Check unrelated = customer.outcome() == Outcome.OK
+				? check(2, "histories have nothing in common", () -> unrelated(prefix, state))
+				: skipped(2, "histories have nothing in common");
+		record(checks, unrelated);
+		Check merged = unrelated.outcome() == Outcome.OK
+				? check(3, "Final Merge on Customer's Actions",
+						() -> finalMerge(3, inputs, exchange, invocation.exchangeUrl(), source, prefix, state, true))
+				: skipped(3, "Final Merge on Customer's Actions");
+		record(checks, merged);
+		record(checks, merged.outcome() == Outcome.OK ? check(4, "GitHub's compare answer", () -> compare(prefix, state))
+				: skipped(4, "GitHub's compare answer"));
+		record(checks, durations(5, state));
+	}
+
+	/**
+	 * The Intermediary's head must not exist in the source ({@code GET git/commits/{sha}} with a Source App token
+	 * narrowed to the source): a source that holds it is a related history, which is not the case S7 asks about.
+	 */
+	private Check unrelated(String prefix, State state) {
+		Installed source = state.source;
+		String sha = state.mergeCommit;
+		// A branch this probe pushed on an earlier run holds the Intermediary's head: refuse for it, by name, before
+		// the lookup below mistakes the head for a related history.
+		String branch = "vibefix/final-" + prefix;
+		String existing = sourceHead(source, branch);
+		if (!existing.isEmpty()) {
+			throw new Refused(existingBranch(branch, source, existing));
+		}
+		return withApp(source, Set.of(source.repositoryId()), Map.of("contents", "read"), token -> {
+			GitHubHttp.Answer answer = http().send("GET", "/repos/" + source.repository() + "/git/commits/" + sha, token.value(),
+					null);
+			if (answer.ok()) {
+				throw new Refused(source.repository() + " already holds the Intermediary's head " + shortSha(sha)
+						+ ": its history is related to the Intermediary's, which is not the case S7 asks about");
+			}
+			boolean absent = answer.status() == 404 || answer.status() == 422;
+			return new Check(2, "histories have nothing in common", absent ? Outcome.OK : Outcome.FAIL, answer.status(),
+					absent ? "the Intermediary's head " + shortSha(sha) + " is not in " + source.repository() + ": " + message(answer)
+							: "GitHub cannot tell whether " + source.repository() + " holds " + shortSha(sha) + ": " + message(answer));
+		});
+	}
+
+	/**
+	 * What GitHub answers when the source's default branch is compared with the Final Merge's branch, whose history
+	 * has nothing in common with it: printed as GitHub gave it. Any definite answer (200, 404, 422) is OK; the
+	 * author reads what the Customer would see.
+	 */
+	private Check compare(String prefix, State state) {
+		Installed source = state.source;
+		String branch = "vibefix/final-" + prefix;
+		return withApp(source, Set.of(source.repositoryId()), Map.of("contents", "read"), token -> {
+			GitHubHttp.Answer answer = http().send("GET",
+					"/repos/" + source.repository() + "/compare/" + state.sourceBranch + "..." + branch, token.value(), null);
+			boolean definite = answer.ok() || answer.status() == 404 || answer.status() == 422;
+			String detail = answer.ok()
+					? "GitHub compares " + state.sourceBranch + " with " + branch + ": status=" + answer.body().path("status").asString("-")
+							+ " ahead_by=" + answer.body().path("ahead_by").asString("-") + " behind_by="
+							+ answer.body().path("behind_by").asString("-") + " merge_base="
+							+ shortSha(answer.body().path("merge_base_commit").path("sha").asString(""))
+					: "GitHub answers for " + state.sourceBranch + "..." + branch + ": " + message(answer);
+			return new Check(4, "GitHub's compare answer", definite ? Outcome.OK : Outcome.FAIL, answer.status(), detail);
+		});
+	}
+
+	/**
+	 * Part c: the zip archive of the Intermediary's default-branch head, asked for with a token narrowed to that
+	 * repository (contents read), whose redirect is not followed. The address is fetched with no Authorization
+	 * header and no cookie, as a browser with no GitHub session would, twice: with the token still alive (check 2)
+	 * and after it is revoked (check 4), so that an address that dies with its token is told apart from one GitHub
+	 * does not serve to a browser at all. The token is revoked on every path, by check 3 or at the end.
+	 */
+	private void partC7(String organization, Invocation invocation, Seven seven, List<Check> checks) {
+		String prefix = invocation.prefix();
+		this.out.println("Spike S7 part c on " + organization + ": the zip archive of " + prefix
+				+ "-intermediary's default branch, fetched with no credential");
+		Repo intermediary = platformRepository(organization, prefix + "-intermediary");
+		if (intermediary == null) {
+			throw new Refused("no " + organization + "/" + prefix + "-intermediary: run part a with --prefix=" + prefix + " first");
+		}
+		Head read = headOf(intermediary, intermediary.defaultBranch());
+		if (read.sha() == null) {
+			// A refusal or a server error is not "part a did not run": it is a failed read.
+			record(checks, new Check(0, "Intermediary's head", Outcome.FAIL, read.status(), "GitHub answered HTTP " + read.status()
+					+ " to the read of " + intermediary.fullName() + " " + intermediary.defaultBranch()));
+			return;
+		}
+		String head = read.sha();
+		if (head.isEmpty()) {
+			throw new Refused("nothing to download: " + intermediary.fullName() + " holds no commit on "
+					+ intermediary.defaultBranch() + " (part a did not run for " + prefix + ")");
+		}
+		Archive archive = new Archive();
+		try {
+			record(checks, check(1, "archive address", () -> archiveAddress(intermediary, head, archive)));
+			record(checks, archive.address != null ? check(2, "fetch, token alive", () -> fetchWhileAlive(archive))
+					: skipped(2, "fetch, token alive"));
+			record(checks, archive.token != null ? check(3, "token revoked", () -> revokeToken(archive))
+					: skipped(3, "token revoked"));
+			record(checks, archive.address != null && archive.revoked == 204
+					? check(4, "fetch, token revoked", () -> fetchAfterRevocation(archive)) : skipped(4, "fetch, token revoked"));
+			if (seven.printAddress() && archive.address != null) {
+				this.out.println("     the address, issued " + archive.issuedAt + ", good for about five minutes, with a credential of"
+						+ " GitHub's own in it; "
+						+ (archive.revoked == 204 ? "the token that asked for it is already revoked" : "its token was NOT revoked (check 3)")
+						+ ". Open it in your own private browser window and paste it nowhere else");
+				this.out.println("     " + archive.address);
+			}
+			record(checks, !seven.waitExpiry() ? new Check(5, "fetch after the wait", Outcome.SKIPPED, 0, "no --wait-expiry")
+					: archive.servedAfterRevocation ? check(5, "fetch after the wait", () -> afterWait(archive))
+							: skipped(5, "fetch after the wait"));
+		}
+		finally {
+			// A token no check revoked (an exception, a failed address) is revoked here.
+			if (archive.token != null && !archive.revocationDone) {
+				archive.revoked = revoke(archive.token);
+				archive.revocationDone = true;
+			}
+		}
+	}
+
+	/** The redirect GitHub answers for the archive: its {@code Location} is the address, kept and never printed here. */
+	private Check archiveAddress(Repo repository, String sha, Archive archive) {
+		// Built before the token is minted, so that nothing can throw between the mint and the token being kept.
+		URI api = URI.create(this.apps.properties().apiUrl().toString().replaceAll("/+$", "") + "/repos/" + repository.fullName()
+				+ "/zipball/" + sha);
+		InstallationToken token = this.apps.mint(App.PLATFORM, Set.of(repository.id()), Map.of("contents", "read"));
+		// Kept alive: the token is revoked by check 3, or at the end of the part, never before the first fetch.
+		archive.token = token;
+		HttpResponse<String> response;
+		try {
+			response = this.transfers.send(HttpRequest.newBuilder(api)
+				.timeout(Duration.ofSeconds(30))
+				.header("Accept", "application/vnd.github+json")
+				.header("X-GitHub-Api-Version", "2022-11-28")
+				.header("Authorization", "Bearer " + token.value())
+				.GET()
+				.build(), HttpResponse.BodyHandlers.ofString());
+		}
+		catch (IOException ex) {
+			return new Check(1, "archive address", Outcome.FAIL, 0, "GitHub could not be reached: " + ex.getClass().getSimpleName());
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			return new Check(1, "archive address", Outcome.FAIL, 0, "interrupted");
+		}
+		int status = response.statusCode();
+		String location = response.headers().firstValue("Location").orElse("");
+		if (status / 100 != 3 || location.isEmpty()) {
+			JsonNode body;
+			try {
+				body = GitHubHttp.JSON.readTree(response.body());
+			}
+			catch (RuntimeException ex) {
+				body = MissingNode.getInstance();
+			}
+			return new Check(1, "archive address", Outcome.FAIL, status, "GitHub did not answer a redirect with a Location: "
+					+ message(new GitHubHttp.Answer(status, body)));
+		}
+		URI address;
+		try {
+			address = api.resolve(location);
+		}
+		catch (IllegalArgumentException ex) {
+			return new Check(1, "archive address", Outcome.FAIL, status, "the redirect's Location is not an address");
+		}
+		if (!"https".equals(address.getScheme()) && !api.getScheme().equals(address.getScheme())) {
+			return new Check(1, "archive address", Outcome.FAIL, status, "the redirect's Location is not https");
+		}
+		archive.address = address;
+		archive.issuedAt = this.clock.instant();
+		return new Check(1, "archive address", Outcome.OK, status, "redirect, not followed, with a Location on host "
+				+ address.getHost() + " for " + repository.fullName() + " at " + shortSha(sha)
+				+ " (token narrowed to it, contents read, still alive); the address is not printed here");
+	}
+
+	/** Check 2: the address fetched with no credential while the token that asked for it is still alive. */
+	private Check fetchWhileAlive(Archive archive) throws IOException, InterruptedException {
+		Served served = fetchSignedOut(archive.address);
+		archive.servedWhileAlive = served.ok();
+		return new Check(2, "fetch, token alive", served.ok() ? Outcome.OK : Outcome.FAIL, served.status(),
+				"no Authorization header and no cookie, the token that asked for the address still alive: " + served.describe()
+						+ (served.ok() ? "" : ": GitHub does not serve the zip file to a browser with no session"));
+	}
+
+	/** Check 3: the token that asked for the address is revoked, and GitHub's answer is read. */
+	private Check revokeToken(Archive archive) {
+		archive.revoked = revoke(archive.token);
+		archive.revocationDone = true;
+		return new Check(3, "token revoked", archive.revoked == 204 ? Outcome.OK : Outcome.FAIL, archive.revoked,
+				"the token that asked for the address is revoked, as GitHub answered it" + (archive.revoked == 204 ? ""
+						: " (it is still alive: the fetch after the revocation is skipped)"));
+	}
+
+	/**
+	 * Check 4: the address fetched again with no credential, after the revocation. Served is OK. Not served, after
+	 * check 2 served it, means the address died with its token, which is a finding for the download's design and no
+	 * question of a session.
+	 */
+	private Check fetchAfterRevocation(Archive archive) throws IOException, InterruptedException {
+		Served served = fetchSignedOut(archive.address);
+		archive.servedAfterRevocation = served.ok();
+		String sent = "no Authorization header and no cookie, after the token was revoked: " + served.describe();
+		if (served.ok()) {
+			return new Check(4, "fetch, token revoked", Outcome.OK, served.status(), sent);
+		}
+		return new Check(4, "fetch, token revoked", Outcome.FAIL, served.status(), archive.servedWhileAlive
+				? "the address stopped working when its token was revoked: the platform must keep that token until the download"
+						+ " ends: " + sent
+				: "not served before the revocation either: " + sent);
+	}
+
+	/** Check 5: the address fetched once more after {@code expiryWait}; whichever way GitHub answers is recorded. */
+	private Check afterWait(Archive archive) throws IOException, InterruptedException {
+		Duration wait = this.waits.expiryWait();
+		String waited = wait.toMinutes() >= 1 ? wait.toMinutes() + " min" : wait.toMillis() + " ms";
+		this.out.println("     waiting " + waited + " before the address is fetched again");
+		sleep(wait);
+		Served again = fetchSignedOut(archive.address);
+		return new Check(5, "fetch after the wait", Outcome.OK, again.status(), "after " + waited + " GitHub "
+				+ (again.ok() ? "still serves the address" : "no longer serves the address") + ": " + again.describe());
+	}
+
+	/** A GET with no Authorization header and no cookie, its redirect not followed; the bytes are counted, never kept. */
+	private Served fetchSignedOut(URI address) throws IOException, InterruptedException {
+		HttpResponse<InputStream> response = this.transfers
+			.send(HttpRequest.newBuilder(address).timeout(Duration.ofSeconds(120)).GET().build(),
+					HttpResponse.BodyHandlers.ofInputStream());
+		byte[] first = new byte[4];
+		int kept = 0;
+		long size = 0;
+		try (InputStream body = response.body()) {
+			byte[] buffer = new byte[8192];
+			int read;
+			while ((read = body.read(buffer)) != -1) {
+				for (int i = 0; i < read && kept < first.length; i++) {
+					first[kept++] = buffer[i];
+				}
+				size += read;
+				if (size > MAX_ARCHIVE_BYTES) {
+					break;
+				}
+			}
+		}
+		boolean zip = kept == 4 && first[0] == 'P' && first[1] == 'K'
+				&& ((first[2] == 3 && first[3] == 4) || (first[2] == 5 && first[3] == 6));
+		Matcher fileName = FILE_NAME.matcher(response.headers().firstValue("Content-Disposition").orElse(""));
+		String redirect = "";
+		if (response.statusCode() / 100 == 3) {
+			try {
+				String host = URI.create(response.headers().firstValue("Location").orElse("")).getHost();
+				redirect = host == null ? "-" : host;
+			}
+			catch (IllegalArgumentException ex) {
+				redirect = "-";
+			}
+		}
+		return new Served(response.statusCode(), shown(response.headers().firstValue("Content-Type").orElse("")),
+				fileName.find() ? shown(fileName.group(1)) : "", size, zip, redirect);
+	}
+
+	/** A header's value as printed: nothing but plain characters, at most 120 of them. */
+	private static String shown(String value) {
+		String plain = value.replaceAll("[^A-Za-z0-9._/;=+ -]", "?");
+		return plain.length() > 120 ? plain.substring(0, 120) : plain;
+	}
+
+	/**
+	 * Spike S7's arguments. Part a: {@code --workflows-dir}, {@code --exchange-url}, optionally
+	 * {@code --exchange-port}, {@code --prefix} and {@code --fallback}. Part b: {@code --prefix}, the source and
+	 * its App and published file, and the exchange. Part c: {@code --prefix}, optionally {@code --print-address}
+	 * and {@code --wait-expiry}. A flag of another part, or one given a value, is a wrong invocation.
+	 * @param loopbackAllowed whether {@code --exchange-url} may be plain http on loopback (a stand-in issuer only)
+	 */
+	private static @Nullable Seven parseS7(ApplicationArguments args, boolean loopbackAllowed) {
+		for (String optional : List.of("prefix", "exchange-port")) {
+			if (args.containsOption(optional) && single(args, optional) == null) {
+				return null;
+			}
+		}
+		Boolean fallback = flag(args, "fallback");
+		Boolean printAddress = flag(args, "print-address");
+		Boolean waitExpiry = flag(args, "wait-expiry");
+		String part = single(args, "part");
+		// S6's options are no S7 option, and no part takes another part's options.
+		if (part == null || fallback == null || printAddress == null || waitExpiry == null
+				|| hasAny(args, "scan", "customer", "tampered-ref")) {
+			return null;
+		}
+		String prefix = single(args, "prefix");
+		String source = single(args, "source");
+		Long sourceAppId = id(single(args, "source-app-id"));
+		Path sourceAppKey = path(single(args, "source-app-key-file"));
+		Path customerWorkflow = path(single(args, "customer-workflow"));
+		Path workflowsDir = path(single(args, "workflows-dir"));
+		String exchangeUrl = exchangeUrl(single(args, "exchange-url"), loopbackAllowed);
+		int port = port(single(args, "exchange-port"));
+		return switch (part) {
+			case "a" -> workflowsDir != null && exchangeUrl != null && port > 0 && (prefix == null || matches(NAME, prefix))
+					&& !printAddress && !waitExpiry
+					&& !hasAny(args, "source", "source-app-id", "source-app-key-file", "customer-workflow")
+							? new Seven(new Invocation(part, null, null, prefix, null, null, null, workflowsDir, exchangeUrl, port,
+									null, false), fallback, false, false)
+							: null;
+			case "b" -> repository(source) && sourceAppId != null && sourceAppKey != null && customerWorkflow != null
+					&& exchangeUrl != null && port > 0 && matches(NAME, prefix) && !fallback && !printAddress && !waitExpiry
+					&& !hasAny(args, "workflows-dir")
+							? new Seven(new Invocation(part, source, null, prefix, sourceAppId, sourceAppKey, customerWorkflow, null,
+									exchangeUrl, port, null, false), false, false, false)
+							: null;
+			case "c" -> matches(NAME, prefix) && !fallback
+					&& !hasAny(args, "source", "source-app-id", "source-app-key-file", "customer-workflow", "workflows-dir",
+							"exchange-url", "exchange-port")
+					? new Seven(new Invocation(part, null, null, prefix, null, null, null, null, null, 0, null, false), false,
+							printAddress, waitExpiry)
+					: null;
+			default -> null;
+		};
+	}
+
+	private static boolean hasAny(ApplicationArguments args, String... names) {
+		for (String name : names) {
+			if (args.containsOption(name)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** A flag with no value: false when absent, null when given a value. */
+	private static @Nullable Boolean flag(ApplicationArguments args, String name) {
+		List<String> values = args.getOptionValues(name);
+		if (values == null) {
+			return Boolean.FALSE;
+		}
+		return values.isEmpty() ? Boolean.TRUE : null;
+	}
+
+	private void usageS7() {
+		String run = "--spring.profiles.active=dev,cli --vibefix.cli.command=" + COMMAND_S7;
+		String exchange = " --exchange-url=<https://…> [--exchange-port=" + OidcExchange.DEFAULT_PORT + "]";
+		this.err.println("Usage: " + run + " --part=a --workflows-dir=<deploy/runner>" + exchange
+				+ " [--prefix=<name>] [--fallback]");
+		this.err.println("   or: " + run + " --part=b --prefix=<part a's prefix> --source=<owner/name> --source-app-id=<id>"
+				+ " --source-app-key-file=<path> --customer-workflow=<deploy/customer/vibefix.yml>" + exchange);
+		this.err.println("   or: " + run + " --part=c --prefix=<part a's prefix> [--print-address] [--wait-expiry]");
+		this.err.println("   (all parts use the Platform App, vibefix.github.platform-app.id, installation-id, key-file, and part a"
+				+ " the runner, vibefix.github.runner-repository; a prefix is letters, digits, and hyphens, starting with a"
+				+ " letter or a digit; --fallback is part a's, --print-address and --wait-expiry are part c's, each with no"
+				+ " value; a part takes no option of another part, and none of Spike S6's --scan, --customer, --tampered-ref;"
+				+ " part c fetches the archive address with no credential twice, with its token alive and after it is revoked;"
+				+ " exit 2 also for a refusal: a prefix in use, a source related to the Intermediary, a Final Merge"
+				+ " branch that exists, nothing to download)");
 	}
 
 	// Workflow runs and the exchange.
@@ -1910,7 +2982,7 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 			zip = download(actions + "/runs/" + runId + "/logs", token, MAX_LOG_BYTES, "the run's logs");
 		}
 		catch (GitHubException ex) {
-			this.err.println("Spike S6: run " + runId + " did not succeed, and its logs could not be read: " + ex.getMessage());
+			this.err.println(this.label + ": run " + runId + " did not succeed, and its logs could not be read: " + ex.getMessage());
 			return;
 		}
 		String chosen = null;
@@ -1941,16 +3013,16 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 			}
 		}
 		catch (IOException ex) {
-			this.err.println("Spike S6: run " + runId + " did not succeed, and its logs are not a zip");
+			this.err.println(this.label + ": run " + runId + " did not succeed, and its logs are not a zip");
 			return;
 		}
 		if (text == null) {
-			this.err.println("Spike S6: run " + runId + " did not succeed, and its logs hold no file");
+			this.err.println(this.label + ": run " + runId + " did not succeed, and its logs hold no file");
 			return;
 		}
 		List<String> lines = new String(text, StandardCharsets.UTF_8).lines().toList();
 		List<String> tail = lines.subList(Math.max(0, lines.size() - LOG_LINES), lines.size());
-		this.err.println("Spike S6: run " + runId + " did not succeed; failed step " + (step > 0 ? step : "?") + " ("
+		this.err.println(this.label + ": run " + runId + " did not succeed; failed step " + (step > 0 ? step : "?") + " ("
 				+ stepName + "), the last " + tail.size() + " lines of " + chosen + ":");
 		for (String line : tail) {
 			this.err.println("  | " + SECRET.matcher(line).replaceAll("<redacted>"));
@@ -2073,13 +3145,21 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 	 * (409), {@code null} for any other answer.
 	 */
 	private @Nullable String readHead(Repo repository, String branch) {
+		return headOf(repository, branch).sha();
+	}
+
+	/** A branch head as {@link #readHead} reads it, with GitHub's status: a part that must tell a refusal from a failed read. */
+	private record Head(@Nullable String sha, int status) {
+	}
+
+	private Head headOf(Repo repository, String branch) {
 		GitHubHttp.Answer ref = withPlatform(Set.of(repository.id()), Map.of("contents", "read"),
 				token -> http().send("GET", "/repos/" + repository.fullName() + "/git/ref/heads/" + branch, token.value(), null));
 		String sha = ref.body().path("object").path("sha").asString("");
 		if (ref.status() == 200 && SHA.matcher(sha).matches()) {
-			return sha;
+			return new Head(sha, ref.status());
 		}
-		return ref.status() == 404 || ref.status() == 409 ? "" : null;
+		return new Head(ref.status() == 404 || ref.status() == 409 ? "" : null, ref.status());
 	}
 
 	/**
@@ -2151,7 +3231,7 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 		int status = http().send("DELETE", "/installation/token", token.value(), null).status();
 		if (status != 204) {
 			this.unrevoked.add(status);
-			this.err.println("Spike S6: token not revoked: HTTP " + status);
+			this.err.println(this.label + ": token not revoked: HTTP " + status);
 		}
 		return status;
 	}
@@ -2373,6 +3453,10 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 	private Check check(int number, String name, Step step) {
 		try {
 			return step.run();
+		}
+		catch (Refused ex) {
+			// Spike S7: a refusal is no FAIL; it ends the probe with exit 2.
+			throw ex;
 		}
 		catch (GitHubException ex) {
 			return new Check(number, name, Outcome.FAIL, ex.status(), ex.getMessage());

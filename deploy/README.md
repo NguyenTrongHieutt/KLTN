@@ -1076,6 +1076,164 @@ usage), or a file that cannot be read: a key file that holds no usable key, the 
 `vibefix.yml`, or `s6-copy.yml` in `--workflows-dir` (the probe names the file's role, never what it
 holds).
 
+## Spike S7: a start from a platform commit, a Final Merge into an unrelated repository, a download with no account
+
+Spike S7 settles three GitHub behaviours that the job-first change of 2026-12-02 rests on (R87, R96, R97), so
+that Stories 26.7 and 26.8 can be specified. Each has a fallback in the proposal's section 4.3. The probe
+`spike-s7` is `spike-s6`'s own class and answers to a second command name; it reuses S6's checks (the
+organization's settings, the Platform App and the runner, the private repositories, the handover copy on the
+runner through the exchange, the pull request, the merge, the Final Merge on the Customer's Actions) and adds
+what S7 asks. It changes neither `deploy/customer/vibefix.yml` nor `deploy/runner/s6-copy.yml`: the spike must
+show whether the published files work as they are. Only the author can run it, on GitHub, against
+`vibefix-dev`, on the dev stack (any other stack is refused before an argument is read).
+
+Setup is S6's, steps 1 to 6 above: `vibefix-dev` configured, the runner with Actions enabled, the Platform App
+holding Actions write, the Source App, a private repository of the Customer's with `vibefix.yml` unchanged, and
+the cloudflared tunnel. The Customer is not invited to anything in S7.
+
+The commands run from PowerShell, as in S6 (step 7). The prefix names the two repositories,
+`<prefix>-intermediary` and `<prefix>-working` (letters, digits, and hyphens; `s7-<UTC yyyyMMddHHmm>` unless
+`--prefix` is given). Parts b and c take part a's prefix.
+
+- **Part a: one start for both repositories, then the first handover (R87).**
+
+  ```sh
+  docker compose -f deploy/compose.yaml run --rm --no-deps -p 127.0.0.1:8099:8099 -e SPRING_PROFILES_ACTIVE=dev,cli -v ./deploy/secrets/github-platform-app-key.pem:/run/secrets/github-platform-app-key:ro -v ./deploy/runner:/run/runner:ro backend --spring.flyway.enabled=false --vibefix.cli.command=spike-s7 --vibefix.github.platform-app.id=<App ID> --vibefix.github.platform-app.installation-id=<installation ID> --vibefix.github.platform-app.key-file=/run/secrets/github-platform-app-key --part=a --workflows-dir=/run/runner --exchange-url=https://<words>.trycloudflare.com [--prefix=<name>] [--fallback]
+  ```
+
+  Checks 1 to 4 are S6's: the organization's settings, the Platform App and the runner, and the two new private
+  repositories (nothing is created unless the first two pass). Then:
+  - **5 and 6, the platform commit.** `README.md`, with a line naming the Job (the prefix), is each
+    repository's first commit, made with the contents endpoint (the Git database endpoints answer 409 on an
+    empty repository) with the same content, message, author, committer and dates in both. The date asked is
+    the run's clock minus one day, so that GitHub's own stamp cannot pass for it. The dates GitHub answers are
+    printed beside the one asked, with `commit.verification.verified` and `reason`.
+  - **7, one commit.** Both heads are read back. "One commit, by the contents endpoint", the result Story 26.7
+    wants, needs equal heads and both answers' `author.date` and `committer.date` equal to the date asked.
+    Equal heads with dates GitHub changed fail the check (they agree by coincidence). Different heads: the
+    probe names the cause from what GitHub answered (changed dates, a signed commit, or not known), makes the
+    Intermediary's commit in the Working Repository with the Git database endpoints (same tree, message,
+    author, committer and dates, no parent; with the Intermediary's `verification.signature` when it is
+    signed, which the endpoint accepts, so that the copy can be the same object) and moves the Working
+    Repository's default branch to it by force, the one forced move of S7, on a repository created seconds
+    before with nobody invited. It reports which way gave one commit. Neither way working fails the check,
+    says which of the two the second was, and R87's fallback applies. A signature and its payload are never
+    printed.
+  - **8 to 10, the first handover.** One commit on the Working Repository as the team's push (a file stands in
+    for the Customer's code), the handover copy to `handover/<uuid>` on the runner through the exchange, the
+    pull request opened by the Platform App, and the merge with `merge_method: merge` and the pinned `sha`,
+    read back as merged. A pull request GitHub refuses ("no history in common") fails check 9 with GitHub's
+    message, which is also R87's fallback.
+  - **11 and 12.** Actions read as disabled on both repositories, then every run's duration and billed minutes.
+  - **`--fallback`.** What Story 26.7 builds if no way gives one commit: both repositories stay empty (checks 5
+    to 7 are skipped), and
+    - **8** the Customer's code as the Working Repository's first commit (B, a root commit) and the team's first
+      push H1 on top of it. `s6-copy.yml` as published needs a `from_sha` that is a commit and a strict
+      ancestor of the commit copied (its inputs, and the fetch step's `merge-base --is-ancestor`), which a root
+      Handover Commit has none of, so the range starts at B;
+    - **9** H1 is copied to `handover/<uuid>`, which becomes the Intermediary's first content. The asserted
+      datum is the Intermediary's default branch read back after that push, printed: it must be
+      `handover/<uuid>` (the first branch pushed), and `main` while absent fails the check. The probe also
+      asks for a pull request, which GitHub must refuse (its text is printed); a pull request that opens is a
+      FAIL, since the fallback would not be needed;
+    - **10** `main` is created at H1 (the first branch pushed to an empty repository is its default branch, so
+      the default branch was `handover/<uuid>`), made the default branch with `PATCH /repos/{owner}/{repo}`,
+      and both are read back;
+    - **11 to 13** a second commit H2, its copy, its pull request against `main`, and its merge; **14 and 15**
+      are checks 11 and 12 above.
+
+    Run it only if the main way fails, or once to know the fallback works.
+  - **Refused (exit 2).** A prefix whose `<prefix>-intermediary` or `-working` exists, before anything is
+    written.
+
+- **Part b: the Final Merge into a repository that shares no history (R96).**
+
+  ```sh
+  docker compose -f deploy/compose.yaml run --rm --no-deps -p 127.0.0.1:8099:8099 -e SPRING_PROFILES_ACTIVE=dev,cli -v ./deploy/secrets/github-platform-app-key.pem:/run/secrets/github-platform-app-key:ro -v ./deploy/secrets/github-source-app-key.pem:/run/secrets/github-source-app-key:ro -v ./deploy/customer/vibefix.yml:/run/customer/vibefix.yml:ro backend --spring.flyway.enabled=false --vibefix.cli.command=spike-s7 --vibefix.github.platform-app.id=<App ID> --vibefix.github.platform-app.installation-id=<installation ID> --vibefix.github.platform-app.key-file=/run/secrets/github-platform-app-key --part=b --prefix=<part a's prefix> --source=<Customer>/<private repository> --source-app-id=<Source App ID> --source-app-key-file=/run/secrets/github-source-app-key --customer-workflow=/run/customer/vibefix.yml --exchange-url=https://<words>.trycloudflare.com
+  ```
+
+  `--source` is a repository of the author's that the Source App is installed on (only on it), whose default
+  branch holds the published `vibefix.yml`, and that has nothing in common with the Intermediary. Run it
+  twice, with a new part a prefix each time: on a repository with content of its own, and on a new repository
+  that holds only the workflow file. The checks:
+  1. the Source App, its installation, its Actions write accepted, and the published file's blob, as S6's part
+     b check 3;
+  2. a `vibefix/final-<prefix>` already on the source is refused first (exit 2, naming the branch: an earlier
+     run of part b on the same prefix pushed it, and it holds the Intermediary's head). Then the
+     Intermediary's head commit must not be in the source (`GET .../git/commits/{sha}` with a Source App
+     token narrowed to it). A source that holds it is refused (exit 2): its history is related;
+  3. the Final Merge on the Customer's Actions: the Source App dispatches `vibefix.yml` with
+     `operation=final-merge` for `vibefix/final-<prefix>`, and the probe reads the branch back with the Source
+     App at the Intermediary's default-branch head, which is printed with its parent count (a merge has
+     two). A failed run prints its failed step, as in S6;
+  4. GitHub's compare answer for the source's default branch and that branch, printed as GitHub gives it (an
+     unrelated history is documented to answer 404); the author also opens the branch on GitHub as the
+     Customer would and notes what is shown;
+  5. every run's duration and billed minutes.
+
+  The published `vibefix.yml` refuses a Final Merge whose range touches `.github/workflows/`, and with an
+  unrelated history that range is the Intermediary's whole history, so a Job whose history holds a workflow
+  file anywhere is refused. Try that case by hand only if the first two runs pass.
+
+- **Part c: the archive address with no GitHub account (R97).**
+
+  ```sh
+  docker compose -f deploy/compose.yaml run --rm --no-deps -e SPRING_PROFILES_ACTIVE=dev,cli -v ./deploy/secrets/github-platform-app-key.pem:/run/secrets/github-platform-app-key:ro backend --spring.flyway.enabled=false --vibefix.cli.command=spike-s7 --vibefix.github.platform-app.id=<App ID> --vibefix.github.platform-app.installation-id=<installation ID> --vibefix.github.platform-app.key-file=/run/secrets/github-platform-app-key --part=c --prefix=<part a's prefix> [--print-address] [--wait-expiry]
+  ```
+
+  It needs no exchange, no Source App and no runner. For the Intermediary's default-branch head:
+  1. a Platform token narrowed to that repository with `contents: read` asks GitHub for the zip archive
+     (`GET /repos/{owner}/{repo}/zipball/{sha}`); the redirect is not followed, and its `Location` is the
+     address (temporary for a private repository: GitHub documents five minutes). The token is kept alive;
+  2. the address is fetched with no `Authorization` header and no cookie, while that token is still alive:
+     its status, content type, the file name GitHub proposes, the size, and whether the bytes begin as a zip
+     file. 200 and a zip file passes; any other status, or a page in place of the file, fails with the status
+     and content type, and says GitHub does not serve the zip file to a browser with no session;
+  3. the token is revoked and GitHub's answer read (204). It is revoked on every path, also when an earlier
+     check failed;
+  4. the address is fetched again with no credential, after the revocation. Served passes. Not served after
+     check 2 served it fails with "the address stopped working when its token was revoked: the platform must
+     keep that token until the download ends", a finding for Story 26.8 and no question of a session. Not
+     served either time fails with that fetch's status;
+  5. with `--wait-expiry`, the probe waits six minutes and fetches the address again, and reports whether
+     GitHub still serves it. Either answer is recorded, neither is a failure; it is skipped when check 4 did
+     not serve the zip.
+
+  With `--print-address` the address is printed after check 4, with when it was issued and a sentence that the
+  token that asked for it is already revoked. The address carries a credential of GitHub's own: it is printed
+  only with the flag, for your own private browser window (not signed in to GitHub), and nowhere else; do not
+  paste it anywhere but there. A Location that is not accepted, or a fetch that failed, never prints it.
+
+  An Intermediary that holds no commit (part a did not run for the prefix) is refused (exit 2); a head read
+  that GitHub answers with a refusal or a server error is a failed check, not a refusal.
+
+Every token the probe mints is narrowed to the repositories and permissions of its one call and revoked after
+it; GitHub's answer to each revocation is read, and "token not revoked: HTTP n" fails the run. No token, ID
+token or key reaches the output or a log. The runner's run logs are deleted after a run; a Customer's run logs
+stay.
+
+Exit code 0 means every check passed or was skipped. 1 means a check failed, a token was not revoked, the stack
+is not `dev`, no organization is configured, the runner is not configured for part a, or the exchange port
+cannot be bound. 2 means a wrong invocation (with the usage; an option of another part, or one of S6's
+`--scan`, `--customer`, `--tampered-ref`, is one), a file that cannot be read (the probe names the file's role,
+never what it holds), or a refusal named above ("Refused: ..."), which is 1 instead when a token was not
+revoked.
+
+Lookups of a repository by name use a metadata-read token of the installation, as in S6, because the
+repository's ID is what is being looked up; every other token is narrowed to its repositories.
+
+**Record the Outcome** in `spec-s7-spike-job-first-on-github.md`: each part's lines, which way gave one commit
+(and the dates GitHub answered), the first handover's pull request, the fallback's check 9 and 10 answers if it
+ran, what the Final Merge's branch and GitHub's compare answer showed for both sources, the two signed-out
+fetches' status, content type, file name and size (token alive, token revoked), and the answer after the wait.
+
+**Tear down** by hand; the probe deletes none of this:
+- in `vibefix-dev`, the `s7-…-intermediary` and `s7-…-working` repositories, and every run under the runner's
+  Actions;
+- in the repository used as `--source`, the `vibefix/final-s7-…` branches and the `vibefix` runs (and the
+  repository itself, if it was made for the spike);
+- nothing of S6's setup: the runner and the Source App stay for Story 26's work.
+
 ## Email locally
 
 The backend sends email as External Operations over SMTP (AD-6, AD-27). On this stack the SMTP
