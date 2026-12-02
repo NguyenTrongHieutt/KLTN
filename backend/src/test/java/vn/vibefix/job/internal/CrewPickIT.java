@@ -1015,13 +1015,13 @@ class CrewPickIT extends IntegrationTest {
 				INSERT INTO identity.profile (account_id, kind, display_name, contact_email, updated_at)
 				VALUES (:id, 'INDIVIDUAL', 'Nguyễn Thị Lan', 'lan@example.com', now())
 				""").param("id", this.lan).update();
-		UUID second = product(this.lan, "lan/thuc-don");
 		String created = this.mvc.perform(post("/api/v1/jobs").with(asLan).with(csrf()).contentType(MediaType.APPLICATION_JSON)
 			.content("""
-					{"productId":"%s","title":"Thêm thanh toán online","problem":"Khách chưa trả tiền trước được.",
+					{"product":{"name":"Thực đơn","description":"Thực đơn của quán.","tools":["LOVABLE"]},
+					 "title":"Thêm thanh toán online","problem":"Khách chưa trả tiền trước được.",
 					 "expected":"Khách trả tiền cọc khi đặt bàn.","appUsers":"Khách đặt bàn trên điện thoại.",
 					 "jobTypes":["BUG_FIX"],"skillIds":[],"budget":"FROM_2M_TO_5M","deadline":"2026-12-15","selfMentored":true}
-					""".formatted(second))).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+					""")).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
 		UUID own = UUID.fromString(JsonPath.read(created, "$.id"));
 		this.mvc.perform(post("/api/v1/jobs/" + own + "/publish").with(asLan).with(csrf()).contentType(MediaType.APPLICATION_JSON)
 			.content("{\"selfMentoredNoticeVersion\":\"1.0\"}")).andExpect(status().isOk())

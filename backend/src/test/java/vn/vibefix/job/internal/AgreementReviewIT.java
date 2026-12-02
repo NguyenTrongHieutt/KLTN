@@ -235,6 +235,29 @@ class AgreementReviewIT extends IntegrationTest {
 	}
 
 	/**
+	 * Story 26.1, until Stories 26.3 and 26.7 give such a Job its start: a Job whose Product has no linked repository
+	 * (AD-49) cannot complete its Agreement, so none reaches J6.
+	 */
+	@Test
+	void aJobWhoseProductHasNoRepositoryCannotCompleteItsAgreementYet() throws Exception {
+		approve(jobVersion(), 1, true, List.of()).andExpect(status().isNoContent());
+		this.jdbc.sql("""
+				UPDATE product.product
+				SET repository_github_id = NULL, repository_full_name = NULL, repository_owner_type = NULL,
+				    repository_default_branch = NULL, repository_fork_parent = NULL, public_notice_version = NULL,
+				    copy_permission_version = NULL, detection_notice_version = NULL, acknowledged_at = NULL,
+				    source_status = NULL, source_checked_at = NULL, workflow_blob = NULL
+				WHERE id = (SELECT product_id FROM job.job WHERE id = :job)
+				""").param("job", this.job).update();
+
+		confirm(jobVersion(), crewVersion()).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("REPOSITORY_NOT_LINKED"));
+
+		assertThat(this.jdbc.sql("SELECT count(*) FROM job.job WHERE id = :job AND agreement_version_no IS NULL")
+			.param("job", this.job).query(Long.class).single()).as("the Agreement is not confirmed").isOne();
+	}
+
+	/**
 	 * R7: Milestone 1 asks the Customer for its funding only with a signed member: not at a confirmation with none, then
 	 * at the first signature, once; a later signature adds nothing.
 	 */

@@ -130,11 +130,12 @@ class JobIT extends IntegrationTest {
 		// vibefix scans no code (Story 23.1): no Code Job Type waits for an Intake Finding.
 		create(draft("Sửa lỗi", "[\"BUG_FIX\"]", List.of(), null, null)).andExpect(status().isCreated());
 		create(draft("Đánh giá trước", "[\"ASSESSMENT\"]", List.of(), null, null)).andExpect(status().isCreated());
-		UUID someoneElses = product(IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null));
-		this.mvc.perform(post("/api/v1/jobs").with(as(this.lan)).with(csrf())
-			.contentType(MediaType.APPLICATION_JSON)
-			.content(draft("Của người khác", "[]", List.of(), null, null).replace(this.product.toString(), someoneElses.toString())))
-			.andExpect(status().isNotFound());
+		// AD-49: a Draft carries its Product's first step, no product ID, so a Draft with no "product" is a validation refusal.
+		create("""
+				{"title":"Không có sản phẩm","jobTypes":[],"skillIds":[]}
+				""").andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.errors[0].field").value("product"));
 	}
 
 	@Test
@@ -200,7 +201,10 @@ class JobIT extends IntegrationTest {
 				VALUES (:job, :reader, FALSE, 1, now())
 				""").param("job", job).param("reader", UUID.randomUUID()).update();
 
-		new TransactionTemplate(this.transactions).executeWithoutResult(status -> this.personalData.deleteProduct(this.product));
+		// The Draft created its own Product (AD-49), which is the one a deletion takes with the Job.
+		UUID jobProduct = this.jdbc.sql("SELECT product_id FROM job.job WHERE id = :id").param("id", job)
+			.query(UUID.class).single();
+		new TransactionTemplate(this.transactions).executeWithoutResult(status -> this.personalData.deleteProduct(jobProduct));
 
 		assertThat(this.jdbc.sql("SELECT count(*) FROM job.job WHERE id = :id").param("id", job).query(Long.class).single())
 			.isZero();
@@ -220,10 +224,11 @@ class JobIT extends IntegrationTest {
 
 	private String draft(String title, String types, List<UUID> skills, String budget, String deadline) {
 		return """
-				{"productId":"%s","title":"%s","problem":"Khách đặt bàn xong không nhận được email.",
+				{"product":{"name":"Sổ đặt bàn Quán Mây","description":"Đặt bàn cho quán.","tools":["LOVABLE"]},
+				 "title":"%s","problem":"Khách đặt bàn xong không nhận được email.",
 				 "expected":"Khách nhận email xác nhận ngay.","appUsers":"Khách đặt bàn trên điện thoại.",
 				 "jobTypes":%s,"skillIds":[%s],"budget":%s,"deadline":%s}
-				""".formatted(this.product, title, types,
+				""".formatted(title, types,
 				String.join(",", skills.stream().map(id -> "\"" + id + "\"").toList()),
 				budget == null ? "null" : "\"" + budget + "\"", deadline == null ? "null" : "\"" + deadline + "\"");
 	}

@@ -14,7 +14,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,7 +37,6 @@ import vn.vibefix.job.internal.JobLifecycle.Actor;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 import vn.vibefix.support.IntegrationTest;
-import vn.vibefix.support.MutableClock;
 import vn.vibefix.timers.internal.DeadlinePoller;
 
 /** PRD section 4.0, AD-4, AD-7, FR-9: J1 publishes a Draft as a Job Post, and J2 returns it. */
@@ -68,12 +66,9 @@ class JobLifecycleIT extends IntegrationTest {
 
 	private UUID lan;
 
-	private UUID product;
-
 	@BeforeEach
-	void aCustomerWithAProduct() {
+	void aCustomer() {
 		this.lan = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
-		this.product = product(this.lan);
 	}
 
 	@Test
@@ -153,7 +148,7 @@ class JobLifecycleIT extends IntegrationTest {
 	}
 
 	@Test
-	void aProductCanHaveSeveralOpenJobPosts() throws Exception {
+	void aCustomerCanHaveSeveralOpenJobPostsEachOnItsOwnProduct() throws Exception {
 		UUID first = draft("[\"BUG_FIX\"]", "\"UNDER_2M\"", "\"2026-11-15\"");
 		UUID second = draft("[\"DOCUMENTATION\"]", "\"OVER_10M\"", "\"2026-12-01\"");
 
@@ -276,10 +271,11 @@ class JobLifecycleIT extends IntegrationTest {
 
 	private String body(String types, String budget, String deadline) {
 		return """
-				{"productId":"%s","title":"Thêm thanh toán online","problem":"Khách chưa trả tiền trước được.",
+				{"product":{"name":"Sổ đặt bàn Quán Mây","description":"Đặt bàn cho quán.","tools":["LOVABLE"]},
+				 "title":"Thêm thanh toán online","problem":"Khách chưa trả tiền trước được.",
 				 "expected":"Khách trả tiền cọc khi đặt bàn.","appUsers":"Khách đặt bàn trên điện thoại.",
 				 "jobTypes":%s,"skillIds":[],"budget":%s,"deadline":%s}
-				""".formatted(this.product, types, budget, deadline);
+				""".formatted(types, budget, deadline);
 	}
 
 	private String state(UUID job) {
@@ -288,24 +284,6 @@ class JobLifecycleIT extends IntegrationTest {
 
 	private long notifications() {
 		return this.jdbc.sql("SELECT count(*) FROM notification.notification").query(Long.class).single();
-	}
-
-	private UUID product(UUID owner) {
-		UUID id = UUID.randomUUID();
-		Timestamp now = Timestamp.from(MutableClock.DEFAULT_INSTANT);
-		this.jdbc.sql("""
-				INSERT INTO product.product (id, customer_account_id, name, description, ai_tools, repository_github_id,
-				    repository_full_name, repository_owner_type, repository_default_branch, public_notice_version,
-				    copy_permission_version, detection_notice_version, acknowledged_at, created_at)
-				VALUES (:id, :owner, 'Sổ đặt bàn Quán Mây', 'Đặt bàn cho quán.', ARRAY['LOVABLE'], :github,
-				    'lan/so-dat-ban', 'User', 'main', '1.0', '1.0', '1.0', :now, :now)
-				""")
-			.param("id", id)
-			.param("owner", owner)
-			.param("github", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE))
-			.param("now", now)
-			.update();
-		return id;
 	}
 
 	private RequestPostProcessor as(UUID account) {
