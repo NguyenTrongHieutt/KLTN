@@ -236,7 +236,7 @@ class SelfMentoredSwitchIT extends IntegrationTest {
 			this.mvc.perform(post("/api/v1/jobs/" + job + "/self-mentored").with(as(stranger)).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON).content(request(1, NOTICE))).andExpect(status().isNotFound());
 		}
-		// A Customer who unlinked GitHub is asked to link it first, as for publishing (FR-80).
+		// A Customer who unlinked GitHub is asked to link it first, as for publishing a Self-mentored Draft (FR-80, R79).
 		IdentityTestSupport.unlinkGitHub(this.jdbc, this.lan);
 		switchIt(job, 1, NOTICE).andExpect(status().isForbidden()).andExpect(jsonPath("$.reason").value("GITHUB_NOT_LINKED"));
 		assertThat(state(job)).isEqualTo("OPEN");

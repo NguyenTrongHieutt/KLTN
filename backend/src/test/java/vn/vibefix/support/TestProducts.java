@@ -38,6 +38,21 @@ public final class TestProducts {
 		}
 	}
 
+	/** Takes the repository and everything of the link step off the Product: a Product as a Job Draft creates it. */
+	public static void unlink(JdbcClient jdbc, UUID productId) {
+		int unlinked = jdbc.sql("""
+				UPDATE product.product
+				SET repository_github_id = NULL, repository_full_name = NULL, repository_owner_type = NULL,
+				    repository_default_branch = NULL, repository_fork_parent = NULL, public_notice_version = NULL,
+				    copy_permission_version = NULL, detection_notice_version = NULL, acknowledged_at = NULL,
+				    source_status = NULL, source_checked_at = NULL, workflow_blob = NULL
+				WHERE id = :id
+				""").param("id", productId).update();
+		if (unlinked != 1) {
+			throw new IllegalStateException("No Product " + productId + " to unlink");
+		}
+	}
+
 	/** The Product the Job's Draft created: a Job has exactly one (AD-49). */
 	public static UUID of(JdbcClient jdbc, UUID jobId) {
 		return jdbc.sql("SELECT product_id FROM job.job WHERE id = :job").param("job", jobId).query(UUID.class).single();

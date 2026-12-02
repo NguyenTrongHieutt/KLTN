@@ -307,6 +307,21 @@ class SelfMentoredAgreementIT extends IntegrationTest {
 		crewAgreement(member("Đỗ Gia Huy"), "").andExpect(status().isNotFound());
 	}
 
+	/**
+	 * Story 26.1, until Stories 26.3 and 26.7: the one step is the Agreement's completion in the mode, so it too is
+	 * refused while the Job's Product has no linked repository, before the draft is looked at.
+	 */
+	@Test
+	void theOneStepIsRefusedWhileTheJobsProductHasNoRepository() throws Exception {
+		TestProducts.unlink(this.jdbc, TestProducts.of(this.jdbc, this.job));
+
+		confirm(jobVersion(), 0, 0, true, List.of()).andExpect(status().is(422))
+			.andExpect(jsonPath("$.reason").value("REPOSITORY_NOT_LINKED"));
+
+		assertThat(this.jdbc.sql("SELECT count(*) FROM job.job WHERE id = :job AND agreement_version_no IS NULL")
+			.param("job", this.job).query(Long.class).single()).as("the Agreement is not confirmed").isOne();
+	}
+
 	private ResultActions confirm(long version, long crewVersion, int revision, boolean freeze, List<UUID> live)
 			throws Exception {
 		return this.mvc.perform(post("/api/v1/mentor/jobs/" + this.job + "/agreement/confirm").with(as(this.lan, Role.CUSTOMER))

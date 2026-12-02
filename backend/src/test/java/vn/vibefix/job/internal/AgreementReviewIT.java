@@ -49,6 +49,7 @@ import vn.vibefix.job.CrewPicks;
 import vn.vibefix.support.IntegrationTest;
 import vn.vibefix.support.MutableClock;
 import vn.vibefix.support.TestPeople;
+import vn.vibefix.support.TestProducts;
 
 /**
  * FR-16, FR-17, AD-29, AD-41: the Customer's review, the Mentor's confirmation, which waits for no Crew condition and
@@ -241,14 +242,7 @@ class AgreementReviewIT extends IntegrationTest {
 	@Test
 	void aJobWhoseProductHasNoRepositoryCannotCompleteItsAgreementYet() throws Exception {
 		approve(jobVersion(), 1, true, List.of()).andExpect(status().isNoContent());
-		this.jdbc.sql("""
-				UPDATE product.product
-				SET repository_github_id = NULL, repository_full_name = NULL, repository_owner_type = NULL,
-				    repository_default_branch = NULL, repository_fork_parent = NULL, public_notice_version = NULL,
-				    copy_permission_version = NULL, detection_notice_version = NULL, acknowledged_at = NULL,
-				    source_status = NULL, source_checked_at = NULL, workflow_blob = NULL
-				WHERE id = (SELECT product_id FROM job.job WHERE id = :job)
-				""").param("job", this.job).update();
+		TestProducts.unlink(this.jdbc, TestProducts.of(this.jdbc, this.job));
 
 		confirm(jobVersion(), crewVersion()).andExpect(status().isUnprocessableEntity())
 			.andExpect(jsonPath("$.reason").value("REPOSITORY_NOT_LINKED"));

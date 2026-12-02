@@ -53,7 +53,7 @@ class Products implements ProductDrafts {
 	/**
 	 * {@code vibefix.product.*}.
 	 * @param noticeVersion the version of N-1, N-1b, and N-2 a registration must acknowledge
-	 * @param perDay registrations a Customer may make per Vietnam day (AD-34 seed limit)
+	 * @param perDay Products a Customer may create per Vietnam day, each with its Job Draft (AD-34 seed limit, R80)
 	 */
 	@ConfigurationProperties("vibefix.product")
 	record ProductProperties(String noticeVersion, int perDay) {
@@ -186,12 +186,19 @@ class Products implements ProductDrafts {
 		return id;
 	}
 
+	/**
+	 * A Product an Administrator hid (FR-60) keeps the answers it was hidden with: the save is taken and changes
+	 * nothing of it, so the Draft's own answers are still saved and the moderated text stays what was reported.
+	 */
 	@Override
 	@Transactional
 	public void update(UUID customerId, UUID productId, Details details) {
 		int saved = this.jdbc.sql("""
 				UPDATE product.product
-				SET name = :name, description = :description, demo_url = :demo, ai_tools = CAST(:tools AS TEXT[])
+				SET name = CASE WHEN hidden_at IS NULL THEN :name ELSE name END,
+				    description = CASE WHEN hidden_at IS NULL THEN :description ELSE description END,
+				    demo_url = CASE WHEN hidden_at IS NULL THEN :demo ELSE demo_url END,
+				    ai_tools = CASE WHEN hidden_at IS NULL THEN CAST(:tools AS TEXT[]) ELSE ai_tools END
 				WHERE id = :id AND customer_account_id = :customer AND deleted_at IS NULL
 				""")
 			.param("id", productId)
@@ -206,14 +213,27 @@ class Products implements ProductDrafts {
 		}
 	}
 
-	/** @throws RateLimitedException {@code PRODUCT_LIMIT}, until the next Vietnam day */
+	/**
+	 * Counts one more Product of the Customer's Vietnam day, in the caller's transaction. The count is the Customer's
+	 * one row of {@code product.daily_creation}, which a deleted Product does not lower, and its row lock makes two
+	 * requests at once count one after the other.
+	 * @throws RateLimitedException {@code PRODUCT_LIMIT}, until the next Vietnam day
+	 */
 	private void requireUnderLimit(UUID customerId, Instant now) {
-		Instant today = LocalDate.ofInstant(now, VIETNAM).atStartOfDay(VIETNAM).toInstant();
-		int created = this.jdbc.sql("""
-				SELECT count(*) FROM product.product WHERE customer_account_id = :customer AND created_at >= :today
-				""").param("customer", customerId).param("today", Timestamp.from(today)).query(Integer.class).single();
-		if (created >= this.properties.perDay()) {
-			throw new RateLimitedException(Duration.between(now, today.atZone(VIETNAM).plusDays(1).toInstant()),
+		LocalDate day = LocalDate.ofInstant(now, VIETNAM);
+		int counted = this.jdbc.sql("""
+				INSERT INTO product.daily_creation AS counted (customer_account_id, day, created)
+				VALUES (:customer, :day, 1)
+				ON CONFLICT (customer_account_id) DO UPDATE
+				SET day = :day, created = CASE WHEN counted.day = :day THEN counted.created + 1 ELSE 1 END
+				WHERE counted.day <> :day OR counted.created < :limit
+				""")
+			.param("customer", customerId)
+			.param("day", java.sql.Date.valueOf(day))
+			.param("limit", this.properties.perDay())
+			.update();
+		if (counted == 0) {
+			throw new RateLimitedException(Duration.between(now, day.plusDays(1).atStartOfDay(VIETNAM).toInstant()),
 					ProductReason.PRODUCT_LIMIT);
 		}
 	}

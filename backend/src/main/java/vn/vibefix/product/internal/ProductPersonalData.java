@@ -64,7 +64,7 @@ class ProductPersonalData implements PersonalDataParticipant, GitHubLinkParticip
 
 	@Override
 	public Set<String> tables() {
-		return Set.of("product.product", "product.job_pin", "product.source_app_binding");
+		return Set.of("product.product", "product.job_pin", "product.source_app_binding", "product.daily_creation");
 	}
 
 	@Override
@@ -133,6 +133,8 @@ class ProductPersonalData implements PersonalDataParticipant, GitHubLinkParticip
 		}
 		// The Source App bindings of drafts never registered (Story 23.5).
 		this.jdbc.sql("DELETE FROM product.source_app_binding WHERE customer_account_id = :id").param("id", accountId).update();
+		// The day's count of new Products (Story 26.1).
+		this.jdbc.sql("DELETE FROM product.daily_creation WHERE customer_account_id = :id").param("id", accountId).update();
 	}
 
 	/**

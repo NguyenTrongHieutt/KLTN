@@ -92,7 +92,9 @@ public interface ProductSources {
 	 * The GitHub numeric IDs of the Source Repository's contributors (FR-13, FR-81, metadata only), read now: the
 	 * binding is taken on a fresh read, then {@code GET /repos/{owner}/{name}/contributors} (at most
 	 * {@link vn.vibefix.github.GitHubRepositories#MAX_CONTRIBUTOR_PAGES} pages) with a Metadata-read token narrowed to
-	 * the repository, revoked afterwards. Never inside a transaction or under a lock (A-03).
+	 * the repository, revoked afterwards. Never inside a transaction or under a lock (A-03). A Product with no linked
+	 * repository (AD-49, R85) has no contributor: the answer is an empty set, known without a read of GitHub, and the
+	 * guard refuses nobody.
 	 * @return empty when who contributed is unknown, and the caller fails closed, never reading it as "not a
 	 * contributor": no such Product; the binding does not hold ({@code SOURCE_APP_MISSING},
 	 * {@code SOURCE_APP_WRONG_REPOSITORY}); GitHub refuses, a 404 included, or cannot be reached; or the Source App is

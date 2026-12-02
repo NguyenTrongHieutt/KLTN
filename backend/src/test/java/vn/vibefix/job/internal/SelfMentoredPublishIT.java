@@ -186,6 +186,23 @@ class SelfMentoredPublishIT extends IntegrationTest {
 	}
 
 	/**
+	 * FR-80, R78, R79 (Story 26.1): the mode records the Customer as the Job's Mentor, so J11 keeps the GitHub gate
+	 * that J1 lost. The Draft itself is saved with no GitHub account, in either mode.
+	 */
+	@Test
+	void j11NeedsALinkedGitHubAccountAndJ1DoesNot() throws Exception {
+		IdentityTestSupport.unlinkGitHub(this.jdbc, this.lan);
+		UUID job = draft(true, "\"2026-11-15\"");
+
+		publish(job, NOTICE).andExpect(status().isForbidden()).andExpect(jsonPath("$.reason").value("GITHUB_NOT_LINKED"));
+		assertThat(state(job)).isEqualTo("DRAFT");
+		assertThat(this.roles.roleOf(job, this.lan)).isEqualTo(JobRole.CUSTOMER);
+
+		UUID normal = draft(false, "\"2026-11-15\"");
+		publish(normal, null).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("OPEN"));
+	}
+
+	/**
 	 * FR-85, AD-47 (B-14), Story 25.2a: a Self-mentored Job is on "Tìm việc" only while it recruits, naming its Customer
 	 * as the one who mentors; it is not among the Jobs its Customer mentors, and counts toward no Mentor Job limit.
 	 */

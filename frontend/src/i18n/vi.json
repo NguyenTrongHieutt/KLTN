@@ -4948,6 +4948,7 @@
       "AGREEMENT_CONFIRMED": "thỏa thuận đã được xác nhận, chỉ thay đổi được qua đề nghị thay đổi",
       "DRAFT_CHANGED": "bản nháp có thay đổi chưa gửi cho khách hàng",
       "AGREEMENT_NOT_CONFIRMED": "thỏa thuận chưa được xác nhận",
+      "REPOSITORY_NOT_LINKED": "công việc này chưa liên kết kho GitHub nên chưa xác nhận được thỏa thuận",
       "PRODUCT_HAS_RUNNING_JOB": "sản phẩm này đang có một công việc khác chạy",
       "MILESTONE_HELD": "một giai đoạn khác đang được giữ tiền",
       "MILESTONE_NOT_FUNDABLE": "giai đoạn này chưa đến lượt thanh toán",

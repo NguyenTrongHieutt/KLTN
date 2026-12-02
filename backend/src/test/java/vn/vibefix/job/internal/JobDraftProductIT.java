@@ -12,7 +12,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.sql.Timestamp;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +31,8 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import vn.vibefix.identity.internal.IdentityTestSupport;
 import vn.vibefix.identity.internal.Role;
+import vn.vibefix.product.AiTool;
+import vn.vibefix.product.ProductDrafts;
 import vn.vibefix.support.IntegrationTest;
 
 /**
@@ -46,6 +50,9 @@ class JobDraftProductIT extends IntegrationTest {
 
 	@Autowired
 	private SessionRepository<? extends Session> sessions;
+
+	@Autowired
+	private Jobs jobs;
 
 	private UUID lan;
 
@@ -185,9 +192,45 @@ class JobDraftProductIT extends IntegrationTest {
 		assertThat(products()).isEqualTo(5);
 		assertThat(jobs()).isEqualTo(5);
 
+		// Discarding a Draft gives no place back: the limit counts the Drafts created, not the ones that are left.
+		UUID discarded = this.jdbc.sql("SELECT id FROM product.product WHERE customer_account_id = :lan AND name = 'Sản phẩm 1'")
+			.param("lan", this.lan).query(UUID.class).single();
+		this.mvc.perform(delete("/api/v1/products/{id}", discarded).with(as(this.lan)).with(csrf()))
+			.andExpect(status().isNoContent());
+		create(draft("Sản phẩm 6", "[\"BUG_FIX\"]", null)).andExpect(status().isTooManyRequests())
+			.andExpect(jsonPath("$.reason").value("PRODUCT_LIMIT"));
+		assertThat(products()).isEqualTo(4);
+		// A refused Draft, by its own rule, counts nothing either way.
+		create(draft("Sản phẩm 6", "[\"ASSESSMENT\",\"BUG_FIX\"]", null)).andExpect(status().is4xxClientError());
+
 		this.clock.advance(Duration.ofDays(1));
-		create(draft("Sản phẩm 6", "[\"BUG_FIX\"]", null)).andExpect(status().isCreated());
-		assertThat(products()).isEqualTo(6);
+		for (int i = 6; i <= 10; i++) {
+			create(draft("Sản phẩm " + i, "[\"BUG_FIX\"]", null)).andExpect(status().isCreated());
+		}
+		create(draft("Sản phẩm 11", "[\"BUG_FIX\"]", null)).andExpect(status().isTooManyRequests());
+		assertThat(products()).isEqualTo(9);
+	}
+
+	/**
+	 * The Product is written before the Job in the one transaction: a failure of the Job's write takes the Product, its
+	 * audit entry and its count of the day back with it.
+	 */
+	@Test
+	void aJobThatCannotBeWrittenTakesItsProductBack() {
+		ProductDrafts.Details product = new ProductDrafts.Details("Sổ đặt bàn", "Ứng dụng đặt bàn", Set.of(AiTool.LOVABLE),
+				null);
+		// A Draft no request can carry (the title is required): the write fails after the Product was created.
+		Jobs.Draft broken = new Jobs.Draft(null, null, null, null, null, Set.of(JobType.BUG_FIX), List.of(), null, null,
+				false, Set.of());
+
+		assertThatThrownBy(() -> this.jobs.create(this.lan, product, broken)).isInstanceOf(NullPointerException.class);
+
+		assertThat(products()).isZero();
+		assertThat(jobs()).isZero();
+		assertThat(this.jdbc.sql("SELECT count(*) FROM product.daily_creation WHERE customer_account_id = :lan")
+			.param("lan", this.lan).query(Long.class).single()).isZero();
+		assertThat(this.jdbc.sql("SELECT count(*) FROM audit.audit_entry WHERE action = 'product.created'")
+			.query(Long.class).single()).isZero();
 	}
 
 	@Test
@@ -195,6 +238,13 @@ class JobDraftProductIT extends IntegrationTest {
 		UUID job = jobId(create(draft("Sổ đặt bàn", "[\"BUG_FIX\"]", null)).andExpect(status().isCreated()));
 		UUID product = productOf(job);
 		UUID kept = jobId(create(draft("Ứng dụng khác", "[\"BUG_FIX\"]", null)).andExpect(status().isCreated()));
+
+		// Only the Draft's Customer discards it: anyone else finds nothing, and nothing is deleted.
+		UUID stranger = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
+		this.mvc.perform(delete("/api/v1/products/{id}", product).with(as(stranger)).with(csrf()))
+			.andExpect(status().isNotFound());
+		this.mvc.perform(delete("/api/v1/products/{id}", product).with(csrf())).andExpect(status().isUnauthorized());
+		assertThat(products()).isEqualTo(2);
 
 		this.mvc.perform(delete("/api/v1/products/{id}", product).with(as(this.lan)).with(csrf()))
 			.andExpect(status().isNoContent());

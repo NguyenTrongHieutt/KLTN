@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -103,8 +104,47 @@ class UnlinkedProductIT extends IntegrationTest {
 	}
 
 	@Test
+	@SuppressWarnings("unchecked")
 	void itsPersonalDataIsExportedWithNoRepositoryAndNoAcknowledgment() {
-		assertThat(this.personalData.export(this.lan)).isNotEmpty();
+		Map<String, Object> exported = this.personalData.export(this.lan)
+			.stream()
+			.filter(section -> section.module().equals("product"))
+			.findFirst()
+			.orElseThrow()
+			.data();
+
+		List<Map<String, Object>> products = (List<Map<String, Object>>) exported.get("products");
+		assertThat(products).hasSize(1);
+		assertThat(products.get(0)).containsEntry("name", "Sổ đặt bàn").containsEntry("aiTools", "LOVABLE")
+			.containsEntry("sourceRepository", null).doesNotContainKey("acknowledgedAt");
+	}
+
+	/**
+	 * FR-60: a Product an Administrator hid keeps the answers it was hidden with, whatever its Draft's save carries; the
+	 * save itself is taken, so the Draft's own answers are saved.
+	 */
+	@Test
+	void aHiddenProductKeepsItsAnswers() {
+		this.jdbc.sql("UPDATE product.product SET hidden_at = :now, hidden_reason = 'Vi phạm' WHERE id = :id")
+			.param("now", java.sql.Timestamp.from(this.clock.instant())).param("id", this.product).update();
+
+		this.drafts.update(this.lan, this.product, new ProductDrafts.Details("Tên khác", "Mô tả khác", Set.of(AiTool.V0),
+				"https://khac.example"));
+
+		Map<String, Object> row = this.jdbc.sql("""
+				SELECT name, description, demo_url, array_to_string(ai_tools, ',') AS tools FROM product.product WHERE id = :id
+				""").param("id", this.product).query().singleRow();
+		assertThat(row.get("name")).isEqualTo("Sổ đặt bàn");
+		assertThat(row.get("description")).isEqualTo("Ứng dụng đặt bàn");
+		assertThat(row.get("demo_url")).isNull();
+		assertThat(row.get("tools")).isEqualTo("LOVABLE");
+
+		this.jdbc.sql("UPDATE product.product SET hidden_at = NULL, hidden_reason = NULL WHERE id = :id")
+			.param("id", this.product).update();
+		this.drafts.update(this.lan, this.product, new ProductDrafts.Details("Tên khác", "Mô tả khác", Set.of(AiTool.V0),
+				"https://khac.example"));
+		assertThat(this.jdbc.sql("SELECT name FROM product.product WHERE id = :id").param("id", this.product)
+			.query(String.class).single()).isEqualTo("Tên khác");
 	}
 
 	@Test
