@@ -71,7 +71,7 @@ class InvitationsIT extends IntegrationTest {
 				VALUES (:id, 'INDIVIDUAL', 'Lan Nguyễn', 'lan@example.com', now())
 				""").param("id", this.lan).update();
 		this.product = product(this.lan);
-		this.job = openJob();
+		this.job = openJob(this.product);
 		this.long_ = mentor("Trần Đức Long", List.of(TestPeople.SUPABASE), "Supabase");
 		this.ha = mentor("Phạm Thu Hà", List.of(TestPeople.REACT, TestPeople.SUPABASE), "React Supabase");
 		this.bao = mentor("Lê Quốc Bảo", List.of(TestPeople.REACT), "React");
@@ -276,7 +276,7 @@ class InvitationsIT extends IntegrationTest {
 			.andExpect(header().exists("Retry-After"));
 		invitations().andExpect(jsonPath("$.left").value(0)).andExpect(jsonPath("$.limit").value("INVITE_LIMIT_JOB_POST"));
 
-		UUID second = openJob();
+		UUID second = openJob(product(this.lan));
 		for (int i = 0; i < 20; i++) {
 			sent(UUID.randomUUID());
 		}
@@ -395,7 +395,7 @@ class InvitationsIT extends IntegrationTest {
 		return TestPeople.mentor(this.jdbc, name, skills, skillNames);
 	}
 
-	private UUID openJob() {
+	private UUID openJob(UUID product) {
 		UUID id = UUID.randomUUID();
 		Instant now = this.clock.instant();
 		this.jdbc.sql("""
@@ -405,7 +405,7 @@ class InvitationsIT extends IntegrationTest {
 				    ARRAY['SECURITY_TESTING'], 'FROM_2M_TO_5M', DATE '2026-12-01', '{}'::jsonb, 14, :now, :lapses, 1, :now, :now)
 				""")
 			.param("id", id)
-			.param("product", this.product)
+			.param("product", product)
 			.param("owner", this.lan)
 			.param("now", Timestamp.from(now))
 			.param("lapses", Timestamp.from(now.plus(Duration.ofDays(14))))
@@ -421,10 +421,11 @@ class InvitationsIT extends IntegrationTest {
 				    repository_full_name, repository_owner_type, repository_default_branch, public_notice_version,
 				    copy_permission_version, detection_notice_version, acknowledged_at, created_at)
 				VALUES (:id, :owner, 'Shop Gốm Bát Tràng', 'Bán gốm.', ARRAY['LOVABLE'], :github,
-				    'lan/shop-gom', 'User', 'main', '1.0', '1.0', '1.0', :now, :now)
+				    :fullName, 'User', 'main', '1.0', '1.0', '1.0', :now, :now)
 				""")
 			.param("id", id)
 			.param("owner", owner)
+			.param("fullName", "lan/shop-gom-" + id)
 			.param("github", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE))
 			.param("now", now)
 			.update();

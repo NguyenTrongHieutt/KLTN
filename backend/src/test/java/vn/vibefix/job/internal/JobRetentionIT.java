@@ -103,28 +103,9 @@ class JobRetentionIT extends IntegrationTest {
 			.query(Long.class).single()).isOne();
 	}
 
-	@Test
-	void anotherJobPastDraftSupersedesItAndALaterEndTakesOver() {
-		ended(this.first, "CLOSED");
-		await().atMost(Duration.ofSeconds(15)).until(() -> deadlines() == 1);
-		UUID second = job("SELECTING");
-
-		this.clock.advance(Duration.ofDays(370));
-		this.poller.runDue();
-		assertThat(identifiers()).as("another Job is running").isOne();
-		assertThat(reads()).as("another Job is running").isOne();
-		assertThat(this.jdbc.sql("SELECT status FROM timers.deadline WHERE kind = 'job.retention' AND generation = :job")
-			.param("job", this.first.toString()).query(String.class).single()).isEqualTo("OBSOLETE");
-
-		this.jdbc.sql("UPDATE job.job SET state = 'CANCELLED', cancelled_at = :now WHERE id = :id")
-			.param("now", Timestamp.from(this.clock.instant())).param("id", second).update();
-		ended(second, "CANCELLED");
-		await().atMost(Duration.ofSeconds(15)).until(() -> deadlines() == 2);
-		this.clock.advance(Duration.ofDays(367));
-		this.poller.runDue();
-		assertThat(identifiers()).isZero();
-		assertThat(reads()).isZero();
-	}
+	// AD-49 (Story 26.1): a Product has one Job, so no second Job can supersede its retention. The test of that
+	// case, anotherJobPastDraftSupersedesItAndALaterEndTakesOver, left with the rule's last possible input;
+	// JobRetention's branch for it is unreachable and is recorded in deferred-work.md.
 
 	private UUID job(String state) {
 		UUID id = UUID.randomUUID();

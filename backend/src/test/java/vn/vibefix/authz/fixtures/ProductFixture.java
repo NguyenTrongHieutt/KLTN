@@ -103,11 +103,17 @@ public class ProductFixture implements MatrixFixture {
 		world.put("contentId", product);
 		// ADM-7 retries a failed operation (FR-64); none exists in the world, so a random ID.
 		world.put("operationId", UUID.randomUUID());
+		// AD-49: one Product per Job. {productId} is the crew Job's Product; the Draft and the post have their own.
 		UUID job = UUID.randomUUID();
 		this.jdbc.sql("""
 				INSERT INTO job.job (id, product_id, customer_account_id, state, title, job_types, created_at, updated_at)
 				VALUES (:id, :product, :owner, 'DRAFT', 'Việc ma trận', ARRAY['ASSESSMENT'], :now, :now)
-				""").param("id", job).param("product", product).param("owner", this.owner).param("now", now).update();
+				""")
+			.param("id", job)
+			.param("product", JobContent.product(this.jdbc, this.owner, "Sản phẩm của bản nháp ma trận"))
+			.param("owner", this.owner)
+			.param("now", now)
+			.update();
 		world.put("jobId", job);
 		UUID screenshot = UUID.randomUUID();
 		this.jdbc.sql("""
@@ -116,6 +122,7 @@ public class ProductFixture implements MatrixFixture {
 				""").param("job", job).param("file", screenshot).param("now", now).update();
 		world.put("screenshotId", screenshot);
 		UUID post = UUID.randomUUID();
+		UUID postProduct = JobContent.product(this.jdbc, this.owner, "Sản phẩm của tin ma trận");
 		this.jdbc.sql("""
 				INSERT INTO job.job (id, product_id, customer_account_id, state, title, problem, expected, app_users,
 				    job_types, budget, deadline, rules, selection_days, opened_at, lapses_at, version, created_at, updated_at)
@@ -123,7 +130,7 @@ public class ProductFixture implements MatrixFixture {
 				    DATE '2026-12-01', '{}'::jsonb, 14, :now, :lapses, 1, :now, :now)
 				""")
 			.param("id", post)
-			.param("product", product)
+			.param("product", postProduct)
 			.param("owner", this.owner)
 			.param("now", now)
 			.param("lapses", Timestamp.from(MutableClock.DEFAULT_INSTANT.plus(Duration.ofDays(14))))
@@ -142,7 +149,7 @@ public class ProductFixture implements MatrixFixture {
 				""")
 			.param("id", application)
 			.param("job", post)
-			.param("product", product)
+			.param("product", postProduct)
 			.param("owner", this.owner)
 			.param("mentor", this.bidder)
 			.param("now", now)
@@ -151,11 +158,11 @@ public class ProductFixture implements MatrixFixture {
 		// The bid's proof (Story 21.2): a stored file and a link, each captioned; and an upload no bid took yet.
 		Canaries canaries = Canaries.load();
 		UUID proofFile = proofFile(this.bidder, "bang-chung.pdf");
-		insertProof(application, post, product, 1, "FILE", proofFile, null, canaries.get("BID_PROOF_CAPTION").value(), now);
-		insertProof(application, post, product, 2, "LINK", null, canaries.get("BID_PROOF_LINK").value(), "Liên kết", now);
+		insertProof(application, post, postProduct, 1, "FILE", proofFile, null, canaries.get("BID_PROOF_CAPTION").value(), now);
+		insertProof(application, post, postProduct, 2, "LINK", null, canaries.get("BID_PROOF_LINK").value(), "Liên kết", now);
 		world.put("proofFileId", proofFile);
 		UUID upload = proofFile(this.bidder, "cho-gui.pdf");
-		insertProof(null, post, product, null, "FILE", upload, null, null, now);
+		insertProof(null, post, postProduct, null, "FILE", upload, null, null, now);
 		world.put("proofUploadId", upload);
 		// The Customer invited the Bidder a day before the bid, which answered it (FR-14): the invitation is theirs.
 		this.jdbc.sql("""
@@ -165,7 +172,7 @@ public class ProductFixture implements MatrixFixture {
 				""")
 			.param("id", UUID.randomUUID())
 			.param("job", post)
-			.param("product", product)
+			.param("product", postProduct)
 			.param("owner", this.owner)
 			.param("mentor", this.bidder)
 			.param("invited", Timestamp.from(MutableClock.DEFAULT_INSTANT.minus(Duration.ofDays(1))))
@@ -175,7 +182,8 @@ public class ProductFixture implements MatrixFixture {
 		// whose rows bind {jobId} to it: the Draft has none of them.
 		this.crewJob.seed(world, this.owner, product);
 		// The recruiting Job (Story 21.4): the same Customer and Mentor, recruiting, with the Crew applicant's application.
-		this.recruitingJob.seed(world, this.owner, product, this.crewJob.mentor());
+		this.recruitingJob.seed(world, this.owner,
+				JobContent.product(this.jdbc, this.owner, "Sản phẩm của việc tuyển thành viên ma trận"), this.crewJob.mentor());
 	}
 
 	/** A proof file of the account, stored through {@code files} as an upload of {@code matching.bid_proof}. */

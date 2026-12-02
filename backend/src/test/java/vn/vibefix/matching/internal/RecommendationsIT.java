@@ -51,12 +51,9 @@ class RecommendationsIT extends IntegrationTest {
 
 	private UUID lan;
 
-	private UUID product;
-
 	@BeforeEach
-	void aCustomerWithAProduct() {
+	void aCustomer() {
 		this.lan = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
-		this.product = product(this.lan);
 	}
 
 	@Test
@@ -352,9 +349,14 @@ class RecommendationsIT extends IntegrationTest {
 		return TestPeople.mentor(this.jdbc, name, skills, "Kỹ năng");
 	}
 
-	/** A Job of the Customer in {@code state}; past Open it has {@code mentor}, selected now. */
+	/** A Job of the Customer in {@code state}, on a Product of its own; past Open it has {@code mentor}, selected now. */
 	private UUID job(String state, List<String> types, List<String> skills, UUID mentor) {
-		return job(this.product, this.lan, state, types, skills, mentor);
+		return job(product(this.lan), this.lan, state, types, skills, mentor);
+	}
+
+	/** The Product of the Job: a Product has exactly one Job. */
+	private UUID productOf(UUID job) {
+		return this.jdbc.sql("SELECT product_id FROM job.job WHERE id = :id").param("id", job).query(UUID.class).single();
 	}
 
 	/** A Job of {@code owner} on {@code product} in {@code state}; past Open it has {@code mentor}, selected now. */
@@ -401,7 +403,7 @@ class RecommendationsIT extends IntegrationTest {
 				""")
 			.param("id", UUID.randomUUID())
 			.param("job", job)
-			.param("product", this.product)
+			.param("product", productOf(job))
 			.param("lan", this.lan)
 			.param("mentor", mentor)
 			.param("status", status)
@@ -418,7 +420,7 @@ class RecommendationsIT extends IntegrationTest {
 				""")
 			.param("id", UUID.randomUUID())
 			.param("job", job)
-			.param("product", this.product)
+			.param("product", productOf(job))
 			.param("lan", this.lan)
 			.param("mentor", mentor)
 			.update();
@@ -432,10 +434,11 @@ class RecommendationsIT extends IntegrationTest {
 				    repository_full_name, repository_owner_type, repository_default_branch, public_notice_version,
 				    copy_permission_version, detection_notice_version, acknowledged_at, created_at)
 				VALUES (:id, :owner, 'Shop Gốm Bát Tràng', 'Bán gốm.', ARRAY['LOVABLE'], :github,
-				    'lan/shop-gom', 'User', 'main', '1.0', '1.0', '1.0', :now, :now)
+				    :fullName, 'User', 'main', '1.0', '1.0', '1.0', :now, :now)
 				""")
 			.param("id", id)
 			.param("owner", owner)
+			.param("fullName", "lan/shop-gom-" + id)
 			.param("github", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE))
 			.param("now", now)
 			.update();

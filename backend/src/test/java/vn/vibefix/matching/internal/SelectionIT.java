@@ -54,7 +54,7 @@ class SelectionIT extends IntegrationTest {
 	void aCustomerWithAnOpenJobPost() {
 		this.lan = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
 		this.product = product(this.lan);
-		this.job = openJob("Sửa lỗi mất đơn hàng");
+		this.job = openJob("Sửa lỗi mất đơn hàng", this.product);
 	}
 
 	@Test
@@ -135,7 +135,7 @@ class SelectionIT extends IntegrationTest {
 		UUID atLimit = application(full);
 		this.jdbc.sql("UPDATE settings.rule_value SET value = 1 WHERE rule_key = 'MENTOR_ACTIVE_JOB_LIMIT'").update();
 		try {
-			UUID running = openJob("Đang chạy");
+			UUID running = openJob("Đang chạy", product(this.lan));
 			this.jdbc.sql("""
 					UPDATE job.job SET state = 'SELECTING', mentor_account_id = :m, selected_application_id = :a,
 					    selected_at = now(), opened_at = NULL, lapses_at = NULL WHERE id = :id
@@ -231,7 +231,7 @@ class SelectionIT extends IntegrationTest {
 		return TestPeople.mentor(this.jdbc, name, List.of(TestPeople.REACT), "React");
 	}
 
-	private UUID openJob(String title) {
+	private UUID openJob(String title, UUID product) {
 		UUID id = UUID.randomUUID();
 		Instant now = this.clock.instant();
 		this.jdbc.sql("""
@@ -241,7 +241,7 @@ class SelectionIT extends IntegrationTest {
 				    DATE '2026-12-01', '{}'::jsonb, 14, :now, :lapses, 1, :now, :now)
 				""")
 			.param("id", id)
-			.param("product", this.product)
+			.param("product", product)
 			.param("owner", this.lan)
 			.param("title", title)
 			.param("now", Timestamp.from(now))
@@ -258,10 +258,11 @@ class SelectionIT extends IntegrationTest {
 				    repository_full_name, repository_owner_type, repository_default_branch, public_notice_version,
 				    copy_permission_version, detection_notice_version, acknowledged_at, created_at)
 				VALUES (:id, :owner, 'Sổ đặt bàn Quán Mây', 'Đặt bàn cho quán.', ARRAY['LOVABLE'], :github,
-				    'lan/so-dat-ban', 'User', 'main', '1.0', '1.0', '1.0', :now, :now)
+				    :fullName, 'User', 'main', '1.0', '1.0', '1.0', :now, :now)
 				""")
 			.param("id", id)
 			.param("owner", owner)
+			.param("fullName", "lan/so-dat-ban-" + id)
 			.param("github", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE))
 			.param("now", now)
 			.update();

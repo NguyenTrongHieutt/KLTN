@@ -494,11 +494,11 @@ GET /api/v1/jobs,CREW_FORMER,,,200
 GET /api/v1/jobs,CROSS_ROLE,,,200
 GET /api/v1/jobs,ADMINISTRATOR,,,404 NOT_FOUND
 POST /api/v1/jobs,ANONYMOUS,,job-draft.json,401
-POST /api/v1/jobs,USER_UNVERIFIED,,job-draft.json,404 NOT_FOUND
-POST /api/v1/jobs,USER,,job-draft.json,404 NOT_FOUND
+POST /api/v1/jobs,USER_UNVERIFIED,,job-draft.json,201
+POST /api/v1/jobs,USER,,job-draft.json,201
 POST /api/v1/jobs,LOCKED,,job-draft.json,401
 POST /api/v1/jobs,CUSTOMER,,job-draft.json,201
-POST /api/v1/jobs,CROSS_ROLE,,job-draft.json,404 NOT_FOUND
+POST /api/v1/jobs,CROSS_ROLE,,job-draft.json,201
 POST /api/v1/jobs,ADMINISTRATOR,,job-draft.json,404 NOT_FOUND
 # The one shell (Story 20.6, AD-43, UX-DR85 to UX-DR87): "Công việc" lists every Job where the caller holds a role,
 # a former member's included, and JOB-H reads the caller's role in one Job in any state. Every role holder of the
