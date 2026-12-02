@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -450,8 +451,8 @@ class GitHubLinkIT extends IntegrationTest {
 
 		assertProblem(as(customer, Role.CUSTOMER, post("/api/v1/products/repository-check"), "product-repository-check.json"), 403,
 				"FORBIDDEN", "GITHUB_NOT_LINKED");
-		assertProblem(as(customer, Role.CUSTOMER, post("/api/v1/products"), "product-registration.json"), 403, "FORBIDDEN",
-				"GITHUB_NOT_LINKED");
+		assertProblem(as(customer, Role.CUSTOMER, put("/api/v1/jobs/" + draft + "/repository"), "job-repository.json"), 403,
+				"FORBIDDEN", "GITHUB_NOT_LINKED");
 		assertProblem(as(customer, Role.CUSTOMER, post("/api/v1/jobs/" + draft + "/publish"), null), 403, "FORBIDDEN",
 				"GITHUB_NOT_LINKED");
 		assertProblem(as(mentor, Role.MENTOR, post("/api/v1/mentor/job-posts/" + UUID.randomUUID() + "/applications"),
@@ -591,7 +592,7 @@ class GitHubLinkIT extends IntegrationTest {
 				.param("now", Timestamp.from(this.clock.instant())).update();
 			MvcResult started = as(account, role, post("/api/v1/identity/github/link"), null,
 					"{\"noticeVersion\":\"1.1\",\"returnTo\":\"/san-pham/moi\"}");
-			// An account holds no role (Story 20.3): anyone may register a Product, so anyone links for one.
+			// An account holds no role (Story 20.3): anyone may link a repository to their Job, so anyone links for one.
 			assertThat(started.getResponse().getStatus()).as(role.name()).isEqualTo(200);
 		}
 		UUID google = signIn(this.browser, "google-lan", "lan.nguyen@gmail.test", "Nguyễn Thị Lan");

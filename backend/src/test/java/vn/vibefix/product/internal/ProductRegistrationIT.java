@@ -7,6 +7,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -180,9 +181,9 @@ class ProductRegistrationIT extends IntegrationTest {
 		workflowCheck("https://github.com/lan-nguyen/shop-gom").andExpect(status().isOk())
 			.andExpect(jsonPath("$.defaultBranch").value("main"));
 
-		String body = register("https://github.com/lan-nguyen/shop-gom", "2.1").andExpect(status().isCreated())
+		String body = register("https://github.com/lan-nguyen/shop-gom", "2.1").andExpect(status().isOk())
 			.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
-		UUID id = UUID.fromString(JsonPath.read(body, "$.id"));
+		UUID id = UUID.fromString(JsonPath.read(body, "$.productId"));
 
 		assertThat(this.jdbc.sql("""
 				SELECT repository_github_id = 4001 AND public_notice_version = '2.1' AND copy_permission_version = '2.1'
@@ -195,7 +196,7 @@ class ProductRegistrationIT extends IntegrationTest {
 				""").param("blob", blob(published())).param("now", Timestamp.from(this.clock.instant())).param("id", id)
 			.query(Boolean.class).single()).as("registration records READY and the blob it matched (Story 23.5c)").isTrue();
 		assertThat(binding("lan-nguyen/shop-gom")).as("the binding is the Product's").isEqualTo("BOUND:" + installation + ":" + id);
-		assertThat(this.jdbc.sql("SELECT count(*) FROM audit.audit_entry WHERE action = 'product.registered'")
+		assertThat(this.jdbc.sql("SELECT count(*) FROM audit.audit_entry WHERE action = 'product.repository_linked'")
 			.query(Long.class).single()).isOne();
 		assertThat(this.jdbc.sql("SELECT count(*) FROM operations.external_operation").query(Long.class).single())
 			.as("no scan is requested with the Product").isZero();
@@ -239,7 +240,7 @@ class ProductRegistrationIT extends IntegrationTest {
 	void aSecondProductOnTheSameInstallationIsAcceptedAndAnOrganizationRepositoryPassesOnAdmin() throws Exception {
 		long installation = ready("cong-ty/app", 4002, 99, "Organization", false, 1_000, "");
 		GITHUB.mergeInstallations.get(installation).accountType = "Organization";
-		register("https://github.com/cong-ty/app", "2.1").andExpect(status().isCreated());
+		register("https://github.com/cong-ty/app", "2.1").andExpect(status().isOk());
 
 		repository("cong-ty/app-2", 4003, 99, "Organization", false, 1_000, "");
 		GITHUB.mergeInstallations.get(installation).repository(4003, "cong-ty/app-2", 99);
@@ -248,9 +249,9 @@ class ProductRegistrationIT extends IntegrationTest {
 		GITHUB.sourceFiles.put("cong-ty/app-2:" + WORKFLOW, published());
 
 		check("https://github.com/cong-ty/app-2").andExpect(status().isOk());
-		String body = register("https://github.com/cong-ty/app-2", "2.1").andExpect(status().isCreated()).andReturn()
+		String body = register("https://github.com/cong-ty/app-2", "2.1").andExpect(status().isOk()).andReturn()
 			.getResponse().getContentAsString(StandardCharsets.UTF_8);
-		this.mvc.perform(get("/api/v1/products/" + JsonPath.read(body, "$.id")).with(as(this.lan, Role.CUSTOMER)))
+		this.mvc.perform(get("/api/v1/products/" + JsonPath.read(body, "$.productId")).with(as(this.lan, Role.CUSTOMER)))
 			.andExpect(jsonPath("$.sourceApp.accountType").value("Organization"))
 			.andExpect(jsonPath("$.sourceApp.settingsUrl")
 				.value("https://github.com/organizations/cong-ty/settings/installations/" + installation))
@@ -373,7 +374,7 @@ class ProductRegistrationIT extends IntegrationTest {
 		// Only the line endings differ: AD-45 reads CRLF as LF.
 		GITHUB.sourceFiles.put("lan-nguyen/shop-gom:" + WORKFLOW, published.replace("\n", "\r\n"));
 		workflowCheck(url).andExpect(status().isOk());
-		assertThat(this.jdbc.sql("SELECT count(*) FROM product.product").query(Long.class).single()).isZero();
+		assertThat(linkedProducts()).isZero();
 	}
 
 	@Test
@@ -398,7 +399,7 @@ class ProductRegistrationIT extends IntegrationTest {
 	@Test
 	void aRepositoryLinkedAlreadyIsRefusedEvenUnderANewName() throws Exception {
 		long installation = ready("lan-nguyen/shop-gom", 4001, this.lanGithubId, "User", false, 10, "");
-		register("https://github.com/lan-nguyen/shop-gom", "2.1").andExpect(status().isCreated());
+		register("https://github.com/lan-nguyen/shop-gom", "2.1").andExpect(status().isOk());
 		REPOSITORIES.remove("/repos/lan-nguyen/shop-gom");
 		repository("lan-nguyen/gom-shop", 4001, this.lanGithubId, "User", false, 10, "");
 		GITHUB.mergeInstallations.get(installation).deselect(4001).repository(4001, "lan-nguyen/gom-shop", this.lanGithubId);
@@ -420,22 +421,70 @@ class ProductRegistrationIT extends IntegrationTest {
 		// N-1b did not yet name what the Source App tells vibefix (Story 24.6).
 		register("https://github.com/lan-nguyen/shop-gom", "1.1").andExpect(jsonPath("$.reason").value("NOTICE_REQUIRED"));
 		register("https://github.com/lan-nguyen/shop-gom", "2.0").andExpect(jsonPath("$.reason").value("NOTICE_REQUIRED"));
-		assertThat(this.jdbc.sql("SELECT count(*) FROM product.product").query(Long.class).single()).isZero();
+		assertThat(linkedProducts()).isZero();
 	}
 
+	/**
+	 * AD-49's link step is the Draft's own (Story 26.1): the Job's Customer only, while the Job is a Draft, on a
+	 * Product that has no repository yet. A refused link leaves the Product as it was.
+	 */
 	@Test
-	void aCustomerRegistersAtMostFiveProductsADay() throws Exception {
-		for (int i = 1; i <= 6; i++) {
-			ready("lan-nguyen/app-" + i, 5000 + i, this.lanGithubId, "User", false, 10, "");
-		}
-		for (int i = 1; i <= 5; i++) {
-			register("https://github.com/lan-nguyen/app-" + i, "2.1").andExpect(status().isCreated());
-		}
-		register("https://github.com/lan-nguyen/app-6", "2.1").andExpect(status().isTooManyRequests())
-			.andExpect(jsonPath("$.reason").value("PRODUCT_LIMIT"));
+	void onlyTheDraftsCustomerLinksARepositoryAndOnlyOnce() throws Exception {
+		ready("lan-nguyen/shop-gom", 4001, this.lanGithubId, "User", false, 10, "");
+		ready("lan-nguyen/shop-gom-2", 4002, this.lanGithubId, "User", false, 10, "");
+		RequestPostProcessor lan = as(this.lan, Role.CUSTOMER);
+		UUID job = draft(lan);
+		UUID product = this.jdbc.sql("SELECT product_id FROM job.job WHERE id = :id").param("id", job).query(UUID.class)
+			.single();
 
-		this.clock.advance(Duration.ofDays(1));
-		register("https://github.com/lan-nguyen/app-6", "2.1").andExpect(status().isCreated());
+		UUID stranger = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
+		link(as(stranger, Role.CUSTOMER), job, "https://github.com/lan-nguyen/shop-gom", "2.1")
+			.andExpect(status().isNotFound());
+		link(lan, UUID.randomUUID(), "https://github.com/lan-nguyen/shop-gom", "2.1").andExpect(status().isNotFound());
+		this.mvc.perform(put("/api/v1/jobs/{id}/repository", job).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"repositoryUrl\":\"https://github.com/lan-nguyen/shop-gom\"}"))
+			.andExpect(status().isUnauthorized());
+		link(lan, job, "https://gitlab.com/lan-nguyen/shop-gom", "2.1").andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("NOT_GITHUB"));
+		assertThat(linkedProducts()).as("nothing is linked by a refused link").isZero();
+
+		link(lan, job, "https://github.com/lan-nguyen/shop-gom", "2.1").andExpect(status().isOk())
+			.andExpect(jsonPath("$.productId").value(product.toString()))
+			.andExpect(jsonPath("$.repositoryFullName").value("lan-nguyen/shop-gom"));
+		this.mvc.perform(get("/api/v1/jobs/{id}", job).with(lan)).andExpect(status().isOk())
+			.andExpect(jsonPath("$.state").value("DRAFT"));
+		assertThat(this.jdbc.sql("SELECT name FROM product.product WHERE id = :id").param("id", product)
+			.query(String.class).single()).as("the first step's answers stay").isEqualTo("Shop Gốm Bát Tràng");
+
+		link(lan, job, "https://github.com/lan-nguyen/shop-gom-2", "2.1").andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("PRODUCT_HAS_REPOSITORY"));
+		assertThat(this.jdbc.sql("SELECT repository_github_id FROM product.product WHERE id = :id").param("id", product)
+			.query(Long.class).single()).isEqualTo(4001L);
+
+		// Once the Job has left Draft the link step is closed, until Story 26.5 widens its window.
+		UUID second = draft(lan);
+		this.jdbc.sql("UPDATE job.job SET state = 'OPEN' WHERE id = :id").param("id", second).update();
+		link(lan, second, "https://github.com/lan-nguyen/shop-gom-2", "2.1").andExpect(status().isConflict())
+			.andExpect(jsonPath("$.reason").value("JOB_NOT_DRAFT"));
+		assertThat(linkedProducts()).isOne();
+	}
+
+	/** The day's limit counts the Drafts (R80), and the link step counts nothing more. */
+	@Test
+	void linkingARepositoryDoesNotCountAgainstTheDaysDrafts() throws Exception {
+		for (int i = 1; i <= 5; i++) {
+			ready("lan-nguyen/app-" + i, 5000 + i, this.lanGithubId, "User", false, 10, "");
+			register("https://github.com/lan-nguyen/app-" + i, "2.1").andExpect(status().isOk());
+		}
+		assertThat(linkedProducts()).isEqualTo(5);
+		this.mvc.perform(post("/api/v1/jobs").with(as(this.lan, Role.CUSTOMER)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"product":{"name":"Sản phẩm thứ sáu","description":"Mô tả","tools":["LOVABLE"]},
+					 "title":"Việc thứ sáu","jobTypes":["BUG_FIX"],"skillIds":[]}
+					"""))
+			.andExpect(status().isTooManyRequests())
+			.andExpect(jsonPath("$.reason").value("PRODUCT_LIMIT"));
 	}
 
 	@Test
@@ -447,7 +496,7 @@ class ProductRegistrationIT extends IntegrationTest {
 		ready("minh-tran/quan-ca-phe", 4101, minhId, "User", false, 1_000, "");
 		GITHUB.sourcePermissions.put("minh-tran/quan-ca-phe", Map.of(GITHUB.loginOf(minhId), "admin"));
 		check(as(minh, null), "https://github.com/minh-tran/quan-ca-phe").andExpect(status().isOk());
-		register(as(minh, null), "https://github.com/minh-tran/quan-ca-phe", "2.1").andExpect(status().isCreated());
+		register(as(minh, null), "https://github.com/minh-tran/quan-ca-phe", "2.1").andExpect(status().isOk());
 		this.mvc.perform(get("/api/v1/products").with(as(minh, null))).andExpect(status().isOk())
 			.andExpect(jsonPath("$.length()").value(1));
 		this.mvc.perform(get("/api/v1/products").with(as(this.lan, Role.CUSTOMER))).andExpect(status().isOk())
@@ -1141,25 +1190,53 @@ class ProductRegistrationIT extends IntegrationTest {
 		return this.mvc.perform(request).andExpect(status().isSeeOther());
 	}
 
-	/** Registers the repository with the current notices and answers the Product's ID. */
+	/** Links the repository to a new Draft's Product with the current notices and answers the Product's ID. */
 	private UUID registered(String url) throws Exception {
-		return UUID.fromString(JsonPath.read(register(url, "2.1").andExpect(status().isCreated()).andReturn().getResponse()
-			.getContentAsString(StandardCharsets.UTF_8), "$.id"));
+		return UUID.fromString(JsonPath.read(register(url, "2.1").andExpect(status().isOk()).andReturn().getResponse()
+			.getContentAsString(StandardCharsets.UTF_8), "$.productId"));
 	}
 
 	private ResultActions register(String url, @Nullable String version) throws Exception {
 		return register(as(this.lan, Role.CUSTOMER), url, version);
 	}
 
+	/**
+	 * AD-49's link step, which took over the registration: the caller saves a new Job Draft, whose Product has no
+	 * repository, and links the repository to it.
+	 */
 	private ResultActions register(RequestPostProcessor caller, String url, @Nullable String version) throws Exception {
-		String notice = version == null ? "null" : "\"" + version + "\"";
-		return this.mvc.perform(post("/api/v1/products").with(caller).with(csrf())
+		return link(caller, draft(caller), url, version);
+	}
+
+	/** A new Job Draft of the caller's, with its Product's first step. */
+	private UUID draft(RequestPostProcessor caller) throws Exception {
+		return UUID.fromString(JsonPath.read(this.mvc.perform(post("/api/v1/jobs").with(caller).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("""
-					{"repositoryUrl":"%s","tools":["LOVABLE"],"name":"Shop Gốm Bát Tràng",
-					 "description":"Cửa hàng online bán gốm.","demoUrl":"https://shop-gom.lovable.app",
-					 "publicNoticeVersion":%s,"copyPermissionVersion":%s,"detectionNoticeVersion":%s}
+					{"product":{"name":"Shop Gốm Bát Tràng","description":"Cửa hàng online bán gốm.","tools":["LOVABLE"],
+					            "demoUrl":"https://shop-gom.lovable.app"},
+					 "title":"Sửa lỗi giỏ hàng","jobTypes":["BUG_FIX"],"skillIds":[]}
+					"""))
+			.andExpect(status().isCreated())
+			.andReturn()
+			.getResponse()
+			.getContentAsString(StandardCharsets.UTF_8), "$.id"));
+	}
+
+	private ResultActions link(RequestPostProcessor caller, UUID job, String url, @Nullable String version)
+			throws Exception {
+		String notice = version == null ? "null" : "\"" + version + "\"";
+		return this.mvc.perform(put("/api/v1/jobs/{id}/repository", job).with(caller).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"repositoryUrl":"%s","publicNoticeVersion":%s,"copyPermissionVersion":%s,"detectionNoticeVersion":%s}
 					""".formatted(url, notice, notice, notice)));
+	}
+
+	private long linkedProducts() {
+		return this.jdbc.sql("SELECT count(*) FROM product.product WHERE repository_github_id IS NOT NULL")
+			.query(Long.class)
+			.single();
 	}
 
 	private static void repository(String fullName, long id, long ownerId, String ownerType, boolean isPrivate, long sizeKb,

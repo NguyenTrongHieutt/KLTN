@@ -37,6 +37,7 @@ import vn.vibefix.files.StoredFiles;
 import vn.vibefix.job.HandoverObject;
 import vn.vibefix.job.JobUploads;
 import vn.vibefix.product.ProductDrafts;
+import vn.vibefix.product.ProductLinks;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 import vn.vibefix.shared.IdGenerator;
@@ -111,6 +112,8 @@ class Jobs {
 
 	private final ProductDrafts products;
 
+	private final ProductLinks links;
+
 	private final Catalog catalog;
 
 	private final StoredFiles files;
@@ -123,11 +126,12 @@ class Jobs {
 
 	private final boolean selfMentoredJobs;
 
-	Jobs(JdbcClient jdbc, ProductDrafts products, Catalog catalog, StoredFiles files, AuditLog auditLog, IdGenerator ids,
-			Clock clock, @Value("${vibefix.features.self-mentored-jobs:false}") boolean selfMentoredJobs) {
+	Jobs(JdbcClient jdbc, ProductDrafts products, ProductLinks links, Catalog catalog, StoredFiles files, AuditLog auditLog,
+			IdGenerator ids, Clock clock, @Value("${vibefix.features.self-mentored-jobs:false}") boolean selfMentoredJobs) {
 		this.selfMentoredJobs = selfMentoredJobs;
 		this.jdbc = jdbc;
 		this.products = products;
+		this.links = links;
 		this.catalog = catalog;
 		this.files = files;
 		this.auditLog = auditLog;
@@ -203,6 +207,19 @@ class Jobs {
 			.params(fields(draft, skills))
 			.param("now", Timestamp.from(this.clock.instant()))
 			.update();
+	}
+
+	/**
+	 * AD-49's link step on the Customer's Draft: the repository becomes the Source Repository of the Draft's Product,
+	 * under the Draft's lock, so the Job cannot leave Draft while GitHub is being read. Story 26.5 widens the window
+	 * to Open, Selecting and Agreement and adds unlinking.
+	 * @throws ApiException {@code NOT_FOUND} for a Job that is not the Customer's; {@code CONFLICT JOB_NOT_DRAFT}
+	 * once published; as {@link ProductLinks#link}
+	 */
+	@Transactional
+	ProductLinks.Linked linkRepository(UUID customerId, UUID jobId, ProductLinks.Link link) {
+		Job job = lockDraft(customerId, jobId);
+		return this.links.link(customerId, job.productId(), link);
 	}
 
 	/**

@@ -4914,6 +4914,7 @@
       "WORKFLOW_MISSING": "Chưa có file workflow .github/workflows/vibefix.yml trong {repo}. Hãy bấm “Thêm file workflow”, lưu trên GitHub, rồi bấm “Kiểm tra”.",
       "WORKFLOW_MISMATCH": "File workflow trong {repo} khác bản vibefix công bố. Hãy thêm lại file bằng nút “Thêm file workflow”, rồi bấm “Kiểm tra”.",
       "REPO_ALREADY_LINKED": "Repo này đã được đăng ký cho một sản phẩm khác.",
+      "PRODUCT_HAS_REPOSITORY": "Công việc này đã liên kết một repo GitHub rồi.",
       "REPO_UNSUPPORTED_CONTENT": "Repo dùng Git LFS hoặc có submodule, vibefix chưa hỗ trợ.",
       "PRODUCT_HAS_ACTIVE_JOB": "Không thể xóa sản phẩm khi còn công việc đang thực hiện.",
       "REPO_TOO_LARGE": "Repo lớn hơn giới hạn 250 MB.",

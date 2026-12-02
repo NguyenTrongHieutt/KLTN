@@ -32,6 +32,7 @@ import vn.vibefix.github.GitHubRepositories.RepositoryMetadata;
 import vn.vibefix.product.AiTool;
 import vn.vibefix.product.ProductDeleted;
 import vn.vibefix.product.ProductDrafts;
+import vn.vibefix.product.ProductLinks;
 import vn.vibefix.product.internal.RepositoryChecks.Passed;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
@@ -67,12 +68,6 @@ class Products implements ProductDrafts {
 			}
 		}
 
-	}
-
-	/** A registration as CUS-3 submits it. */
-	record Registration(String repositoryUrl, Set<AiTool> tools, String name, String description,
-			@Nullable String demoUrl, @Nullable String publicNoticeVersion, @Nullable String copyPermissionVersion,
-			@Nullable String detectionNoticeVersion) {
 	}
 
 	/**
@@ -247,39 +242,47 @@ class Products implements ProductDrafts {
 	}
 
 	/**
-	 * Registers the Product after checking the repository again, through the Source App and with the published
-	 * workflow (the wizard's checks are hints); the draft's Source App binding becomes the Product's. Its status is
-	 * {@code READY} with the blob its file matched, checked now (Story 23.5c).
-	 * @throws ApiException {@code VALIDATION NOTICE_REQUIRED}; {@code RATE_LIMITED PRODUCT_LIMIT}; any
-	 * repository check's {@code GUARD_FAILED}
+	 * Links a repository to the Customer's Product that has none (AD-49's link step, which took over the registration's
+	 * checks), after checking the repository again, through the Source App and with the published workflow (the form's
+	 * checks are hints); the draft's Source App binding becomes the Product's. Its status is {@code READY} with the
+	 * blob its file matched, checked now (Story 23.5c). The Product's row is locked first, so two links of one Product
+	 * at once run one after the other; the caller holds its Job's lock already (AD-4: the Job row comes first).
+	 * @throws ApiException {@code NOT_FOUND} for a Product that is not the Customer's; {@code VALIDATION
+	 * NOTICE_REQUIRED}; {@code GUARD_FAILED PRODUCT_HAS_REPOSITORY}; any repository check's {@code GUARD_FAILED}
 	 */
 	@Transactional
-	UUID register(UUID customerId, Registration registration) {
+	ProductLinks.Linked link(UUID customerId, UUID productId, ProductLinks.Link link) {
+		Boolean linked = this.jdbc.sql("""
+				SELECT repository_github_id IS NOT NULL FROM product.product
+				WHERE id = :id AND customer_account_id = :customer AND deleted_at IS NULL FOR UPDATE
+				""")
+			.param("id", productId)
+			.param("customer", customerId)
+			.query(Boolean.class)
+			.optional()
+			.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+		if (linked) {
+			throw new ApiException(ErrorCode.GUARD_FAILED, ProductReason.PRODUCT_HAS_REPOSITORY);
+		}
 		String version = this.properties.noticeVersion();
-		if (!version.equals(registration.publicNoticeVersion()) || !version.equals(registration.copyPermissionVersion())
-				|| !version.equals(registration.detectionNoticeVersion())) {
+		if (!version.equals(link.publicNoticeVersion()) || !version.equals(link.copyPermissionVersion())
+				|| !version.equals(link.detectionNoticeVersion())) {
 			throw new ApiException(ErrorCode.VALIDATION, ProductReason.NOTICE_REQUIRED);
 		}
 		Instant now = this.clock.instant();
-		requireUnderLimit(customerId, now);
-		Passed passed = this.checks.check(customerId, registration.repositoryUrl(), true);
+		Passed passed = this.checks.check(customerId, link.repositoryUrl(), true);
 		RepositoryMetadata repository = passed.repository();
-		UUID id = this.ids.newId();
 		try {
 			this.jdbc.sql("""
-					INSERT INTO product.product (id, customer_account_id, name, description, demo_url, ai_tools,
-					    repository_github_id, repository_full_name, repository_owner_type, repository_default_branch,
-					    repository_fork_parent, public_notice_version, copy_permission_version, detection_notice_version,
-					    acknowledged_at, created_at, source_status, source_checked_at, workflow_blob)
-					VALUES (:id, :customer, :name, :description, :demo, CAST(:tools AS TEXT[]), :repositoryId, :fullName,
-					    :ownerType, :branch, :parent, :version, :version, :version, :now, :now, 'READY', :now, :blob)
+					UPDATE product.product
+					SET repository_github_id = :repositoryId, repository_full_name = :fullName,
+					    repository_owner_type = :ownerType, repository_default_branch = :branch,
+					    repository_fork_parent = :parent, public_notice_version = :version,
+					    copy_permission_version = :version, detection_notice_version = :version, acknowledged_at = :now,
+					    source_status = 'READY', source_checked_at = :now, workflow_blob = :blob
+					WHERE id = :id
 					""")
-				.param("id", id)
-				.param("customer", customerId)
-				.param("name", registration.name().strip())
-				.param("description", registration.description().strip())
-				.param("demo", demo(registration.demoUrl()))
-				.param("tools", tools(registration.tools()))
+				.param("id", productId)
 				.param("repositoryId", repository.id())
 				.param("fullName", repository.fullName())
 				.param("ownerType", repository.ownerType())
@@ -293,10 +296,10 @@ class Products implements ProductDrafts {
 		catch (DuplicateKeyException ex) {
 			throw RepositoryChecks.refuse(ProductReason.REPO_ALREADY_LINKED, repository);
 		}
-		this.bindings.attach(passed.bound().bindingId(), id, customerId, repository.id());
-		this.auditLog.record(AuditEntry.of(AuditActor.user(customerId), "product.registered",
-				AuditObject.of("product.product", id)));
-		return id;
+		this.bindings.attach(passed.bound().bindingId(), productId, customerId, repository.id());
+		this.auditLog.record(AuditEntry.of(AuditActor.user(customerId), "product.repository_linked",
+				AuditObject.of("product.product", productId)));
+		return new ProductLinks.Linked(productId, repository.fullName());
 	}
 
 	/**

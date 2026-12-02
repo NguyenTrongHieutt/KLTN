@@ -4,8 +4,8 @@ import java.util.UUID;
 
 /**
  * The GitHub gate of the commands that create work and of "Tìm việc" (FR-80, AD-19): checking a repository and
- * registering a Product, publishing a Job, bidding, signing the Mentor's NDA, the Crew member's NDA and Crew
- * Terms confirmation, and every read of "Tìm việc" (X1): MEN-2's Job Posts, capacity, and Recommendations, and
+ * linking it to a Job (AD-49), publishing a Self-mentored Job, bidding, signing the Mentor's NDA, the Crew
+ * member's NDA and Crew Terms confirmation, and every read of "Tìm việc" (X1): MEN-2's Job Posts, capacity, and Recommendations, and
  * MEN-3's Job Post with its screenshots, Customer Rating, and invitation. Being invited to bid needs the same
  * link, which the Mentor directory reads as a Mentor's availability by the same rule. The link is read
  * from the database on every call, never from the session, so an unlink applies to the next request. The SPA

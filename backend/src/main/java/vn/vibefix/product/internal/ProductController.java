@@ -3,19 +3,13 @@ package vn.vibefix.product.internal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,7 +28,6 @@ import vn.vibefix.identity.ActiveAccount;
 import vn.vibefix.identity.GitHubGate;
 import vn.vibefix.product.AiTool;
 import vn.vibefix.product.internal.Products.Product;
-import vn.vibefix.product.internal.Products.Registration;
 import vn.vibefix.product.internal.SourceAppBindings.ProductBinding;
 import vn.vibefix.shared.Access;
 import vn.vibefix.shared.ApiException;
@@ -58,8 +51,6 @@ import vn.vibefix.shared.Gate;
 @RequestMapping("/api/v1/products")
 @Access(Gate.SIGNED_IN)
 class ProductController {
-
-	private static final Logger log = LoggerFactory.getLogger(ProductController.class);
 
 	record RepositoryCheckRequest(@NotBlank @Size(max = 300) String url) {
 	}
@@ -88,17 +79,6 @@ class ProductController {
 	 * @param defaultBranch the branch it was read on
 	 */
 	record WorkflowCheckView(String fullName, String defaultBranch) {
-	}
-
-	record ProductRegistrationRequest(@NotBlank @Size(max = 300) String repositoryUrl,
-			@NotNull @NotEmpty Set<@NotNull AiTool> tools, @NotBlank @Size(max = 80) String name,
-			@NotBlank @Size(max = 1000) String description,
-			@Nullable @Size(max = 300) @Pattern(regexp = "^https://\\S+$") String demoUrl,
-			@Nullable String publicNoticeVersion, @Nullable String copyPermissionVersion,
-			@Nullable String detectionNoticeVersion) {
-	}
-
-	record ProductCreatedView(UUID id) {
 	}
 
 	/**
@@ -252,30 +232,6 @@ class ProductController {
 	}
 
 	/**
-	 * CUS-3 step 5: "Đăng ký sản phẩm"; GitHub must be linked (FR-80). Each attempt reads GitHub through the Source App
-	 * again, so it counts against the "Kiểm tra" limit under the draft, before the checks (Story 23.5c). Once the
-	 * registration has committed, a version already ending within 14 days gets its to-do and notice at once (R12).
-	 * @throws ApiException {@code RATE_LIMITED CHECK_LIMIT} past the "Kiểm tra" limit, besides the registration's own
-	 */
-	@PostMapping
-	@ResponseStatus(HttpStatus.CREATED)
-	ProductCreatedView register(@Valid @RequestBody ProductRegistrationRequest body) {
-		UUID customer = linkedUser();
-		draftCheck(customer, body.repositoryUrl());
-		UUID id = this.products.register(customer,
-				new Registration(body.repositoryUrl(), body.tools(), body.name(), body.description(), body.demoUrl(),
-						body.publicNoticeVersion(), body.copyPermissionVersion(), body.detectionNoticeVersion()));
-		try {
-			this.statuses.followEndDate(id);
-		}
-		catch (RuntimeException failed) {
-			// The Product is registered; the daily job follows its end date anyway.
-			log.warn("The workflow end date of Product {} was not followed at registration", id, failed);
-		}
-		return new ProductCreatedView(id);
-	}
-
-	/**
 	 * CUS-4: the Product's Customer, or an Administrator. The Workflow status is the recorded one, with the end-date
 	 * alert while it holds (R12); only a missing Source App asks GitHub for the App's install page, once.
 	 */
@@ -393,7 +349,7 @@ class ProductController {
 		return customer;
 	}
 
-	/** The calling user with GitHub linked (FR-80, X1), for the commands that register a Product. */
+	/** The calling user with GitHub linked (FR-80, X1), for the checks of the link step (AD-49). */
 	private UUID linkedUser() {
 		Caller caller = this.callers.get();
 		if (!caller.isUser()) {

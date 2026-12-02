@@ -47,6 +47,7 @@ import vn.vibefix.job.internal.Jobs.SkillOnJob;
 import vn.vibefix.product.AiTool;
 import vn.vibefix.product.ProductDirectory;
 import vn.vibefix.product.ProductDrafts;
+import vn.vibefix.product.ProductLinks;
 import vn.vibefix.shared.Access;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.Caller;
@@ -101,6 +102,19 @@ class JobController {
 	}
 
 	record JobCreatedView(UUID id) {
+	}
+
+	/**
+	 * CUS-6's link step: the repository's GitHub address, and the version of each of the three statements the
+	 * Customer acknowledged (FR-7).
+	 */
+	record JobRepositoryRequest(@NotBlank @Size(max = 300) String repositoryUrl,
+			@Nullable @Size(max = 20) String publicNoticeVersion, @Nullable @Size(max = 20) String copyPermissionVersion,
+			@Nullable @Size(max = 20) String detectionNoticeVersion) {
+	}
+
+	/** The repository now linked to the Job's Product. */
+	record JobRepositoryView(UUID productId, String repositoryFullName) {
 	}
 
 	/** What "Đăng tin" sends for a Self-mentored Job: the version of notice N-34 the Customer read (FR-85). */
@@ -163,14 +177,17 @@ class JobController {
 
 	private final GitHubGate gitHub;
 
+	private final ProductLinks links;
+
 	private final JobRoleReader roles;
 
 	private final ActiveAccount active;
 
 	JobController(Jobs jobs, JobLifecycle lifecycle, ProductDirectory products, MentorDirectory mentors,
 			Agreements agreements, CurrentCaller callers, Clock clock, GitHubGate gitHub, JobRoleReader roles,
-			ActiveAccount active) {
+			ActiveAccount active, ProductLinks links) {
 		this.gitHub = gitHub;
+		this.links = links;
 		this.active = active;
 		this.roles = roles;
 		this.jobs = jobs;
@@ -214,6 +231,29 @@ class JobController {
 		UUID customer = customerOf(jobId);
 		this.jobs.update(customer, jobId, body.product().details(), body.draft());
 		return view(this.jobs.find(customer, jobId).orElseThrow());
+	}
+
+	/**
+	 * CUS-6's link step (AD-49, R76): a GitHub repository of the Customer's becomes the Source Repository of the
+	 * Draft's Product, with the three statements. The Job's Customer only; anyone else finds nothing. Then GitHub
+	 * must be linked (FR-80), the Job must be a Draft, and the attempt counts against the "Kiểm tra" limit, all
+	 * before anything reads GitHub. The Draft is checked again under its lock. Story 26.5 widens the window.
+	 * @throws ApiException {@code FORBIDDEN GITHUB_NOT_LINKED}; {@code CONFLICT JOB_NOT_DRAFT}; {@code GUARD_FAILED
+	 * NOT_GITHUB}; {@code RATE_LIMITED CHECK_LIMIT}; as {@link ProductLinks#link}
+	 */
+	@PutMapping("/{jobId}/repository")
+	JobRepositoryView linkRepository(@PathVariable UUID jobId, @Valid @RequestBody JobRepositoryRequest body) {
+		UUID customer = customerOf(jobId);
+		this.gitHub.requireGitHubLinked(customer);
+		Job job = this.jobs.find(customer, jobId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+		if (job.state() != JobState.DRAFT) {
+			throw new ApiException(ErrorCode.CONFLICT, JobReason.JOB_NOT_DRAFT);
+		}
+		this.links.countAttempt(customer, body.repositoryUrl());
+		ProductLinks.Linked linked = this.jobs.linkRepository(customer, jobId, new ProductLinks.Link(body.repositoryUrl(),
+				body.publicNoticeVersion(), body.copyPermissionVersion(), body.detectionNoticeVersion()));
+		this.links.linked(linked.productId());
+		return new JobRepositoryView(linked.productId(), linked.repositoryFullName());
 	}
 
 	/**
