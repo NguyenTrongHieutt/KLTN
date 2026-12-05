@@ -210,16 +210,24 @@ class Jobs {
 	}
 
 	/**
-	 * AD-49's link step on the Customer's Draft: the repository becomes the Source Repository of the Draft's Product,
-	 * under the Draft's lock, so the Job cannot leave Draft while GitHub is being read. Story 26.5 widens the window
-	 * to Open, Selecting and Agreement and adds unlinking.
+	 * AD-49's link step on the Customer's Draft: the repository becomes the Source Repository of the Draft's Product.
+	 * {@code product} reads GitHub with no lock held, then records the link in a short transaction that locks the
+	 * Draft first and checks again that it is still a Draft and that {@code recheck} passes, so the Job cannot be
+	 * published halfway through the link. Never called inside a transaction. Story 26.5 widens the window to Open,
+	 * Selecting and Agreement and adds unlinking.
+	 * @param recheck what the caller checks again under the Draft's lock, such as the caller's standing
 	 * @throws ApiException {@code NOT_FOUND} for a Job that is not the Customer's; {@code CONFLICT JOB_NOT_DRAFT}
 	 * once published; as {@link ProductLinks#link}
 	 */
-	@Transactional
-	ProductLinks.Linked linkRepository(UUID customerId, UUID jobId, ProductLinks.Link link) {
-		Job job = lockDraft(customerId, jobId);
-		return this.links.link(customerId, job.productId(), link);
+	ProductLinks.Linked linkRepository(UUID customerId, UUID jobId, ProductLinks.Link link, Runnable recheck) {
+		Job job = find(customerId, jobId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+		if (job.state() != JobState.DRAFT) {
+			throw new ApiException(ErrorCode.CONFLICT, JobReason.JOB_NOT_DRAFT);
+		}
+		return this.links.link(customerId, job.productId(), link, () -> {
+			lockDraft(customerId, jobId);
+			recheck.run();
+		});
 	}
 
 	/**

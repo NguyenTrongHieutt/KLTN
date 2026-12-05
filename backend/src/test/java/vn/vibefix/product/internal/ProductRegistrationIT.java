@@ -54,6 +54,8 @@ import vn.vibefix.github.internal.TestKeys;
 import vn.vibefix.identity.internal.IdentityTestSupport;
 import vn.vibefix.identity.internal.Role;
 import vn.vibefix.product.ProductSources;
+import vn.vibefix.shared.Caller;
+import vn.vibefix.shared.Kind;
 import vn.vibefix.shared.PersonalDataSection;
 import vn.vibefix.support.IntegrationTest;
 
@@ -460,6 +462,19 @@ class ProductRegistrationIT extends IntegrationTest {
 			.andExpect(jsonPath("$.reason").value("PRODUCT_HAS_REPOSITORY"));
 		assertThat(this.jdbc.sql("SELECT repository_github_id FROM product.product WHERE id = :id").param("id", product)
 			.query(Long.class).single()).isEqualTo(4001L);
+		this.mvc.perform(post("/api/v1/jobs/{id}/publish", job).with(lan).with(csrf()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.state").value("OPEN"));
+
+		// AD-19: a Customer locked after their session was read is refused before anything reads GitHub.
+		UUID locked = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
+		UUID lockedJob = draft(as(locked, Role.CUSTOMER));
+		IdentityTestSupport.lock(this.jdbc, locked, "Vi phạm");
+		link(request -> {
+			request.setAttribute(Caller.REQUEST_ATTRIBUTE, Caller.account(locked, Kind.USER));
+			return request;
+		}, lockedJob, "https://github.com/lan-nguyen/shop-gom-2", "2.1").andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.reason").value("ACCOUNT_LOCKED"));
 
 		// Once the Job has left Draft the link step is closed, until Story 26.5 widens its window.
 		UUID second = draft(lan);
@@ -1215,7 +1230,9 @@ class ProductRegistrationIT extends IntegrationTest {
 			.content("""
 					{"product":{"name":"Shop Gốm Bát Tràng","description":"Cửa hàng online bán gốm.","tools":["LOVABLE"],
 					            "demoUrl":"https://shop-gom.lovable.app"},
-					 "title":"Sửa lỗi giỏ hàng","jobTypes":["BUG_FIX"],"skillIds":[]}
+					 "title":"Sửa lỗi giỏ hàng","problem":"Giỏ hàng mất món khi tải lại trang.",
+					 "expected":"Giỏ hàng giữ món sau khi tải lại.","appUsers":"Khách mua gốm trên điện thoại.",
+					 "jobTypes":["BUG_FIX"],"skillIds":[],"budget":"FROM_2M_TO_5M","deadline":"2026-11-15"}
 					"""))
 			.andExpect(status().isCreated())
 			.andReturn()

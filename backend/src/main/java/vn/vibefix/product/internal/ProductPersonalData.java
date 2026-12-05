@@ -155,11 +155,15 @@ class ProductPersonalData implements PersonalDataParticipant, GitHubLinkParticip
 		return List.of();
 	}
 
-	/** Each live Product of the account: its Source Repository is known by the linked GitHub account. */
+	/**
+	 * Each live Product of the account with a linked repository: the Source Repository is known by the linked GitHub
+	 * account. A Product with no repository, as every Draft's is (AD-49), keeps nothing on GitHub.
+	 */
 	@Override
 	public List<GitHubLinkBlocker> githubLinkBlockers(UUID accountId) {
 		return this.jdbc.sql("""
-				SELECT id, name FROM product.product WHERE customer_account_id = :id AND deleted_at IS NULL
+				SELECT id, name FROM product.product
+				WHERE customer_account_id = :id AND deleted_at IS NULL AND repository_github_id IS NOT NULL
 				ORDER BY created_at, id
 				""")
 			.param("id", accountId)

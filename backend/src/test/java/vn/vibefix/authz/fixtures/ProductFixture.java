@@ -110,7 +110,7 @@ public class ProductFixture implements MatrixFixture {
 				VALUES (:id, :product, :owner, 'DRAFT', 'Việc ma trận', ARRAY['ASSESSMENT'], :now, :now)
 				""")
 			.param("id", job)
-			.param("product", JobContent.product(this.jdbc, this.owner, "Sản phẩm của bản nháp ma trận"))
+			.param("product", JobContent.draftProduct(this.jdbc, this.owner, "Sản phẩm của bản nháp ma trận"))
 			.param("owner", this.owner)
 			.param("now", now)
 			.update();

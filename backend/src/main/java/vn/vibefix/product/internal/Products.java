@@ -22,6 +22,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import vn.vibefix.audit.AuditActor;
@@ -42,9 +43,9 @@ import vn.vibefix.shared.RateLimitedException;
 
 /**
  * A Customer's Products (FR-7, AD-49): the Product a Job Draft creates, with no repository, at most 5 a day (AD-34,
- * the brake on posting); registration after every repository check, the Source App, the published workflow, and the
- * three acknowledgments, with no scan (vibefix scans no code, Story 23.1); the list; one Product's detail; and its
- * deletion while no Job pins it (AD-24).
+ * the brake on posting); the link of a repository after every repository check, the Source App, the published
+ * workflow, and the three acknowledgments, with no scan (vibefix scans no code, Story 23.1); the list; one Product's
+ * detail; and its deletion while no Job pins it (AD-24).
  */
 @Component
 class Products implements ProductDrafts {
@@ -53,7 +54,7 @@ class Products implements ProductDrafts {
 
 	/**
 	 * {@code vibefix.product.*}.
-	 * @param noticeVersion the version of N-1, N-1b, and N-2 a registration must acknowledge
+	 * @param noticeVersion the version of N-1, N-1b, and N-2 the link step must acknowledge
 	 * @param perDay Products a Customer may create per Vietnam day, each with its Job Draft (AD-34 seed limit, R80)
 	 */
 	@ConfigurationProperties("vibefix.product")
@@ -242,35 +243,35 @@ class Products implements ProductDrafts {
 	}
 
 	/**
-	 * Links a repository to the Customer's Product that has none (AD-49's link step, which took over the registration's
-	 * checks), after checking the repository again, through the Source App and with the published workflow (the form's
-	 * checks are hints); the draft's Source App binding becomes the Product's. Its status is {@code READY} with the
-	 * blob its file matched, checked now (Story 23.5c). The Product's row is locked first, so two links of one Product
-	 * at once run one after the other; the caller holds its Job's lock already (AD-4: the Job row comes first).
-	 * @throws ApiException {@code NOT_FOUND} for a Product that is not the Customer's; {@code VALIDATION
-	 * NOTICE_REQUIRED}; {@code GUARD_FAILED PRODUCT_HAS_REPOSITORY}; any repository check's {@code GUARD_FAILED}
+	 * The link step's checks that read no GitHub (AD-49): the Product is the Customer's, live and with no repository,
+	 * and every statement is of the current version. Takes no lock; {@link #recordLink} checks the repository again
+	 * under the Product's lock.
+	 * @throws ApiException {@code NOT_FOUND} for a Product that is not the Customer's; {@code GUARD_FAILED
+	 * PRODUCT_HAS_REPOSITORY}; {@code VALIDATION NOTICE_REQUIRED}
 	 */
-	@Transactional
-	ProductLinks.Linked link(UUID customerId, UUID productId, ProductLinks.Link link) {
-		Boolean linked = this.jdbc.sql("""
-				SELECT repository_github_id IS NOT NULL FROM product.product
-				WHERE id = :id AND customer_account_id = :customer AND deleted_at IS NULL FOR UPDATE
-				""")
-			.param("id", productId)
-			.param("customer", customerId)
-			.query(Boolean.class)
-			.optional()
-			.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-		if (linked) {
-			throw new ApiException(ErrorCode.GUARD_FAILED, ProductReason.PRODUCT_HAS_REPOSITORY);
-		}
+	void requireLinkable(UUID customerId, UUID productId, ProductLinks.Link link) {
+		requireUnlinked(customerId, productId, false);
 		String version = this.properties.noticeVersion();
 		if (!version.equals(link.publicNoticeVersion()) || !version.equals(link.copyPermissionVersion())
 				|| !version.equals(link.detectionNoticeVersion())) {
 			throw new ApiException(ErrorCode.VALIDATION, ProductReason.NOTICE_REQUIRED);
 		}
+	}
+
+	/**
+	 * Records a repository that passed every check, through the Source App and with the published workflow, as the
+	 * Source Repository of the Customer's Product (AD-49's link step, which took over the registration's checks), in
+	 * the caller's transaction, after the caller locked the Product's Job (AD-4: the Job row comes first). The Product's
+	 * row is locked and checked again: two links of one Product at once run one after the other. The statements are
+	 * recorded at the current version, which {@link #requireLinkable} checked; the status is {@code READY} with the blob
+	 * the file matched, checked now (Story 23.5c); the draft's Source App binding becomes the Product's.
+	 * @throws ApiException {@code NOT_FOUND}; {@code GUARD_FAILED PRODUCT_HAS_REPOSITORY}; {@code GUARD_FAILED
+	 * REPO_ALREADY_LINKED} when another live Product took the repository meanwhile
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	ProductLinks.Linked recordLink(UUID customerId, UUID productId, Passed passed) {
+		requireUnlinked(customerId, productId, true);
 		Instant now = this.clock.instant();
-		Passed passed = this.checks.check(customerId, link.repositoryUrl(), true);
 		RepositoryMetadata repository = passed.repository();
 		try {
 			this.jdbc.sql("""
@@ -288,7 +289,7 @@ class Products implements ProductDrafts {
 				.param("ownerType", repository.ownerType())
 				.param("branch", repository.defaultBranch())
 				.param("parent", repository.forkParent())
-				.param("version", version)
+				.param("version", this.properties.noticeVersion())
 				.param("now", Timestamp.from(now))
 				.param("blob", passed.workflowBlob())
 				.update();
@@ -300,6 +301,21 @@ class Products implements ProductDrafts {
 		this.auditLog.record(AuditEntry.of(AuditActor.user(customerId), "product.repository_linked",
 				AuditObject.of("product.product", productId)));
 		return new ProductLinks.Linked(productId, repository.fullName());
+	}
+
+	private void requireUnlinked(UUID customerId, UUID productId, boolean lock) {
+		Boolean linked = this.jdbc.sql("""
+				SELECT repository_github_id IS NOT NULL FROM product.product
+				WHERE id = :id AND customer_account_id = :customer AND deleted_at IS NULL
+				""" + (lock ? " FOR UPDATE" : ""))
+			.param("id", productId)
+			.param("customer", customerId)
+			.query(Boolean.class)
+			.optional()
+			.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+		if (linked) {
+			throw new ApiException(ErrorCode.GUARD_FAILED, ProductReason.PRODUCT_HAS_REPOSITORY);
+		}
 	}
 
 	/**

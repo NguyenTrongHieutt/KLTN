@@ -24,12 +24,12 @@ import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 
 /**
- * CUS-3's live checks (FR-7, AD-13, AD-45, Story 23.5), in the order the Customer reads them: a GitHub address;
+ * The link step's live checks (FR-7, AD-13, AD-45, AD-49, Story 23.5), in the order the Customer reads them: a GitHub address;
  * the Source App ({@link SourceAppBindings}: installed and the selection rule, nothing written); found with a
  * Source App token narrowed to the repository; administered by the Customer's linked GitHub account, read with the
  * collaborator-permission endpoint for its numeric ID resolved to the current login, and only then the draft bound;
  * not linked yet; no LFS or
- * submodules; at most 250 MB; and, for the workflow step and the registration, the published
+ * submodules; at most 250 MB; and, for the workflow step and the link itself, the published
  * {@code vibefix.yml} on the default branch. Public and private, user-owned and organization-owned repositories pass.
  * The token is revoked after the checks whatever happened. A GitHub failure, or a Source App not configured, answers
  * {@code GITHUB_UNAVAILABLE}. A refusal from the Source App on carries the repository's name in the details.
@@ -43,7 +43,7 @@ class RepositoryChecks {
 	/**
 	 * Every check passed: the repository as read, and the pair the draft is bound to.
 	 * @param workflowBlob the accepted blob the published {@code vibefix.yml} matched, when the workflow was checked
-	 * (Story 23.5c: the registration records it)
+	 * (Story 23.5c: the link records it)
 	 */
 	record Passed(RepositoryMetadata repository, Bound bound, @Nullable String workflowBlob) {
 	}
@@ -68,7 +68,7 @@ class RepositoryChecks {
 	}
 
 	/**
-	 * CUS-3 step 2's checks, and with {@code workflow} the registration's too.
+	 * The link step's repository checks, and with {@code workflow} the link's own too.
 	 * @return the repository and the bound pair, when every check passes
 	 * @throws ApiException {@code GUARD_FAILED} with the first check that refuses
 	 */

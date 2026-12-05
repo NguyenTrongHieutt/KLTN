@@ -177,17 +177,14 @@ class JobController {
 
 	private final GitHubGate gitHub;
 
-	private final ProductLinks links;
-
 	private final JobRoleReader roles;
 
 	private final ActiveAccount active;
 
 	JobController(Jobs jobs, JobLifecycle lifecycle, ProductDirectory products, MentorDirectory mentors,
 			Agreements agreements, CurrentCaller callers, Clock clock, GitHubGate gitHub, JobRoleReader roles,
-			ActiveAccount active, ProductLinks links) {
+			ActiveAccount active) {
 		this.gitHub = gitHub;
-		this.links = links;
 		this.active = active;
 		this.roles = roles;
 		this.jobs = jobs;
@@ -236,23 +233,19 @@ class JobController {
 	/**
 	 * CUS-6's link step (AD-49, R76): a GitHub repository of the Customer's becomes the Source Repository of the
 	 * Draft's Product, with the three statements. The Job's Customer only; anyone else finds nothing. Then GitHub
-	 * must be linked (FR-80), the Job must be a Draft, and the attempt counts against the "Kiểm tra" limit, all
-	 * before anything reads GitHub. The Draft is checked again under its lock. Story 26.5 widens the window.
-	 * @throws ApiException {@code FORBIDDEN GITHUB_NOT_LINKED}; {@code CONFLICT JOB_NOT_DRAFT}; {@code GUARD_FAILED
-	 * NOT_GITHUB}; {@code RATE_LIMITED CHECK_LIMIT}; as {@link ProductLinks#link}
+	 * must be linked (FR-80) and the Job must be a Draft, before anything is counted or read; the link, its "Kiểm
+	 * tra" limit and its order are {@link ProductLinks#link}'s. Under the Draft's lock the Draft and the GitHub link,
+	 * with the account's standing, are checked again. Story 26.5 widens the window.
+	 * @throws ApiException {@code FORBIDDEN GITHUB_NOT_LINKED}; {@code CONFLICT JOB_NOT_DRAFT}; as
+	 * {@link ProductLinks#link}
 	 */
 	@PutMapping("/{jobId}/repository")
 	JobRepositoryView linkRepository(@PathVariable UUID jobId, @Valid @RequestBody JobRepositoryRequest body) {
 		UUID customer = customerOf(jobId);
 		this.gitHub.requireGitHubLinked(customer);
-		Job job = this.jobs.find(customer, jobId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-		if (job.state() != JobState.DRAFT) {
-			throw new ApiException(ErrorCode.CONFLICT, JobReason.JOB_NOT_DRAFT);
-		}
-		this.links.countAttempt(customer, body.repositoryUrl());
 		ProductLinks.Linked linked = this.jobs.linkRepository(customer, jobId, new ProductLinks.Link(body.repositoryUrl(),
-				body.publicNoticeVersion(), body.copyPermissionVersion(), body.detectionNoticeVersion()));
-		this.links.linked(linked.productId());
+				body.publicNoticeVersion(), body.copyPermissionVersion(), body.detectionNoticeVersion()),
+				() -> this.gitHub.requireGitHubLinked(customer));
 		return new JobRepositoryView(linked.productId(), linked.repositoryFullName());
 	}
 

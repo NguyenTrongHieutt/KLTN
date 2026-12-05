@@ -37,15 +37,15 @@ import vn.vibefix.shared.ErrorCode;
 import vn.vibefix.shared.Gate;
 
 /**
- * CUS-2 to CUS-4 (FR-7, AD-13, AD-45): a user's own Products, the registration wizard's Source App install link,
- * its live repository check, the published workflow file and its check, the submission, and one Product's detail,
- * which only its Customer and Administrators read (AD-20); vibefix scans no code (Story 23.1), so none of them shows
- * a scan. No account role gates them (Story 20.3): the install link, the checks and the registration need GitHub
- * linked ({@code FORBIDDEN GITHUB_NOT_LINKED}, FR-80), the published workflow any signed-in caller, every other
- * endpoint an unlocked user, and every query is scoped to the caller's own Products, so any other caller finds
- * nothing. Each Product carries its recorded Source App and workflow status, which CUS-4's "Kiểm tra lại" reads again
- * (Story 23.5c); every "Kiểm tra" that reads GitHub, a registration attempt included, counts against the
- * {@link CheckWindow} limit.
+ * CUS-2 and CUS-4 (FR-7, AD-13, AD-45, AD-49): a user's own Products; the link step's Source App install link, live
+ * repository check, published workflow file and workflow check (the link itself is {@code job}'s
+ * {@code PUT /api/v1/jobs/{jobId}/repository}); and one Product's detail, which only its Customer and Administrators
+ * read (AD-20). vibefix scans no code (Story 23.1), so none of them shows a scan. No account role gates them (Story
+ * 20.3): the install link and the checks need GitHub linked ({@code FORBIDDEN GITHUB_NOT_LINKED}, FR-80), the
+ * published workflow any signed-in caller, every other endpoint an unlocked user, and every query is scoped to the
+ * caller's own Products, so any other caller finds nothing. Each linked Product carries its recorded Source App and
+ * workflow status, which CUS-4's "Kiểm tra lại" reads again (Story 23.5c); every "Kiểm tra" that reads GitHub, a
+ * link attempt included, counts against the {@link CheckWindow} limit.
  */
 @RestController
 @RequestMapping("/api/v1/products")
