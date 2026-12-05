@@ -478,7 +478,7 @@ class ProductRegistrationIT extends IntegrationTest {
 
 		// Once the Job has left Draft the link step is closed, until Story 26.5 widens its window.
 		UUID second = draft(lan);
-		this.jdbc.sql("UPDATE job.job SET state = 'OPEN' WHERE id = :id").param("id", second).update();
+		this.mvc.perform(post("/api/v1/jobs/{id}/publish", second).with(lan).with(csrf())).andExpect(status().isOk());
 		link(lan, second, "https://github.com/lan-nguyen/shop-gom-2", "2.1").andExpect(status().isConflict())
 			.andExpect(jsonPath("$.reason").value("JOB_NOT_DRAFT"));
 		assertThat(linkedProducts()).isOne();

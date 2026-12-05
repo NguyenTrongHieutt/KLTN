@@ -5432,6 +5432,43 @@
         "tags" : [ "recommendation-controller" ]
       }
     },
+    "/api/v1/jobs/{jobId}/repository" : {
+      "put" : {
+        "operationId" : "linkRepository",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "jobId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/JobRepositoryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobRepositoryView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "job-controller" ]
+      }
+    },
     "/api/v1/jobs/{jobId}/role" : {
       "get" : {
         "operationId" : "role",
@@ -7138,32 +7175,6 @@
               }
             },
             "description" : "OK"
-          }
-        },
-        "tags" : [ "product-controller" ]
-      },
-      "post" : {
-        "operationId" : "register",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/ProductRegistrationRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "201" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ProductCreatedView"
-                }
-              }
-            },
-            "description" : "Created"
           }
         },
         "tags" : [ "product-controller" ]
@@ -14513,6 +14524,45 @@
           }
         }
       },
+      "JobRepositoryRequest" : {
+        "type" : "object",
+        "properties" : {
+          "copyPermissionVersion" : {
+            "type" : "string",
+            "maxLength" : 20,
+            "minLength" : 0
+          },
+          "detectionNoticeVersion" : {
+            "type" : "string",
+            "maxLength" : 20,
+            "minLength" : 0
+          },
+          "publicNoticeVersion" : {
+            "type" : "string",
+            "maxLength" : 20,
+            "minLength" : 0
+          },
+          "repositoryUrl" : {
+            "type" : "string",
+            "maxLength" : 300,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "repositoryUrl" ]
+      },
+      "JobRepositoryView" : {
+        "type" : "object",
+        "properties" : {
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "repositoryFullName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "productId", "repositoryFullName" ]
+      },
       "JobRoleView" : {
         "type" : "object",
         "properties" : {
@@ -16232,61 +16282,6 @@
           }
         },
         "required" : [ "code" ]
-      },
-      "ProductCreatedView" : {
-        "type" : "object",
-        "properties" : {
-          "id" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        },
-        "required" : [ "id" ]
-      },
-      "ProductRegistrationRequest" : {
-        "type" : "object",
-        "properties" : {
-          "copyPermissionVersion" : {
-            "type" : "string"
-          },
-          "demoUrl" : {
-            "type" : "string",
-            "maxLength" : 300,
-            "minLength" : 0,
-            "pattern" : "^https://\\S+$"
-          },
-          "description" : {
-            "type" : "string",
-            "maxLength" : 1000,
-            "minLength" : 0
-          },
-          "detectionNoticeVersion" : {
-            "type" : "string"
-          },
-          "name" : {
-            "type" : "string",
-            "maxLength" : 80,
-            "minLength" : 0
-          },
-          "publicNoticeVersion" : {
-            "type" : "string"
-          },
-          "repositoryUrl" : {
-            "type" : "string",
-            "maxLength" : 300,
-            "minLength" : 0
-          },
-          "tools" : {
-            "type" : "array",
-            "items" : {
-              "type" : "string",
-              "enum" : [ "LOVABLE", "BOLT", "REPLIT", "V0", "BASE44", "CURSOR", "CLAUDE_CODE", "CODEX", "OTHER" ]
-            },
-            "minItems" : 1,
-            "uniqueItems" : true
-          }
-        },
-        "required" : [ "description", "name", "repositoryUrl", "tools" ]
       },
       "ProductView" : {
         "type" : "object",
