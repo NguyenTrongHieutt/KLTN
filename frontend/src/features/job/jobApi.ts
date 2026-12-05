@@ -6,6 +6,9 @@ export type Job = components['schemas']['JobView']
 export type JobSummary = components['schemas']['JobSummaryView']
 export type JobDraft = components['schemas']['JobDraftRequest']
 export type JobType = JobDraft['jobTypes'][number]
+/** The Product a Draft creates with it (the first step of CUS-6). */
+export type JobProduct = JobDraft['product']
+export type WantedObject = NonNullable<JobDraft['wantedObjects']>[number]
 export type Budget = NonNullable<JobDraft['budget']>
 export type JobState = Job['state']
 export type SuggestedSkill = components['schemas']['SuggestedSkillView']
@@ -24,6 +27,9 @@ export const JOB_TYPES: JobType[] = [
   'DOCUMENTATION',
 ]
 
+/** What a Customer may say they want to receive, in the form's order (FR-9): a hint for the Agreement, binding nobody. */
+export const WANTED_OBJECTS: WantedObject[] = ['CODE', 'FILE', 'LINK']
+
 export const BUDGETS: Budget[] = ['UNDER_2M', 'FROM_2M_TO_5M', 'FROM_5M_TO_10M', 'OVER_10M']
 
 /** CUS-7: the Customer's Jobs. */
@@ -41,7 +47,7 @@ export function useJob(jobId: string | undefined) {
   })
 }
 
-/** CUS-6's Skills suggested from the repository's languages and the Product's AI tools. */
+/** CUS-6's Skills suggested from the AI tools of a saved Draft's Product (and its repository's languages, when linked). */
 export function useSkillSuggestions(productId: string | undefined) {
   return useQuery({
     queryKey: ['product', 'skill-suggestions', productId],

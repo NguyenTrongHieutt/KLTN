@@ -7,25 +7,25 @@ import { Skeleton } from '@/components/Skeleton'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useJobs } from '@/features/job/jobApi'
-import { JobSummaryList } from '@/features/job/JobSummaryList'
+import { JobStateBadge } from '@/features/job/JobStateBadge'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatDate } from '@/lib/dates'
 import { isNotFound } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
-import { useProduct, type Product } from './productApi'
+import { isLinked, useProduct, type Product } from './productApi'
 import { DeleteProduct } from './DeleteProduct'
-import { ENDED_JOB_STATES } from './productJobs'
 import { domainOf } from './productText'
 import { SourceSetupCard } from './SourceSetupCard'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
 
 /**
- * CUS-4 (`/san-pham/{productId}`, FR-7): the Product, its Source Repository, its Jobs, and its information, with
- * "Đăng công việc" (CUS-6) open at once. vibefix does not scan code (FR-8, rewritten 2026-11-12), so
- * CUS-4 shows no scan result and no re-scan; the compact Workflow setup card shows the Source App and workflow status
- * with "Kiểm tra lại" (Story 23.5c). "Xóa sản phẩm" deletes it after a destructive Confirmation dialog.
+ * CUS-4 (`/san-pham/{productId}`, FR-7; rewritten 2026-12-02): the Product, its one Job with the Job's state, and its
+ * information. The Product is created with its Job on CUS-6, so there is no "Đăng công việc" here. Its repository, and the
+ * compact Workflow setup card with the Source App and workflow status and "Kiểm tra lại" (Story 23.5c), show only when
+ * a repository is linked. vibefix does not scan code (FR-8, rewritten 2026-11-12), so CUS-4 shows no scan result and no
+ * re-scan. "Xóa sản phẩm" deletes it after a destructive Confirmation dialog.
  */
 export function ProductPage() {
   const { productId } = useParams()
@@ -43,32 +43,28 @@ export function ProductPage() {
   )
 }
 
-/** The Product's Jobs, running ones first, each linking to its Job (or a Draft to its form). */
-function ProductJobs({ product }: { product: Product }) {
+/** The Product's Job (a Product has one): its title as a link to the Job, and its state. */
+function ProductJob({ product }: { product: Product }) {
   const jobs = useJobs()
-  const mine = (jobs.data ?? []).filter((job) => job.productId === product.id)
-  const ordered = [
-    ...mine.filter((job) => !ENDED_JOB_STATES.includes(job.state)),
-    ...mine.filter((job) => ENDED_JOB_STATES.includes(job.state)),
-  ]
+  const job = (jobs.data ?? []).find((candidate) => candidate.productId === product.id)
   return (
     <section aria-labelledby="product-jobs-heading" className="flex flex-col gap-3">
       <h2 id="product-jobs-heading" className="text-h2">
-        {t('screen.product.detail.jobsHeading')}
-        {jobs.data && (
-          <span className="ms-2 font-normal text-muted-foreground">{t('screen.job.groupCount', { n: mine.length })}</span>
-        )}
+        {t('screen.product.detail.jobHeading')}
       </h2>
       <RegionState query={jobs} skeleton={<Skeleton className="h-20 w-full rounded-lg" />}>
-        {ordered.length > 0 ? (
-          <JobSummaryList jobs={ordered} showProduct={false} label={t('screen.product.detail.jobsLabel')} />
+        {job ? (
+          <Card className="flex flex-wrap items-center justify-between gap-3">
+            <Link
+              to={`/cong-viec/${job.id}`}
+              className="min-w-0 text-label font-semibold break-words text-primary underline-offset-4 hover:underline"
+            >
+              {job.title}
+            </Link>
+            <JobStateBadge state={job.state} />
+          </Card>
         ) : (
-          <EmptyState
-            compact
-            icon={BriefcaseBusiness}
-            title={t('screen.product.detail.jobsEmpty')}
-            description={t('screen.product.detail.jobsEmptyHint')}
-          />
+          <EmptyState compact icon={BriefcaseBusiness} title={t('screen.product.detail.jobsEmpty')} />
         )}
       </RegionState>
     </section>
@@ -88,29 +84,28 @@ function ProductDetail({ product }: { product: Product }) {
         <div className="flex min-w-0 flex-col gap-1">
           <PageHeading className="break-words">{product.name}</PageHeading>
         </div>
-        <div className="flex flex-wrap items-start gap-3">
-          <a
-            href={product.repositoryUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={cn(buttonVariants({ variant: 'secondary' }), 'gap-1.5')}
-          >
-            <ExternalLink aria-hidden="true" className="size-4" />
-            {t('screen.product.detail.openSource')}
-            <span className="text-caption text-muted-foreground">{t('screen.product.domain', { domain: 'github.com' })}</span>
-            <span className="sr-only">{t('screen.product.newTab')}</span>
-          </a>
-          <Link to={`/san-pham/${product.id}/cong-viec-moi`} className={buttonVariants()}>
-            {t('screen.product.detail.postJob')}
-          </Link>
-        </div>
+        {isLinked(product) && (
+          <div className="flex flex-wrap items-start gap-3">
+            <a
+              href={product.repositoryUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn(buttonVariants({ variant: 'secondary' }), 'gap-1.5')}
+            >
+              <ExternalLink aria-hidden="true" className="size-4" />
+              {t('screen.product.detail.openSource')}
+              <span className="text-caption text-muted-foreground">{t('screen.product.domain', { domain: 'github.com' })}</span>
+              <span className="sr-only">{t('screen.product.newTab')}</span>
+            </a>
+          </div>
+        )}
       </div>
       <p className="text-body-sm break-words">{product.description}</p>
-      {/* From 1024 px: the setup and the Jobs in the main column, the information and the deletion beside them. */}
+      {/* From 1024 px: the Job and the setup in the main column, the information and the deletion beside them. */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-6">
-          <SourceSetupCard product={product} />
-          <ProductJobs product={product} />
+          <ProductJob product={product} />
+          {isLinked(product) && <SourceSetupCard product={product} />}
         </div>
         <div className="flex min-w-0 flex-col gap-6 lg:self-start">
           <Card as="section" aria-labelledby="product-info-heading" className="flex flex-col gap-2">
@@ -137,7 +132,7 @@ function ProductDetail({ product }: { product: Product }) {
                   <dd className="break-all">{product.forkParent}</dd>
                 </>
               )}
-              <dt className="text-muted-foreground">{t('screen.product.detail.registered')}</dt>
+              <dt className="text-muted-foreground">{t('screen.product.detail.created')}</dt>
               <dd>{formatDate(product.createdAt)}</dd>
             </dl>
           </Card>

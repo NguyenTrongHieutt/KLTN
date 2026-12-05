@@ -5,7 +5,7 @@ import { Skeleton } from '@/components/Skeleton'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n/t'
 import { formatCalendarDate, formatDayMonthTime } from '@/lib/dates'
-import { useSourceCheck, useWorkflowFile, type Product, type SourceCheck } from './productApi'
+import { useSourceCheck, useWorkflowFile, type LinkedProduct, type SourceCheck } from './productApi'
 import { checkProblem, workflowActionsUrl } from './productText'
 import { GitHubAction, OutLink, SourceStatusBadge, WorkflowFileActions } from './WorkflowSetup'
 import { Card } from '@/components/ui/card'
@@ -16,10 +16,10 @@ import { Card } from '@/components/ui/card'
  * App's install page for a missing Source App, the installation's settings for a wrong selection, "Thêm file workflow
  * ↗" for a missing file, and the copy with "Sửa file workflow ↗" for a file already there. A version nearing its end
  * date shows its alert (R12), and the optional scan on the repository's Actions tab sits below. A Product no check has
- * read yet says so instead of claiming it is ready. The page refetches on window focus after a GitHub round trip and on
+ * read yet says so instead of claiming it is ready. It shows only for a Product with a linked repository. The page refetches on window focus after a GitHub round trip and on
  * "Kiểm tra lại"; nothing polls.
  */
-export function SourceSetupCard({ product }: { product: Product }) {
+export function SourceSetupCard({ product }: { product: LinkedProduct }) {
   const check = useSourceCheck(product.id)
   const [last, setLast] = useState<SourceCheck>()
   const [refusal, setRefusal] = useState<string>()
@@ -75,7 +75,7 @@ export function SourceSetupCard({ product }: { product: Product }) {
 }
 
 /** What the recorded status means, in its EXPERIENCE.md copy, with the way to fix it on GitHub. */
-function StatusDetail({ product, fresh }: { product: Product; fresh?: SourceCheck }) {
+function StatusDetail({ product, fresh }: { product: LinkedProduct; fresh?: SourceCheck }) {
   const repo = product.repositoryFullName
   switch (product.sourceStatus) {
     case 'READY':
@@ -144,7 +144,7 @@ function StatusDetail({ product, fresh }: { product: Product; fresh?: SourceChec
 }
 
 /** The published file onto GitHub: the new-file page for a missing file, the copy and the edit page for one there. */
-function WorkflowActions({ product, existing }: { product: Product; existing: boolean }) {
+function WorkflowActions({ product, existing }: { product: LinkedProduct; existing: boolean }) {
   const file = useWorkflowFile()
   return (
     <RegionState query={file} skeleton={<Skeleton className="h-24 w-full" />}>

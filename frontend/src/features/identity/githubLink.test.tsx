@@ -47,7 +47,7 @@ describe('ACC-2, the GitHub row (FR-80, UX-DR91)', () => {
     const row = await screen.findByRole('region', { name: 'GitHub' })
     expect(within(row).getByText('Bắt buộc')).toBeInTheDocument()
     expect(within(row).getByText('Chưa liên kết')).toBeInTheDocument()
-    expect(within(row).getByText('Bắt buộc để đăng sản phẩm, chào giá hoặc xin vào nhóm.')).toBeInTheDocument()
+    expect(within(row).getByText('Bắt buộc để chào giá, xin vào nhóm, hoặc liên kết repo GitHub với công việc của bạn.')).toBeInTheDocument()
     await user.click(within(row).getByRole('button', { name: /Liên kết GitHub/ }))
 
     const notice = await screen.findByRole('dialog', { name: 'Trước khi liên kết GitHub' })
@@ -181,80 +181,5 @@ describe('ACC-2, the GitHub row (FR-80, UX-DR91)', () => {
     renderAt('/dang-nhap-lai')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Không tìm thấy nội dung này.' })).toBeInTheDocument()
-  })
-})
-
-describe('The GitHub gate on CUS-3 step 2 (UX-DR95)', () => {
-  it('replaces the form until GitHub is linked, keeps the input, and links for the Product', { timeout: 20_000 }, async () => {
-    const user = userEvent.setup()
-    let started: Record<string, unknown> | undefined
-    fakeBackend(signedInUser, {
-      'GET /api/v1/identity/github': () => json(gitHubLink(signedInWithGoogle)),
-      'POST /api/v1/identity/github/link': async (request) => {
-        started = await request.json()
-        return json({ authorizationUrl: AUTHORIZATION })
-      },
-    })
-    renderAt('/san-pham/moi')
-
-    await user.click(await screen.findByRole('button', { name: 'Lovable' }))
-    await user.click(screen.getByRole('button', { name: 'Tiếp tục' }))
-
-    expect(await screen.findByText('Bước 2/5')).toBeInTheDocument()
-    expect(await screen.findByRole('heading', { name: 'Liên kết GitHub để đăng ký sản phẩm' })).toBeInTheDocument()
-    expect(screen.queryByLabelText('Đường dẫn repo trên GitHub')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Liên kết GitHub ↗/ }))
-    const notice = await screen.findByRole('dialog', { name: 'Trước khi liên kết GitHub' })
-    await user.click(within(notice).getByRole('button', { name: /Liên kết GitHub ↗/ }))
-
-    await waitFor(() => expect(redirectTo).toHaveBeenCalledWith(AUTHORIZATION))
-    expect(started).toEqual({ noticeVersion: '1.1', returnTo: '/san-pham/moi' })
-    expect(JSON.parse(window.sessionStorage.getItem('vibefix.product.registration') ?? '{}')).toMatchObject({
-      step: 2,
-      tools: ['LOVABLE'],
-    })
-  })
-
-  it('takes over again once the repository check answers 403 FORBIDDEN GITHUB_NOT_LINKED', { timeout: 20_000 }, async () => {
-    const user = userEvent.setup()
-    let refused = false
-    fakeBackend(signedInUser, {
-      'GET /api/v1/identity/github': () => json(refused ? gitHubLink(signedInWithGoogle) : gitHubLink(signedInUser)),
-      'POST /api/v1/products/repository-check': () => {
-        refused = true
-        return json({ status: 403, code: 'FORBIDDEN', reason: 'GITHUB_NOT_LINKED' }, 403)
-      },
-    })
-    renderAt('/san-pham/moi')
-
-    await user.click(await screen.findByRole('button', { name: 'Lovable' }))
-    await user.click(screen.getByRole('button', { name: 'Tiếp tục' }))
-    await user.type(await screen.findByLabelText('Đường dẫn repo trên GitHub'), 'https://github.com/lan-nguyen/shop-gom')
-    await user.click(screen.getByRole('button', { name: 'Kiểm tra' }))
-
-    expect(await screen.findByRole('heading', { name: 'Liên kết GitHub để đăng ký sản phẩm' })).toBeInTheDocument()
-    expect(screen.queryByLabelText('Đường dẫn repo trên GitHub')).not.toBeInTheDocument()
-    expect(screen.getByText('Bước 2/5')).toBeInTheDocument()
-  })
-
-  it('lets a linked account through at once and comes back to step 2 with the input (R31)', { timeout: 15_000 }, async () => {
-    window.sessionStorage.setItem(
-      'vibefix.product.registration',
-      JSON.stringify({
-        step: 2,
-        tools: ['LOVABLE'],
-        url: 'https://github.com/lan-nguyen/shop-gom',
-        values: { name: '', description: '', demoUrl: '' },
-      }),
-    )
-    fakeBackend(signedInUser, {
-      'GET /api/v1/identity/github': () => json(gitHubLink(signedInUser)),
-    })
-    renderAt('/san-pham/moi')
-
-    expect(await screen.findByLabelText('Đường dẫn repo trên GitHub')).toHaveValue('https://github.com/lan-nguyen/shop-gom')
-    expect(screen.getByText('Bước 2/5')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: /Liên kết GitHub để/ })).not.toBeInTheDocument()
-    expect(window.sessionStorage.getItem('vibefix.product.registration')).toBeNull()
   })
 })

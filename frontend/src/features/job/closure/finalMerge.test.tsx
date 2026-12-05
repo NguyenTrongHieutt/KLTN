@@ -188,7 +188,7 @@ describe('The Final Merge on the Customer’s own Actions (FR-37, UX-DR116, Stor
     expect(screen.getByText('package.json')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Đăng công việc ghép mã' })).toHaveAttribute(
       'href',
-      '/san-pham/pr1/cong-viec-moi?ghep-ma=j1',
+      '/cong-viec/moi?tu-san-pham=pr1&ghep-ma=j1',
     )
     expect(screen.queryByRole('link', { name: /ZIP/ })).toBeNull()
   })
@@ -363,7 +363,7 @@ describe('A Final Merge that could not run (FR-38, D10, Story 23.10c)', () => {
     )
     expect(screen.getByRole('link', { name: 'Đăng công việc ghép mã' })).toHaveAttribute(
       'href',
-      '/san-pham/pr1/cong-viec-moi?ghep-ma=j1',
+      '/cong-viec/moi?tu-san-pham=pr1&ghep-ma=j1',
     )
     expect(screen.queryByRole('link', { name: /ZIP/ })).toBeNull()
   })

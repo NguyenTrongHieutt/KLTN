@@ -2468,6 +2468,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/{jobId}/repository": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["linkRepository"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{jobId}/role": {
         parameters: {
             query?: never;
@@ -3293,7 +3309,7 @@ export interface paths {
         };
         get: operations["products"];
         put?: never;
-        post: operations["register"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5977,11 +5993,11 @@ export interface components {
             expected?: string;
             jobTypes: ("ASSESSMENT" | "BUG_FIX" | "NEW_FEATURE" | "MODIFICATION" | "IMPROVEMENT" | "SECURITY_TESTING" | "DEPLOYMENT_OPERATIONS" | "DOCUMENTATION")[];
             problem?: string;
-            /** Format: uuid */
-            productId?: string;
+            product: components["schemas"]["JobProductRequest"];
             selfMentored?: boolean;
             skillIds: string[];
             title: string;
+            wantedObjects?: ("CODE" | "FILE" | "LINK")[];
         };
         JobFundingView: {
             configured: boolean;
@@ -6060,6 +6076,13 @@ export interface components {
             selfMentored: boolean;
             skills: components["schemas"]["JobPostSkillView"][];
             title: string;
+            wantedObjects: ("CODE" | "FILE" | "LINK")[];
+        };
+        JobProductRequest: {
+            demoUrl?: string;
+            description: string;
+            name: string;
+            tools: ("LOVABLE" | "BOLT" | "REPLIT" | "V0" | "BASE44" | "CURSOR" | "CLAUDE_CODE" | "CODEX" | "OTHER")[];
         };
         JobProgressView: {
             assessment: boolean;
@@ -6075,6 +6098,17 @@ export interface components {
         };
         JobPublishRequest: {
             selfMentoredNoticeVersion?: string;
+        };
+        JobRepositoryRequest: {
+            copyPermissionVersion?: string;
+            detectionNoticeVersion?: string;
+            publicNoticeVersion?: string;
+            repositoryUrl: string;
+        };
+        JobRepositoryView: {
+            /** Format: uuid */
+            productId: string;
+            repositoryFullName: string;
         };
         JobRoleView: {
             /** @enum {string} */
@@ -6159,6 +6193,7 @@ export interface components {
             updatedAt: string;
             /** Format: int64 */
             version: number;
+            wantedObjects: ("CODE" | "FILE" | "LINK")[];
         };
         LeaveRequest: {
             reason?: string;
@@ -6720,24 +6755,10 @@ export interface components {
             /** Format: uuid */
             milestoneId?: string;
         };
-        ProductCreatedView: {
-            /** Format: uuid */
-            id: string;
-        };
-        ProductRegistrationRequest: {
-            copyPermissionVersion?: string;
-            demoUrl?: string;
-            description: string;
-            detectionNoticeVersion?: string;
-            name: string;
-            publicNoticeVersion?: string;
-            repositoryUrl: string;
-            tools: ("LOVABLE" | "BOLT" | "REPLIT" | "V0" | "BASE44" | "CURSOR" | "CLAUDE_CODE" | "CODEX" | "OTHER")[];
-        };
         ProductView: {
             /** Format: date-time */
             createdAt: string;
-            defaultBranch: string;
+            defaultBranch?: string;
             demoUrl?: string;
             description: string;
             forkParent?: string;
@@ -6747,14 +6768,14 @@ export interface components {
             /** Format: int32 */
             jobs: number;
             name: string;
-            repositoryFullName: string;
-            repositoryOwnerType: string;
-            repositoryUrl: string;
+            repositoryFullName?: string;
+            repositoryOwnerType?: string;
+            repositoryUrl?: string;
             sourceApp?: components["schemas"]["SourceAppView"];
             /** Format: date-time */
             sourceCheckedAt?: string;
             /** @enum {string} */
-            sourceStatus: "READY" | "SOURCE_APP_MISSING" | "SOURCE_APP_WRONG_REPOSITORY" | "WORKFLOW_MISSING" | "WORKFLOW_MISMATCH";
+            sourceStatus?: "READY" | "SOURCE_APP_MISSING" | "SOURCE_APP_WRONG_REPOSITORY" | "WORKFLOW_MISSING" | "WORKFLOW_MISMATCH";
             tools: ("LOVABLE" | "BOLT" | "REPLIT" | "V0" | "BASE44" | "CURSOR" | "CLAUDE_CODE" | "CODEX" | "OTHER")[];
             /** Format: date */
             workflowEndsOn?: string;
@@ -11966,6 +11987,32 @@ export interface operations {
             };
         };
     };
+    linkRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobRepositoryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRepositoryView"];
+                };
+            };
+        };
+    };
     role: {
         parameters: {
             query?: never;
@@ -13244,30 +13291,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductView"][];
-                };
-            };
-        };
-    };
-    register: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProductRegistrationRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProductCreatedView"];
                 };
             };
         };

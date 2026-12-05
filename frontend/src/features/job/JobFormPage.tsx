@@ -13,16 +13,21 @@ import { useToasts } from '@/components/toasts'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useSession } from '@/features/identity/useSession'
-import { useProduct, type Product } from '@/features/product/productApi'
+import { useProduct, type Product, type Tool } from '@/features/product/productApi'
+import { TOOLS } from '@/features/product/productText'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { t, type MessageKey } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
+import { serverFieldErrors } from '@/lib/formErrors'
 import { formatSize } from '@/lib/fileSize'
 import { isNotFound, problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
+import { MERGE_CODE_PARAM } from './closure/finalMergeApi'
+import { FOLLOW_UP_PARAM } from './newJobRoute'
 import {
   BUDGETS,
   JOB_TYPES,
+  WANTED_OBJECTS,
   useAddScreenshot,
   useJob,
   usePublishJob,
@@ -33,10 +38,11 @@ import {
   type Job,
   type JobDraft,
   type JobType,
+  type WantedObject,
 } from './jobApi'
 import { Page } from '@/components/ui/page'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
-import { Card } from '@/components/ui/card'
+import { Card, CardHeader } from '@/components/ui/card'
 
 /** The version of notice N-34 this form shows; the server checks it and the Job keeps it (FR-85). */
 const SELF_MENTORED_NOTICE_VERSION = t('screen.job.form.selfMentored.noticeVersion')
@@ -60,8 +66,54 @@ function missingText(fields: string[]): string {
   return t('screen.job.form.publishMissing', { fields: labels.join(', ') })
 }
 
+/** The Product step's values, before they are sent (`JobProductRequest`). */
+interface ProductValues {
+  name: string
+  description: string
+  tools: Tool[]
+  demoUrl: string
+}
+
+type ProductField = keyof ProductValues
+
+type ProductErrors = Partial<Record<ProductField, string>>
+
+/** The Product step's fields in the order they sit in the form, which is the order an error takes focus. */
+const PRODUCT_FIELDS: ProductField[] = ['name', 'description', 'tools', 'demoUrl']
+
+/** The demo address the server accepts (`JobProductRequest.demoUrl`): `https://` and no space. */
+const DEMO_PATTERN = /^https:\/\/\S+$/
+
+/** What is wrong in the Product step, field by field: a name, a description, one AI tool at least, a valid demo address. */
+function productErrors(product: ProductValues): ProductErrors {
+  const errors: ProductErrors = {}
+  if (product.name.trim() === '') {
+    errors.name = t('form.required')
+  }
+  if (product.description.trim() === '') {
+    errors.description = t('form.required')
+  }
+  if (product.tools.length === 0) {
+    errors.tools = t('screen.job.form.product.toolsRequired')
+  }
+  const demo = product.demoUrl.trim()
+  if (demo !== '' && !DEMO_PATTERN.test(demo)) {
+    errors.demoUrl = t('screen.job.form.product.demoFormat')
+  }
+  return errors
+}
+
+/** What a failed save says: the Draft limit by its own sentence (`429 RATE_LIMITED` / `PRODUCT_LIMIT`), else the usual one. */
+function saveProblem(error: unknown): string {
+  if (error instanceof ApiError && error.problem.reason === 'PRODUCT_LIMIT') {
+    return t('reason.job.PRODUCT_LIMIT')
+  }
+  return problemMessage(error, { module: 'job' }).text
+}
+
 /** The values CUS-6 edits, before they are sent. */
 interface FormValues {
+  product: ProductValues
   title: string
   problem: string
   expected: string
@@ -71,21 +123,25 @@ interface FormValues {
   skillIds: string[]
   budget: Budget | ''
   deadline: string
+  /** "Bạn muốn nhận gì?": a hint for the Agreement; an Assessment sends its own fixed answer instead. */
+  wantedObjects: WantedObject[]
   /** "Tôi tự hướng dẫn" (FR-85): a Self-mentored Job, which a Draft may choose and drop freely. */
   selfMentored: boolean
 }
 
 /**
- * CUS-6 (`/san-pham/{productId}/cong-viec-moi`, `/cong-viec/{jobId}/sua`, FR-9, UX-DR66): the guided
- * questions with their examples, the Job Types or "Chưa rõ — đánh giá trước", the Skills suggested
- * from the repository and the AI tools, the budget range, the deadline, and screenshots. Every Job Type
- * can be chosen (no scan gates it, 2026-11-12). "Lưu nháp" keeps a Draft; "Đăng tin" saves it, shows
- * N-3, and publishes it as a Job Post (J1), landing on JOB-1. While the platform offers Self-mentored Jobs, the form
- * asks "Ai hướng dẫn công việc này?" (UX-DR120): choosing "Tôi tự hướng dẫn" shows N-34 with its checkbox, and "Đăng
- * tin" then puts the Job in Agreement (J11) with the Customer as its Mentor (FR-85).
+ * CUS-6 (`/cong-viec/moi`, `/cong-viec/{jobId}/sua`, FR-9, UX-DR66; changed 2026-12-02): the Draft and its one Product are
+ * saved together, with no GitHub repository and no GitHub account. The form asks "Sản phẩm của bạn" first (name,
+ * description, AI tools, optional demo address), then the guided questions with their examples, the Job Types or
+ * "Chưa rõ — đánh giá trước", the Skills, the budget range, the deadline, screenshots, and "Bạn muốn nhận gì?" (a hint
+ * for the Agreement). Every Job Type can be chosen (no scan gates it, 2026-11-12). "Lưu nháp" keeps a Draft; "Đăng
+ * tin" saves it, shows N-3, and publishes it as a Job Post (J1), landing on JOB-1; publishing a normal Job asks for no
+ * GitHub account. While the platform offers Self-mentored Jobs, the form asks "Ai hướng dẫn công việc này?"
+ * (UX-DR120): choosing "Tôi tự hướng dẫn" shows N-34 with its checkbox, and "Đăng tin" then puts the Job in
+ * Agreement (J11) with the Customer as its Mentor (FR-85). The optional repository link step is a later story.
  */
 export function JobFormPage() {
-  const { productId, jobId } = useParams()
+  const { jobId } = useParams()
   const job = useJob(jobId)
   usePageTitle(t(jobId ? 'screen.job.form.editTitle' : 'screen.job.form.newTitle'))
   if (job.isError && isNotFound(job.error)) {
@@ -95,60 +151,87 @@ export function JobFormPage() {
     <Page width="reading">
       {jobId ? (
         <RegionState query={job} skeleton={<Skeleton className="h-96 w-full" />}>
-          {job.data && <ProductStep productId={job.data.productId} job={job.data} />}
+          {job.data && <EditForm job={job.data} />}
         </RegionState>
       ) : (
-        productId && <ProductStep productId={productId} />
+        <NewForm />
       )}
     </Page>
   )
 }
 
-function ProductStep({ productId, job }: { productId: string; job?: Job }) {
-  const product = useProduct(productId)
-  const suggestions = useSkillSuggestions(job ? undefined : productId)
-  // FR-38: "Đăng công việc ghép mã" from a failed Final Merge asks a Mentor to merge that code.
-  const [params] = useSearchParams()
-  const mergeCode = !job && params.has('ghep-ma')
+/** A saved Draft: the Product step is filled from its Product, and a Draft with no Skill yet starts with the suggested ones. */
+function EditForm({ job }: { job: Job }) {
+  const product = useProduct(job.productId)
+  const noSkills = job.skills.length === 0
+  const suggestions = useSkillSuggestions(noSkills ? job.productId : undefined)
   if (product.isError && isNotFound(product.error)) {
     return <NotFoundScreen />
   }
-  const ready = product.data && (job || !suggestions.isPending)
+  const ready = product.data && (!noSkills || !suggestions.isPending)
+  const suggested = noSkills ? (suggestions.data ?? []) : []
   return (
     <RegionState query={product} skeleton={<Skeleton className="h-96 w-full" />}>
       {ready && product.data && (
         <JobForm
-          product={product.data}
           job={job}
-          initial={
-            job
-              ? fromJob(job)
-              : mergeCode
-                ? mergingCode(empty((suggestions.data ?? []).map((skill) => skill.id)))
-                : empty((suggestions.data ?? []).map((skill) => skill.id))
-          }
-          known={
-            job
-              ? job.skills
-              : (suggestions.data ?? []).map((skill) => ({ id: skill.id, name: skill.name, active: true }))
-          }
+          initial={fromJob(job, product.data, suggested.map((skill) => skill.id))}
+          known={[
+            ...job.skills,
+            ...suggested.map((skill) => ({ id: skill.id, name: skill.name, active: true })),
+          ]}
         />
       )}
     </RegionState>
   )
 }
 
-function empty(skillIds: string[]): FormValues {
+/**
+ * A new Draft: nothing is saved yet, so there is no Product to suggest Skills from. With `?tu-san-pham={productId}` the
+ * Product step starts as a copy of that Product (a follow-up); the Draft still gets a new Product of its own.
+ */
+function NewForm() {
+  const [params] = useSearchParams()
+  const from = params.get(FOLLOW_UP_PARAM) ?? undefined
+  const source = useProduct(from)
+  // FR-38: "Đăng công việc ghép mã" from a failed Final Merge asks a Mentor to merge that code.
+  const mergeCode = params.has(MERGE_CODE_PARAM)
+  if (from !== undefined && source.isPending) {
+    return (
+      <RegionState query={source} skeleton={<Skeleton className="h-96 w-full" />}>
+        {null}
+      </RegionState>
+    )
+  }
+  // A Product that cannot be read only leaves the step empty: the copy is a convenience, not a requirement.
+  const copy = source.data
+  const blank = empty()
+  const start = copy ? { ...blank, product: productValues(copy) } : blank
+  return <JobForm initial={mergeCode ? mergingCode(start) : start} known={[]} copiedFrom={copy?.name} />
+}
+
+function productValues(product: Product): ProductValues {
   return {
+    name: product.name,
+    description: product.description,
+    tools: product.tools,
+    demoUrl: product.demoUrl ?? '',
+  }
+}
+
+function empty(): FormValues {
+  return {
+    product: { name: '', description: '', tools: [], demoUrl: '' },
     title: '',
     problem: '',
     expected: '',
     appUsers: '',
     doneCheck: '',
     jobTypes: [],
-    skillIds: skillIds.slice(0, 10),
+    skillIds: [],
     budget: '',
     deadline: '',
+    wantedObjects: [],
     selfMentored: false,
   }
 }
@@ -167,34 +250,39 @@ function mergingCode(values: FormValues): FormValues {
   }
 }
 
-function fromJob(job: Job): FormValues {
+function fromJob(job: Job, product: Product, suggestedSkillIds: string[]): FormValues {
   return {
+    product: productValues(product),
     title: job.title,
     problem: job.problem ?? '',
     expected: job.expected ?? '',
     appUsers: job.appUsers ?? '',
     doneCheck: job.doneCheck ?? '',
     jobTypes: job.jobTypes,
-    skillIds: job.skills.map((skill) => skill.id),
+    // A Draft with no Skill yet starts with the suggested ones; they are saved only when the Customer saves.
+    skillIds: job.skills.length > 0 ? job.skills.map((skill) => skill.id) : suggestedSkillIds.slice(0, 10),
     budget: job.budget ?? '',
     deadline: job.deadline ?? '',
+    wantedObjects: job.wantedObjects,
     selfMentored: job.selfMentored,
   }
 }
 
 function JobForm({
-  product,
   job,
   initial,
   known,
+  copiedFrom,
 }: {
-  product: Product
   job?: Job
   initial: FormValues
   known: { id: string; name: string; active: boolean }[]
+  /** The name of the Product the Product step was copied from (a follow-up), shown as a note. */
+  copiedFrom?: string
 }) {
   const [values, setValues] = useState(initial)
   const [titleMissing, setTitleMissing] = useState(false)
+  const [productProblems, setProductProblems] = useState<ProductErrors>({})
   const [missing, setMissing] = useState<string[]>([])
   const [confirming, setConfirming] = useState(false)
   // N-34's own checkbox, asked again for each publication (FR-85).
@@ -215,6 +303,11 @@ function JobForm({
   const assessment = values.jobTypes.includes('ASSESSMENT')
   const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) =>
     setValues((current) => ({ ...current, [key]: value }))
+  // A change in the Product step clears that field's error: the next save or publish checks it again.
+  const setProduct = <K extends ProductField>(key: K, value: ProductValues[K]) => {
+    setValues((current) => ({ ...current, product: { ...current.product, [key]: value } }))
+    setProductProblems((current) => ({ ...current, [key]: undefined }))
+  }
   // Assessment never combines with another Job Type (FR-9).
   const toggleType = (type: JobType, checked: boolean) => {
     if (!checked) {
@@ -224,7 +317,12 @@ function JobForm({
     }
   }
   const body = (): JobDraft => ({
-    productId: product.id,
+    product: {
+      name: values.product.name.trim(),
+      description: values.product.description.trim(),
+      tools: values.product.tools,
+      demoUrl: values.product.demoUrl.trim() === '' ? undefined : values.product.demoUrl.trim(),
+    },
     title: values.title.trim(),
     problem: values.problem,
     expected: values.expected,
@@ -234,12 +332,27 @@ function JobForm({
     skillIds: values.skillIds,
     budget: values.budget === '' ? undefined : values.budget,
     deadline: values.deadline === '' ? undefined : values.deadline,
+    // An Assessment delivers a link to its report, so it sends that answer itself (FR-9).
+    wantedObjects: assessment ? ['LINK'] : values.wantedObjects,
     selfMentored,
   })
+  // The Product step first, then the title: shows each error at its field and puts focus on the first one.
+  const checkSaveable = (): boolean => {
+    const problems = productErrors(values.product)
+    const titleBad = values.title.trim() === ''
+    setProductProblems(problems)
+    setTitleMissing(titleBad)
+    const first = PRODUCT_FIELDS.find((field) => problems[field] !== undefined)
+    if (first) {
+      document.getElementById(`${ids}-product-${first === 'tools' ? 'tools-first' : first}`)?.focus()
+    } else if (titleBad) {
+      document.getElementById(`${ids}-title`)?.focus()
+    }
+    return first === undefined && !titleBad
+  }
   // "Đăng tin": every answer first, then N-3 (FR-9, UX-DR8).
   const startPublish = () => {
-    if (values.title.trim() === '') {
-      setTitleMissing(true)
+    if (!checkSaveable()) {
       return
     }
     const unanswered = missingAnswers(values)
@@ -252,13 +365,28 @@ function JobForm({
       notice.current?.focus()
     }
   }
+  // A failed save: the Draft limit and the server's own field errors say what to fix, else the usual sentence.
+  const showSaveProblem = (error: unknown) => {
+    const fields = serverFieldErrors(error)
+    const reported: ProductErrors = {}
+    for (const field of PRODUCT_FIELDS) {
+      const message = fields[`product.${field}`]
+      if (message) {
+        reported[field] = message
+      }
+    }
+    if (Object.keys(reported).length > 0) {
+      setProductProblems(reported)
+    }
+    toasts.error(saveProblem(error))
+  }
   const confirmPublish = async () => {
     let id: string
     try {
       id = await save.mutateAsync(body())
     } catch (error) {
       setConfirming(false)
-      toasts.error(problemMessage(error, { module: 'job' }).text)
+      showSaveProblem(error)
       return
     }
     try {
@@ -282,8 +410,7 @@ function JobForm({
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (values.title.trim() === '') {
-      setTitleMissing(true)
+    if (!checkSaveable()) {
       return
     }
     save.mutate(
@@ -295,19 +422,15 @@ function JobForm({
             void navigate(`/cong-viec/${id}/sua`, { replace: true })
           }
         },
-        onError: (error) => toasts.error(problemMessage(error, { module: 'job' }).text),
+        onError: showSaveProblem,
       },
     )
   }
   return (
     <>
-      <nav aria-label={t('screen.job.form.breadcrumbProducts')} className="text-caption text-muted-foreground">
-        <Link to="/san-pham" className="text-primary underline-offset-4 hover:underline">
-          {t('screen.job.form.breadcrumbProducts')}
-        </Link>{' '}
-        /{' '}
-        <Link to={`/san-pham/${product.id}`} className="break-words text-primary underline-offset-4 hover:underline">
-          {product.name}
+      <nav aria-label={t('screen.job.form.breadcrumbJobs')} className="text-caption text-muted-foreground">
+        <Link to="/cong-viec" className="text-primary underline-offset-4 hover:underline">
+          {t('screen.job.form.breadcrumbJobs')}
         </Link>{' '}
         / {t(job ? 'screen.job.form.editTitle' : 'screen.job.form.newTitle')}
       </nav>
@@ -316,6 +439,15 @@ function JobForm({
         <p className="text-body-sm text-muted-foreground">{t('screen.job.form.lead')}</p>
       </div>
       <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
+        <ProductStep
+          idPrefix={`${ids}-product`}
+          values={values.product}
+          errors={productProblems}
+          onChange={setProduct}
+          copiedFrom={copiedFrom}
+        />
+
+        <h2 className="text-h2">{t('screen.job.form.needHeading')}</h2>
         <Question
           id={`${ids}-title`}
           label={t('screen.job.form.titleLabel')}
@@ -449,6 +581,38 @@ function JobForm({
 
         <Screenshots job={job} />
 
+        {assessment ? (
+          // An Assessment delivers a link to its report, so there is nothing to choose: one fixed line, and `LINK` is sent.
+          <div className="flex flex-col gap-1">
+            <p className="text-label font-semibold">{t('screen.job.form.wantedTitle')}</p>
+            <p className="text-body-sm">{t('screen.job.form.wantedAssessment')}</p>
+          </div>
+        ) : (
+          <fieldset className="flex flex-col gap-2.5" aria-describedby={`${ids}-wantedHint`}>
+            <legend className="mb-1 text-label font-semibold">{t('screen.job.form.wantedLabel')}</legend>
+            <p id={`${ids}-wantedHint`} className="text-caption text-muted-foreground">
+              {t('screen.job.form.wantedHint')}
+            </p>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {WANTED_OBJECTS.map((object) => (
+                <ChoiceTile
+                  key={object}
+                  checked={values.wantedObjects.includes(object)}
+                  label={t(`screen.job.form.wanted${object}` as MessageKey)}
+                  onChange={(checked) =>
+                    set(
+                      'wantedObjects',
+                      checked
+                        ? WANTED_OBJECTS.filter((other) => other === object || values.wantedObjects.includes(other))
+                        : values.wantedObjects.filter((other) => other !== object),
+                    )
+                  }
+                />
+              ))}
+            </div>
+          </fieldset>
+        )}
+
         {offered && (
           <fieldset className="flex flex-col gap-2">
             <legend className="text-label font-semibold">{t('screen.job.form.selfMentored.question')}</legend>
@@ -557,9 +721,151 @@ function JobForm({
   )
 }
 
+/** One option of a checkbox group, as a bordered tile (the Job Types, the AI tools, what to receive). */
+function ChoiceTile({
+  checked,
+  label,
+  onChange,
+  id,
+  describedBy,
+}: {
+  checked: boolean
+  label: string
+  onChange: (checked: boolean) => void
+  id?: string
+  describedBy?: string
+}) {
+  return (
+    <label
+      className={cn(
+        'flex min-h-tap-min items-start gap-2 rounded-md border border-border bg-card p-3 text-body-sm md:min-h-control-compact',
+        checked && 'border-primary',
+      )}
+    >
+      <input
+        id={id}
+        type="checkbox"
+        className="mt-1"
+        checked={checked}
+        aria-describedby={describedBy}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      {label}
+    </label>
+  )
+}
+
+/**
+ * "Sản phẩm của bạn", the first step of CUS-6 (2026-12-02): the name, the description, the AI tools used (one at least)
+ * and an optional demo address. Saving the Draft creates this Product with it; no repository or GitHub account is asked.
+ */
+function ProductStep({
+  idPrefix,
+  values,
+  errors,
+  onChange,
+  copiedFrom,
+}: {
+  idPrefix: string
+  values: ProductValues
+  errors: ProductErrors
+  onChange: <K extends ProductField>(key: K, value: ProductValues[K]) => void
+  copiedFrom?: string
+}) {
+  const headingId = `${idPrefix}-heading`
+  const toolsId = `${idPrefix}-tools`
+  return (
+    <Card as="section" aria-labelledby={headingId} className="flex flex-col gap-4">
+      <CardHeader id={headingId} title={t('screen.job.form.product.heading')} description={t('screen.job.form.product.lead')} />
+      {copiedFrom && (
+        <p role="note" className="rounded-md bg-muted p-3 text-body-sm break-words">
+          {t('screen.job.form.product.copied', { name: copiedFrom })}
+        </p>
+      )}
+      <Question id={`${idPrefix}-name`} label={t('screen.job.form.product.nameLabel')} error={errors.name}>
+        {(props) => (
+          <input
+            {...props}
+            type="text"
+            maxLength={80}
+            autoComplete="off"
+            value={values.name}
+            onChange={(event) => onChange('name', event.target.value)}
+            className={inputClass}
+          />
+        )}
+      </Question>
+      <Question
+        id={`${idPrefix}-description`}
+        label={t('screen.job.form.product.descriptionLabel')}
+        example={t('screen.job.form.product.descriptionHelper')}
+        error={errors.description}
+      >
+        {(props) => (
+          <textarea
+            {...props}
+            rows={3}
+            maxLength={1000}
+            value={values.description}
+            onChange={(event) => onChange('description', event.target.value)}
+            className={cn(inputClass, 'min-h-24')}
+          />
+        )}
+      </Question>
+      <fieldset
+        className="flex flex-col gap-2"
+        aria-describedby={`${toolsId}-helper${errors.tools ? ` ${toolsId}-error` : ''}`}
+      >
+        <legend className="mb-1 text-label font-semibold">{t('screen.job.form.product.toolsLabel')}</legend>
+        <p id={`${toolsId}-helper`} className="text-caption text-muted-foreground">
+          {t('screen.job.form.product.toolsHelper')}
+        </p>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {TOOLS.map((tool, index) => (
+            <ChoiceTile
+              key={tool}
+              id={index === 0 ? `${idPrefix}-tools-first` : undefined}
+              checked={values.tools.includes(tool)}
+              label={t(`screen.product.tools.${tool}` as MessageKey)}
+              describedBy={errors.tools ? `${toolsId}-error` : undefined}
+              onChange={(checked) =>
+                onChange('tools', checked ? [...values.tools, tool] : values.tools.filter((other) => other !== tool))
+              }
+            />
+          ))}
+        </div>
+        {errors.tools && (
+          <p id={`${toolsId}-error`} role="alert" className="text-body-sm text-destructive">
+            {errors.tools}
+          </p>
+        )}
+      </fieldset>
+      <Question
+        id={`${idPrefix}-demoUrl`}
+        label={t('screen.job.form.product.demoLabel')}
+        example={t('screen.job.form.product.demoHelper')}
+        error={errors.demoUrl}
+      >
+        {(props) => (
+          <input
+            {...props}
+            type="url"
+            inputMode="url"
+            autoComplete="off"
+            maxLength={300}
+            value={values.demoUrl}
+            onChange={(event) => onChange('demoUrl', event.target.value)}
+            className={inputClass}
+          />
+        )}
+      </Question>
+    </Card>
+  )
+}
+
 type ControlProps = {
   id: string
-  'aria-describedby': string
+  'aria-describedby'?: string
   'aria-invalid'?: boolean
 }
 
@@ -573,21 +879,24 @@ function Question({
 }: {
   id: string
   label: string
-  example: string
+  example?: string
   error?: string
   children: (props: ControlProps) => ReactNode
 }) {
+  const describedBy = [example ? `${id}-example` : null, error ? `${id}-error` : null].filter(Boolean).join(' ')
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-label font-semibold">
         {label}
       </label>
-      <p id={`${id}-example`} className="text-caption text-muted-foreground">
-        {example}
-      </p>
+      {example && (
+        <p id={`${id}-example`} className="text-caption text-muted-foreground">
+          {example}
+        </p>
+      )}
       {children({
         id,
-        'aria-describedby': `${id}-example${error ? ` ${id}-error` : ''}`,
+        'aria-describedby': describedBy || undefined,
         'aria-invalid': error ? true : undefined,
       })}
       {error && (

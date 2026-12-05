@@ -1,8 +1,8 @@
 import { Menu } from '@base-ui/react/menu'
-import { BriefcaseBusiness, Package, Plus, type LucideIcon } from 'lucide-react'
+import { BriefcaseBusiness, Plus, type LucideIcon } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { useProducts } from '@/features/product/productApi'
+import { NEW_JOB_PATH } from '@/features/job/newJobRoute'
 import { t, type MessageKey } from '@/i18n/t'
 import { cn } from '@/lib/utils'
 
@@ -10,18 +10,13 @@ const item =
   'flex min-h-control-compact cursor-pointer items-center gap-2.5 rounded-md px-3 text-body-sm data-highlighted:bg-muted'
 
 /**
- * The top bar's "Tạo" menu, from 768 px: the two things a user starts from anywhere. "Đăng công việc" opens the Job
- * form of the user's Product when they have exactly one, and Sản phẩm otherwise, where they pick the Product (or
- * register their first one); "Đăng ký sản phẩm" opens CUS-3.
+ * The top bar's "Tạo" menu, from 768 px (changed 2026-12-02, R99): its one item, "Đăng công việc", opens CUS-6 on a new
+ * Draft, whose "Sản phẩm của bạn" step creates the Product with the Job. CUS-3 and its "Đăng ký sản phẩm" are retired.
  */
 export function CreateMenu() {
   const navigate = useNavigate()
-  const products = useProducts()
-  const list = products.data ?? []
-  const postTo = list.length === 1 ? `/san-pham/${list[0].id}/cong-viec-moi` : '/san-pham'
   const items: { label: MessageKey; to: string; icon: LucideIcon }[] = [
-    { label: 'shell.createJob', to: postTo, icon: BriefcaseBusiness },
-    { label: 'shell.createProduct', to: '/san-pham/moi', icon: Package },
+    { label: 'shell.createJob', to: NEW_JOB_PATH, icon: BriefcaseBusiness },
   ]
   return (
     <Menu.Root>

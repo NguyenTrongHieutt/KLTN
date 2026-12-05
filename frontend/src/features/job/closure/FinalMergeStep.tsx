@@ -110,7 +110,7 @@ function Failure({
       </p>
       <SensitiveChangeList changes={merge.sensitive} headingId={`${ids}-sensitive`} />
       <Link
-        to={`/san-pham/${productId}/cong-viec-moi?${MERGE_CODE_PARAM}=${jobId}`}
+        to={`/cong-viec/moi?tu-san-pham=${productId}&${MERGE_CODE_PARAM}=${jobId}`}
         className={cn(buttonVariants({ variant: 'secondary' }), 'w-fit no-underline')}
       >
         {t('screen.closure.finalMerge.post')}
