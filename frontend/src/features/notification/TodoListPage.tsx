@@ -124,7 +124,8 @@ function RunningJobs() {
   const jobs = useMyJobs()
   const products = useProducts()
   const running = (jobs.data ?? []).filter((job) => !ENDED.includes(job.state) && !job.left)
-  // With a Product and nothing running, the next step is to post a Job; finding work stays beside it.
+  // With nothing running, the next step is to post a Job (a new Customer's first one creates its Product); finding
+  // work stays beside it. The hint speaks to a Customer who already has a Product.
   const list = products.data ?? []
   return (
     <section aria-labelledby="overview-jobs" className="flex flex-col gap-3">
@@ -155,11 +156,9 @@ function RunningJobs() {
             description={list.length > 0 ? t('screen.shared.overview.runningEmptyHint') : undefined}
             action={
               <div className="flex flex-wrap justify-center gap-2">
-                {list.length > 0 && (
-                  <Link to={NEW_JOB_PATH} className={buttonVariants()}>
-                    {t('screen.shared.overview.postJob')}
-                  </Link>
-                )}
+                <Link to={NEW_JOB_PATH} className={buttonVariants()}>
+                  {t('screen.shared.overview.postJob')}
+                </Link>
                 <Link to="/tim-viec" className={buttonVariants({ variant: 'secondary' })}>
                   {t('screen.shared.overview.findWork')}
                 </Link>

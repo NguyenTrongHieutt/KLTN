@@ -13,11 +13,15 @@ export const GITHUB_NOTICE_VERSION = (vi as { notice: { github: { version: strin
 
 export const GITHUB_LINK_QUERY_KEY = ['identity', 'github'] as const
 
-/** ACC-2's GitHub row (FR-80): linked or not, and what blocks "Bỏ liên kết". */
-export function useGitHubLink() {
+/**
+ * ACC-2's GitHub row (FR-80): linked or not, and what blocks "Bỏ liên kết".
+ * @param enabled false where the answer is not needed yet (CUS-6 asks only once "Tôi tự hướng dẫn" is chosen)
+ */
+export function useGitHubLink(enabled = true) {
   return useQuery({
     queryKey: GITHUB_LINK_QUERY_KEY,
     queryFn: () => unwrap(apiClient.GET('/api/v1/identity/github')),
+    enabled,
   })
 }
 

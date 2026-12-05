@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
+import { PRODUCTS_QUERY_KEY } from '@/features/product/productApi'
 import { apiClient, formBody, unwrap } from '@/lib/apiClient'
 
 export type Job = components['schemas']['JobView']
@@ -74,7 +75,12 @@ export function useSaveJob(jobId: string | undefined) {
       await unwrap(apiClient.PUT('/api/v1/jobs/{jobId}', { params: { path: { jobId } }, body }))
       return jobId
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: JOBS_QUERY_KEY }),
+    // A save creates or changes the Draft's Product too (AD-49): CUS-2, CUS-4 and the next edit read it again.
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: JOBS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: PRODUCTS_QUERY_KEY }),
+      ]),
   })
 }
 

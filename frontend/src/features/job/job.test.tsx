@@ -8,8 +8,8 @@ import { routes } from '@/app/routes'
 import { fakeBackend, json, signedInUser, signedInWithGoogle, inEveryJob } from '@/test/fakeBackend'
 import { PAYLOADS } from '@/test/payloads'
 
-function renderAt(path: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] })
+function renderAt(path: string, state?: unknown) {
+  const router = createMemoryRouter(routes, { initialEntries: [state === undefined ? path : { pathname: path, state }] })
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
@@ -384,7 +384,7 @@ describe('CUS-6, drafting a Job and its Product (FR-9, changed 2026-12-02)', () 
     ).not.toHaveLength(0)
   })
 
-  it('pre-fills the Product step of a saved Draft from its Product, and suggests Skills when it has none', { timeout: 20_000 }, async () => {
+  it('pre-fills the Product step of a saved Draft from its Product, and suggests Skills right after its first save', { timeout: 20_000 }, async () => {
     const user = userEvent.setup()
     let saved: Record<string, unknown> | undefined
     fakeBackend(signedInUser, {
@@ -402,7 +402,8 @@ describe('CUS-6, drafting a Job and its Product (FR-9, changed 2026-12-02)', () 
         return json(draft)
       },
     })
-    renderAt('/cong-viec/j1/sua')
+    // The new form's first save opens the edit form with this marker.
+    renderAt('/cong-viec/j1/sua', { suggestSkills: true })
 
     expect(await screen.findByLabelText('Tên sản phẩm')).toHaveValue('Sổ đặt bàn Quán Mây')
     expect(screen.getByLabelText('Mô tả ngắn')).toHaveValue('Đặt bàn cho quán.')
@@ -425,6 +426,19 @@ describe('CUS-6, drafting a Job and its Product (FR-9, changed 2026-12-02)', () 
         skillIds: ['react', 'supabase'],
       }),
     )
+  })
+
+  it('does not suggest Skills again when a Draft with none is opened later', { timeout: 15_000 }, async () => {
+    const seen = fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json({ ...draft, skills: [] }),
+      'GET /api/v1/products/p1': () => json(product()),
+      'GET /api/v1/catalog': catalog,
+    })
+    renderAt('/cong-viec/j1/sua')
+
+    expect(await screen.findByText('0/10 kỹ năng. Mỗi kỹ năng có một câu giải thích ngắn.')).toBeInTheDocument()
+    expect(seen.some((request) => new URL(request.url, 'http://localhost').pathname.includes('skill-suggestions'))).toBe(false)
   })
 
   it('does not suggest Skills for a Draft that already has some', { timeout: 15_000 }, async () => {
@@ -808,6 +822,29 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: complete.title })).toBeInTheDocument()
     expect(published).toBe(true)
     expect(seen.some((request) => new URL(request.url, 'http://localhost').pathname.includes('identity/github'))).toBe(false)
+  })
+
+  it('shows the GitHub gate when a Google-only account chooses to mentor itself, and publishes nothing (FR-80, FR-85)', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    const seen = fakeBackend(
+      { ...signedInWithGoogle, selfMentoredJobs: true },
+      {
+        ...inEveryJob('CUSTOMER'),
+        'GET /api/v1/jobs/j1': () => json(complete),
+        'GET /api/v1/products/p1': () => json(product()),
+        'GET /api/v1/catalog': catalog,
+      },
+    )
+    renderAt('/cong-viec/j1/sua')
+
+    const mode = await screen.findByRole('group', { name: 'Ai hướng dẫn công việc này?' })
+    await user.click(within(mode).getByRole('radio', { name: /^Tôi tự hướng dẫn/ }))
+    expect(await screen.findByRole('heading', { name: 'Liên kết GitHub để tự hướng dẫn công việc này' })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /Tôi hiểu và muốn tự hướng dẫn công việc này/ })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Đăng tin' }))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(seen.some((request) => request.method !== 'GET')).toBe(false)
   })
 
   it('says GitHub must be linked first for a Self-mentored Job and links to ACC-2 (FR-80, FR-85)', { timeout: 20_000 }, async () => {

@@ -1,7 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { FileText, TriangleAlert, X } from 'lucide-react'
 import { useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { inputClass } from '@/components/formField-props'
@@ -12,6 +12,8 @@ import { TermHint } from '@/components/TermHint'
 import { useToasts } from '@/components/toasts'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { GitHubGate } from '@/features/identity/GitHubGate'
+import { useGitHubLink } from '@/features/identity/githubApi'
 import { useSession } from '@/features/identity/useSession'
 import { useProduct, type Product, type Tool } from '@/features/product/productApi'
 import { TOOLS } from '@/features/product/productText'
@@ -23,7 +25,7 @@ import { formatSize } from '@/lib/fileSize'
 import { isNotFound, problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { MERGE_CODE_PARAM } from './closure/finalMergeApi'
-import { FOLLOW_UP_PARAM } from './newJobRoute'
+import { FOLLOW_UP_PARAM, NEW_JOB_PATH } from './newJobRoute'
 import {
   BUDGETS,
   JOB_TYPES,
@@ -142,6 +144,7 @@ interface FormValues {
  */
 export function JobFormPage() {
   const { jobId } = useParams()
+  const { search } = useLocation()
   const job = useJob(jobId)
   usePageTitle(t(jobId ? 'screen.job.form.editTitle' : 'screen.job.form.newTitle'))
   if (job.isError && isNotFound(job.error)) {
@@ -154,21 +157,26 @@ export function JobFormPage() {
           {job.data && <EditForm job={job.data} />}
         </RegionState>
       ) : (
-        <NewForm />
+        <NewForm key={search} />
       )}
     </Page>
   )
 }
 
-/** A saved Draft: the Product step is filled from its Product, and a Draft with no Skill yet starts with the suggested ones. */
+/**
+ * A saved Draft: the Product step is filled from its Product, read again when the form opens (a cached copy may be
+ * older than the last save). Right after a new Draft's first save, a Draft with no Skill yet starts with the suggested
+ * ones (`state.suggestSkills`); they are saved only when the Customer saves, and not suggested again later.
+ */
 function EditForm({ job }: { job: Job }) {
   const product = useProduct(job.productId)
-  const noSkills = job.skills.length === 0
+  const fresh = (useLocation().state as { suggestSkills?: boolean } | null)?.suggestSkills === true
+  const noSkills = fresh && job.skills.length === 0
   const suggestions = useSkillSuggestions(noSkills ? job.productId : undefined)
   if (product.isError && isNotFound(product.error)) {
     return <NotFoundScreen />
   }
-  const ready = product.data && (!noSkills || !suggestions.isPending)
+  const ready = product.data && product.isFetchedAfterMount && (!noSkills || !suggestions.isPending)
   const suggested = noSkills ? (suggestions.data ?? []) : []
   return (
     <RegionState query={product} skeleton={<Skeleton className="h-96 w-full" />}>
@@ -289,10 +297,14 @@ function JobForm({
   const [understood, setUnderstood] = useState(false)
   const [noticeMissing, setNoticeMissing] = useState(false)
   const notice = useRef<HTMLInputElement>(null)
+  const gate = useRef<HTMLDivElement>(null)
   // The mode is offered while the platform has it on; the Draft's own choice decides nothing by itself.
   const session = useSession().data
   const offered = session?.selfMentoredJobs === true
   const selfMentored = offered && values.selfMentored
+  // Leading a Self-mentored Job records the Customer as its Mentor, so GitHub must be linked (FR-80, FR-85).
+  const gitHubLink = useGitHubLink(selfMentored)
+  const needsGitHub = selfMentored && gitHubLink.data?.linked === false
   // A Draft that took the mode while it was on: saving or publishing it now makes it a normal Job, and the form says so.
   const modeOff = session !== undefined && !offered && job?.selfMentored === true
   const save = useSaveJob(job?.id)
@@ -310,6 +322,10 @@ function JobForm({
   }
   // Assessment never combines with another Job Type (FR-9).
   const toggleType = (type: JobType, checked: boolean) => {
+    if (assessment && type !== 'ASSESSMENT' && checked) {
+      // An Assessment's hint was the form's own ("Liên kết"), not the Customer's choice.
+      set('wantedObjects', [])
+    }
     if (!checked) {
       set('jobTypes', values.jobTypes.filter((other) => other !== type))
     } else {
@@ -336,6 +352,9 @@ function JobForm({
     wantedObjects: assessment ? ['LINK'] : values.wantedObjects,
     selfMentored,
   })
+  // After the dialog closes, so the field keeps the focus.
+  const focusProductField = (field: ProductField) =>
+    window.setTimeout(() => document.getElementById(`${ids}-product-${field === 'tools' ? 'tools-first' : field}`)?.focus())
   // The Product step first, then the title: shows each error at its field and puts focus on the first one.
   const checkSaveable = (): boolean => {
     const problems = productErrors(values.product)
@@ -344,14 +363,18 @@ function JobForm({
     setTitleMissing(titleBad)
     const first = PRODUCT_FIELDS.find((field) => problems[field] !== undefined)
     if (first) {
-      document.getElementById(`${ids}-product-${first === 'tools' ? 'tools-first' : first}`)?.focus()
+      focusProductField(first)
     } else if (titleBad) {
       document.getElementById(`${ids}-title`)?.focus()
     }
     return first === undefined && !titleBad
   }
-  // "Đăng tin": every answer first, then N-3 (FR-9, UX-DR8).
+  // "Đăng tin": every answer first, then N-3 (FR-9, UX-DR8). A Self-mentored Job needs GitHub first (FR-85).
   const startPublish = () => {
+    if (needsGitHub) {
+      gate.current?.focus()
+      return
+    }
     if (!checkSaveable()) {
       return
     }
@@ -375,8 +398,10 @@ function JobForm({
         reported[field] = message
       }
     }
-    if (Object.keys(reported).length > 0) {
+    const first = PRODUCT_FIELDS.find((field) => reported[field] !== undefined)
+    if (first) {
       setProductProblems(reported)
+      focusProductField(first)
     }
     toasts.error(saveProblem(error))
   }
@@ -419,7 +444,7 @@ function JobForm({
         onSuccess: (id) => {
           toasts.success(t('screen.job.form.saved'))
           if (!job) {
-            void navigate(`/cong-viec/${id}/sua`, { replace: true })
+            void navigate(`/cong-viec/${id}/sua`, { replace: true, state: { suggestSkills: true } })
           }
         },
         onError: showSaveProblem,
@@ -645,7 +670,20 @@ function JobForm({
 
         {modeOff && <Alert tone="warning">{t('screen.job.form.selfMentored.off')}</Alert>}
 
-        {selfMentored && (
+        {needsGitHub && (
+          <div ref={gate} tabIndex={-1}>
+            <GitHubGate
+              action={t('screen.job.form.selfMentored.gateAction')}
+              returnTo={job ? `/cong-viec/${job.id}/sua` : NEW_JOB_PATH}
+              keepsInput={job !== undefined}
+              onLeave={() => undefined}
+            >
+              {null}
+            </GitHubGate>
+          </div>
+        )}
+
+        {selfMentored && !needsGitHub && (
           <Alert tone="info" title={t('screen.job.form.selfMentored.noticeTitle')}>
             <p>{t('screen.job.form.selfMentored.notice')}</p>
             <label className="mt-1 flex items-start gap-2">

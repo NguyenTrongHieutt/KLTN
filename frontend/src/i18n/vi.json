@@ -91,7 +91,7 @@
           "OPEN_BID": "Một đơn chào giá đang mở"
         },
         "unlinkTitle": "Bỏ liên kết GitHub?",
-        "unlinkBody": "GitHub username được gỡ khỏi hồ sơ của bạn ngay. Từ nay vibefix không giữ quyền GitHub nào và thu hồi quyền ngay sau khi liên kết, nên lần bỏ liên kết này không phải thu hồi gì. Nếu bạn đã liên kết trước đây, bạn có thể gỡ vibefix trong GitHub, ở mục Settings › Applications. Những việc cần GitHub, như đăng sản phẩm, chào giá hay xin vào nhóm, sẽ đóng lại cho đến khi bạn liên kết lại. Dấu mã hóa dùng để chống gian lận vẫn được giữ, như thông báo khi liên kết đã nói.",
+        "unlinkBody": "GitHub username được gỡ khỏi hồ sơ của bạn ngay. Từ nay vibefix không giữ quyền GitHub nào và thu hồi quyền ngay sau khi liên kết, nên lần bỏ liên kết này không phải thu hồi gì. Nếu bạn đã liên kết trước đây, bạn có thể gỡ vibefix trong GitHub, ở mục Settings › Applications. Những việc cần GitHub, như chào giá, xin vào nhóm hay liên kết repo với công việc, sẽ đóng lại cho đến khi bạn liên kết lại. Dấu mã hóa dùng để chống gian lận vẫn được giữ, như thông báo khi liên kết đã nói.",
         "unlinkConfirm": "Bỏ liên kết",
         "unlinking": "Đang bỏ liên kết…",
         "unlinked": "Đã bỏ liên kết GitHub.",
@@ -1399,7 +1399,7 @@
         "delete": "Xóa sản phẩm",
         "deleteTitle": "Xóa {product}?",
         "deleteWhat": "Những gì sẽ bị xóa",
-        "deleteInfo": "Thông tin sản phẩm và các lưu ý bạn đã xác nhận",
+        "deleteInfo": "Thông tin sản phẩm, công việc của nó và các lưu ý bạn đã xác nhận (nếu có)",
         "deleteBinding": "Liên kết giữa sản phẩm và app vibefix trên repo nguồn",
         "deleteGithub": "Repo nguồn trên GitHub không bị ảnh hưởng.",
         "deleteBack": "Quay lại",
@@ -1667,6 +1667,7 @@
         "missingDeadline": "Mong muốn xong trước",
         "published": "Đã đăng tin.",
         "selfMentored": {
+          "gateAction": "tự hướng dẫn công việc này",
           "question": "Ai hướng dẫn công việc này?",
           "find": "Tìm người hướng dẫn",
           "findHint": "Người hướng dẫn chào giá, bạn chọn một người, rồi họ tuyển nhóm thực hiện.",
@@ -4858,7 +4859,7 @@
       "REPO_TOO_LARGE": "Repo lớn hơn giới hạn 250 MB.",
       "GITHUB_UNAVAILABLE": "Chưa đọc được repo từ GitHub. Hãy thử lại sau ít phút.",
       "NOTICE_REQUIRED": "Hãy đánh dấu đủ 3 lưu ý trước khi đăng ký. Nếu bạn đã đánh dấu đủ, hãy tải lại trang: các lưu ý vừa được cập nhật.",
-      "PRODUCT_LIMIT": "Bạn đã đăng ký đủ 5 sản phẩm hôm nay. Hãy đăng ký tiếp vào ngày mai.",
+      "PRODUCT_LIMIT": "Hôm nay bạn đã tạo đủ 5 bản nháp công việc. Hãy tạo tiếp vào ngày mai.",
       "CHECK_LIMIT": "Bạn đã bấm “Kiểm tra” quá nhiều lần trong một giờ. Hãy thử lại sau {time}."
     },
     "job": {

@@ -214,7 +214,7 @@ describe('CUS-4, a Product (FR-7)', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Xóa sản phẩm' }))
     const dialog = await screen.findByRole('dialog', { name: 'Xóa Sổ đặt bàn Quán Mây?' })
-    expect(within(dialog).getByText('Thông tin sản phẩm và các lưu ý bạn đã xác nhận')).toBeInTheDocument()
+    expect(within(dialog).getByText('Thông tin sản phẩm, công việc của nó và các lưu ý bạn đã xác nhận (nếu có)')).toBeInTheDocument()
     expect(within(dialog).queryByText('Liên kết giữa sản phẩm và app vibefix trên repo nguồn')).toBeNull()
     expect(within(dialog).queryByText('App vibefix trên GitHub')).toBeNull()
     expect(within(dialog).queryByText('Repo nguồn trên GitHub không bị ảnh hưởng.')).toBeNull()
@@ -467,7 +467,7 @@ describe('CUS-4, a Product (FR-7)', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Xóa sản phẩm' }))
     const dialog = await screen.findByRole('dialog', { name: 'Xóa Shop Gốm Bát Tràng?' })
-    expect(within(dialog).getByText('Thông tin sản phẩm và các lưu ý bạn đã xác nhận')).toBeInTheDocument()
+    expect(within(dialog).getByText('Thông tin sản phẩm, công việc của nó và các lưu ý bạn đã xác nhận (nếu có)')).toBeInTheDocument()
     expect(within(dialog).queryByText(/Kết quả kiểm tra/)).toBeNull()
     expect(within(dialog).getByText('Repo nguồn trên GitHub không bị ảnh hưởng.')).toBeInTheDocument()
     expect(deleted).toBe(false)
