@@ -183,6 +183,7 @@ function EditForm({ job }: { job: Job }) {
       {ready && product.data && (
         <JobForm
           job={job}
+          linked={product.data.repositoryFullName != null}
           initial={fromJob(job, product.data, suggested.map((skill) => skill.id))}
           known={[
             ...job.skills,
@@ -278,11 +279,14 @@ function fromJob(job: Job, product: Product, suggestedSkillIds: string[]): FormV
 
 function JobForm({
   job,
+  linked = false,
   initial,
   known,
   copiedFrom,
 }: {
   job?: Job
+  /** Whether the Draft's Product has a linked repository: N-36 is shown only when it has none (R87). */
+  linked?: boolean
   initial: FormValues
   known: { id: string; name: string; active: boolean }[]
   /** The name of the Product the Product step was copied from (a follow-up), shown as a note. */
@@ -711,9 +715,10 @@ function JobForm({
 
         <div role="note" className="flex gap-3 rounded-md border-l-4 border-warning bg-warning-soft p-4">
           <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
-          <p className="text-body-sm">
-            {t(selfMentored ? 'screen.job.form.selfMentored.confidentiality' : 'screen.job.form.confidentiality')}
-          </p>
+          <div className="flex flex-col gap-2 text-body-sm">
+            <p>{t(selfMentored ? 'screen.job.form.selfMentored.confidentiality' : 'screen.job.form.confidentiality')}</p>
+            {!linked && <p>{t('screen.job.form.noCodeDuty')}</p>}
+          </div>
         </div>
 
         {missing.length > 0 && (
@@ -743,8 +748,10 @@ function JobForm({
                 <X aria-hidden="true" className="size-5" />
               </Dialog.Close>
             </div>
-            <Dialog.Description className="text-body-sm">
-              {t(selfMentored ? 'screen.job.form.selfMentored.confidentiality' : 'screen.job.form.confidentiality')}
+            <Dialog.Description render={<div />} className="flex flex-col gap-2 text-body-sm">
+              <p>{t(selfMentored ? 'screen.job.form.selfMentored.confidentiality' : 'screen.job.form.confidentiality')}</p>
+              {/* N-36 (R87): what the Customer gives the team outside GitHub is theirs to clean. */}
+              {!linked && <p>{t('screen.job.form.noCodeDuty')}</p>}
             </Dialog.Description>
             <div className="flex flex-wrap justify-between gap-3">
               <Dialog.Close render={<Button variant="secondary" />}>{t('screen.job.form.publishBack')}</Dialog.Close>

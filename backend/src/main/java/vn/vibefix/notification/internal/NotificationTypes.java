@@ -20,7 +20,10 @@ import vn.vibefix.notification.TodoType;
 @Component
 class NotificationTypes implements NotificationCatalog {
 
-	/** Link GitHub (UX-DR89, UX-DR112): opened when N-10 is accepted at the first sign-in, until GitHub is linked. */
+	/**
+	 * Link GitHub (UX-DR89, UX-DR112). Retired by Story 26.1 (R78): nothing opens it any more, and V202612061000 closed
+	 * the open ones; the type stays so that the closed rows keep their title, and a link still closes one.
+	 */
 	static final TodoType IDENTITY_LINK_GITHUB = new TodoType("identity.link_github", Set.of(Audience.SUBJECT), 1,
 			Set.of());
 

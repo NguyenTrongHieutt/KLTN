@@ -2,7 +2,6 @@ package vn.vibefix.identity.internal;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Map;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -14,9 +13,6 @@ import vn.vibefix.audit.AuditEntry;
 import vn.vibefix.audit.AuditLog;
 import vn.vibefix.audit.AuditObject;
 import vn.vibefix.identity.internal.SignInSession.PendingWelcome;
-import vn.vibefix.notification.Audience;
-import vn.vibefix.notification.TodoRequest;
-import vn.vibefix.notification.Todos;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 import vn.vibefix.shared.IdGenerator;
@@ -38,10 +34,8 @@ class SignIns {
 	/** Where every account lands after signing in: the to-do list; no Mentor waits for an approval (Story 19.7). */
 	static final String LANDING_PATH = "/viec-can-lam";
 
-	/** Opened by the welcome and open until GitHub is linked (UX-DR89, UX-DR112); it leads to ACC-2. */
+	/** The retired GitHub to-do (R78, Story 26.1): nothing opens it; a link closes one left from before. */
 	static final String LINK_GITHUB = "identity.link_github";
-
-	static final String LINK_GITHUB_PATH = "/ho-so/xac-minh";
 
 	/** What a sign-in led to. */
 	sealed interface Outcome {
@@ -66,18 +60,15 @@ class SignIns {
 
 	private final Clock clock;
 
-	private final Todos todos;
-
 	private final JdbcPersonSignals signals;
 
 	private final IdentityProperties properties;
 
-	SignIns(Accounts accounts, AuditLog auditLog, IdGenerator ids, Clock clock, Todos todos, JdbcPersonSignals signals,
+	SignIns(Accounts accounts, AuditLog auditLog, IdGenerator ids, Clock clock, JdbcPersonSignals signals,
 			IdentityProperties properties) {
 		this.properties = properties;
 		this.signals = signals;
 		this.accounts = accounts;
-		this.todos = todos;
 		this.auditLog = auditLog;
 		this.ids = ids;
 		this.clock = clock;
@@ -133,10 +124,7 @@ class SignIns {
 			this.auditLog.record(AuditEntry.of(AuditActor.user(accountId), "identity.notice_acknowledged",
 					AuditObject.of("identity.account", accountId), AuditObject.of("identity.acknowledgment", acknowledgment)));
 		}
-		if (account.githubUserId() == null) {
-			this.todos.open(new TodoRequest(LINK_GITHUB, accountId, Audience.SUBJECT, accountId, Map.of(), LINK_GITHUB_PATH,
-					null, null));
-		}
+		// No GitHub to-do opens (R78, Story 26.1): a Customer needs GitHub only for a GitHub option of a Job.
 		// The sign-in completes here, so it is audited here as on the direct path.
 		this.auditLog.record(AuditEntry.of(AuditActor.user(accountId), "identity.signed_in",
 				AuditObject.of("identity.account", accountId)));

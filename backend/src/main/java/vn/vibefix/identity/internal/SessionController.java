@@ -164,7 +164,7 @@ class SessionController {
 
 	/**
 	 * PUB-3's "Đồng ý và bắt đầu": records the acknowledgment of the personal-data notice with its
-	 * version, opens the {@code identity.link_github} to-do, then signs the account in on a new
+	 * version (no GitHub to-do opens, R78), then signs the account in on a new
 	 * session ID. A notice changed since the screen loaded answers {@code 409 STALE}; an account
 	 * locked meanwhile, {@code 404 NOT_FOUND}.
 	 */

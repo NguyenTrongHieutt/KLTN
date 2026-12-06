@@ -23,8 +23,6 @@ import vn.vibefix.identity.GitHubLinkBlocker;
 import vn.vibefix.identity.GitHubLinkParticipant;
 import vn.vibefix.identity.Notices;
 import vn.vibefix.identity.internal.GitHubLinkReader.LinkedUser;
-import vn.vibefix.notification.Audience;
-import vn.vibefix.notification.TodoRequest;
 import vn.vibefix.notification.Todos;
 import vn.vibefix.operations.ExternalOperations;
 import vn.vibefix.operations.OperationRequest;
@@ -169,7 +167,7 @@ class GitHubLinksImpl {
 	}
 
 	/**
-	 * "Bỏ liên kết" (FR-80, R14): the GitHub columns are cleared and {@code identity.link_github} opens again.
+	 * "Bỏ liên kết" (FR-80, R14): the GitHub columns are cleared; no to-do opens (R78, Story 26.1).
 	 * Nothing is revoked on GitHub: the grant was revoked when the account linked. The person-link signals stay
 	 * (AD-24).
 	 * @throws ApiException {@code NOT_FOUND} for an account that is not an active person's or has no link;
@@ -190,8 +188,6 @@ class GitHubLinksImpl {
 			throw new ApiException(ErrorCode.CONFLICT);
 		}
 		this.accounts.unlinkGitHub(accountId);
-		this.todos.open(new TodoRequest(SignIns.LINK_GITHUB, accountId, Audience.SUBJECT, accountId, Map.of(),
-				SignIns.LINK_GITHUB_PATH, null, null));
 		this.auditLog.record(AuditEntry.of(AuditActor.user(accountId), "identity.github_unlinked",
 				AuditObject.of("identity.account", accountId)));
 	}
