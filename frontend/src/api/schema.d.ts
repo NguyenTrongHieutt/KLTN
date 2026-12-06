@@ -3971,6 +3971,7 @@ export interface components {
             criteria: components["schemas"]["NewCriterionRequest"][];
             /** Format: date */
             dueOn: string;
+            objects?: ("CODE" | "FILE" | "LINK")[];
             /** Format: int64 */
             priceVnd: number;
             /** Format: int32 */
@@ -3983,6 +3984,7 @@ export interface components {
             dueOn: string;
             /** Format: uuid */
             id: string;
+            objects: ("CODE" | "FILE" | "LINK")[];
             /** Format: int64 */
             priceVnd: number;
             /** Format: int32 */
@@ -4708,6 +4710,7 @@ export interface components {
             id: string;
             /** Format: int32 */
             number: number;
+            objects: ("CODE" | "FILE" | "LINK")[];
             /** Format: int64 */
             priceVnd?: number;
             state: string;
@@ -4993,6 +4996,7 @@ export interface components {
             dueOn?: string;
             /** Format: uuid */
             id: string;
+            objects: ("CODE" | "FILE" | "LINK")[];
             /** Format: int64 */
             priceVnd?: number;
             /** Format: int32 */
@@ -6373,6 +6377,7 @@ export interface components {
             dueOn?: string;
             /** Format: uuid */
             id: string;
+            objects?: ("CODE" | "FILE" | "LINK")[];
             /** Format: int64 */
             priceVnd?: number;
             /** Format: int32 */
@@ -6382,6 +6387,7 @@ export interface components {
         MilestoneChangeRequest: {
             /** Format: uuid */
             milestoneId: string;
+            objects?: ("CODE" | "FILE" | "LINK")[];
             /** Format: int64 */
             priceVnd?: number;
             remove: boolean;
@@ -6392,6 +6398,8 @@ export interface components {
             milestoneId: string;
             /** Format: int32 */
             number?: number;
+            objects?: ("CODE" | "FILE" | "LINK")[];
+            oldObjects: ("CODE" | "FILE" | "LINK")[];
             /** Format: int64 */
             oldPriceVnd?: number;
             oldTitle: string;
@@ -6430,6 +6438,7 @@ export interface components {
             dueOn?: string;
             /** Format: uuid */
             id: string;
+            objects?: ("CODE" | "FILE" | "LINK")[];
             /** Format: int64 */
             priceVnd?: number;
             /** Format: int32 */
@@ -6747,7 +6756,7 @@ export interface components {
         };
         Problem: {
             /** @enum {string} */
-            code: "SCOPE_MISSING" | "PRICE_MISSING" | "MILESTONE_MISSING" | "MILESTONE_INCOMPLETE" | "MILESTONE_WITHOUT_CRITERION" | "CRITERION_WITHOUT_STEPS" | "PRICE_SUM_MISMATCH" | "EXTERNAL_ACCESS_INCOMPLETE";
+            code: "SCOPE_MISSING" | "PRICE_MISSING" | "MILESTONE_MISSING" | "MILESTONE_INCOMPLETE" | "MILESTONE_WITHOUT_CRITERION" | "CRITERION_WITHOUT_STEPS" | "PRICE_SUM_MISMATCH" | "EXTERNAL_ACCESS_INCOMPLETE" | "MILESTONE_WITHOUT_OBJECT";
             /** Format: uuid */
             criterionId?: string;
             /** Format: uuid */
@@ -7886,6 +7895,7 @@ export interface components {
             dueOn?: string;
             /** Format: uuid */
             id: string;
+            objects: ("CODE" | "FILE" | "LINK")[];
             /** Format: int64 */
             priceVnd?: number;
             title: string;

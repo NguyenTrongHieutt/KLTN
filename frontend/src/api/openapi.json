@@ -8479,6 +8479,14 @@
             "type" : "string",
             "format" : "date"
           },
+          "objects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            },
+            "uniqueItems" : true
+          },
           "priceVnd" : {
             "type" : "integer",
             "format" : "int64"
@@ -8512,6 +8520,13 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "objects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            }
+          },
           "priceVnd" : {
             "type" : "integer",
             "format" : "int64"
@@ -8524,7 +8539,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "criteria", "dueOn", "id", "priceVnd", "revisionRounds", "title" ]
+        "required" : [ "criteria", "dueOn", "id", "objects", "priceVnd", "revisionRounds", "title" ]
       },
       "AdminDisputeDetail" : {
         "type" : "object",
@@ -10472,6 +10487,13 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "objects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            }
+          },
           "priceVnd" : {
             "type" : "integer",
             "format" : "int64"
@@ -10483,7 +10505,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "changeable", "criteria", "held", "id", "number", "state", "title" ]
+        "required" : [ "changeable", "criteria", "held", "id", "number", "objects", "state", "title" ]
       },
       "ChangeProposalRequest" : {
         "type" : "object",
@@ -11320,6 +11342,13 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "objects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            }
+          },
           "priceVnd" : {
             "type" : "integer",
             "format" : "int64"
@@ -11332,7 +11361,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "criteria", "id", "revisionRounds", "title" ]
+        "required" : [ "criteria", "id", "objects", "revisionRounds", "title" ]
       },
       "CrewAgreementOption" : {
         "type" : "object",
@@ -15268,6 +15297,13 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "objects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            }
+          },
           "priceVnd" : {
             "type" : "integer",
             "format" : "int64"
@@ -15288,6 +15324,14 @@
           "milestoneId" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "objects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            },
+            "uniqueItems" : true
           },
           "priceVnd" : {
             "type" : "integer",
@@ -15315,6 +15359,20 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "objects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            }
+          },
+          "oldObjects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            }
+          },
           "oldPriceVnd" : {
             "type" : "integer",
             "format" : "int64"
@@ -15333,7 +15391,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "milestoneId", "oldTitle", "remove" ]
+        "required" : [ "milestoneId", "oldObjects", "oldTitle", "remove" ]
       },
       "MilestoneProgressView" : {
         "type" : "object",
@@ -15407,6 +15465,14 @@
           "id" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "objects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            },
+            "uniqueItems" : true
           },
           "priceVnd" : {
             "type" : "integer",
@@ -16266,7 +16332,7 @@
         "properties" : {
           "code" : {
             "type" : "string",
-            "enum" : [ "SCOPE_MISSING", "PRICE_MISSING", "MILESTONE_MISSING", "MILESTONE_INCOMPLETE", "MILESTONE_WITHOUT_CRITERION", "CRITERION_WITHOUT_STEPS", "PRICE_SUM_MISMATCH", "EXTERNAL_ACCESS_INCOMPLETE" ]
+            "enum" : [ "SCOPE_MISSING", "PRICE_MISSING", "MILESTONE_MISSING", "MILESTONE_INCOMPLETE", "MILESTONE_WITHOUT_CRITERION", "CRITERION_WITHOUT_STEPS", "PRICE_SUM_MISMATCH", "EXTERNAL_ACCESS_INCOMPLETE", "MILESTONE_WITHOUT_OBJECT" ]
           },
           "criterionId" : {
             "type" : "string",
@@ -19418,6 +19484,13 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "objects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            }
+          },
           "priceVnd" : {
             "type" : "integer",
             "format" : "int64"
@@ -19426,7 +19499,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "criteria", "id", "title" ]
+        "required" : [ "criteria", "id", "objects", "title" ]
       },
       "VersionSummary" : {
         "type" : "object",
