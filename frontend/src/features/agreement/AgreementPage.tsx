@@ -34,12 +34,23 @@ import {
   type AgreementContent,
   type AgreementDraft,
 } from './agreementApi'
-import { digits, problemsOf, technicalOnly, type DraftAccess, type DraftMilestone, type DraftProblem } from './agreementChecks'
+import {
+  digits,
+  orderedObjects,
+  problemsOf,
+  startingObjects,
+  technicalOnly,
+  type DraftAccess,
+  type DraftMilestone,
+  type DraftProblem,
+} from './agreementChecks'
 import { CrewAgreement } from './CrewAgreement'
 import { CustomerAgreement, FreezeCommitment } from './CustomerAgreement'
 import { ChangeRequestSection } from './ChangeRequestSection'
 import { ExternalAccessSection } from './ExternalAccessSection'
+import { codeRefusal } from './handoverObjects'
 import { ConfirmCard, ConfirmedView, CustomerFeedback } from './MentorReview'
+import { ObjectsChooser } from './ObjectsChooser'
 import { inOrder } from './reviewTargets'
 import { Page } from '@/components/ui/page'
 import { JobTabBody } from '@/features/job/progress/JobInfoAside'
@@ -162,6 +173,8 @@ function toMilestones(content: AgreementContent): DraftMilestone[] {
     price: milestone.priceVnd == null ? '' : String(milestone.priceVnd),
     dueOn: milestone.dueOn ?? '',
     revisionRounds: milestone.revisionRounds,
+    // An Assessment's report is always a link, so its Milestone never lacks one.
+    objects: orderedObjects(content.assessment ? [...(milestone.objects ?? []), 'LINK'] : (milestone.objects ?? [])),
     criteria: milestone.criteria.map((criterion) => ({ ...criterion })),
   }))
 }
@@ -204,6 +217,8 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
   const agreed = digits(price)
   const pending = save.isPending || share.isPending || alone?.confirming === true
   const defaultRounds = milestones[0]?.revisionRounds ?? 2
+  // The posting's hint and whether code may be named, as the draft view gives them to whoever edits it (R90).
+  const source = { hint: draft.wantedObjects, repositoryLinked: draft.codeAllowed }
 
   const touch = <T,>(setter: (value: T) => void) => (value: T) => {
     setter(value)
@@ -223,6 +238,7 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
       priceVnd: digits(milestone.price),
       dueOn: milestone.dueOn === '' ? undefined : milestone.dueOn,
       revisionRounds: milestone.revisionRounds,
+      objects: milestone.objects,
       criteria: milestone.criteria,
     })),
     externalAccess: access,
@@ -231,7 +247,7 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
     toasts.error(
       error instanceof ApiError && error.problem.code === 'STALE'
         ? t('screen.agreement.stale')
-        : problemMessage(error, { module: 'job' }).text,
+        : (codeRefusal(error) ?? problemMessage(error, { module: 'job' }).text),
     )
   const saveDraft = () => save.mutate(body(), { onSuccess: () => toasts.success(t('screen.agreement.saved')), onError: failed })
   const shareDraft = () => {
@@ -276,7 +292,7 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
       toasts.error(
         error instanceof ApiError && error.problem.code === 'STALE'
           ? t('error.STALE')
-          : problemMessage(error, { module: 'job', action: t('screen.agreement.review.confirmAction') }).text,
+          : (codeRefusal(error) ?? problemMessage(error, { module: 'job', action: t('screen.agreement.review.confirmAction') }).text),
       )
     } finally {
       alone.onAsking(false)
@@ -374,6 +390,7 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
             index={m}
             milestone={milestone}
             assessment={assessment}
+            repositoryLinked={source.repositoryLinked}
             onChange={(next) => setMilestone(m, next)}
             onRemove={() => touch(setMilestones)(milestones.filter((_, other) => other !== m))}
           />
@@ -406,6 +423,7 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
                     price: '',
                     dueOn: '',
                     revisionRounds: defaultRounds,
+                    objects: startingObjects(source.hint, source.repositoryLinked),
                     criteria: [{ id: crypto.randomUUID(), statement: '', checkSteps: '' }],
                   },
                 ])
@@ -472,12 +490,14 @@ function MilestoneCard({
   index,
   milestone,
   assessment,
+  repositoryLinked,
   onChange,
   onRemove,
 }: {
   index: number
   milestone: DraftMilestone
   assessment: boolean
+  repositoryLinked: boolean | undefined
   onChange: (next: Partial<DraftMilestone>) => void
   onRemove: () => void
 }) {
@@ -532,6 +552,13 @@ function MilestoneCard({
           />
         </Field>
       </div>
+      <ObjectsChooser
+        value={milestone.objects}
+        onChange={(objects) => onChange({ objects })}
+        legend={t('screen.agreement.objects.legend')}
+        assessment={assessment}
+        repositoryLinked={repositoryLinked}
+      />
       {milestone.criteria.map((criterion, c) => (
         <div key={criterion.id} className="flex flex-col gap-2 rounded-md border border-border bg-background p-3">
           <div className="flex items-center justify-between gap-2">

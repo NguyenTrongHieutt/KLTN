@@ -10,6 +10,9 @@ import { formatVnd } from '@/lib/money'
 import { problemMessage } from '@/lib/problemMessage'
 import { redirectTo } from '@/lib/redirect'
 import { cn } from '@/lib/utils'
+import { sameObjects, startingObjects, type HandoverObject } from './agreementChecks'
+import { codeRefusal, objectNames } from './handoverObjects'
+import { ObjectsChooser } from './ObjectsChooser'
 import {
   useChangeRequestCommand,
   useTopUpOrder,
@@ -47,7 +50,7 @@ function due(date: string | null | undefined): string {
 function failure(error: unknown): string {
   return error instanceof ApiError && error.problem.code === 'STALE'
     ? t('screen.changeRequest.stale')
-    : problemMessage(error, { module: 'job', operation: t('screen.changeRequest.busyOperation') }).text
+    : (codeRefusal(error) ?? problemMessage(error, { module: 'job', operation: t('screen.changeRequest.busyOperation') }).text)
 }
 
 function Content({ jobId, data }: { jobId: string; data: ChangeRequests }) {
@@ -147,6 +150,15 @@ function FullChanges({ request }: { request: ChangeRequest }) {
         }),
       )
     }
+    if (change.objects != null) {
+      lines.push(
+        t('screen.changeRequest.full.objectsLine', {
+          n,
+          from: objectNames(change.oldObjects, ', '),
+          to: objectNames(change.objects, ', '),
+        }),
+      )
+    }
   }
   for (const criterion of changes.criteria) {
     const n = criterion.milestoneNumber ?? 0
@@ -159,13 +171,16 @@ function FullChanges({ request }: { request: ChangeRequest }) {
     )
   }
   for (const milestone of changes.addedMilestones) {
+    const added = {
+      title: milestone.title,
+      price: formatVnd(milestone.priceVnd),
+      date: formatCalendarDate(milestone.dueOn),
+      n: milestone.criteria.length,
+    }
     lines.push(
-      t('screen.changeRequest.full.addedMilestoneLine', {
-        title: milestone.title,
-        price: formatVnd(milestone.priceVnd),
-        date: formatCalendarDate(milestone.dueOn),
-        n: milestone.criteria.length,
-      }),
+      milestone.objects && milestone.objects.length > 0
+        ? t('screen.changeRequest.full.addedMilestoneObjectsLine', { ...added, objects: objectNames(milestone.objects, ', ') })
+        : t('screen.changeRequest.full.addedMilestoneLine', added),
     )
   }
   if (lines.length === 0) {
@@ -389,11 +404,20 @@ type NewCriterionDraft = { key: string; statement: string; steps: string }
 type MilestoneDraft = {
   title: string
   price: string
+  objects: HandoverObject[]
   remove: boolean
   criteria: Record<string, CriterionDraft>
   added: NewCriterionDraft[]
 }
-type AddedDraft = { key: string; title: string; price: string; dueOn: string; rounds: string; criteria: NewCriterionDraft[] }
+type AddedDraft = {
+  key: string
+  title: string
+  price: string
+  dueOn: string
+  rounds: string
+  objects: HandoverObject[]
+  criteria: NewCriterionDraft[]
+}
 
 let draftKeys = 0
 const nextKey = () => `k${++draftKeys}`
@@ -411,12 +435,24 @@ function initialDrafts(data: ChangeRequests): Record<string, MilestoneDraft> {
     drafts[milestone.id] = {
       title: milestone.title,
       price: milestone.priceVnd == null ? '' : String(milestone.priceVnd),
+      objects: milestone.objects ?? [],
       remove: false,
       criteria,
       added: [],
     }
   }
   return drafts
+}
+
+/** Only a Planned Milestone's objects change (an earlier one is held or final); its chooser is offered by this. */
+const objectsChangeable = (milestone: ChangeRequests['milestones'][number]) => milestone.changeable && milestone.state === 'PLANNED'
+
+/** A chooser left empty: the request names a Milestone with nothing to hand over. */
+function objectsMissing(data: ChangeRequests, drafts: Record<string, MilestoneDraft>, added: AddedDraft[]): boolean {
+  return (
+    data.milestones.some((milestone) => objectsChangeable(milestone) && !drafts[milestone.id]?.remove && drafts[milestone.id]?.objects.length === 0) ||
+    added.some((milestone) => milestone.title.trim() !== '' && milestone.objects.length === 0)
+  )
 }
 
 /** The full form's body beyond due dates: only what differs from the confirmed Agreement. */
@@ -433,8 +469,12 @@ function changesOf(data: ChangeRequests, scope: string, drafts: Record<string, M
     const title = draft.title.trim() !== milestone.title ? draft.title.trim() : undefined
     const price = whole(draft.price)
     const priceVnd = price !== undefined && price !== milestone.priceVnd ? price : undefined
-    if (draft.remove || title !== undefined || priceVnd !== undefined) {
-      milestones.push({ milestoneId: milestone.id, title, priceVnd, remove: draft.remove })
+    const objects =
+      !draft.remove && objectsChangeable(milestone) && draft.objects.length > 0 && !sameObjects(draft.objects, milestone.objects ?? [])
+        ? draft.objects
+        : undefined
+    if (draft.remove || title !== undefined || priceVnd !== undefined || objects !== undefined) {
+      milestones.push({ milestoneId: milestone.id, title, priceVnd, objects, remove: draft.remove })
     }
     if (draft.remove) {
       continue
@@ -458,6 +498,7 @@ function changesOf(data: ChangeRequests, scope: string, drafts: Record<string, M
       priceVnd: whole(milestone.price) ?? 0,
       dueOn: milestone.dueOn,
       revisionRounds: whole(milestone.rounds) ?? 2,
+      objects: milestone.objects,
       criteria: milestone.criteria.filter(filled).map((criterion) => ({
         statement: criterion.statement.trim(),
         checkSteps: criterion.steps.trim(),
@@ -524,12 +565,15 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
   const [impact, setImpact] = useState('')
   const [error, setError] = useState<string>()
   const customer = data.audience === 'CUSTOMER'
+  // The posting's hint and whether code may be named, as the Change Requests view gives them to both sides (R90).
+  const source = { hint: data.wantedObjects, repositoryLinked: data.codeAllowed }
   const items = Object.entries(dates)
     .filter(([, date]) => date !== '')
     .map(([milestoneId, newDueOn]) => ({ milestoneId, newDueOn }))
   const changes = changesOf(data, scope, drafts, added)
   const changed = Object.keys(changes).length > 0
-  const ready = (items.length > 0 || changed) && (customer ? description.trim() !== '' : impact.trim() !== '')
+  const ready =
+    (items.length > 0 || changed) && !objectsMissing(data, drafts, added) && (customer ? description.trim() !== '' : impact.trim() !== '')
   const update = (milestoneId: string, change: (draft: MilestoneDraft) => MilestoneDraft) =>
     setDrafts((current) => {
       const draft = current[milestoneId]
@@ -635,6 +679,23 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
                         n: milestone.number,
                       })}
                     </label>
+                    {!draft.remove &&
+                      (objectsChangeable(milestone) ? (
+                        <ObjectsChooser
+                          value={draft.objects}
+                          onChange={(objects) => update(milestone.id, (current) => ({ ...current, objects }))}
+                          legend={t('screen.changeRequest.full.objects', { n: milestone.number })}
+                          repositoryLinked={source.repositoryLinked}
+                          assessment={data.assessment}
+                        />
+                      ) : (
+                        <p className="text-caption text-muted-foreground">
+                          {milestone.objects && milestone.objects.length > 0 && (
+                            <>{t('screen.agreement.delivers', { list: objectNames(milestone.objects) })} · </>
+                          )}
+                          {t('screen.changeRequest.full.objectsFixed')}
+                        </p>
+                      ))}
                     {!draft.remove && (
                       <div className="flex flex-col gap-2">
                         <span className="text-label">{t('screen.changeRequest.full.criteria')}</span>
@@ -758,6 +819,15 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
                 />
               </label>
             ))}
+            <ObjectsChooser
+              value={milestone.objects}
+              onChange={(objects) =>
+                setAdded((current) => current.map((found) => (found.key === milestone.key ? { ...found, objects } : found)))
+              }
+              legend={t('screen.changeRequest.full.newObjects', { n: data.milestones.length + index + 1 })}
+              repositoryLinked={source.repositoryLinked}
+              assessment={data.assessment}
+            />
             {milestone.criteria.map((criterion) => (
               <NewCriterionFields
                 key={criterion.key}
@@ -811,7 +881,15 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
           onClick={() =>
             setAdded((current) => [
               ...current,
-              { key: nextKey(), title: '', price: '', dueOn: '', rounds: '2', criteria: [{ key: nextKey(), statement: '', steps: '' }] },
+              {
+                key: nextKey(),
+                title: '',
+                price: '',
+                dueOn: '',
+                rounds: '2',
+                objects: startingObjects(source.hint, source.repositoryLinked),
+                criteria: [{ key: nextKey(), statement: '', steps: '' }],
+              },
             ])
           }
         >
@@ -913,6 +991,9 @@ function Versions({ jobId }: { jobId: string }) {
                 {t('screen.changeRequest.milestone', { n: index + 1, title: milestone.title })}: {due(milestone.dueOn)}
                 {milestone.priceVnd != null ? ` · ${formatVnd(milestone.priceVnd)}` : ''}
                 {milestone.criteria.length > 0 ? ` · ${t('screen.changeRequest.full.criteriaCount', { n: milestone.criteria.length })}` : ''}
+                {milestone.objects && milestone.objects.length > 0
+                  ? ` · ${t('screen.agreement.delivers', { list: objectNames(milestone.objects, ', ') })}`
+                  : ''}
               </span>
             ))}
           </li>

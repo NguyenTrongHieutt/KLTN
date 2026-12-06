@@ -116,6 +116,7 @@ const report = (overrides: object = {}) => ({
   ],
   version: 13,
   roundsLeft: 2,
+  objects: ['CODE'],
   checks: [],
   preview: {},
   screenshots: [],

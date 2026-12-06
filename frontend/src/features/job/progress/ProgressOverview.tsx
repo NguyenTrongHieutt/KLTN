@@ -19,6 +19,7 @@ import { formatVnd } from '@/lib/money'
 import { isNotFound } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { JobInfoCard } from './JobInfoAside'
+import { objectNames } from '@/features/agreement/handoverObjects'
 import { useJobProgress, type JobProgress, type MilestoneProgress } from './progressApi'
 import { Card } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -234,6 +235,10 @@ function MilestoneCard({
               </span>
             )}
           </span>
+        )}
+        {/* FR-28, AD-50: what the Milestone is to deliver, as the Agreement in force names it. */}
+        {(milestone.objects ?? []).length > 0 && (
+          <span>{t('screen.agreement.delivers', { list: objectNames(milestone.objects) })}</span>
         )}
         {/* FR-87, UX-DR129: a record of the current handover, never a problem colour, and nothing when on time. */}
         {milestone.daysLate != null && milestone.daysLate > 0 && (

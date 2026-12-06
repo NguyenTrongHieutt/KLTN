@@ -35,6 +35,7 @@ const milestone = (overrides: object = {}) => ({
   priceVnd: 800000,
   dueOn: '2026-11-20',
   revisionRounds: 2,
+  objects: ['CODE', 'FILE'],
   criteria: [{ id: 'c1', statement: 'Khách chọn giờ đã qua thì không đặt được', checkSteps: '' }],
   ...overrides,
 })
@@ -47,6 +48,8 @@ const draft = (overrides: object = {}, content: object = {}) => ({
   quote: { priceVnd: 800000, timelineDays: 7 },
   versions: [],
   problems: [],
+  wantedObjects: [],
+  codeAllowed: true,
   content: {
     scope: 'Sửa lỗi hai khách đặt trùng bàn.',
     priceVnd: 800000,
@@ -80,7 +83,7 @@ afterEach(() => {
 describe('JOB-6 for the Mentor: draft the Agreement (FR-16)', () => {
   it('lists what is missing, then saves and shares once nothing is', { timeout: 25_000 }, async () => {
     const user = userEvent.setup()
-    let saved: { milestones: { id: string; criteria: { id: string; checkSteps: string }[] }[] } | undefined
+    let saved: { milestones: { id: string; objects: string[]; criteria: { id: string; checkSteps: string }[] }[] } | undefined
     let sharedAt: unknown
     mentorBackend(draft(), {
       'PUT /api/v1/mentor/jobs/j1/agreement': async (request) => {
@@ -110,6 +113,7 @@ describe('JOB-6 for the Mentor: draft the Agreement (FR-16)', () => {
 
     await waitFor(() => expect(sharedAt).toEqual({ revision: 2 }))
     expect(saved?.milestones[0].id).toBe('m1')
+    expect(saved?.milestones[0].objects).toEqual(['CODE', 'FILE'])
     expect(saved?.milestones[0].criteria[0]).toMatchObject({ id: 'c1', checkSteps: '1. Mở. 2. Chọn.' })
     expect((await screen.findAllByText('Đã gửi bản nháp 1 cho khách hàng.')).length).toBeGreaterThan(0)
   })
@@ -138,7 +142,7 @@ describe('JOB-6 for the Mentor: draft the Agreement (FR-16)', () => {
         assessment: true,
         codeJob: false,
         scope: '',
-        milestones: [milestone({ title: 'Báo cáo đánh giá', criteria: [{ id: 'c1', statement: 'Báo cáo mô tả hiện trạng', checkSteps: '1. Mở trang.' }] })],
+        milestones: [milestone({ title: 'Báo cáo đánh giá', objects: ['LINK'], criteria: [{ id: 'c1', statement: 'Báo cáo mô tả hiện trạng', checkSteps: '1. Mở trang.' }] })],
       }),
     )
     renderAt('/cong-viec/j1/thoa-thuan')
@@ -147,6 +151,76 @@ describe('JOB-6 for the Mentor: draft the Agreement (FR-16)', () => {
     expect(screen.getByText('Báo cáo mô tả hiện trạng')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Thêm giai đoạn' })).toBeNull()
     expect(screen.getByRole('textbox', { name: 'Giá' })).toBeEnabled()
+  })
+
+  // R90: each Milestone names what it hands over, at least one, and the draft always carries it.
+  it('asks what each Milestone hands over, lists the one without, and saves the choice', { timeout: 25_000 }, async () => {
+    const user = userEvent.setup()
+    let saved: { milestones: { objects: string[] }[] } | undefined
+    const steps = [{ id: 'c1', statement: 'Khách chọn giờ đã qua thì không đặt được', checkSteps: '1. Mở. 2. Chọn.' }]
+    mentorBackend(draft({}, { milestones: [milestone({ objects: [], criteria: steps })] }), {
+      'PUT /api/v1/mentor/jobs/j1/agreement': async (request) => {
+        saved = await request.json()
+        return json(draft({ revision: 2 }, { milestones: [milestone({ objects: ['CODE', 'LINK'], criteria: steps })] }))
+      },
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const group = await screen.findByRole('group', { name: 'Giai đoạn này bàn giao' })
+    expect(within(group).getAllByRole('checkbox').map((box) => (box as HTMLInputElement).checked)).toEqual([false, false, false])
+    expect(within(group).getByRole('checkbox', { name: 'Mã nguồn' })).toBeEnabled()
+    // The problem is told at the Milestone, tied to the group, and in the list that blocks sharing.
+    expect(group).toHaveAccessibleDescription('Chọn ít nhất một thứ giai đoạn này bàn giao.')
+    expect(within(screen.getByRole('alert')).getByText('Giai đoạn 1 chưa chọn thứ bàn giao.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Gửi cho khách hàng' })).toBeDisabled()
+
+    // Chosen in any order, they are sent as CODE, FILE, LINK.
+    await user.click(within(group).getByRole('checkbox', { name: 'Liên kết' }))
+    await user.click(within(group).getByRole('checkbox', { name: 'Mã nguồn' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(group).not.toHaveAccessibleDescription('Chọn ít nhất một thứ giai đoạn này bàn giao.')
+    expect(screen.getByRole('button', { name: 'Gửi cho khách hàng' })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Lưu bản nháp' }))
+
+    await waitFor(() => expect(saved?.milestones[0].objects).toEqual(['CODE', 'LINK']))
+  })
+
+  it('shows an Assessment Job its report as a link, with a file optional and no code', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let saved: { milestones: { objects: string[] }[] } | undefined
+    mentorBackend(draft({}, { assessment: true, codeJob: false, scope: '', milestones: [milestone({ objects: ['LINK'], criteria: [{ id: 'c1', statement: 'Báo cáo mô tả hiện trạng', checkSteps: '1. Mở trang.' }] })] }), {
+      'PUT /api/v1/mentor/jobs/j1/agreement': async (request) => {
+        saved = await request.json()
+        return json(draft({ revision: 2 }))
+      },
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const group = await screen.findByRole('group', { name: 'Giai đoạn này bàn giao' })
+    expect(within(group).queryByRole('checkbox', { name: 'Mã nguồn' })).toBeNull()
+    expect(within(group).getByRole('checkbox', { name: 'Liên kết' })).toBeChecked()
+    expect(within(group).getByRole('checkbox', { name: 'Liên kết' })).toBeDisabled()
+    expect(within(group).getByRole('checkbox', { name: 'Tệp' })).toBeEnabled()
+    expect(group).toHaveAccessibleDescription(/Công việc đánh giá luôn bàn giao một liên kết/)
+    await user.click(within(group).getByRole('checkbox', { name: 'Tệp' }))
+    await user.click(screen.getByRole('button', { name: 'Lưu bản nháp' }))
+
+    await waitFor(() => expect(saved?.milestones[0].objects).toEqual(['FILE', 'LINK']))
+  })
+
+  it('says why a draft with code was refused while the Job has no repository', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    mentorBackend(draft(), {
+      'PUT /api/v1/mentor/jobs/j1/agreement': () => json({ status: 400, code: 'VALIDATION', reason: 'CODE_NEEDS_REPOSITORY' }, 400),
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Tệp' }))
+    await user.click(screen.getByRole('button', { name: 'Lưu bản nháp' }))
+
+    expect(
+      (await screen.findAllByText('Công việc này chưa liên kết repo GitHub nên giai đoạn chưa thể bàn giao mã nguồn.')).length,
+    ).toBeGreaterThan(0)
   })
 })
 
@@ -220,6 +294,73 @@ describe('JOB-6 and JOB-4 for the Customer of a Self-mentored Job (AD-47, Story 
     expect(await screen.findByText('Bạn đã xác nhận thỏa thuận này.')).toBeInTheDocument()
     expect(screen.queryByText(/Khách hàng đã duyệt · Người hướng dẫn đã xác nhận/)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Lưu bản nháp' })).toBeNull()
+  })
+
+  // R90: whoever drafts reads the posting's hint and whether code may be named on the draft itself.
+  describe('a Milestone added in the editor (R90)', () => {
+    const own = (wantedObjects: string[], repositoryFullName?: string) =>
+      mentorBackend(draft({ wantedObjects, codeAllowed: repositoryFullName !== undefined }), inEveryJob('MENTOR'))
+    const groups = () => screen.getAllByRole('group', { name: 'Giai đoạn này bàn giao' })
+    const checked = (group: HTMLElement) =>
+      within(group)
+        .getAllByRole('checkbox')
+        .filter((box) => (box as HTMLInputElement).checked)
+        .map((box) => box.parentElement?.textContent)
+    const NO_REPOSITORY = 'Công việc này chưa liên kết repo GitHub nên chưa bàn giao mã nguồn được.'
+
+    it('starts with what the posting asked for', { timeout: 20_000 }, async () => {
+      const user = userEvent.setup()
+      own(['FILE', 'LINK'], 'quanmay/so-dat-ban')
+      renderAt('/cong-viec/j1/thoa-thuan')
+
+      await screen.findByRole('group', { name: 'Giai đoạn này bàn giao' })
+      await user.click(screen.getByRole('button', { name: 'Thêm giai đoạn' }))
+
+      expect(checked(groups()[1])).toEqual(['Tệp', 'Liên kết'])
+      expect(within(groups()[1]).getByRole('checkbox', { name: 'Mã nguồn' })).toBeEnabled()
+      expect(screen.queryByText(NO_REPOSITORY)).toBeNull()
+    })
+
+    it('takes code from the hint and turns it off while the Product has no linked repository', { timeout: 20_000 }, async () => {
+      const user = userEvent.setup()
+      own(['CODE', 'LINK'])
+      renderAt('/cong-viec/j1/thoa-thuan')
+
+      expect((await screen.findAllByText(NO_REPOSITORY)).length).toBe(1)
+      await user.click(screen.getByRole('button', { name: 'Thêm giai đoạn' }))
+
+      const second = groups()[1]
+      expect(checked(second)).toEqual(['Liên kết'])
+      const code = within(second).getByRole('checkbox', { name: 'Mã nguồn' })
+      expect(code).toBeDisabled()
+      expect(code).toHaveAccessibleDescription(NO_REPOSITORY)
+      // A Milestone that already names code can still drop it.
+      expect(within(groups()[0]).getByRole('checkbox', { name: 'Mã nguồn' })).toBeEnabled()
+    })
+
+    it('leaves nothing chosen when the hint wanted only code and there is no repository', { timeout: 20_000 }, async () => {
+      const user = userEvent.setup()
+      own(['CODE'])
+      renderAt('/cong-viec/j1/thoa-thuan')
+
+      await screen.findAllByText(NO_REPOSITORY)
+      await user.click(screen.getByRole('button', { name: 'Thêm giai đoạn' }))
+
+      expect(checked(groups()[1])).toEqual([])
+      expect(groups()[1]).toHaveAccessibleDescription(`${NO_REPOSITORY} Chọn ít nhất một thứ giai đoạn này bàn giao.`)
+      expect(within(screen.getByRole('alert')).getByText('Giai đoạn 2 chưa chọn thứ bàn giao.')).toBeInTheDocument()
+    })
+
+    it('starts with code when the posting asked for nothing and a repository is linked', { timeout: 20_000 }, async () => {
+      const user = userEvent.setup()
+      own([], 'quanmay/so-dat-ban')
+      renderAt('/cong-viec/j1/thoa-thuan')
+
+      await screen.findByRole('group', { name: 'Giai đoạn này bàn giao' })
+      await user.click(screen.getByRole('button', { name: 'Thêm giai đoạn' }))
+
+      expect(checked(groups()[1])).toEqual(['Mã nguồn'])
+    })
   })
 
   it('waits for a complete draft before the one step', { timeout: 20_000 }, async () => {
@@ -387,6 +528,7 @@ describe('JOB-6 for the Customer: read the shared draft (FR-16)', () => {
     expect(screen.getByText('Đang thống nhất thỏa thuận')).toBeInTheDocument()
     expect(await screen.findByText('Bạn là: Khách hàng')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 3, name: 'Giai đoạn 1 · Sửa lỗi trùng giờ đặt bàn' })).toBeInTheDocument()
+    expect(screen.getByText('Bàn giao: Mã nguồn · Tệp')).toBeInTheDocument()
     expect(screen.getByText('· 3 bước kiểm tra')).toBeInTheDocument()
     expect(screen.getByText('khớp báo giá')).toBeInTheDocument()
     expect(screen.getByText(/Hạn của một giai đoạn có thể dời muộn hơn trong hai trường hợp.*có ít nhất 7 ngày để sửa/)).toBeInTheDocument()
@@ -459,6 +601,7 @@ describe('JOB-6 read-only for the Crew (FR-75, FR-81, UX-DR125, Story 25.1b)', (
     expect(screen.getByText(/^Bản nháp 2, người hướng dẫn gửi cho khách hàng lúc .* Nội dung còn có thể thay đổi/)).toBeInTheDocument()
     expect(screen.getByText('Sửa lỗi hai khách đặt trùng bàn.')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 3, name: 'Giai đoạn 1 · Sửa lỗi trùng giờ đặt bàn' })).toBeInTheDocument()
+    expect(screen.getByText('Bàn giao: Mã nguồn · Tệp')).toBeInTheDocument()
     expect(screen.getByText('Staging')).toBeInTheDocument()
     expect(screen.getByText(/có ít nhất 5 ngày để sửa/)).toBeInTheDocument()
     // One version to read: no selector, and nothing of the Customer's review or the quote.

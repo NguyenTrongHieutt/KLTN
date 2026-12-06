@@ -81,8 +81,8 @@ const agreement = {
 }
 
 const milestones = [
-  { id: 'm1', number: 1, title: 'Sửa lỗi trùng giờ', dueOn: '2026-11-20', state: 'FUNDED', changeable: true, priceVnd: 800000, held: true, criteria: [] },
-  { id: 'm2', number: 2, title: 'Nhắc lịch', dueOn: '2026-11-30', state: 'ACCEPTED', changeable: false, priceVnd: 800000, held: false, criteria: [] },
+  { id: 'm1', number: 1, title: 'Sửa lỗi trùng giờ', dueOn: '2026-11-20', state: 'FUNDED', changeable: true, priceVnd: 800000, held: true, objects: ['CODE'], criteria: [] },
+  { id: 'm2', number: 2, title: 'Nhắc lịch', dueOn: '2026-11-30', state: 'ACCEPTED', changeable: false, priceVnd: 800000, held: false, objects: ['CODE'], criteria: [] },
 ]
 
 const open = (overrides: object = {}) => ({
@@ -111,6 +111,10 @@ const view = (overrides: object = {}) => ({
   history: [],
   milestones,
   scope: 'Sửa lỗi đặt bàn',
+  selfMentored: false,
+  assessment: false,
+  wantedObjects: [],
+  codeAllowed: true,
   ...overrides,
 })
 
@@ -144,6 +148,7 @@ describe('JOB-6 full Change Requests (FR-36, Story 14.1)', () => {
       changeable: true,
       priceVnd: 500000,
       held: false,
+      objects: ['CODE'],
       criteria: [{ id: 'c3', statement: 'Có báo cáo tuần', checkSteps: '1. Mở báo cáo.' }],
     }
     const proposed = open({
@@ -214,6 +219,178 @@ describe('JOB-6 full Change Requests (FR-36, Story 14.1)', () => {
         'Phần chia của từng thành viên được đặt theo từng giai đoạn sau khi nghiệm thu, không nằm trong yêu cầu thay đổi.',
       ),
     ).toBeInTheDocument()
+  })
+})
+
+describe('JOB-6 Change Requests of what a Milestone hands over (R90)', () => {
+  const planned = {
+    id: 'm3',
+    number: 3,
+    title: 'Báo cáo',
+    dueOn: '2026-12-20',
+    state: 'PLANNED',
+    changeable: true,
+    priceVnd: 500000,
+    held: false,
+    objects: ['CODE'],
+    criteria: [],
+  }
+  const openForm = async (user: ReturnType<typeof userEvent.setup>) => {
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
+    await user.click(await within(section).findByRole('button', { name: 'Đề nghị hạn mới' }))
+    return section
+  }
+
+  it('changes a Planned Milestone only, and shows the old and the new objects', { timeout: 25_000 }, async () => {
+    const user = userEvent.setup()
+    const sent: Record<string, unknown>[] = []
+    const proposed = open({
+      items: [],
+      changes: {
+        milestones: [{ milestoneId: 'm3', number: 3, oldTitle: 'Báo cáo', oldObjects: ['CODE'], objects: ['CODE', 'FILE'], remove: false }],
+        addedMilestones: [],
+        criteria: [],
+      },
+    })
+    backend({
+      'GET /api/v1/boards/j1/change-requests': () => json(view({ milestones: [...milestones, planned] })),
+      'POST /api/v1/boards/j1/change-requests': async (request) => {
+        sent.push(await request.json())
+        return json(view({ canPropose: false, open: proposed, milestones: [...milestones, planned] }), 201)
+      },
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = await openForm(user)
+    // A Held Milestone and a final one cannot change what they hand over.
+    expect(within(section).getByText('Bàn giao: Mã nguồn · Thứ bàn giao chỉ đổi được khi giai đoạn chưa bắt đầu.')).toBeInTheDocument()
+    const more = within(section).getAllByText('Đổi tên, giá, tiêu chí hoặc bỏ giai đoạn')
+    await user.click(more[more.length - 1])
+    expect(within(section).queryByRole('group', { name: 'Giai đoạn 1 bàn giao' })).toBeNull()
+    const group = within(section).getByRole('group', { name: 'Giai đoạn 3 bàn giao' })
+    expect(within(group).getByRole('checkbox', { name: 'Mã nguồn' })).toBeChecked()
+
+    // Nothing left to hand over cannot be sent.
+    await user.type(within(section).getByLabelText(/Bạn muốn thay đổi gì/), 'Báo cáo kèm tệp')
+    await user.click(within(group).getByRole('checkbox', { name: 'Mã nguồn' }))
+    expect(group).toHaveAccessibleDescription('Chọn ít nhất một thứ giai đoạn này bàn giao.')
+    expect(within(section).getByRole('button', { name: 'Gửi đề nghị' })).toBeDisabled()
+
+    await user.click(within(group).getByRole('checkbox', { name: 'Mã nguồn' }))
+    await user.click(within(group).getByRole('checkbox', { name: 'Tệp' }))
+    await user.click(within(section).getByRole('button', { name: 'Gửi đề nghị' }))
+
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toEqual({
+      items: [],
+      version: 7,
+      milestones: [{ milestoneId: 'm3', objects: ['CODE', 'FILE'], remove: false }],
+      description: 'Báo cáo kèm tệp',
+    })
+    expect(await within(section).findByText('Giai đoạn 3: bàn giao từ Mã nguồn thành Mã nguồn, Tệp')).toBeInTheDocument()
+  })
+
+  it('sends no objects for a Planned Milestone whose choice is as it was', { timeout: 25_000 }, async () => {
+    const user = userEvent.setup()
+    const sent: Record<string, unknown>[] = []
+    backend({
+      'GET /api/v1/boards/j1/change-requests': () => json(view({ milestones: [...milestones, planned] })),
+      'POST /api/v1/boards/j1/change-requests': async (request) => {
+        sent.push(await request.json())
+        return json(view({ canPropose: false, open: open() }), 201)
+      },
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = await openForm(user)
+    const more = within(section).getAllByText('Đổi tên, giá, tiêu chí hoặc bỏ giai đoạn')
+    await user.click(more[more.length - 1])
+    const group = within(section).getByRole('group', { name: 'Giai đoạn 3 bàn giao' })
+    await user.click(within(group).getByRole('checkbox', { name: 'Tệp' }))
+    await user.click(within(group).getByRole('checkbox', { name: 'Tệp' }))
+    fireEvent.change(within(section).getByLabelText('Hạn mới 1'), { target: { value: '2027-01-20' } })
+    await user.type(within(section).getByLabelText(/Bạn muốn thay đổi gì/), 'Khách cần thêm thời gian')
+    await user.click(within(section).getByRole('button', { name: 'Gửi đề nghị' }))
+
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toEqual({ items: [{ milestoneId: 'm1', newDueOn: '2027-01-20' }], version: 7, description: 'Khách cần thêm thời gian' })
+  })
+
+  it('lets an added Milestone choose what it hands over, starting from the posting hint', { timeout: 25_000 }, async () => {
+    const user = userEvent.setup()
+    const sent: Record<string, unknown>[] = []
+    const added = {
+      id: 'm9',
+      title: 'Kiểm thử',
+      priceVnd: 300000,
+      dueOn: '2026-12-25',
+      revisionRounds: 2,
+      objects: ['CODE', 'LINK'],
+      criteria: [{ id: 'c9', statement: 'Có báo cáo kiểm thử', checkSteps: '1. Mở.' }],
+    }
+    backend({
+      'GET /api/v1/boards/j1/change-requests': () => json(view({ wantedObjects: ['LINK'] })),
+      'POST /api/v1/boards/j1/change-requests': async (request) => {
+        sent.push(await request.json())
+        return json(
+          view({ canPropose: false, open: open({ items: [], changes: { milestones: [], criteria: [], addedMilestones: [added] } }) }),
+          201,
+        )
+      },
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = await openForm(user)
+    await user.click(within(section).getByRole('button', { name: 'Thêm giai đoạn' }))
+    const group = within(section).getByRole('group', { name: 'Giai đoạn mới 3 bàn giao' })
+    expect(within(group).getByRole('checkbox', { name: 'Liên kết' })).toBeChecked()
+    expect(within(group).getByRole('checkbox', { name: 'Mã nguồn' })).not.toBeChecked()
+    await user.click(within(group).getByRole('checkbox', { name: 'Mã nguồn' }))
+    await user.type(within(section).getByLabelText('Tên giai đoạn'), 'Kiểm thử')
+    await user.type(within(section).getByLabelText('Giá (đồng)'), '300000')
+    fireEvent.change(within(section).getByLabelText('Hạn'), { target: { value: '2026-12-25' } })
+    await user.type(within(section).getByLabelText('Tiêu chí mới của giai đoạn 3'), 'Có báo cáo kiểm thử')
+    await user.type(within(section).getByLabelText('Cách kiểm tra'), '1. Mở.')
+    await user.type(within(section).getByLabelText(/Bạn muốn thay đổi gì/), 'Thêm giai đoạn kiểm thử')
+    await user.click(within(section).getByRole('button', { name: 'Gửi đề nghị' }))
+
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toEqual({
+      items: [],
+      version: 7,
+      addedMilestones: [
+        {
+          title: 'Kiểm thử',
+          priceVnd: 300000,
+          dueOn: '2026-12-25',
+          revisionRounds: 2,
+          objects: ['CODE', 'LINK'],
+          criteria: [{ statement: 'Có báo cáo kiểm thử', checkSteps: '1. Mở.' }],
+        },
+      ],
+      description: 'Thêm giai đoạn kiểm thử',
+    })
+    expect(
+      await within(section).findByText('Thêm giai đoạn Kiểm thử · 300.000 VND · hạn 25/12/2026 · 1 tiêu chí · bàn giao Mã nguồn, Liên kết'),
+    ).toBeInTheDocument()
+  })
+
+  it('lists what each Milestone of an earlier version handed over', { timeout: 20_000 }, async () => {
+    backend({
+      'GET /api/v1/boards/j1/change-requests': () => json(view({ canPropose: false })),
+      'GET /api/v1/boards/j1/agreement-versions': () =>
+        json({
+          jobId: 'j1',
+          versions: [
+            { versionNo: 2, confirmedAt: '2026-10-25T03:00:00Z', scope: 'Sửa lỗi đặt bàn', milestones: [{ id: 'm1', title: 'Sửa lỗi trùng giờ', dueOn: '2027-01-20', objects: ['CODE', 'FILE'], criteria: [] }] },
+            { versionNo: 1, confirmedAt: '2026-10-19T06:00:00Z', scope: 'Sửa lỗi đặt bàn', milestones: [{ id: 'm1', title: 'Sửa lỗi trùng giờ', dueOn: '2026-11-20', objects: ['CODE'], criteria: [] }] },
+          ],
+        }),
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    expect(await screen.findByText(/Giai đoạn 1: Sửa lỗi trùng giờ: 20\/01\/2027 · Bàn giao: Mã nguồn, Tệp/)).toBeInTheDocument()
+    expect(screen.getByText(/Giai đoạn 1: Sửa lỗi trùng giờ: 20\/11\/2026 · Bàn giao: Mã nguồn$/)).toBeInTheDocument()
   })
 })
 

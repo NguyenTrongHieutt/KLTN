@@ -67,6 +67,7 @@ const report = (overrides: object = {}) => ({
   criteria: [criterion('c1', 1, 'Báo cáo nêu đủ chín mục'), criterion('c2', 2, 'Có giải thích thuật ngữ')],
   version: 13,
   roundsLeft: 2,
+  objects: ['CODE'],
   decision: { releaseVnd: 1000001, revisionAllowed: true, reworkDueOn: '2026-11-27' },
   checks: [],
   preview: {},

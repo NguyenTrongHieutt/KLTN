@@ -4310,6 +4310,7 @@ export interface components {
             version: number;
         };
         AgreementDraftView: {
+            codeAllowed: boolean;
             confirmed?: components["schemas"]["ConfirmedAgreementView"];
             content: components["schemas"]["Content"];
             problems: components["schemas"]["Problem"][];
@@ -4323,6 +4324,7 @@ export interface components {
             /** @enum {string} */
             state: "DRAFT" | "OPEN" | "SELECTING" | "AGREEMENT" | "STARTING" | "ACTIVE" | "CLOSING" | "CLOSED" | "CANCELLED";
             versions: components["schemas"]["VersionSummary"][];
+            wantedObjects: ("CODE" | "FILE" | "LINK")[];
         };
         AgreementReviewView: {
             /** Format: date-time */
@@ -4761,8 +4763,10 @@ export interface components {
             topUpVnd?: number;
         };
         ChangeRequestsView: {
+            assessment: boolean;
             audience: string;
             canPropose: boolean;
+            codeAllowed: boolean;
             history: components["schemas"]["ChangeRequestView"][];
             /** Format: uuid */
             jobId: string;
@@ -4772,6 +4776,7 @@ export interface components {
             selfMentored: boolean;
             /** Format: int64 */
             version: number;
+            wantedObjects: ("CODE" | "FILE" | "LINK")[];
         };
         ChangeSetView: {
             addedMilestones: components["schemas"]["AddedMilestoneView"][];
@@ -5411,6 +5416,7 @@ export interface components {
             milestoneId: string;
             /** Format: int32 */
             number: number;
+            objects: ("CODE" | "FILE" | "LINK")[];
             /** Format: int64 */
             priceVnd?: number;
             title: string;
@@ -6420,6 +6426,7 @@ export interface components {
             milestoneId: string;
             /** Format: int32 */
             number: number;
+            objects: ("CODE" | "FILE" | "LINK")[];
             /** Format: date-time */
             overdueSince?: string;
             /** Format: int64 */
@@ -6756,7 +6763,7 @@ export interface components {
         };
         Problem: {
             /** @enum {string} */
-            code: "SCOPE_MISSING" | "PRICE_MISSING" | "MILESTONE_MISSING" | "MILESTONE_INCOMPLETE" | "MILESTONE_WITHOUT_CRITERION" | "CRITERION_WITHOUT_STEPS" | "PRICE_SUM_MISMATCH" | "EXTERNAL_ACCESS_INCOMPLETE" | "MILESTONE_WITHOUT_OBJECT";
+            code: "SCOPE_MISSING" | "PRICE_MISSING" | "MILESTONE_MISSING" | "MILESTONE_INCOMPLETE" | "MILESTONE_WITHOUT_CRITERION" | "CRITERION_WITHOUT_STEPS" | "PRICE_SUM_MISMATCH" | "EXTERNAL_ACCESS_INCOMPLETE" | "MILESTONE_WITHOUT_OBJECT" | "MILESTONE_CODE_UNAVAILABLE";
             /** Format: uuid */
             criterionId?: string;
             /** Format: uuid */
