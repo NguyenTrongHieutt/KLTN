@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -26,6 +27,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import vn.vibefix.job.Crews.Relationship;
+import vn.vibefix.job.HandoverObject;
 import vn.vibefix.job.JobRole;
 import vn.vibefix.job.internal.AgreementReviews.Confirmed;
 import vn.vibefix.job.internal.ChangeRequests.AddedCriterion;
@@ -63,13 +65,17 @@ class ChangeRequestController {
 	record ChangeCriterionView(UUID id, String statement, String checkSteps) {
 	}
 
-	/** A live Milestone's new title or price, or its removal, with what it was. */
+	/**
+	 * A live Milestone's new title, price or objects, or its removal, with what it was.
+	 * @param objects what it is to deliver, when the request changes it (R94)
+	 */
 	record MilestoneChangeView(UUID milestoneId, @Nullable Integer number, String oldTitle, @Nullable String title,
-			@Nullable Long oldPriceVnd, @Nullable Long priceVnd, boolean remove) {
+			@Nullable Long oldPriceVnd, @Nullable Long priceVnd, boolean remove, List<HandoverObject> oldObjects,
+			@Nullable List<HandoverObject> objects) {
 	}
 
 	record AddedMilestoneView(UUID id, String title, long priceVnd, LocalDate dueOn, int revisionRounds,
-			List<ChangeCriterionView> criteria) {
+			List<ChangeCriterionView> criteria, List<HandoverObject> objects) {
 	}
 
 	/** @param kind {@code ADDED}, {@code EDITED}, or {@code REMOVED} */
@@ -101,9 +107,11 @@ class ChangeRequestController {
 	/**
 	 * @param changeable not Accepted, Cancelled, or Settled
 	 * @param held Funded, Revision Requested, or Submitted: its price waits for Story 14.2
+	 * @param objects what it delivers in the version in force; only a Planned one's change (R94)
 	 */
 	record ChangeMilestoneView(UUID id, int number, String title, @Nullable LocalDate dueOn, String state,
-			boolean changeable, @Nullable Long priceVnd, boolean held, List<ChangeCriterionView> criteria) {
+			boolean changeable, @Nullable Long priceVnd, boolean held, List<ChangeCriterionView> criteria,
+			List<HandoverObject> objects) {
 	}
 
 	/**
@@ -113,24 +121,29 @@ class ChangeRequestController {
 	 * @param audience {@code CUSTOMER}, {@code MENTOR}, or {@code CREW} for a member of a Self-mentored Job
 	 * @param selfMentored the Customer is the Mentor (AD-47): a later due date takes effect at once, and the members
 	 * answer any other change
+	 * @param assessment an Assessment Job: each Milestone delivers the report link, files optional, never code (R90)
+	 * @param wantedObjects the posting's hint, which an added Milestone starts from (R90)
+	 * @param codeAllowed whether a Milestone may name code: the Job's Product has a linked repository (Story 26.2)
 	 */
 	record ChangeRequestsView(UUID jobId, String audience, long version, boolean canPropose,
 			@Nullable ChangeRequestView open, List<ChangeRequestView> history, List<ChangeMilestoneView> milestones,
-			@Nullable String scope, boolean selfMentored) {
+			@Nullable String scope, boolean selfMentored, boolean assessment, List<HandoverObject> wantedObjects,
+			boolean codeAllowed) {
 	}
 
 	record ChangeDueDate(@NotNull UUID milestoneId, @NotNull LocalDate newDueOn) {
 	}
 
 	record MilestoneChangeRequest(@NotNull UUID milestoneId, @Nullable @Size(max = 120) String title,
-			@Nullable Long priceVnd, boolean remove) {
+			@Nullable Long priceVnd, boolean remove, @Nullable Set<@NotNull HandoverObject> objects) {
 	}
 
 	record NewCriterionRequest(@NotBlank @Size(max = 500) String statement, @NotBlank @Size(max = 2000) String checkSteps) {
 	}
 
 	record AddedMilestoneRequest(@NotBlank @Size(max = 120) String title, @NotNull Long priceVnd, @NotNull LocalDate dueOn,
-			@NotNull Integer revisionRounds, @NotNull @Size(min = 1, max = 30) List<@NotNull @Valid NewCriterionRequest> criteria) {
+			@NotNull Integer revisionRounds, @NotNull @Size(min = 1, max = 30) List<@NotNull @Valid NewCriterionRequest> criteria,
+			@Nullable Set<@NotNull HandoverObject> objects) {
 	}
 
 	record AddedCriterionRequest(@NotNull UUID milestoneId, @NotBlank @Size(max = 500) String statement,
@@ -161,7 +174,7 @@ class ChangeRequestController {
 	}
 
 	record VersionMilestoneView(UUID id, String title, @Nullable LocalDate dueOn, @Nullable Long priceVnd,
-			List<String> criteria) {
+			List<String> criteria, List<HandoverObject> objects) {
 	}
 
 	record ConfirmedVersionView(int versionNo, Instant confirmedAt, List<VersionMilestoneView> milestones, String scope,
@@ -179,6 +192,8 @@ class ChangeRequestController {
 
 	private final ChangeRequests requests;
 
+	private final Agreements agreements;
+
 	private final AgreementReviews reviews;
 
 	private final JobRoleReader roles;
@@ -190,7 +205,8 @@ class ChangeRequestController {
 	private final IdGenerator ids;
 
 	ChangeRequestController(ChangeRequests requests, AgreementReviews reviews, JobRoleReader roles, JdbcClient jdbc,
-			CurrentCaller callers, IdGenerator ids) {
+			CurrentCaller callers, IdGenerator ids, Agreements agreements) {
+		this.agreements = agreements;
 		this.ids = ids;
 		this.requests = requests;
 		this.reviews = reviews;
@@ -223,7 +239,8 @@ class ChangeRequestController {
 	private Changes changes(ChangeProposalRequest body) {
 		List<MilestoneChange> milestones = body.milestones() == null ? List.of() : body.milestones()
 			.stream()
-			.map(change -> new MilestoneChange(change.milestoneId(), change.title(), change.priceVnd(), change.remove()))
+			.map(change -> new MilestoneChange(change.milestoneId(), change.title(), change.priceVnd(), change.remove(),
+					change.objects()))
 			.toList();
 		List<AddedMilestone> added = body.addedMilestones() == null ? List.of() : body.addedMilestones()
 			.stream()
@@ -231,7 +248,7 @@ class ChangeRequestController {
 					milestone.revisionRounds(), milestone.criteria()
 						.stream()
 						.map(criterion -> new NewCriterion(this.ids.newId(), criterion.statement(), criterion.checkSteps()))
-						.toList()))
+						.toList(), milestone.objects()))
 			.toList();
 		List<AddedCriterion> addedCriteria = body.addedCriteria() == null ? List.of() : body.addedCriteria()
 			.stream()
@@ -310,7 +327,8 @@ class ChangeRequestController {
 					content.milestones()
 						.stream()
 						.map(milestone -> new VersionMilestoneView(milestone.id(), milestone.title(), milestone.dueOn(),
-								milestone.priceVnd(), milestone.criteria().stream().map(Agreements.Criterion::statement).toList()))
+								milestone.priceVnd(), milestone.criteria().stream().map(Agreements.Criterion::statement).toList(),
+								Objects.requireNonNull(milestone.objects())))
 						.toList(),
 					content.scope(), content.priceVnd());
 		}).list();
@@ -393,7 +411,7 @@ class ChangeRequestController {
 						ChangeRequests.HELD.contains(milestone.state()), agreed == null ? List.of() : agreed.criteria()
 							.stream()
 							.map(criterion -> new ChangeCriterionView(criterion.id(), criterion.statement(), criterion.checkSteps()))
-							.toList());
+							.toList(), agreed == null || agreed.objects() == null ? List.of() : agreed.objects());
 			})
 			.toList();
 		List<ChangeRequestView> history = this.requests.history(jobId)
@@ -403,7 +421,8 @@ class ChangeRequestController {
 			.toList();
 		return new ChangeRequestsView(jobId, viewer.party() == null ? "CREW" : viewer.party().name(), viewer.job().version(),
 				canPropose, open == null ? null : view(open, viewer), history, milestones,
-				confirmed == null ? null : confirmed.content().scope(), viewer.job().selfMentored());
+				confirmed == null ? null : confirmed.content().scope(), viewer.job().selfMentored(),
+				Agreements.assessment(viewer.job()), viewer.job().wantedObjects(), this.agreements.codeAllowed(viewer.job()));
 	}
 
 	/** The Agreement a request was made against: the version before the one it wrote, else the current one. */
@@ -444,7 +463,8 @@ class ChangeRequestController {
 				Agreements.Milestone was = milestones.get(change.milestoneId());
 				return new MilestoneChangeView(change.milestoneId(), numbers.get(change.milestoneId()),
 						was == null ? "" : was.title(), change.title(), was == null ? null : was.priceVnd(), change.priceVnd(),
-						change.remove());
+						change.remove(), was == null || was.objects() == null ? List.of() : was.objects(),
+						change.objects() == null ? null : MilestoneObjects.sorted(change.objects()));
 			})
 			.toList();
 		List<AddedMilestoneView> added = changes.addedMilestones()
@@ -453,7 +473,7 @@ class ChangeRequestController {
 					milestone.revisionRounds(), milestone.criteria()
 						.stream()
 						.map(criterion -> new ChangeCriterionView(criterion.id(), criterion.statement(), criterion.checkSteps()))
-						.toList()))
+						.toList(), milestone.named(content != null && content.assessment())))
 			.toList();
 		List<CriterionChangeView> criterionChanges = new ArrayList<>();
 		changes.addedCriteria()

@@ -8,12 +8,41 @@ export interface DraftCriterion {
   checkSteps: string
 }
 
+/** What a Milestone hands over (R90): the order here is the order the server stores and shows them in. */
+export const HANDOVER_OBJECTS = ['CODE', 'FILE', 'LINK'] as const
+export type HandoverObject = (typeof HANDOVER_OBJECTS)[number]
+
+/** `objects` in the canonical order, each once. */
+export function orderedObjects(objects: readonly HandoverObject[]): HandoverObject[] {
+  return HANDOVER_OBJECTS.filter((object) => objects.includes(object))
+}
+
+export function sameObjects(a: readonly HandoverObject[], b: readonly HandoverObject[]): boolean {
+  const left = orderedObjects(a)
+  const right = orderedObjects(b)
+  return left.length === right.length && left.every((object, index) => object === right[index])
+}
+
+/**
+ * What a Milestone added in the editor or in a Change Request starts with: the Job's posting hint without `CODE` while
+ * the Product has no linked repository; when that leaves nothing, `CODE` if a repository is linked (or not yet known),
+ * else nothing chosen. `repositoryLinked` is `undefined` when the reader cannot see the Product: the server then decides.
+ */
+export function startingObjects(hint: readonly HandoverObject[], repositoryLinked: boolean | undefined): HandoverObject[] {
+  const allowed = repositoryLinked === false ? hint.filter((object) => object !== 'CODE') : hint
+  if (allowed.length > 0) {
+    return orderedObjects(allowed)
+  }
+  return repositoryLinked === false ? [] : ['CODE']
+}
+
 export interface DraftMilestone {
   id: string
   title: string
   price: string
   dueOn: string
   revisionRounds: number
+  objects: HandoverObject[]
   criteria: DraftCriterion[]
 }
 
@@ -31,6 +60,8 @@ export type ProblemCode =
   | 'MILESTONE_MISSING'
   | 'MILESTONE_INCOMPLETE'
   | 'MILESTONE_WITHOUT_CRITERION'
+  | 'MILESTONE_WITHOUT_OBJECT'
+  | 'MILESTONE_CODE_UNAVAILABLE'
   | 'CRITERION_WITHOUT_STEPS'
   | 'PRICE_SUM_MISMATCH'
   | 'EXTERNAL_ACCESS_INCOMPLETE'
@@ -51,6 +82,7 @@ export function digits(text: string): number | undefined {
 export function problemsOf(
   draft: { scope: string; price: string; milestones: DraftMilestone[]; access: DraftAccess[] },
   assessment: boolean,
+  codeAllowed = true,
 ): DraftProblem[] {
   const problems: DraftProblem[] = []
   if (!assessment && draft.scope.trim() === '') {
@@ -70,6 +102,12 @@ export function problemsOf(
     }
     if (milestone.criteria.length === 0) {
       problems.push({ code: 'MILESTONE_WITHOUT_CRITERION', milestone: m + 1 })
+    }
+    if (milestone.objects.length === 0) {
+      problems.push({ code: 'MILESTONE_WITHOUT_OBJECT', milestone: m + 1 })
+    } else if (!assessment && !codeAllowed && milestone.objects.includes('CODE')) {
+      // Story 26.2: code waits for a linked repository; the server refuses to share it the same way.
+      problems.push({ code: 'MILESTONE_CODE_UNAVAILABLE', milestone: m + 1 })
     }
     milestone.criteria.forEach((criterion, c) => {
       if (criterion.statement.trim() === '' || criterion.checkSteps.trim() === '') {

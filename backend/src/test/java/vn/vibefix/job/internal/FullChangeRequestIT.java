@@ -213,6 +213,102 @@ class FullChangeRequestIT extends IntegrationTest {
 			.andExpect(jsonPath("$.reason").value("MILESTONE_FINAL"));
 	}
 
+	/**
+	 * R94 (Story 26.2): a Planned Milestone's objects change by request, with the same approval and a new version; a
+	 * Held one's stay; an Assessment's keep the report link. The version stored before the story reads as links.
+	 */
+	@Test
+	void aPlannedMilestonesObjectsChangeByRequestAndAHeldOnesStay() throws Exception {
+		propose(this.hung, Role.MENTOR, """
+				"milestones":[{"milestoneId":"%s","remove":false,"objects":["LINK","FILE"]}]""".formatted(this.first))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.reason").value("MILESTONE_HELD"));
+		propose(this.hung, Role.MENTOR, """
+				"milestones":[{"milestoneId":"%s","remove":false,"objects":["FILE"]}]""".formatted(this.second))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"));
+		propose(this.hung, Role.MENTOR, """
+				"milestones":[{"milestoneId":"%s","remove":false,"objects":["LINK","FILE"]}]""".formatted(this.second))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.open.changes.milestones[0].oldObjects[0]").value("LINK"))
+			.andExpect(jsonPath("$.open.changes.milestones[0].objects[0]").value("FILE"))
+			.andExpect(jsonPath("$.open.changes.milestones[0].objects[1]").value("LINK"));
+		String request = text("SELECT id::text FROM job.change_request WHERE job_id = '" + this.job + "' AND status = 'OPEN'");
+		command(this.lan, Role.CUSTOMER, request, "approve", "{\"version\":" + version() + "}").andExpect(status().isOk());
+		command(this.hung, Role.MENTOR, request, "confirm", "{\"version\":" + version() + "}").andExpect(status().isOk());
+
+		assertThat(text("SELECT array_to_string(handover_objects, ',') FROM job.milestone WHERE id = '" + this.second + "'"))
+			.isEqualTo("FILE,LINK");
+		assertThat(text("SELECT content -> 'milestones' -> 1 -> 'objects' ->> 0 FROM job.confirmed_agreement WHERE job_id = '"
+				+ this.job + "' AND version_no = 2")).isEqualTo("FILE");
+		assertThat(text("SELECT content -> 'milestones' -> 0 -> 'objects' ->> 0 FROM job.confirmed_agreement WHERE job_id = '"
+				+ this.job + "' AND version_no = 2")).as("the first version named none: an Assessment's report link").isEqualTo("LINK");
+	}
+
+	/**
+	 * Review A1, A2 (Story 26.2), outside an Assessment: objects sent with a removal are refused; a Milestone funded after
+	 * the proposal keeps what it was funded for, and the request cannot take effect.
+	 */
+	@Test
+	void aMilestoneFundedAfterTheProposalKeepsItsObjects() throws Exception {
+		codeJob();
+		propose(this.hung, Role.MENTOR, """
+				"milestones":[{"milestoneId":"%s","remove":true,"objects":[]}]""".formatted(this.second))
+			.andExpect(status().isBadRequest());
+		propose(this.hung, Role.MENTOR, """
+				"milestones":[{"milestoneId":"%s","remove":false,"objects":["FILE","CODE"]}]""".formatted(this.second))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.open.changes.milestones[0].oldObjects[0]").value("CODE"))
+			.andExpect(jsonPath("$.open.changes.milestones[0].objects[0]").value("CODE"))
+			.andExpect(jsonPath("$.open.changes.milestones[0].objects[1]").value("FILE"));
+		String request = text("SELECT id::text FROM job.change_request WHERE job_id = '" + this.job + "' AND status = 'OPEN'");
+		command(this.lan, Role.CUSTOMER, request, "approve", "{\"version\":" + version() + "}").andExpect(status().isOk());
+		this.jdbc.sql("UPDATE job.milestone SET state = 'FUNDED', funded_at = now() WHERE id = :id").param("id", this.second)
+			.update();
+
+		command(this.hung, Role.MENTOR, request, "confirm", "{\"version\":" + version() + "}")
+			.andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("MILESTONE_HELD"));
+		assertThat(text("SELECT array_to_string(handover_objects, ',') FROM job.milestone WHERE id = '" + this.second + "'"))
+			.isEqualTo("CODE");
+		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'"))
+			.as("no version follows the refused request").isEqualTo(2);
+	}
+
+	/** Story 26.2: while the Job's Product has no linked repository, a request names no code. */
+	@Test
+	void aRequestNamesNoCodeWhileTheProductHasNoRepository() throws Exception {
+		codeJob();
+		this.jdbc.sql("""
+				UPDATE product.product SET repository_github_id = NULL, repository_full_name = NULL, repository_owner_type = NULL,
+				    repository_default_branch = NULL, public_notice_version = NULL, copy_permission_version = NULL,
+				    detection_notice_version = NULL, acknowledged_at = NULL, source_status = NULL
+				WHERE id = :id
+				""").param("id", this.product).update();
+		propose(this.hung, Role.MENTOR, """
+				"addedMilestones":[{"title":"Báo cáo tuần","priceVnd":300000,"dueOn":"2026-12-15","revisionRounds":1,
+				  "criteria":[{"statement":"Có báo cáo số bàn","checkSteps":"1. Mở báo cáo."}],"objects":["CODE"]}]""")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.reason").value("CODE_NEEDS_REPOSITORY"));
+	}
+
+	/**
+	 * The fixture's Job as one that is no Assessment, whose Milestones deliver code: a second confirmed version says so (a
+	 * confirmed version is never updated).
+	 */
+	private void codeJob() {
+		this.jdbc.sql("UPDATE job.job SET job_types = ARRAY['BUG_FIX'], agreement_version_no = 2 WHERE id = :id")
+			.param("id", this.job).update();
+		this.jdbc.sql("""
+				INSERT INTO job.confirmed_agreement (job_id, version_no, draft_version_no, content, crew_usernames,
+				    freeze_committed, customer_account_id, approved_at, mentor_account_id, confirmed_at)
+				SELECT job_id, 2, draft_version_no, jsonb_set(content, '{assessment}', CAST('false' AS JSONB)), crew_usernames,
+				    freeze_committed, customer_account_id, approved_at, mentor_account_id, confirmed_at
+				FROM job.confirmed_agreement WHERE job_id = :id AND version_no = 1
+				""").param("id", this.job).update();
+		this.jdbc.sql("UPDATE job.milestone SET handover_objects = ARRAY['CODE'] WHERE job_id = :id").param("id", this.job).update();
+	}
+
 	private ResultActions propose(UUID account, Role role, String changes) throws Exception {
 		String impact = role == Role.MENTOR ? "\"impact\":\"Bớt 800.000 VND và giai đoạn 1\"," : "";
 		return this.mvc.perform(post("/api/v1/boards/" + this.job + "/change-requests").with(as(account, role)).with(csrf())

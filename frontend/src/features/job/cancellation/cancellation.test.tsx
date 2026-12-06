@@ -59,6 +59,7 @@ const milestone = (overrides: object = {}) => ({
   priceVnd: 800000,
   dueOn: '2026-11-20',
   roundsLeft: 2,
+  objects: ['CODE'],
   revisionCriteria: null,
   autoAccepted: false,
   refunded: false,

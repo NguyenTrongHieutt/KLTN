@@ -12,6 +12,7 @@ import { problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { useCommentOnAgreement, type AgreementComment, type AgreementContent, type CommentTarget } from './agreementApi'
 import { stepCount } from './agreementChecks'
+import { objectNames } from './handoverObjects'
 import { Card } from '@/components/ui/card'
 
 
@@ -220,6 +221,9 @@ function MilestoneView({
         )}
         {milestone.dueOn && <span>{t('screen.agreement.due', { date: formatCalendarDate(milestone.dueOn) })}</span>}
       </p>
+      {milestone.objects && milestone.objects.length > 0 && (
+        <p className="text-body-sm">{t('screen.agreement.delivers', { list: objectNames(milestone.objects) })}</p>
+      )}
       <p className="text-caption text-muted-foreground">{t('screen.agreement.roundsCount', { n: milestone.revisionRounds })}</p>
       <p className="text-label font-semibold">{t('screen.agreement.criteriaTitle')}</p>
       <ol className="flex list-decimal flex-col gap-2 pl-5 text-body-sm">

@@ -16,11 +16,13 @@ public interface AgreementHistory {
 	record CriterionLine(UUID criterionId, int number, String statement, String checkSteps) {
 	}
 
+	/** @param objects what the Milestone delivers (AD-50) */
 	record MilestoneLine(UUID milestoneId, int number, String title, @Nullable Long priceVnd, @Nullable LocalDate dueOn,
-			List<CriterionLine> criteria) {
+			List<CriterionLine> criteria, List<HandoverObject> objects) {
 
 		public MilestoneLine {
 			criteria = List.copyOf(criteria);
+			objects = List.copyOf(objects);
 		}
 
 	}

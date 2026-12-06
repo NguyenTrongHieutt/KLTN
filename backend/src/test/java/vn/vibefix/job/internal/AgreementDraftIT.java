@@ -172,8 +172,13 @@ class AgreementDraftIT extends IntegrationTest {
 			.getContentAsString();
 		UUID milestone = UUID.fromString(JsonPath.read(body, "$.content.milestones[0].id"));
 
-		save(job, 0, milestone, 800000, List.of(criterion(UUID.randomUUID(), "Đổi tiêu chí", "1. Thử.")), UUID.randomUUID())
+		save(job, 0, milestone, 800000, List.of(criterion(UUID.randomUUID(), "Đổi tiêu chí", "1. Thử.")), UUID.randomUUID(),
+				"[\"CODE\",\"FILE\"]")
 			.andExpect(status().isOk())
+			// R90: an Assessment delivers its report as a link, files optional, never code.
+			.andExpect(jsonPath("$.content.milestones[0].objects.length()").value(2))
+			.andExpect(jsonPath("$.content.milestones[0].objects[0]").value("FILE"))
+			.andExpect(jsonPath("$.content.milestones[0].objects[1]").value("LINK"))
 			.andExpect(jsonPath("$.content.milestones[0].priceVnd").value(800000))
 			.andExpect(jsonPath("$.content.milestones[0].dueOn").value("2026-11-30"))
 			.andExpect(jsonPath("$.content.milestones[0].criteria.length()").value(5))
@@ -184,15 +189,89 @@ class AgreementDraftIT extends IntegrationTest {
 
 	private ResultActions save(UUID job, int revision, UUID milestone, long price, List<String> criteria, UUID access)
 			throws Exception {
+		return save(job, revision, milestone, price, criteria, access, null);
+	}
+
+	/** @param objects the Milestone's {@code objects} as JSON, or none asked */
+	private ResultActions save(UUID job, int revision, UUID milestone, long price, List<String> criteria, UUID access,
+			String objects) throws Exception {
 		String content = """
 				{"revision":%d,"scope":"Sửa lỗi đặt trùng bàn.","priceVnd":800000,"skillIds":["%s"],
 				 "milestones":[{"id":"%s","title":"Sửa lỗi trùng giờ","priceVnd":%d,"dueOn":"2026-11-30","revisionRounds":2,
-				   "criteria":[%s]}],
+				   "criteria":[%s]%s}],
 				 "externalAccess":[{"id":"%s","system":"Supabase","purpose":"Đọc bảng đặt bàn","environment":"NON_PRODUCTION",
 				   "accessLevel":"READ"}]}
-				""".formatted(revision, TestPeople.REACT, milestone, price, String.join(",", criteria), access);
+				""".formatted(revision, TestPeople.REACT, milestone, price, String.join(",", criteria),
+				objects == null ? "" : ",\"objects\":" + objects, access);
 		return this.mvc.perform(put("/api/v1/mentor/jobs/" + job + "/agreement").with(as(this.hung, Role.MENTOR)).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON).content(content));
+	}
+
+	/**
+	 * AD-50, R90 (Story 26.2): each Milestone names what it delivers; a new one with none asked takes the posting's hint,
+	 * an existing one keeps its own; a Milestone with none keeps the draft from being shared; the version stores them.
+	 */
+	@Test
+	void eachMilestoneNamesItsObjectsANewOneFromThePostingsHint() throws Exception {
+		UUID job = agreement("BUG_FIX");
+		this.jdbc.sql("UPDATE job.job SET wanted_objects = ARRAY['LINK', 'FILE'] WHERE id = :id").param("id", job).update();
+		UUID milestone = UUID.randomUUID();
+		UUID access = UUID.randomUUID();
+		List<String> criteria = List.of(criterion(UUID.randomUUID(), "Khách chọn giờ đã qua thì không đặt được", "1. Mở."));
+
+		save(job, 0, milestone, 800000, criteria, access).andExpect(status().isOk())
+			.andExpect(jsonPath("$.content.milestones[0].objects.length()").value(2))
+			.andExpect(jsonPath("$.content.milestones[0].objects[0]").value("FILE"))
+			.andExpect(jsonPath("$.content.milestones[0].objects[1]").value("LINK"));
+		save(job, 1, milestone, 800000, criteria, access).andExpect(status().isOk())
+			.andExpect(jsonPath("$.content.milestones[0].objects[0]").value("FILE"));
+		save(job, 2, milestone, 800000, criteria, access, "[]").andExpect(status().isOk())
+			.andExpect(jsonPath("$.content.milestones[0].objects.length()").value(0))
+			.andExpect(jsonPath("$.problems[0].code").value("MILESTONE_WITHOUT_OBJECT"))
+			.andExpect(jsonPath("$.problems[0].milestoneId").value(milestone.toString()));
+		share(job, 3).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.reason").value("AGREEMENT_INCOMPLETE"))
+			.andExpect(jsonPath("$.problems[0].code").value("MILESTONE_WITHOUT_OBJECT"));
+
+		save(job, 3, milestone, 800000, criteria, access, "[\"LINK\",\"CODE\",\"LINK\"]").andExpect(status().isOk())
+			.andExpect(jsonPath("$.content.milestones[0].objects.length()").value(2))
+			.andExpect(jsonPath("$.content.milestones[0].objects[0]").value("CODE"))
+			.andExpect(jsonPath("$.problems.length()").value(0));
+		share(job, 4).andExpect(status().isOk());
+		this.mvc.perform(get("/api/v1/jobs/" + job + "/agreement").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(jsonPath("$.content.milestones[0].objects[0]").value("CODE"))
+			.andExpect(jsonPath("$.content.milestones[0].objects[1]").value("LINK"));
+		assertThat(count("SELECT jsonb_array_length(content -> 'milestones' -> 0 -> 'objects') FROM job.agreement_version"
+				+ " WHERE job_id = '" + job + "' AND version_no = 1")).isEqualTo(2);
+	}
+
+	/** Story 26.2: while Story 26.7 is not built, "Mã nguồn" needs the Job's Product to have a linked repository. */
+	@Test
+	void codeIsRefusedWhileTheJobsProductHasNoRepository() throws Exception {
+		UUID job = agreement("BUG_FIX");
+		this.jdbc.sql("""
+				UPDATE product.product SET repository_github_id = NULL, repository_full_name = NULL, repository_owner_type = NULL,
+				    repository_default_branch = NULL, public_notice_version = NULL, copy_permission_version = NULL,
+				    detection_notice_version = NULL, acknowledged_at = NULL, source_status = NULL
+				WHERE id = (SELECT product_id FROM job.job WHERE id = :id)
+				""").param("id", job).update();
+		UUID milestone = UUID.randomUUID();
+		List<String> criteria = List.of(criterion(UUID.randomUUID(), "Khách chọn giờ đã qua thì không đặt được", "1. Mở."));
+
+		UUID access = UUID.randomUUID();
+		// The draft saves, and its problem keeps it from being shared (AD-23).
+		save(job, 0, milestone, 800000, criteria, access, "[\"CODE\"]").andExpect(status().isOk())
+			.andExpect(jsonPath("$.problems[0].code").value("MILESTONE_CODE_UNAVAILABLE"))
+			.andExpect(jsonPath("$.problems[0].milestoneId").value(milestone.toString()))
+			.andExpect(jsonPath("$.codeAllowed").value(false));
+		share(job, 1).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.reason").value("AGREEMENT_INCOMPLETE"))
+			.andExpect(jsonPath("$.problems[0].code").value("MILESTONE_CODE_UNAVAILABLE"));
+		UUID second = UUID.randomUUID();
+		save(job, 1, second, 800000, criteria, access).andExpect(status().isOk())
+			.andExpect(jsonPath("$.content.milestones[0].objects.length()").value(1))
+			.andExpect(jsonPath("$.content.milestones[0].objects[0]").value("LINK"))
+			.andExpect(jsonPath("$.problems.length()").value(0));
 	}
 
 	private ResultActions share(UUID job, int revision) throws Exception {

@@ -28,9 +28,9 @@ const progress = (overrides: object = {}) => ({
   mentorName: 'Đỗ Mạnh Hùng',
   audience: 'CUSTOMER',
   milestones: [
-    { milestoneId: 'm1', number: 1, title: 'Sửa lỗi trùng giờ', state: 'FUNDED', priceVnd: 1500000, dueOn: '2026-11-20' },
-    { milestoneId: 'm2', number: 2, title: 'Email nhắc lịch', state: 'PLANNED', priceVnd: 1500000, dueOn: '2026-12-10' },
-    { milestoneId: 'm3', number: 3, title: 'Báo cáo', state: 'PLANNED', priceVnd: 500000 },
+    { milestoneId: 'm1', number: 1, title: 'Sửa lỗi trùng giờ', state: 'FUNDED', priceVnd: 1500000, dueOn: '2026-11-20', objects: ['CODE'] },
+    { milestoneId: 'm2', number: 2, title: 'Email nhắc lịch', state: 'PLANNED', priceVnd: 1500000, dueOn: '2026-12-10', objects: ['CODE', 'FILE'] },
+    { milestoneId: 'm3', number: 3, title: 'Báo cáo', state: 'PLANNED', priceVnd: 500000, objects: ['LINK'] },
   ],
   crew: [],
   assessment: false,
@@ -118,6 +118,7 @@ describe('JOB-1 progress (FR-28, AD-33, UX-DR68)', () => {
                 priceVnd: 1500000,
                 dueOn: '2026-11-27',
                 agreedDueOn: '2026-11-20',
+                objects: ['CODE'],
               },
               { milestoneId: 'm2', number: 2, title: 'Email nhắc lịch', state: 'PLANNED', priceVnd: 1500000, dueOn: '2026-12-10' },
             ],
@@ -130,6 +131,8 @@ describe('JOB-1 progress (FR-28, AD-33, UX-DR68)', () => {
     const first = (await screen.findByRole('heading', { level: 3, name: 'Giai đoạn 1 · Sửa lỗi trùng giờ' })).closest('li')!
     expect(within(first).getByText(/Hạn 27\/11/)).toBeInTheDocument()
     expect(within(first).getByText(/theo thỏa thuận 20\/11/)).toBeInTheDocument()
+    // FR-28, AD-50: the Customer View lists what each Milestone is to deliver.
+    expect(within(first).getByText('Bàn giao: Mã nguồn')).toBeInTheDocument()
     const second = screen.getByRole('heading', { level: 3, name: 'Giai đoạn 2 · Email nhắc lịch' }).closest('li')!
     expect(within(second).getByText('Hạn 10/12')).toBeInTheDocument()
     expect(within(second).queryByText(/theo thỏa thuận/)).toBeNull()

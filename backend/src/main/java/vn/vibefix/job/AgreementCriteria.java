@@ -27,9 +27,23 @@ public interface AgreementCriteria {
 	 * One Milestone in force, numbered from 1 in the Agreement's order.
 	 * @param priceVnd its price in whole VND
 	 * @param dueOn its due date
+	 * @param objects what it delivers, as the version in force names it (AD-50)
 	 */
 	record MilestoneInForce(UUID milestoneId, int number, String title, @Nullable Long priceVnd,
-			@Nullable LocalDate dueOn) {
+			@Nullable LocalDate dueOn, List<HandoverObject> objects) {
+
+		public MilestoneInForce {
+			objects = List.copyOf(objects);
+		}
+
+		/**
+		 * AD-50 fact 3, the one definition every rule asks: whether this Milestone names code in the version in force.
+		 * Never the posting's hint.
+		 */
+		public boolean namesCode() {
+			return this.objects.contains(HandoverObject.CODE);
+		}
+
 	}
 
 	/** The Job's Milestones, and its criteria in Milestone order, then criterion order. */

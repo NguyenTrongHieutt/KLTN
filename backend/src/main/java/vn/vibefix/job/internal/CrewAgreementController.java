@@ -23,6 +23,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import vn.vibefix.identity.ActiveAccount;
 import vn.vibefix.job.Crews.Relationship;
+import vn.vibefix.job.HandoverObject;
 import vn.vibefix.job.JobRole;
 import vn.vibefix.job.JobRules;
 import vn.vibefix.job.internal.AgreementReviews.Confirmed;
@@ -59,8 +60,9 @@ class CrewAgreementController {
 	record CrewAgreementCriterion(UUID id, String statement, String checkSteps) {
 	}
 
+	/** @param objects what the Milestone delivers (AD-50) */
 	record CrewAgreementMilestone(UUID id, String title, @Nullable Long priceVnd, @Nullable LocalDate dueOn,
-			int revisionRounds, List<CrewAgreementCriterion> criteria) {
+			int revisionRounds, List<CrewAgreementCriterion> criteria, List<HandoverObject> objects) {
 	}
 
 	record CrewAgreementAccess(UUID id, String system, String purpose, Environment environment, AccessLevel accessLevel) {
@@ -254,7 +256,7 @@ class CrewAgreementController {
 					milestone.criteria()
 						.stream()
 						.map(criterion -> new CrewAgreementCriterion(criterion.id(), criterion.statement(), criterion.checkSteps()))
-						.toList())));
+						.toList(), java.util.Objects.requireNonNull(milestone.objects()))));
 		return new CrewAgreementContent(content.scope(), content.priceVnd(), content.codeJob(), content.assessment(),
 				content.skills().stream().map(skill -> new CrewAgreementSkill(skill.id(), skill.name())).toList(), milestones,
 				content.externalAccess()
