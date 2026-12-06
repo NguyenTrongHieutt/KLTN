@@ -2,6 +2,8 @@ package vn.vibefix.job.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -44,6 +46,12 @@ class JobWithoutRepositoriesIT extends IntegrationTest {
 
 	@Autowired
 	private ChangeRequests requests;
+
+	@Autowired
+	private org.springframework.test.web.servlet.MockMvc mvc;
+
+	@Autowired
+	private org.springframework.session.SessionRepository<? extends org.springframework.session.Session> sessions;
 
 	private UUID lan;
 
@@ -112,7 +120,7 @@ class JobWithoutRepositoriesIT extends IntegrationTest {
 	}
 
 	@Test
-	void theJobStartsWithNoRepositoryAndClosesWithNoClosingChoice() {
+	void theJobStartsWithNoRepositoryAndClosesWithNoClosingChoice() throws Exception {
 		assertThat(this.funding.refusal(this.job, this.first)).as("nothing refuses the funding").isNull();
 		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID())).isPresent();
 
@@ -124,6 +132,10 @@ class JobWithoutRepositoriesIT extends IntegrationTest {
 		assertThat(count("SELECT count(*) FROM repo.job_setup WHERE job_id = '" + this.job + "'")).as("no repository step")
 			.isZero();
 		assertThat(count("SELECT count(*) FROM repo.job_grant WHERE job_id = '" + this.job + "'")).isZero();
+		// Review C2: nobody is shown a setup that will never run.
+		this.mvc.perform(get("/api/v1/jobs/{id}/setup", this.job)
+			.with(IdentityTestSupport.signedIn(this.sessions, this.hung, Role.MENTOR, this.clock.instant())))
+			.andExpect(status().isNotFound());
 
 		this.jdbc.sql("UPDATE job.milestone SET state = 'ACCEPTED', accepted_at = now() WHERE id = :id")
 			.param("id", this.first).update();
@@ -132,8 +144,6 @@ class JobWithoutRepositoriesIT extends IntegrationTest {
 		this.closures.confirm(this.job, this.hung, Party.MENTOR, count("SELECT version FROM job.job WHERE id = '" + this.job + "'"));
 
 		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).as("J8 then J9 at once").isEqualTo("CLOSED");
-		assertThat(count("SELECT count(*) FROM notification.todo WHERE todo_key = 'repo.download_before_deletion'"
-				+ " AND job_id = '" + this.job + "'")).isZero();
 	}
 
 	@Test

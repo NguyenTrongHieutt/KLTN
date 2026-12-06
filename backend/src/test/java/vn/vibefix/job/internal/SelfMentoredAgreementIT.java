@@ -312,13 +312,12 @@ class SelfMentoredAgreementIT extends IntegrationTest {
 	 * refused while the Job's Product has no linked repository, before the draft is looked at.
 	 */
 	@Test
-	void theOneStepIsRefusedWhileTheDraftIsIncompleteAndTheProductHasNoRepository() throws Exception {
-		// Story 26.3 removed Story 26.1's stop; the draft's own problems still keep it from being confirmed (a draft that
-		// names code without a link is AgreementDraftIT's case).
+	void theOneStepIsRefusedWhileTheJobsProductHasNoRepository() throws Exception {
+		// Stories 26.1 and 26.3, until Story 26.4 (files and links) and Story 26.7 (code with no link).
 		TestProducts.unlink(this.jdbc, TestProducts.of(this.jdbc, this.job));
 
-		confirm(jobVersion(), 0, 0, true, List.of()).andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.reason").value("AGREEMENT_INCOMPLETE"));
+		confirm(jobVersion(), 0, 0, true, List.of()).andExpect(status().is(422))
+			.andExpect(jsonPath("$.reason").value("REPOSITORY_NOT_LINKED"));
 
 		assertThat(this.jdbc.sql("SELECT count(*) FROM job.job WHERE id = :job AND agreement_version_no IS NULL")
 			.param("job", this.job).query(Long.class).single()).as("the Agreement is not confirmed").isOne();

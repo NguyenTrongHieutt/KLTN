@@ -282,7 +282,9 @@ class AgreementReviews {
 	 * @param alone what the one step carries in a Self-mentored Job; a normal Job reads none of it
 	 * @throws ApiException {@code STALE} past Agreement, for a moved {@code Job.version} or
 	 * {@code crewVersion}, or once confirmed; {@code GUARD_FAILED AGREEMENT_NOT_APPROVED}, or
-	 * {@code DRAFT_CHANGED} when the live draft differs from the approved version. In a Self-mentored Job:
+	 * {@code DRAFT_CHANGED} when the live draft differs from the approved version; {@code GUARD_FAILED
+	 * REPOSITORY_NOT_LINKED} for a Job that is no Assessment while its Product has no linked repository (until Stories
+	 * 26.4 and 26.7). In a Self-mentored Job:
 	 * {@code STALE} for another draft revision too; {@code VALIDATION} without a revision, with
 	 * {@code AGREEMENT_INCOMPLETE} and its {@code problems}, with {@code FREEZE_COMMITMENT_REQUIRED} for a Code Job, or
 	 * for an ID that is not one of the draft's External Access entries
@@ -297,9 +299,12 @@ class AgreementReviews {
 				|| job.agreementVersionNo() != null) {
 			throw new ApiException(ErrorCode.STALE);
 		}
-		// Story 26.3 gives a Job with no linked repository its start, so Story 26.1's stop here is gone. An Agreement that
-		// names code without a link is still kept from completion (Story 26.2): the one step by its problem
-		// MILESTONE_CODE_UNAVAILABLE, the Mentor's confirmation here, below, until Story 26.7.
+		// Story 26.3 starts a Job with no repositories (J6, then J7 at once), and an Assessment with no linked repository
+		// delivers its report link with none. Any other Job with no link would start and then have nothing it could hand
+		// over: until Story 26.4 (files and links) and Story 26.7 (code with no link) it stops here, as in Story 26.1.
+		if (!Agreements.assessment(job) && !this.agreements.codeAllowed(job)) {
+			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.REPOSITORY_NOT_LINKED);
+		}
 		if (job.selfMentored()) {
 			return confirmAlone(job, alone);
 		}
@@ -309,11 +314,6 @@ class AgreementReviews {
 			.orElseThrow(() -> new ApiException(ErrorCode.GUARD_FAILED, JobReason.AGREEMENT_NOT_APPROVED));
 		if (!draftMatchesShared(job, latest)) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.DRAFT_CHANGED);
-		}
-		if (!this.agreements.codeAllowed(job)
-				&& latest.content().milestones().stream().anyMatch(milestone -> milestone.objects() != null
-						&& milestone.objects().contains(vn.vibefix.job.HandoverObject.CODE))) {
-			throw new ApiException(ErrorCode.VALIDATION, JobReason.CODE_NEEDS_REPOSITORY);
 		}
 		Instant now = this.clock.instant();
 		this.jdbc.sql("""

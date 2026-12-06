@@ -62,7 +62,7 @@ function Content({ jobId, audience, progress }: { jobId: string; audience: Progr
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
       <div className="flex min-w-0 flex-col gap-6">
-        {(audience === 'crew' || (audience === 'mentor' && progress.assessment)) && (
+        {progress.repositories !== false && (audience === 'crew' || (audience === 'mentor' && progress.assessment)) && (
           <p role="note" className="flex gap-2 rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
             <ShieldAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
             {t('screen.progress.n12')}
@@ -76,7 +76,7 @@ function Content({ jobId, audience, progress }: { jobId: string; audience: Progr
             {t('screen.job.form.noCodeDuty')}
           </p>
         )}
-        {audience !== 'customer' && progress.assessment && <AssessmentCopyLink jobId={jobId} />}
+        {audience !== 'customer' && progress.assessment && progress.repositories !== false && <AssessmentCopyLink jobId={jobId} />}
         {!progress.assessment && <DriftWarning jobId={jobId} />}
         <DisputeSection jobId={jobId} />
         {audience === 'mentor' && <JobTeamIssues jobId={jobId} />}

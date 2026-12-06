@@ -18,11 +18,12 @@ import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 
 /**
- * J7 (FR-18): no Job becomes Active before {@code repo}'s Setup vouches for it with {@value #ACCESS_VERIFIED}
- * (AD-11, NFR-6, Story 23.11a). The fact keeps its name and means one thing per kind: for a Code Job, Verify read
- * every grant back as write on the Working Repository; for an Assessment Job, the one private read-only copy read
- * back at the confirmed head, whose read invitations never gate it (R6). A Code Job's start is then told to the
- * Customer, the Mentor, and the active Crew.
+ * J7 (FR-18): no Job with repositories becomes Active before {@code repo}'s Setup vouches for it with
+ * {@value #ACCESS_VERIFIED} (AD-11, NFR-6, Story 23.11a). The fact keeps its name and means one thing per kind: for a
+ * Job with a Working Repository, Verify read every grant back as write on it; for an Assessment Job, the one private
+ * read-only copy read back at the confirmed head, whose read invitations never gate it (R6). A Job with no
+ * repositories becomes Active in M1's cascade, right after J6, with {@value #NO_REPOSITORIES} (Story 26.3). The start
+ * of a Job with a Working Repository is then told to the Customer, the Mentor, and the active Crew.
  */
 @Component
 class J7Activate implements JobLifecycle.Step {
@@ -75,7 +76,8 @@ class J7Activate implements JobLifecycle.Step {
 	@Override
 	public void afterWrite(Applying applying) {
 		Job job = applying.job();
-		if (job.assessment()) {
+		// The notice says everyone has accepted the GitHub invitations: told only where they were sent.
+		if (job.assessment() || !this.start.getObject().repositories(job)) {
 			return;
 		}
 		List<Recipient> everyone = new ArrayList<>(List.of(new Recipient(job.customerId(), Audience.CUSTOMER),

@@ -273,6 +273,10 @@ class JobSetupController {
 			defaultBranch = registered == null ? null : registered.defaultBranch();
 		}
 		String sourceUrl = sourceFullName == null ? null : this.links.repository(sourceFullName);
+		if (setup == null && !job.repositories()) {
+			// Story 26.3 (R86): a Job with no repositories has no setup, and no step to show anyone.
+			throw new ApiException(ErrorCode.NOT_FOUND);
+		}
 		// Before the first attempt the Job's own kind says which steps there will be; after it, the attempt's row does.
 		boolean assessment = setup == null ? !job.code() : setup.assessment();
 		List<Step> order = Step.of(assessment);

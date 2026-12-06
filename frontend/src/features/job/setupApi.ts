@@ -36,6 +36,10 @@ export function useSetup(jobId: string | undefined, settled?: (setup: Setup) => 
     queryFn: () => unwrap(apiClient.GET('/api/v1/jobs/{jobId}/setup', { params: { path: { jobId: jobId ?? '' } } })),
     enabled: jobId !== undefined,
     refetchInterval: (query) => {
+      // A Job with no repositories has no setup (Story 26.3): its 404 ends the polling.
+      if (query.state.status === 'error') {
+        return false
+      }
       const setup = query.state.data
       if (setup === undefined) {
         return SETUP_POLL_MS

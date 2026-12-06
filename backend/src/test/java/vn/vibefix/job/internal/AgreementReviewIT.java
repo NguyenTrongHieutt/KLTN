@@ -240,14 +240,13 @@ class AgreementReviewIT extends IntegrationTest {
 	 * (AD-49) cannot complete its Agreement, so none reaches J6.
 	 */
 	@Test
-	void anAgreementThatNamesCodeIsNotConfirmedWhileTheProductHasNoRepository() throws Exception {
-		// Story 26.2, until Story 26.7: the approved version names code (a version from before 26.2 reads as code).
+	void aJobThatIsNoAssessmentIsNotConfirmedWhileItsProductHasNoRepository() throws Exception {
+		// Stories 26.1 and 26.3, until Story 26.4 (files and links) and Story 26.7 (code with no link).
 		approve(jobVersion(), 1, true, List.of()).andExpect(status().isNoContent());
 		TestProducts.unlink(this.jdbc, TestProducts.of(this.jdbc, this.job));
 
-		confirm(jobVersion(), crewVersion()).andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.reason").value("CODE_NEEDS_REPOSITORY"));
+		confirm(jobVersion(), crewVersion()).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("REPOSITORY_NOT_LINKED"));
 
 		assertThat(this.jdbc.sql("SELECT count(*) FROM job.job WHERE id = :job AND agreement_version_no IS NULL")
 			.param("job", this.job).query(Long.class).single()).as("the Agreement is not confirmed").isOne();

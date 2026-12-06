@@ -4900,6 +4900,7 @@
       "NDA_PERIOD_RUNNING": "người hướng dẫn vẫn còn thời gian ký cam kết bảo mật",
       "AGREEMENT_INCOMPLETE": "bản nháp chưa đủ để gửi",
       "CODE_NEEDS_REPOSITORY": "Công việc này chưa liên kết repo GitHub nên giai đoạn chưa thể bàn giao mã nguồn.",
+      "JOB_HAS_NO_REPOSITORIES": "Công việc này đã bắt đầu mà không có repo, nên không thêm được giai đoạn bàn giao mã nguồn. Hãy đăng một công việc tiếp nối cho phần mã nguồn.",
       "CONFLICT_OF_INTEREST": "người này không thể tham gia công việc này",
       "ROLE_TAKEN": "người này đã giữ một vai khác trong công việc này (mỗi người chỉ giữ một vai trong một công việc)",
       "APPLICANT_IS_CONTRIBUTOR": "người này đã từng đóng góp vào repo nguồn này",
