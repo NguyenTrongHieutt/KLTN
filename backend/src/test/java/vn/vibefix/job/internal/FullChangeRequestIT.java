@@ -271,7 +271,8 @@ class FullChangeRequestIT extends IntegrationTest {
 			.andExpect(jsonPath("$.reason").value("MILESTONE_HELD"));
 		assertThat(text("SELECT array_to_string(handover_objects, ',') FROM job.milestone WHERE id = '" + this.second + "'"))
 			.isEqualTo("CODE");
-		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'")).isOne();
+		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'"))
+			.as("no version follows the refused request").isEqualTo(2);
 	}
 
 	/** Story 26.2: while the Job's Product has no linked repository, a request names no code. */
@@ -291,11 +292,20 @@ class FullChangeRequestIT extends IntegrationTest {
 			.andExpect(jsonPath("$.reason").value("CODE_NEEDS_REPOSITORY"));
 	}
 
-	/** The fixture's Job as one that is no Assessment, whose Milestones deliver code. */
+	/**
+	 * The fixture's Job as one that is no Assessment, whose Milestones deliver code: a second confirmed version says so (a
+	 * confirmed version is never updated).
+	 */
 	private void codeJob() {
-		this.jdbc.sql("UPDATE job.job SET job_types = ARRAY['BUG_FIX'] WHERE id = :id").param("id", this.job).update();
-		this.jdbc.sql("UPDATE job.confirmed_agreement SET content = jsonb_set(content, '{assessment}', CAST('false' AS JSONB)) WHERE job_id = :id")
+		this.jdbc.sql("UPDATE job.job SET job_types = ARRAY['BUG_FIX'], agreement_version_no = 2 WHERE id = :id")
 			.param("id", this.job).update();
+		this.jdbc.sql("""
+				INSERT INTO job.confirmed_agreement (job_id, version_no, draft_version_no, content, crew_usernames,
+				    freeze_committed, customer_account_id, approved_at, mentor_account_id, confirmed_at)
+				SELECT job_id, 2, draft_version_no, jsonb_set(content, '{assessment}', CAST('false' AS JSONB)), crew_usernames,
+				    freeze_committed, customer_account_id, approved_at, mentor_account_id, confirmed_at
+				FROM job.confirmed_agreement WHERE job_id = :id AND version_no = 1
+				""").param("id", this.job).update();
 		this.jdbc.sql("UPDATE job.milestone SET handover_objects = ARRAY['CODE'] WHERE job_id = :id").param("id", this.job).update();
 	}
 
