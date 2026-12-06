@@ -121,10 +121,14 @@ class ChangeRequestController {
 	 * @param audience {@code CUSTOMER}, {@code MENTOR}, or {@code CREW} for a member of a Self-mentored Job
 	 * @param selfMentored the Customer is the Mentor (AD-47): a later due date takes effect at once, and the members
 	 * answer any other change
+	 * @param assessment an Assessment Job: each Milestone delivers the report link, files optional, never code (R90)
+	 * @param wantedObjects the posting's hint, which an added Milestone starts from (R90)
+	 * @param codeAllowed whether a Milestone may name code: the Job's Product has a linked repository (Story 26.2)
 	 */
 	record ChangeRequestsView(UUID jobId, String audience, long version, boolean canPropose,
 			@Nullable ChangeRequestView open, List<ChangeRequestView> history, List<ChangeMilestoneView> milestones,
-			@Nullable String scope, boolean selfMentored) {
+			@Nullable String scope, boolean selfMentored, boolean assessment, List<HandoverObject> wantedObjects,
+			boolean codeAllowed) {
 	}
 
 	record ChangeDueDate(@NotNull UUID milestoneId, @NotNull LocalDate newDueOn) {
@@ -188,6 +192,8 @@ class ChangeRequestController {
 
 	private final ChangeRequests requests;
 
+	private final Agreements agreements;
+
 	private final AgreementReviews reviews;
 
 	private final JobRoleReader roles;
@@ -199,7 +205,8 @@ class ChangeRequestController {
 	private final IdGenerator ids;
 
 	ChangeRequestController(ChangeRequests requests, AgreementReviews reviews, JobRoleReader roles, JdbcClient jdbc,
-			CurrentCaller callers, IdGenerator ids) {
+			CurrentCaller callers, IdGenerator ids, Agreements agreements) {
+		this.agreements = agreements;
 		this.ids = ids;
 		this.requests = requests;
 		this.reviews = reviews;
@@ -414,7 +421,8 @@ class ChangeRequestController {
 			.toList();
 		return new ChangeRequestsView(jobId, viewer.party() == null ? "CREW" : viewer.party().name(), viewer.job().version(),
 				canPropose, open == null ? null : view(open, viewer), history, milestones,
-				confirmed == null ? null : confirmed.content().scope(), viewer.job().selfMentored());
+				confirmed == null ? null : confirmed.content().scope(), viewer.job().selfMentored(),
+				Agreements.assessment(viewer.job()), viewer.job().wantedObjects(), this.agreements.codeAllowed(viewer.job()));
 	}
 
 	/** The Agreement a request was made against: the version before the one it wrote, else the current one. */
