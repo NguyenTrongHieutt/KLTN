@@ -113,6 +113,7 @@ class JobWithoutRepositoriesIT extends IntegrationTest {
 
 	@Test
 	void theJobStartsWithNoRepositoryAndClosesWithNoClosingChoice() {
+		assertThat(this.funding.refusal(this.job, this.first)).as("nothing refuses the funding").isNull();
 		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID())).isPresent();
 
 		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("ACTIVE");
