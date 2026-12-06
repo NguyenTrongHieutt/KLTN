@@ -14564,6 +14564,9 @@
           "productName" : {
             "type" : "string"
           },
+          "repositories" : {
+            "type" : "boolean"
+          },
           "state" : {
             "type" : "string"
           },

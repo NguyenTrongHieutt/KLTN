@@ -68,6 +68,14 @@ function Content({ jobId, audience, progress }: { jobId: string; audience: Progr
             {t('screen.progress.n12')}
           </p>
         )}
+        {/* N-36 (R87, Story 26.3): a Job with no repositories gets what the Customer has outside GitHub, whose cleaning
+            is theirs; the Customer of a Self-mentored Job reads it too. */}
+        {progress.repositories === false && (audience === 'customer' || progress.audience === 'CUSTOMER') && (
+          <p role="note" className="flex gap-2 rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
+            <ShieldAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
+            {t('screen.job.form.noCodeDuty')}
+          </p>
+        )}
         {audience !== 'customer' && progress.assessment && <AssessmentCopyLink jobId={jobId} />}
         {!progress.assessment && <DriftWarning jobId={jobId} />}
         <DisputeSection jobId={jobId} />
