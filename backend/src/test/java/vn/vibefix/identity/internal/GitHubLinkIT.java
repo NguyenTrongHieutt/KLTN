@@ -135,9 +135,9 @@ class GitHubLinkIT extends IntegrationTest {
 	}
 
 	@Test
-	void linkingRecordsTheGitHubAccountItsVerifiedEmailsClosesTheToDoAndRevokesTheGrant() throws Exception {
+	void linkingRecordsTheGitHubAccountItsVerifiedEmailsAndRevokesTheGrant() throws Exception {
 		UUID lan = signIn(this.browser, "google-lan", "lan.nguyen@gmail.test", "Nguyễn Thị Lan");
-		assertThat(openTodos(lan, "identity.link_github")).isOne();
+		assertThat(openTodos(lan, "identity.link_github")).as("no GitHub to-do opens (R78)").isZero();
 		assertThat(sessionAccount().path("capabilities").path("githubVerified").asBoolean()).isFalse();
 
 		Map<String, String> authorization = authorization(this.browser, null);
@@ -318,7 +318,7 @@ class GitHubLinkIT extends IntegrationTest {
 		assertThat(signals(other)).as("no signal links the two accounts by itself").isZero();
 		assertThat(revokedGrants(other)).as("a refused link leaves nothing authorized either")
 			.containsExactly(github.lastToken());
-		assertThat(openTodos(other, "identity.link_github")).isOne();
+		assertThat(openTodos(other, "identity.link_github")).isZero();
 		assertThat(read(second).path("linked").asBoolean()).isFalse();
 	}
 
@@ -350,7 +350,7 @@ class GitHubLinkIT extends IntegrationTest {
 	}
 
 	@Test
-	void unlinkingIsRefusedWhileALiveProductARoleInARunningJobOrAnOpenBidKeepsTheLink() throws Exception {
+	void unlinkingIsRefusedWhileALinkedProductOrAnOpenApplicationKeepsTheLinkAndACustomerRoleDoesNot() throws Exception {
 		UUID lan = signIn(this.browser, "google-lan", "lan.nguyen@gmail.test", "Nguyễn Thị Lan");
 		link(this.browser);
 
@@ -372,8 +372,14 @@ class GitHubLinkIT extends IntegrationTest {
 				VALUES (:id, :product, :owner, 'DRAFT', 'Sửa lỗi đặt bàn', ARRAY['ASSESSMENT'], :now, :now)
 				""").param("id", job).param("product", product).param("owner", lan)
 			.param("now", Timestamp.from(this.clock.instant())).update();
-		assertProblem(this.browser.command(delete("/api/v1/identity/github")), 422, "GUARD_FAILED", "GITHUB_LINK_IN_USE");
-		assertThat(read(this.browser).path("blockers").get(0).path("reason").asString()).isEqualTo("JOB_ROLE");
+		// Being a Job's Customer keeps nothing (R78, Story 26.1); a Product with no repository keeps nothing either.
+		assertThat(read(this.browser).path("blockers").size()).as("the Customer of a Draft").isZero();
+		UUID draftProduct = UUID.randomUUID();
+		this.jdbc.sql("""
+				INSERT INTO product.product (id, customer_account_id, name, description, ai_tools, created_at, source_status)
+				VALUES (:id, :owner, 'Sản phẩm của bản nháp', 'Mô tả', ARRAY['LOVABLE'], :now, NULL)
+				""").param("id", draftProduct).param("owner", lan).param("now", Timestamp.from(this.clock.instant())).update();
+		assertThat(read(this.browser).path("blockers").size()).as("a Product with no repository").isZero();
 
 		this.jdbc.sql("DELETE FROM job.job WHERE id = :id").param("id", job).update();
 		this.jdbc.sql("""
@@ -385,6 +391,20 @@ class GitHubLinkIT extends IntegrationTest {
 			.update();
 		assertProblem(this.browser.command(delete("/api/v1/identity/github")), 422, "GUARD_FAILED", "GITHUB_LINK_IN_USE");
 		assertThat(read(this.browser).path("blockers").get(0).path("reason").asString()).isEqualTo("OPEN_BID");
+
+		// An open Crew Application keeps it too (Story 26.1).
+		this.jdbc.sql("DELETE FROM matching.application WHERE mentor_account_id = :id")
+			.param("id", lan).update();
+		this.jdbc.sql("""
+				INSERT INTO matching.crew_application (id, job_id, product_id, customer_account_id, mentor_account_id,
+				    applicant_account_id, status, note, public_code_notice_version, submitted_at, lapses_at)
+				VALUES (:id, :job, :product, :customer, :mentor, :applicant, 'PENDING', 'Ghi chú', '1.0', :now, :later)
+				""").param("id", UUID.randomUUID()).param("job", UUID.randomUUID()).param("product", UUID.randomUUID())
+			.param("customer", UUID.randomUUID()).param("mentor", UUID.randomUUID()).param("applicant", lan)
+			.param("now", Timestamp.from(this.clock.instant()))
+			.param("later", Timestamp.from(this.clock.instant().plus(Duration.ofDays(3)))).update();
+		assertProblem(this.browser.command(delete("/api/v1/identity/github")), 422, "GUARD_FAILED", "GITHUB_LINK_IN_USE");
+		assertThat(blockerReasons()).containsExactly("OPEN_CREW_APPLICATION");
 
 		assertThat(githubId(lan)).isEqualTo(4242L);
 	}
@@ -404,7 +424,7 @@ class GitHubLinkIT extends IntegrationTest {
 				""").param("id", lan).query().singleRow();
 		assertThat(account.values()).containsOnlyNulls();
 		assertThat(revocationCount(lan)).as("no token is kept, so the unlink has nothing to revoke").isOne();
-		assertThat(openTodos(lan, "identity.link_github")).isOne();
+		assertThat(openTodos(lan, "identity.link_github")).as("no to-do opens after an unlink (R78)").isZero();
 		assertThat(githubAudits()).contains("identity.github_unlinked");
 		assertThat(signals(lan)).as("the signals stay (AD-24)").isEqualTo(2);
 		assertThat(read(this.browser).path("linked").asBoolean()).isFalse();
@@ -482,6 +502,35 @@ class GitHubLinkIT extends IntegrationTest {
 		IdentityTestSupport.lock(this.jdbc, customer, "Vi phạm điều khoản");
 		assertThat(as(customer, Role.CUSTOMER, post("/api/v1/jobs/" + UUID.randomUUID() + "/publish"), null).getResponse()
 			.getStatus()).as("a locked account is signed out").isEqualTo(401);
+	}
+
+	/**
+	 * R78, Story 26.1: the Customer of a running Job keeps no link by that role, with or without a Product of no
+	 * repository; a linked repository keeps it as the Product's; a Self-mentored Customer keeps it as the Job's Mentor;
+	 * a picked Crew Application is listed once, as the Job's role its Crew row gives.
+	 */
+	@Test
+	void theCustomerOfARunningJobKeepsNoLinkByThatRoleAndASelfMentoredCustomerDoes() throws Exception {
+		UUID lan = signIn(this.browser, "google-lan", "lan.nguyen@gmail.test", "Nguyễn Thị Lan");
+		link(this.browser);
+		UUID running = job("ACTIVE", UUID.randomUUID(), lan);
+		assertThat(blockerReasons()).as("the Customer of an Active Job").isEmpty();
+
+		UUID product = liveProduct(lan, "Sổ đặt bàn Quán Mây");
+		this.jdbc.sql("UPDATE job.job SET product_id = :product WHERE id = :id").param("product", product)
+			.param("id", running).update();
+		assertThat(blockerReasons()).as("its Product has a linked repository").containsExactly("LIVE_PRODUCT");
+		this.jdbc.sql("UPDATE product.product SET deleted_at = :now WHERE id = :id")
+			.param("now", Timestamp.from(this.clock.instant())).param("id", product).update();
+
+		// A Self-mentored Job records its Customer as its Mentor (J11), which the table checks with the mode.
+		UUID own = job("AGREEMENT", UUID.randomUUID(), lan);
+		this.jdbc.sql("""
+				UPDATE job.job SET self_mentored = TRUE, mentor_account_id = customer_account_id, selected_application_id = NULL,
+				    self_mentored_notice_version = '1.0'
+				WHERE id = :id
+				""").param("id", own).update();
+		assertThat(blockerReasons()).as("a Self-mentored Customer is the Job's Mentor").containsExactly("JOB_ROLE");
 	}
 
 	@Test
@@ -605,6 +654,10 @@ class GitHubLinkIT extends IntegrationTest {
 
 	/** A Job of the Customer's, with a Mentor; {@code mentor} may be the account under test. */
 	private UUID job(String state, UUID mentor) {
+		return job(state, mentor, UUID.randomUUID());
+	}
+
+	private UUID job(String state, UUID mentor, UUID customer) {
 		UUID id = UUID.randomUUID();
 		Timestamp now = Timestamp.from(this.clock.instant());
 		this.jdbc.sql("""
@@ -612,7 +665,7 @@ class GitHubLinkIT extends IntegrationTest {
 				    mentor_account_id, selected_application_id, selected_at, created_at, updated_at)
 				VALUES (:id, :product, :customer, :state, 'Sửa lỗi đặt bàn', ARRAY['BUG_FIX'], '{}'::jsonb, 14, :mentor,
 				    :application, :now, :now, :now)
-				""").param("id", id).param("product", UUID.randomUUID()).param("customer", UUID.randomUUID())
+				""").param("id", id).param("product", UUID.randomUUID()).param("customer", customer)
 			.param("state", state).param("mentor", mentor).param("application", UUID.randomUUID()).param("now", now).update();
 		return id;
 	}

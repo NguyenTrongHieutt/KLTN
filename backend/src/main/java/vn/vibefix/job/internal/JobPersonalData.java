@@ -408,8 +408,9 @@ class JobPersonalData implements PersonalDataParticipant, GitHubLinkParticipant 
 	}
 
 	/**
-	 * Each Job, not Closed or Cancelled, where the account is the Customer, the Mentor, or an unreleased Crew member
-	 * ({@code JOB_ROLE}), each Job with a Milestone {@link #pendingMilestoneJobs pending} for a former member
+	 * Each Job, not Closed or Cancelled, where the account is the Mentor (a Self-mentored Job's Customer included) or an
+	 * unreleased Crew member ({@code JOB_ROLE}); being a Job's Customer keeps nothing (R78, Story 26.1): a Customer needs
+	 * GitHub only for a linked repository, which {@code product} counts, or the read switch; each Job with a Milestone {@link #pendingMilestoneJobs pending} for a former member
 	 * ({@code MILESTONE_PENDING}), and each Job with a split not {@code FINAL} where it is a party ({@code SPLIT_PENDING}),
 	 * whose Handover Commit authors a Split Resolution reads by GitHub ID, once per Job. The drafter of a Self-mentored
 	 * Job's split, its Customer, is no party and hands nothing over, so an open split never keeps their link.
@@ -417,7 +418,7 @@ class JobPersonalData implements PersonalDataParticipant, GitHubLinkParticipant 
 	@Override
 	public List<GitHubLinkBlocker> githubLinkBlockers(UUID accountId) {
 		List<GitHubLinkBlocker> blockers = new ArrayList<>(this.jdbc.sql("""
-				SELECT id, title FROM job.job WHERE (customer_account_id = :id OR mentor_account_id = :id
+				SELECT id, title FROM job.job WHERE (mentor_account_id = :id
 				    OR id IN (SELECT job_id FROM job.crew_row WHERE member_account_id = :id AND status <> 'RELEASED'))
 				  AND state NOT IN ('CLOSED', 'CANCELLED') ORDER BY created_at, id
 				""")

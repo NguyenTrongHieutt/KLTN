@@ -158,10 +158,11 @@ class GoogleSignInIT extends IntegrationTest {
 			.list()).containsExactly("PRIVACY " + version());
 		assertThat(audits()).containsExactly("identity.account_created", "identity.notice_acknowledged",
 				"identity.signed_in");
+		// No GitHub to-do opens (R78, Story 26.1): a Customer needs GitHub only for a GitHub option of a Job.
 		assertThat(this.jdbc.sql("""
 				SELECT todo_key || ' ' || tier || ' ' || link FROM notification.todo
 				WHERE account_id = subject_id AND closed_at IS NULL
-				""").query(String.class).list()).containsExactly("identity.link_github 1 /ho-so/xac-minh");
+				""").query(String.class).list()).isEmpty();
 		assertThat(session().path("status").asString()).isEqualTo("SIGNED_IN");
 		assertThat(this.browser.perform(get("/api/v1/todos")).getResponse().getStatus()).isEqualTo(200);
 		assertThat(sessionsHoldNoGoogleToken()).isTrue();

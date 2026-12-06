@@ -805,7 +805,9 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     const seen = fakeBackend(signedInWithGoogle, {
       ...inEveryJob('CUSTOMER'),
       'GET /api/v1/jobs/j1': () => json(published ? openJob : complete),
-      'GET /api/v1/products/p1': () => json(product()),
+      // A Draft's Product has no repository (AD-49).
+      'GET /api/v1/products/p1': () =>
+        json({ ...product(), repositoryFullName: null, repositoryUrl: null, repositoryOwnerType: null, sourceStatus: null }),
       'GET /api/v1/catalog': catalog,
       'PUT /api/v1/jobs/j1': () => json(complete),
       'POST /api/v1/jobs/j1/publish': () => {
@@ -817,7 +819,10 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Đăng tin' }))
     expect(screen.queryByRole('heading', { name: /Liên kết GitHub để/ })).toBeNull()
-    await user.click(within(await screen.findByRole('dialog', { name: 'Đăng tin công việc?' })).getByRole('button', { name: 'Đăng tin' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Đăng tin công việc?' })
+    // N-36 (R87): the Draft's Product has no repository, so what the Customer gives the team is theirs to clean.
+    expect(within(dialog).getByText(/Bạn có trách nhiệm gỡ secret, mật khẩu và dữ liệu cá nhân/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Đăng tin' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: complete.title })).toBeInTheDocument()
     expect(published).toBe(true)

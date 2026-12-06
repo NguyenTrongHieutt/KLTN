@@ -27,8 +27,8 @@ const NOTICE: { title: MessageKey; body: MessageKey }[] = [
  * PUB-3 "Chào mừng" (`/bat-dau`, FR-1, NFR-9, UX-DR89): after a Google sign-in, until N-10 is accepted.
  * It greets the user by their Google name, says in three plain lines what one account can do, and
  * asks for the personal-data notice N-10; there is no role to choose. The accepted version is the
- * one the server named, so a notice changed meanwhile answers STALE. Accepting opens the
- * `identity.link_github` to-do and lands on the to-do list.
+ * one the server named, so a notice changed meanwhile answers STALE. Accepting lands on the to-do list; no
+ * GitHub to-do opens (R78, Story 26.1).
  */
 export function StartPage() {
   usePageTitle(t('screen.public.start.title'))

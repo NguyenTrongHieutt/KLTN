@@ -43,7 +43,7 @@ export const routes: RouteObject[] = [
         lazy: async () => ({ Component: (await import('@/features/identity/PublicProfilePage')).PublicProfilePage }),
       },
       {
-        // ACC-2, where the identity.link_github to-do leads (Story 19.2).
+        // ACC-2, where the GitHub gate leads (the identity.link_github to-do is retired, Story 26.1).
         path: 'ho-so/xac-minh',
         lazy: async () => ({ Component: (await import('@/features/identity/VerificationPage')).VerificationPage }),
       },

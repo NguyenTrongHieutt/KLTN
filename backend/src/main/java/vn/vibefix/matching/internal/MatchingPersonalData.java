@@ -1,5 +1,6 @@
 package vn.vibefix.matching.internal;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -270,20 +271,37 @@ class MatchingPersonalData implements PersonalDataParticipant, GitHubLinkPartici
 		return List.of();
 	}
 
-	/** Each Application of the Mentor still waiting for the Customer's choice: submitted, or on hold. */
+	/**
+	 * Each Application of the Mentor still waiting for the Customer's choice, submitted or on hold ({@code OPEN_BID}),
+	 * and each Crew Application of the person still waiting for the Mentor ({@code OPEN_CREW_APPLICATION}, Story
+	 * 26.1): both need the GitHub account they were made with. A picked one is not listed: the pick wrote its Crew row,
+	 * which {@code job} lists as the Job's role.
+	 */
 	@Override
 	public List<GitHubLinkBlocker> githubLinkBlockers(UUID accountId) {
-		return this.jdbc.sql("""
+		List<GitHubLinkBlocker> blockers = new ArrayList<>();
+		this.jdbc.sql("""
 				SELECT job_id FROM matching.application WHERE mentor_account_id = :id AND status IN ('SUBMITTED', 'ON_HOLD')
 				ORDER BY submitted_at, id
 				""")
 			.param("id", accountId)
 			.query(UUID.class)
 			.list()
-			.stream()
-			.map(job -> new GitHubLinkBlocker("matching", "OPEN_BID", job,
-					this.posts.getObject().post(job).map(JobPostState::title).orElse("")))
-			.toList();
+			.forEach(job -> blockers.add(new GitHubLinkBlocker("matching", "OPEN_BID", job, title(job))));
+		this.jdbc.sql("""
+				SELECT job_id FROM matching.crew_application
+				WHERE applicant_account_id = :id AND status = 'PENDING'
+				ORDER BY submitted_at, id
+				""")
+			.param("id", accountId)
+			.query(UUID.class)
+			.list()
+			.forEach(job -> blockers.add(new GitHubLinkBlocker("matching", "OPEN_CREW_APPLICATION", job, title(job))));
+		return blockers;
+	}
+
+	private String title(UUID jobId) {
+		return this.posts.getObject().post(jobId).map(JobPostState::title).orElse("");
 	}
 
 }

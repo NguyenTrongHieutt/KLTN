@@ -45,7 +45,7 @@ describe('ACC-2, the GitHub row (FR-80, UX-DR91)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Hồ sơ và xác minh' })).toBeInTheDocument()
     expect(document.title).toBe('Xác minh · vibefix')
     const row = await screen.findByRole('region', { name: 'GitHub' })
-    expect(within(row).getByText('Bắt buộc')).toBeInTheDocument()
+    expect(within(row).getByText('Cần cho một số việc')).toBeInTheDocument()
     expect(within(row).getByText('Chưa liên kết')).toBeInTheDocument()
     expect(within(row).getByText('Bắt buộc để chào giá, xin vào nhóm, hoặc liên kết repo GitHub với công việc của bạn.')).toBeInTheDocument()
     await user.click(within(row).getByRole('button', { name: /Liên kết GitHub/ }))
@@ -131,7 +131,7 @@ describe('ACC-2, the GitHub row (FR-80, UX-DR91)', () => {
 
     const unlink = await screen.findByRole('button', { name: 'Bỏ liên kết' })
     expect(unlink).toBeDisabled()
-    expect(unlink).toHaveAccessibleDescription(/Bạn chưa bỏ liên kết GitHub được khi bạn đang có sản phẩm, có đơn chào giá đang mở/)
+    expect(unlink).toHaveAccessibleDescription(/Bạn chưa bỏ liên kết GitHub được trong lúc có sản phẩm đã liên kết repo hoặc đơn đang chờ duyệt/)
     expect(screen.getByText('Sản phẩm Sổ đặt bàn Quán Mây')).toBeInTheDocument()
     expect(screen.getByText('Công việc Sửa lỗi đặt bàn')).toBeInTheDocument()
     expect(screen.getByText('Cột mốc bạn đã tham gia chưa thanh toán xong · Trang đặt món')).toBeInTheDocument()
