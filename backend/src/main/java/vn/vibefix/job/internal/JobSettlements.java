@@ -64,7 +64,7 @@ class JobSettlements implements MilestoneSettlements {
 		else if (job.state() == JobState.ACTIVE) {
 			Map<String, Object> input = next == Next.CANCEL ? Map.of(Cancellations.INPUT, true) : Map.of();
 			cascade.add(new Planned(Transition.J8, null, input, Trigger.DECISION));
-			if (!job.code()) {
+			if (!job.workingRepository()) {
 				cascade.add(new Planned(Transition.J9, null, input, Trigger.SYSTEM));
 			}
 		}

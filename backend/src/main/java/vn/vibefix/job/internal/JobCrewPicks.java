@@ -264,7 +264,8 @@ class JobCrewPicks implements CrewPicks {
 					.map(milestone -> new AssignmentMilestone(milestone.title(), milestone.dueOn(), milestone.priceVnd()))
 					.toList();
 		return Optional.of(new Assignment(jobId, row.get().id(), job.title(), job.state().name(),
-				content == null || content.scope().isBlank() ? null : content.scope(), job.code(), milestones));
+				content == null || content.scope().isBlank() ? null : content.scope(), !job.assessment() && job.repositories(),
+				milestones));
 	}
 
 	/** A shared person-link signal with the Customer or the Mentor (AD-19), then the contributor read's answer (A-03). */

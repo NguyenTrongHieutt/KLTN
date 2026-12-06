@@ -240,7 +240,8 @@ class AgreementReviewIT extends IntegrationTest {
 	 * (AD-49) cannot complete its Agreement, so none reaches J6.
 	 */
 	@Test
-	void aJobWhoseProductHasNoRepositoryCannotCompleteItsAgreementYet() throws Exception {
+	void aJobThatIsNoAssessmentIsNotConfirmedWhileItsProductHasNoRepository() throws Exception {
+		// Stories 26.1 and 26.3, until Story 26.4 (files and links) and Story 26.7 (code with no link).
 		approve(jobVersion(), 1, true, List.of()).andExpect(status().isNoContent());
 		TestProducts.unlink(this.jdbc, TestProducts.of(this.jdbc, this.job));
 

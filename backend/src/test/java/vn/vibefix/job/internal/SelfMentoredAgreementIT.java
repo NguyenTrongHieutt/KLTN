@@ -313,6 +313,7 @@ class SelfMentoredAgreementIT extends IntegrationTest {
 	 */
 	@Test
 	void theOneStepIsRefusedWhileTheJobsProductHasNoRepository() throws Exception {
+		// Stories 26.1 and 26.3, until Story 26.4 (files and links) and Story 26.7 (code with no link).
 		TestProducts.unlink(this.jdbc, TestProducts.of(this.jdbc, this.job));
 
 		confirm(jobVersion(), 0, 0, true, List.of()).andExpect(status().is(422))

@@ -533,7 +533,7 @@ class Cancellations {
 		}
 		if (accepted) {
 			cascade.add(new Planned(Transition.J8, null, Map.of(INPUT, true), Trigger.USER));
-			if (!job.code()) {
+			if (!job.workingRepository()) {
 				cascade.add(new Planned(Transition.J9, null, Map.of(INPUT, true), Trigger.SYSTEM));
 			}
 		}

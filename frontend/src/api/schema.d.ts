@@ -6103,6 +6103,7 @@ export interface components {
             mentorName: string;
             milestones: components["schemas"]["MilestoneProgressView"][];
             productName: string;
+            repositories?: boolean;
             state: string;
             title: string;
         };

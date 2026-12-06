@@ -30,6 +30,19 @@ class ConfirmedCriteria implements AgreementCriteria {
 		this.reviews = reviews;
 	}
 
+	/**
+	 * AD-50 fact 3 for one Milestone: whether it names code in the version in force ({@link MilestoneInForce#namesCode}).
+	 * A Milestone the version does not hold names nothing.
+	 */
+	boolean namesCode(UUID jobId, UUID milestoneId) {
+		return inForce(jobId).flatMap(criteria -> criteria.milestones()
+			.stream()
+			.filter(milestone -> milestone.milestoneId().equals(milestoneId))
+			.findFirst())
+			.map(MilestoneInForce::namesCode)
+			.orElse(false);
+	}
+
 	@Override
 	@Transactional(readOnly = true)
 	public Optional<CriteriaInForce> inForce(UUID jobId) {

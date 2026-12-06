@@ -43,7 +43,6 @@ import vn.vibefix.notification.Notifications;
 import vn.vibefix.notification.Recipient;
 import vn.vibefix.notification.TodoRequest;
 import vn.vibefix.notification.Todos;
-import vn.vibefix.product.ProductDirectory;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 import vn.vibefix.shared.IdGenerator;
@@ -100,8 +99,6 @@ class AgreementReviews {
 
 	private final JdbcClient jdbc;
 
-	private final ProductDirectory products;
-
 	private final AgreementReads reads;
 
 	private final Agreements agreements;
@@ -121,9 +118,7 @@ class AgreementReviews {
 	private final ApplicationEventPublisher events;
 
 	AgreementReviews(JdbcClient jdbc, Agreements agreements, CrewService crews, Notifications notifications, Todos todos,
-			AuditLog auditLog, IdGenerator ids, Clock clock, ApplicationEventPublisher events, AgreementReads reads,
-			ProductDirectory products) {
-		this.products = products;
+			AuditLog auditLog, IdGenerator ids, Clock clock, ApplicationEventPublisher events, AgreementReads reads) {
 		this.reads = reads;
 		this.events = events;
 		this.jdbc = jdbc;
@@ -242,7 +237,7 @@ class AgreementReviews {
 		if (openChangeRequest(jobId).filter(request -> request.versionNo() == versionNo).isPresent()) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.CHANGES_REQUESTED);
 		}
-		if (job.code() && !freezeCommitment) {
+		if (this.agreements.sourceToFreeze(job) && !freezeCommitment) {
 			throw new ApiException(ErrorCode.VALIDATION, JobReason.FREEZE_COMMITMENT_REQUIRED);
 		}
 		Set<UUID> accesses = new HashSet<>(targets(latest.content(), TargetKind.EXTERNAL_ACCESS));
@@ -258,7 +253,7 @@ class AgreementReviews {
 			.param("job", jobId)
 			.param("no", versionNo)
 			.param("customer", customerId)
-			.param("freeze", job.code() && freezeCommitment)
+			.param("freeze", this.agreements.sourceToFreeze(job) && freezeCommitment)
 			.param("live", live.toArray(UUID[]::new))
 			.param("now", Timestamp.from(now))
 			.update();
@@ -288,7 +283,8 @@ class AgreementReviews {
 	 * @throws ApiException {@code STALE} past Agreement, for a moved {@code Job.version} or
 	 * {@code crewVersion}, or once confirmed; {@code GUARD_FAILED AGREEMENT_NOT_APPROVED}, or
 	 * {@code DRAFT_CHANGED} when the live draft differs from the approved version; {@code GUARD_FAILED
-	 * REPOSITORY_NOT_LINKED} while the Job's Product has no linked repository (Story 26.1). In a Self-mentored Job:
+	 * REPOSITORY_NOT_LINKED} for a Job that is no Assessment while its Product has no linked repository (until Stories
+	 * 26.4 and 26.7). In a Self-mentored Job:
 	 * {@code STALE} for another draft revision too; {@code VALIDATION} without a revision, with
 	 * {@code AGREEMENT_INCOMPLETE} and its {@code problems}, with {@code FREEZE_COMMITMENT_REQUIRED} for a Code Job, or
 	 * for an ID that is not one of the draft's External Access entries
@@ -303,9 +299,10 @@ class AgreementReviews {
 				|| job.agreementVersionNo() != null) {
 			throw new ApiException(ErrorCode.STALE);
 		}
-		// Story 26.1, until Stories 26.3 and 26.7 give a Job with no linked repository its start: such a Job cannot
-		// complete its Agreement yet, so none reaches J6, whose setup reads the Product's repository.
-		if (!this.products.find(job.productId()).map(ProductDirectory.ProductInfo::linked).orElse(false)) {
+		// Story 26.3 starts a Job with no repositories (J6, then J7 at once), and an Assessment with no linked repository
+		// delivers its report link with none. Any other Job with no link would start and then have nothing it could hand
+		// over: until Story 26.4 (files and links) and Story 26.7 (code with no link) it stops here, as in Story 26.1.
+		if (!Agreements.assessment(job) && !this.agreements.codeAllowed(job)) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.REPOSITORY_NOT_LINKED);
 		}
 		if (job.selfMentored()) {
@@ -373,14 +370,14 @@ class AgreementReviews {
 		if (!problems.isEmpty()) {
 			throw new ApiException(ErrorCode.VALIDATION, JobReason.AGREEMENT_INCOMPLETE, Map.of("problems", problems));
 		}
-		if (job.code() && !alone.freezeCommitment()) {
+		if (this.agreements.sourceToFreeze(job) && !alone.freezeCommitment()) {
 			throw new ApiException(ErrorCode.VALIDATION, JobReason.FREEZE_COMMITMENT_REQUIRED);
 		}
 		List<UUID> live = alone.liveAccessIds().stream().distinct().toList();
 		if (!new HashSet<>(targets(content, TargetKind.EXTERNAL_ACCESS)).containsAll(live)) {
 			throw new ApiException(ErrorCode.VALIDATION);
 		}
-		boolean freeze = job.code() && alone.freezeCommitment();
+		boolean freeze = this.agreements.sourceToFreeze(job) && alone.freezeCommitment();
 		Instant now = this.clock.instant();
 		int draftNo = this.jdbc.sql("SELECT coalesce(max(version_no), 0) + 1 FROM job.agreement_version WHERE job_id = :job")
 			.param("job", jobId)

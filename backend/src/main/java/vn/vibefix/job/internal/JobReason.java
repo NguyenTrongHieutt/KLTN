@@ -85,8 +85,8 @@ enum JobReason {
 	AGREEMENT_NOT_CONFIRMED,
 
 	/**
-	 * The Job's Product has no linked repository (AD-49), and the Agreement cannot be completed yet: Story 26.1's
-	 * stop, until Stories 26.3 and 26.7 give such a Job its start.
+	 * The Job is no Assessment and its Product has no linked repository (AD-49), so the Agreement cannot be completed
+	 * yet: the stop of Stories 26.1 and 26.3, until Story 26.4 (files and links) and Story 26.7 (code with no link).
 	 */
 	REPOSITORY_NOT_LINKED,
 
@@ -95,6 +95,12 @@ enum JobReason {
 	 * start for code until Story 26.7.
 	 */
 	CODE_NEEDS_REPOSITORY,
+
+	/**
+	 * A Change Request names the first "Mã nguồn" of a Job that started with no repositories (R88, D6, Story 26.3):
+	 * repositories are decided before the start, so the Customer posts a follow-up Job.
+	 */
+	JOB_HAS_NO_REPOSITORIES,
 
 	/** Another Code Job of the Product is in Starting, Active, or Closing (AD-4). */
 	PRODUCT_HAS_RUNNING_JOB,

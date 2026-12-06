@@ -21,8 +21,9 @@ import vn.vibefix.shared.ErrorCode;
 
 /**
  * {@link MilestoneFunding} (FR-41, AD-4): the Milestones of a Job whose Agreement is confirmed, and M1
- * with its cascade. Milestone 1 of a Job in Agreement funds with J6 first and nothing after it, whatever the Job's
- * kind (Story 23.11a): J7 waits for {@code repo}'s Setup. A later Milestone funds with M1 alone.
+ * with its cascade. Milestone 1 of a Job in Agreement funds with J6 first; J7 waits for {@code repo}'s Setup (Story
+ * 23.11a), except for a Job with no repositories, which J7 makes Active in the same cascade (Story 26.3). A later
+ * Milestone funds with M1 alone.
  */
 @Component
 class Fundings implements MilestoneFunding {
@@ -35,7 +36,10 @@ class Fundings implements MilestoneFunding {
 
 	private final ObjectProvider<ChangeRequests> requests;
 
-	Fundings(JdbcClient jdbc, JobLifecycle lifecycle, ObjectProvider<ChangeRequests> requests) {
+	private final ObjectProvider<J6Start> start;
+
+	Fundings(JdbcClient jdbc, JobLifecycle lifecycle, ObjectProvider<ChangeRequests> requests, ObjectProvider<J6Start> start) {
+		this.start = start;
 		this.jdbc = jdbc;
 		this.lifecycle = lifecycle;
 		this.requests = requests;
@@ -147,16 +151,21 @@ class Fundings implements MilestoneFunding {
 	}
 
 	/**
-	 * AD-4: Milestone 1 of a Job in Agreement funds with J6 first. No Job reaches J7 from here any more: since Story
-	 * 23.11a an Assessment Job has a Setup of its own, which copies the Source Repository into one private read-only
+	 * AD-4: Milestone 1 of a Job in Agreement funds with J6 first. Only a Job with no repositories reaches J7 from here
+	 * (Story 26.3): since Story 23.11a an Assessment Job with repositories has a Setup of its own, which copies the Source Repository into one private read-only
 	 * repository on the Customer's GitHub Actions and applies J7 once that copy reads back (R6, FR-18).
 	 */
-	private static List<Planned> cascade(Job job, UUID milestoneId, UUID paymentOrderId) {
+	private List<Planned> cascade(Job job, UUID milestoneId, UUID paymentOrderId) {
 		List<Planned> cascade = new ArrayList<>();
-		if (job.state() == JobState.AGREEMENT) {
+		boolean starts = job.state() == JobState.AGREEMENT;
+		if (starts) {
 			cascade.add(Planned.job(Transition.J6));
 		}
 		cascade.add(Planned.milestone(Transition.M1, milestoneId, Map.of("paymentOrderId", paymentOrderId)));
+		if (starts && !this.start.getObject().repositories(job)) {
+			// Story 26.3 (R86): no repository to set up, so the Job is Active at once, with no setup, invitation or wait.
+			cascade.add(new Planned(Transition.J7, null, Map.of(J7Activate.NO_REPOSITORIES, true), null));
+		}
 		return cascade;
 	}
 

@@ -274,9 +274,12 @@ class ChangeRequests {
 		}
 		items.sort((a, b) -> Integer.compare(a.number(), b.number()));
 		Content current = this.reviews.confirmed(jobId).orElseThrow().content();
-		boolean codeAllowed = this.agreements.codeAllowed(job);
+		// R88 (Story 26.3): a Job that started with no repositories gets none later; else code needs the Product's link.
+		JobReason codeRefusal = !job.repositories() ? JobReason.JOB_HAS_NO_REPOSITORIES
+				: this.agreements.codeAllowed(job) ? null : JobReason.CODE_NEEDS_REPOSITORY;
+		boolean codeAllowed = codeRefusal == null;
 		changes = withObjects(changes, current.assessment(), job.wantedObjects(), codeAllowed);
-		check(current, live, changes, today, codeAllowed);
+		check(current, live, changes, today, codeRefusal);
 		List<Problem> problems = changes.isEmpty() ? List.of()
 				: this.agreements.problems(resulting(current, dueDates, changes), codeAllowed);
 		if (!problems.isEmpty()) {
@@ -1043,7 +1046,7 @@ class ChangeRequests {
 	 * fits the Agreement editor's bounds.
 	 */
 	private void check(Content current, Map<UUID, LiveMilestone> live, Changes changes, LocalDate today,
-			boolean codeAllowed) {
+			@Nullable JobReason codeRefusal) {
 		Map<UUID, UUID> criterionMilestones = new HashMap<>();
 		Map<UUID, Long> prices = new HashMap<>();
 		for (Milestone milestone : current.milestones()) {
@@ -1066,7 +1069,7 @@ class ChangeRequests {
 				if (!"PLANNED".equals(milestone.state())) {
 					throw new ApiException(ErrorCode.VALIDATION, JobReason.MILESTONE_HELD);
 				}
-				objects(change.objects(), current.assessment(), codeAllowed);
+				objects(change.objects(), current.assessment(), codeRefusal);
 			}
 			Long before = prices.get(change.milestoneId());
 			if (!change.remove() && change.priceVnd() != null && HELD.contains(milestone.state()) && before != null
@@ -1093,7 +1096,7 @@ class ChangeRequests {
 				throw new ApiException(ErrorCode.VALIDATION);
 			}
 			added.criteria().forEach(criterion -> criterion(criterion.statement(), criterion.checkSteps()));
-			objects(added.named(current.assessment()), current.assessment(), codeAllowed);
+			objects(added.named(current.assessment()), current.assessment(), codeRefusal);
 		}
 		if (changes.scope() != null && (changes.scope().isBlank() || changes.scope().length() > 4000)) {
 			throw new ApiException(ErrorCode.VALIDATION);
@@ -1135,12 +1138,13 @@ class ChangeRequests {
 	 * Objects a Milestone may name (AD-50, R90): one at least; never code for an Assessment, nor while the Job's
 	 * Product has no linked repository (Story 26.2, until Story 26.7).
 	 */
-	private static void objects(java.util.Collection<HandoverObject> objects, boolean assessment, boolean codeAllowed) {
+	private static void objects(java.util.Collection<HandoverObject> objects, boolean assessment,
+			@Nullable JobReason codeRefusal) {
 		if (objects.isEmpty() || assessment && (objects.contains(HandoverObject.CODE) || !objects.contains(HandoverObject.LINK))) {
 			throw new ApiException(ErrorCode.VALIDATION);
 		}
-		if (objects.contains(HandoverObject.CODE) && !codeAllowed) {
-			throw new ApiException(ErrorCode.VALIDATION, JobReason.CODE_NEEDS_REPOSITORY);
+		if (objects.contains(HandoverObject.CODE) && codeRefusal != null) {
+			throw new ApiException(ErrorCode.VALIDATION, codeRefusal);
 		}
 	}
 

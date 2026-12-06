@@ -324,6 +324,12 @@ class JobSetups {
 			return;
 		}
 		BusyJob job = this.busy.job(event.jobId()).orElse(null);
+		if (job != null && !job.repositories()) {
+			// Story 26.3 (R86): a Job with no repositories has no Setup: nothing to copy, invite or wait for.
+			this.auditLog.record(AuditEntry.of(AuditActor.system(), "repo.setup_not_needed", AuditObject.of("job.job",
+					event.jobId())).forJob(event.jobId()));
+			return;
+		}
 		if (job == null || refusal(job, event.version()) != null) {
 			// AD-28: a System request the state has moved past is an audited no-op.
 			this.auditLog.record(AuditEntry.of(AuditActor.system(), "repo.setup_not_started", AuditObject.of("job.job",

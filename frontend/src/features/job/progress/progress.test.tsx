@@ -102,6 +102,18 @@ const assessmentSetup = (own?: Record<string, unknown>) => ({
 })
 
 describe('JOB-1 progress (FR-28, AD-33, UX-DR68)', () => {
+  it('tells the Customer of a Job with no repositories N-36 (R87, Story 26.3)', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(customerJob),
+      'GET /api/v1/boards/j1/progress': () => json(progress({ repositories: false })),
+      'GET /api/v1/todos': () => json({ items: [], total: 0 }),
+    })
+    renderAt('/cong-viec/j1')
+
+    expect(await screen.findByText(/Bạn có trách nhiệm gỡ secret, mật khẩu và dữ liệu cá nhân/)).toBeInTheDocument()
+  })
+
   it('shows the due date in force, with the agreed date beside it once a rework moved it (FR-87)', { timeout: 20_000 }, async () => {
     fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),

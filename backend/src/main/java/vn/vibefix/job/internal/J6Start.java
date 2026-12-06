@@ -14,6 +14,7 @@ import vn.vibefix.notification.Audience;
 import vn.vibefix.notification.NotificationRequest;
 import vn.vibefix.notification.Notifications;
 import vn.vibefix.notification.Recipient;
+import vn.vibefix.product.ProductDirectory;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 
@@ -35,7 +36,10 @@ class J6Start implements JobLifecycle.Step {
 
 	private final Notifications notifications;
 
-	J6Start(JdbcClient jdbc, CrewService crews, Notifications notifications) {
+	private final ProductDirectory products;
+
+	J6Start(JdbcClient jdbc, CrewService crews, Notifications notifications, ProductDirectory products) {
+		this.products = products;
 		this.jdbc = jdbc;
 		this.crews = crews;
 		this.notifications = notifications;
@@ -59,7 +63,7 @@ class J6Start implements JobLifecycle.Step {
 		if (this.crews.countedActive(job.id()).isEmpty()) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.NO_SIGNED_CREW);
 		}
-		if (job.code()) {
+		if (!job.assessment()) {
 			if (!applying.dryRun()) {
 				this.jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:product, 6))")
 					.param("product", job.productId().toString())
@@ -78,8 +82,15 @@ class J6Start implements JobLifecycle.Step {
 
 	@Override
 	public void apply(Applying applying) {
-		// Story 7.2: repo sets up a Code Job's repositories on J6.
-		applying.fact("code", String.valueOf(applying.job().code()));
+		// AD-50 fact 2, R86 (Story 26.3): J6 decides once whether the Job has repositories, and every repository step
+		// reads it. Until Story 26.7 a Milestone names code only when the Product has a linked repository, so the link
+		// decides; an Assessment with a link has its read-only copy. repo sets them up on J6 (Story 7.2).
+		boolean repositories = repositories(applying.job());
+		applying.fact("repositories", String.valueOf(repositories));
+		this.jdbc.sql("UPDATE job.job SET has_repositories = :repositories WHERE id = :id")
+			.param("repositories", repositories)
+			.param("id", applying.job().id())
+			.update();
 		// FR-40, Story 25.4: one column records both stalls, so an Agreement stall that passed before the Job went on is
 		// forgotten here, in J6's own transaction. Nobody then cancels alone in Starting before its own period, and
 		// the Starting stall is still recorded and told when it passes.
@@ -88,10 +99,16 @@ class J6Start implements JobLifecycle.Step {
 			.update();
 	}
 
+	/** Whether the Job gets repositories at its start (Story 26.3): its Product has a linked repository. */
+	boolean repositories(Job job) {
+		return this.products.find(job.productId()).map(ProductDirectory.ProductInfo::linked).orElse(false);
+	}
+
 	@Override
 	public void afterWrite(Applying applying) {
 		Job job = applying.job();
-		if (!job.code()) {
+		// "The repositories are being prepared" is told only where a Working Repository is made.
+		if (job.assessment() || !repositories(job)) {
 			return;
 		}
 		List<Recipient> everyone = new ArrayList<>(List.of(new Recipient(job.customerId(), Audience.CUSTOMER),

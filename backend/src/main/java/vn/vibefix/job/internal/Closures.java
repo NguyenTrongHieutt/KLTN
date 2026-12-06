@@ -208,7 +208,7 @@ class Closures {
 			.query(UUID.class)
 			.list()
 			.forEach(milestone -> cascade.add(Planned.milestone(Transition.M6, milestone, Map.of(), Trigger.SYSTEM)));
-		if (!job.code()) {
+		if (!job.workingRepository()) {
 			cascade.add(Planned.job(Transition.J9, Trigger.SYSTEM));
 		}
 		return cascade;

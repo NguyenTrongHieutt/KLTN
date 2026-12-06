@@ -71,7 +71,7 @@ class J9Finish implements JobLifecycle.Step {
 	/** @throws ApiException {@code GUARD_FAILED FINAL_MERGE_PENDING} for a Code Job without {@value #FINISH} */
 	@Override
 	public void check(Applying applying) {
-		if (applying.job().code() && !applying.has(FINISH)) {
+		if (applying.job().workingRepository() && !applying.has(FINISH)) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.FINAL_MERGE_PENDING);
 		}
 		if (cancelled(applying)) {

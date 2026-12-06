@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import vn.vibefix.job.internal.JobLifecycle.Applying;
@@ -17,16 +18,22 @@ import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 
 /**
- * J7 (FR-18): no Job becomes Active before {@code repo}'s Setup vouches for it with {@value #ACCESS_VERIFIED}
- * (AD-11, NFR-6, Story 23.11a). The fact keeps its name and means one thing per kind: for a Code Job, Verify read
- * every grant back as write on the Working Repository; for an Assessment Job, the one private read-only copy read
- * back at the confirmed head, whose read invitations never gate it (R6). A Code Job's start is then told to the
- * Customer, the Mentor, and the active Crew.
+ * J7 (FR-18): no Job with repositories becomes Active before {@code repo}'s Setup vouches for it with
+ * {@value #ACCESS_VERIFIED} (AD-11, NFR-6, Story 23.11a). The fact keeps its name and means one thing per kind: for a
+ * Job with a Working Repository, Verify read every grant back as write on it; for an Assessment Job, the one private
+ * read-only copy read back at the confirmed head, whose read invitations never gate it (R6). A Job with no
+ * repositories becomes Active in M1's cascade, right after J6, with {@value #NO_REPOSITORIES} (Story 26.3). The start
+ * of a Job with a Working Repository is then told to the Customer, the Mentor, and the active Crew.
  */
 @Component
 class J7Activate implements JobLifecycle.Step {
 
 	static final String ACCESS_VERIFIED = "accessVerified";
+
+	/**
+	 * Story 26.3 (R86): M1's cascade applies J7 right after J6 for a Job that has no repositories.
+	 */
+	static final String NO_REPOSITORIES = "noRepositories";
 
 	static final String STARTED = "job.job_started";
 
@@ -34,7 +41,10 @@ class J7Activate implements JobLifecycle.Step {
 
 	private final Notifications notifications;
 
-	J7Activate(CrewService crews, Notifications notifications) {
+	private final ObjectProvider<J6Start> start;
+
+	J7Activate(CrewService crews, Notifications notifications, ObjectProvider<J6Start> start) {
+		this.start = start;
 		this.crews = crews;
 		this.notifications = notifications;
 	}
@@ -47,6 +57,12 @@ class J7Activate implements JobLifecycle.Step {
 	/** @throws ApiException {@code GUARD_FAILED REPOSITORIES_NOT_READY} for any Job whose access is not vouched for */
 	@Override
 	public void check(Applying applying) {
+		if (applying.has(NO_REPOSITORIES) && Boolean.TRUE.equals(applying.input(NO_REPOSITORIES))
+				&& !this.start.getObject().repositories(applying.job())) {
+			// No repository to vouch for (Story 26.3): J6 decided so in the same cascade, from the same Product link (a
+			// cascade checks its steps before it writes, so J6's column is not read here).
+			return;
+		}
 		if (!(applying.has(ACCESS_VERIFIED) && Boolean.TRUE.equals(applying.input(ACCESS_VERIFIED)))) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.REPOSITORIES_NOT_READY);
 		}
@@ -54,13 +70,14 @@ class J7Activate implements JobLifecycle.Step {
 
 	@Override
 	public void apply(Applying applying) {
-		applying.fact("assessment", String.valueOf(!applying.job().code()));
+		applying.fact("assessment", String.valueOf(applying.job().assessment()));
 	}
 
 	@Override
 	public void afterWrite(Applying applying) {
 		Job job = applying.job();
-		if (!job.code()) {
+		// The notice says everyone has accepted the GitHub invitations: told only where they were sent.
+		if (job.assessment() || !this.start.getObject().repositories(job)) {
 			return;
 		}
 		List<Recipient> everyone = new ArrayList<>(List.of(new Recipient(job.customerId(), Audience.CUSTOMER),
