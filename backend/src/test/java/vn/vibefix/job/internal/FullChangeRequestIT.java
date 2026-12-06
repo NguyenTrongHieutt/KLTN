@@ -294,7 +294,7 @@ class FullChangeRequestIT extends IntegrationTest {
 	/** The fixture's Job as one that is no Assessment, whose Milestones deliver code. */
 	private void codeJob() {
 		this.jdbc.sql("UPDATE job.job SET job_types = ARRAY['BUG_FIX'] WHERE id = :id").param("id", this.job).update();
-		this.jdbc.sql("UPDATE job.confirmed_agreement SET content = jsonb_set(content, '{assessment}', 'false') WHERE job_id = :id")
+		this.jdbc.sql("UPDATE job.confirmed_agreement SET content = jsonb_set(content, '{assessment}', CAST('false' AS JSONB)) WHERE job_id = :id")
 			.param("id", this.job).update();
 		this.jdbc.sql("UPDATE job.milestone SET handover_objects = ARRAY['CODE'] WHERE job_id = :id").param("id", this.job).update();
 	}

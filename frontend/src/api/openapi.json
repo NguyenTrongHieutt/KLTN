@@ -9404,6 +9404,9 @@
       "AgreementDraftView" : {
         "type" : "object",
         "properties" : {
+          "codeAllowed" : {
+            "type" : "boolean"
+          },
           "confirmed" : {
             "$ref" : "#/components/schemas/ConfirmedAgreementView"
           },
@@ -9442,9 +9445,16 @@
             "items" : {
               "$ref" : "#/components/schemas/VersionSummary"
             }
+          },
+          "wantedObjects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            }
           }
         },
-        "required" : [ "content", "problems", "review", "revision", "reworkDays", "selfMentored", "state", "versions" ]
+        "required" : [ "codeAllowed", "content", "problems", "review", "revision", "reworkDays", "selfMentored", "state", "versions", "wantedObjects" ]
       },
       "AgreementReviewView" : {
         "type" : "object",
@@ -10660,10 +10670,16 @@
       "ChangeRequestsView" : {
         "type" : "object",
         "properties" : {
+          "assessment" : {
+            "type" : "boolean"
+          },
           "audience" : {
             "type" : "string"
           },
           "canPropose" : {
+            "type" : "boolean"
+          },
+          "codeAllowed" : {
             "type" : "boolean"
           },
           "history" : {
@@ -10694,9 +10710,16 @@
           "version" : {
             "type" : "integer",
             "format" : "int64"
+          },
+          "wantedObjects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            }
           }
         },
-        "required" : [ "audience", "canPropose", "history", "jobId", "milestones", "selfMentored", "version" ]
+        "required" : [ "assessment", "audience", "canPropose", "codeAllowed", "history", "jobId", "milestones", "selfMentored", "version", "wantedObjects" ]
       },
       "ChangeSetView" : {
         "type" : "object",
@@ -12510,6 +12533,13 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "objects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            }
+          },
           "priceVnd" : {
             "type" : "integer",
             "format" : "int64"
@@ -12518,7 +12548,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "criteria", "milestoneId", "number", "title" ]
+        "required" : [ "criteria", "milestoneId", "number", "objects", "title" ]
       },
       "EvidenceMoneyIn" : {
         "type" : "object",
@@ -15419,6 +15449,13 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "objects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            }
+          },
           "overdueSince" : {
             "type" : "string",
             "format" : "date-time"
@@ -15445,7 +15482,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "autoAccepted", "milestoneId", "number", "refunded", "roundsLeft", "state", "title" ]
+        "required" : [ "autoAccepted", "milestoneId", "number", "objects", "refunded", "roundsLeft", "state", "title" ]
       },
       "MilestoneRequest" : {
         "type" : "object",
@@ -16332,7 +16369,7 @@
         "properties" : {
           "code" : {
             "type" : "string",
-            "enum" : [ "SCOPE_MISSING", "PRICE_MISSING", "MILESTONE_MISSING", "MILESTONE_INCOMPLETE", "MILESTONE_WITHOUT_CRITERION", "CRITERION_WITHOUT_STEPS", "PRICE_SUM_MISMATCH", "EXTERNAL_ACCESS_INCOMPLETE", "MILESTONE_WITHOUT_OBJECT" ]
+            "enum" : [ "SCOPE_MISSING", "PRICE_MISSING", "MILESTONE_MISSING", "MILESTONE_INCOMPLETE", "MILESTONE_WITHOUT_CRITERION", "CRITERION_WITHOUT_STEPS", "PRICE_SUM_MISMATCH", "EXTERNAL_ACCESS_INCOMPLETE", "MILESTONE_WITHOUT_OBJECT", "MILESTONE_CODE_UNAVAILABLE" ]
           },
           "criterionId" : {
             "type" : "string",
