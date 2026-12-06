@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -60,8 +61,11 @@ class M2Submit implements JobLifecycle.Step {
 
 	private final PersonDirectory people;
 
+	private final ObjectProvider<ConfirmedCriteria> criteria;
+
 	M2Submit(JdbcClient jdbc, M1Fund numbers, MentorDirectory mentors, Notifications notifications, DueDates dueDates,
-			CrewService crews, PersonDirectory people) {
+			CrewService crews, PersonDirectory people, ObjectProvider<ConfirmedCriteria> criteria) {
+		this.criteria = criteria;
 		this.crews = crews;
 		this.people = people;
 		this.dueDates = dueDates;
@@ -98,7 +102,8 @@ class M2Submit implements JobLifecycle.Step {
 			throw new ApiException(ErrorCode.STALE, JobReason.STATE_CHANGED);
 		}
 		applying.input("handoverId");
-		if (job.code() && !applying.has("handoverCommit")) {
+		// AD-50 fact 3 (Story 26.3): a Milestone that names code hands over the copied Handover Commit.
+		if (this.criteria.getObject().namesCode(job.id(), applying.milestoneId()) && !applying.has("handoverCommit")) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.HANDOVER_COMMIT_MISSING);
 		}
 	}

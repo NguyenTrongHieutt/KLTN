@@ -96,6 +96,12 @@ enum JobReason {
 	 */
 	CODE_NEEDS_REPOSITORY,
 
+	/**
+	 * A Change Request names the first "Mã nguồn" of a Job that started with no repositories (R88, D6, Story 26.3):
+	 * repositories are decided before the start, so the Customer posts a follow-up Job.
+	 */
+	JOB_HAS_NO_REPOSITORIES,
+
 	/** Another Code Job of the Product is in Starting, Active, or Closing (AD-4). */
 	PRODUCT_HAS_RUNNING_JOB,
 

@@ -31,13 +31,14 @@ public interface JobBusy {
 
 	/**
 	 * What an initiator reads of the Job before it reserves or resolves.
-	 * @param code a Code Job (not an Assessment alone)
+	 * @param code the Job has a Working Repository: it has repositories and is no Assessment (Story 26.3)
+	 * @param repositories the Job has repositories, decided at J6 (AD-50 fact 2); an Assessment's read-only copy counts
 	 * @param selfMentored the Job's mode (FR-85, AD-47): its Customer is also its Mentor, so {@code mentorId} names the
 	 * Customer, who holds no grant of the team's (D11, AD-11)
 	 * @param frozen an open Dispute freezes it (FR-52)
 	 */
 	record BusyJob(UUID jobId, UUID productId, UUID customerId, @Nullable UUID mentorId, String title, String state,
-			long version, boolean code, boolean selfMentored, boolean frozen, Optional<Busy> busy) {
+			long version, boolean code, boolean repositories, boolean selfMentored, boolean frozen, Optional<Busy> busy) {
 	}
 
 	Optional<BusyJob> job(UUID jobId);

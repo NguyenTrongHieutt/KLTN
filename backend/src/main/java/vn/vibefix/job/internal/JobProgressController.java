@@ -177,7 +177,7 @@ class JobProgressController {
 					detail == null ? null : detail.overdueSince(), Objects.equals(agreed, inForce) ? null : agreed,
 					detail == null ? null : detail.daysLate(), milestone.objects()));
 		}
-		return header(viewer, milestones, crew(viewer), viewer.audience() != Audience.CUSTOMER && !job.code());
+		return header(viewer, milestones, crew(viewer), viewer.audience() != Audience.CUSTOMER && job.assessment());
 	}
 
 	private JobProgressView header(Viewer viewer, List<MilestoneProgressView> milestones, List<CrewProgressView> crew,

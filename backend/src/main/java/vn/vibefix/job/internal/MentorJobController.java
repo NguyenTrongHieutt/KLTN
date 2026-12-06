@@ -113,7 +113,7 @@ class MentorJobController {
 		Instant selectedAt = Objects.requireNonNull(job.selectedAt());
 		return new MentorJobView(job.id(), job.title(), productName(new HashMap<>(), job.productId()), job.state(),
 				job.version(), job.jobTypes(), job.problem(), job.expected(), job.appUsers(), job.doneCheck(), selectedAt,
-				job.state() == JobState.SELECTING ? selectedAt.plus(JobSelection.NDA_PERIOD) : null, job.code(),
+				job.state() == JobState.SELECTING ? selectedAt.plus(JobSelection.NDA_PERIOD) : null, !job.assessment(),
 				this.notices.acknowledged(mentor, Notices.COMMIT_EMAIL, Notices.COMMIT_EMAIL_VERSION),
 				job.agreementVersionNo() != null);
 	}

@@ -245,7 +245,7 @@ class Agreements {
 		return this.jdbc.sql("SELECT scope, price_vnd, skill_ids, revision FROM job.agreement_draft WHERE job_id = :job")
 			.param("job", job.id())
 			.query((rs, n) -> new Draft(job.id(), rs.getInt("revision"),
-					new Content(rs.getString("scope"), nullableLong(rs, "price_vnd"), job.code(), assessment(job),
+					new Content(rs.getString("scope"), nullableLong(rs, "price_vnd"), sourceToFreeze(job), assessment(job),
 							skills(uuids(rs.getArray("skill_ids"))), milestones(job.id()), externalAccess(job.id()))))
 			.optional();
 	}
@@ -471,6 +471,14 @@ class Agreements {
 	 */
 	boolean codeAllowed(Job job) {
 		return this.products.find(job.productId()).map(ProductDirectory.ProductInfo::linked).orElse(false);
+	}
+
+	/**
+	 * Whether the Customer commits to freeze the Source while the Job runs (FR-8, the Freeze Commitment): a Job that is
+	 * no Assessment, whose Product has a linked repository to freeze (Story 26.3; it was {@code code()}).
+	 */
+	boolean sourceToFreeze(Job job) {
+		return !assessment(job) && codeAllowed(job);
 	}
 
 	private void saveAssessment(Job job, Draft current, SaveCommand command) {

@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -66,8 +67,12 @@ class M5Accept implements JobLifecycle.Step {
 
 	private final CancellationMoot moot;
 
+	private final ObjectProvider<ConfirmedCriteria> criteria;
+
 	M5Accept(JdbcClient jdbc, M1Fund numbers, Notifications notifications, AuditLog auditLog, ClosureProposals closures,
-			Deadlines deadlines, JobMilestoneSplits splits, CrewService crews, CancellationMoot moot) {
+			Deadlines deadlines, JobMilestoneSplits splits, CrewService crews, CancellationMoot moot,
+			ObjectProvider<ConfirmedCriteria> criteria) {
+		this.criteria = criteria;
 		this.moot = moot;
 		this.crews = crews;
 		this.splits = splits;
@@ -91,7 +96,8 @@ class M5Accept implements JobLifecycle.Step {
 	@Override
 	public void check(Applying applying) {
 		requireCustomerOnCurrent(this.jdbc, applying);
-		if (applying.job().code() && !applying.has("merged")) {
+		// AD-50 fact 3 (Story 26.3): a Milestone that names code is merged before it is accepted.
+		if (this.criteria.getObject().namesCode(applying.job().id(), applying.milestoneId()) && !applying.has("merged")) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.HANDOVER_NOT_MERGED);
 		}
 		// AD-29: a release needs a split party, checked here, before every write of the transition. A Self-mentored

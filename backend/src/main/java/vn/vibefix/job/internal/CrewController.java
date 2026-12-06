@@ -149,7 +149,7 @@ class CrewController {
 				: new CrewService.LeaveMilestones(List.of(), List.of());
 		return new CrewMeView(jobId, job.title(), job.state(),
 				this.products.find(job.productId()).map(ProductDirectory.ProductInfo::name).orElse(""),
-				facts == null ? "" : facts.displayName(), !active, active && CrewService.LEAVES.contains(job.state()), job.code(),
+				facts == null ? "" : facts.displayName(), !active, active && CrewService.LEAVES.contains(job.state()), job.workingRepository(),
 				leaving.party(), leaving.forfeited(), job.selfMentored());
 	}
 

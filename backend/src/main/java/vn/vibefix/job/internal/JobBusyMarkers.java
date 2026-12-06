@@ -58,7 +58,8 @@ class JobBusyMarkers implements JobBusy {
 			.query(Jobs::job)
 			.optional()
 			.map(job -> new BusyJob(job.id(), job.productId(), job.customerId(), job.mentorId(), job.title(),
-					job.state().name(), job.version(), job.code(), job.selfMentored(), job.frozenAt() != null,
+					job.state().name(), job.version(), job.workingRepository(), job.repositories(), job.selfMentored(),
+					job.frozenAt() != null,
 					busy(job.id())));
 	}
 

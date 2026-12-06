@@ -86,11 +86,27 @@ class Jobs {
 			Instant createdAt, Instant updatedAt, long version, @Nullable Instant openedAt, @Nullable Instant lapsesAt,
 			@Nullable Instant frozenAt, @Nullable Integer agreementVersionNo, @Nullable Instant hiddenAt,
 			@Nullable UUID mentorId, @Nullable UUID selectedApplicationId, @Nullable Instant selectedAt,
-			boolean selfMentored, List<HandoverObject> wantedObjects) {
+			boolean selfMentored, List<HandoverObject> wantedObjects, @Nullable Boolean hasRepositories) {
 
-		/** A Code Job: one whose Job Types are not Assessment alone (FR-8). */
-		boolean code() {
-			return this.jobTypes.stream().anyMatch(JobType::code);
+		/** AD-50 fact 1: an Assessment Job (posting). Known from the Draft on, so every rule before the start reads it. */
+		boolean assessment() {
+			return this.jobTypes.contains(JobType.ASSESSMENT);
+		}
+
+		/**
+		 * AD-50 fact 2: the Job has repositories, decided at J6 ({@code has_repositories}); false before J6. An
+		 * Assessment with a linked repository has its read-only copy.
+		 */
+		boolean repositories() {
+			return Boolean.TRUE.equals(this.hasRepositories);
+		}
+
+		/**
+		 * A Working Repository: the Job has repositories and is no Assessment. Every rule about the team's copy, its
+		 * verify, drift, leaving it, and the closing choice reads this (Story 26.3; it was {@code code()}).
+		 */
+		boolean workingRepository() {
+			return repositories() && !assessment();
 		}
 
 	}
@@ -105,7 +121,7 @@ class Jobs {
 			id, product_id, customer_account_id, state, title, problem, expected, app_users, done_check, job_types,
 			skill_ids, skill_names, budget, deadline, created_at, updated_at, version, opened_at, lapses_at, frozen_at,
 			agreement_version_no, hidden_at, mentor_account_id, selected_application_id, selected_at, self_mentored,
-			wanted_objects
+			wanted_objects, has_repositories
 			""";
 
 	private final JdbcClient jdbc;
@@ -411,7 +427,8 @@ class Jobs {
 				rs.getObject("agreement_version_no", Integer.class), instant(rs.getTimestamp("hidden_at")),
 				rs.getObject("mentor_account_id", UUID.class), rs.getObject("selected_application_id", UUID.class),
 				instant(rs.getTimestamp("selected_at")), rs.getBoolean("self_mentored"),
-				Arrays.stream(strings(rs.getArray("wanted_objects"))).map(HandoverObject::valueOf).sorted().toList());
+				Arrays.stream(strings(rs.getArray("wanted_objects"))).map(HandoverObject::valueOf).sorted().toList(),
+				rs.getObject("has_repositories", Boolean.class));
 	}
 
 	private static @Nullable Instant instant(@Nullable Timestamp timestamp) {
