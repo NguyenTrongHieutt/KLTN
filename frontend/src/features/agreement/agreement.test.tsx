@@ -306,7 +306,7 @@ describe('JOB-6 and JOB-4 for the Customer of a Self-mentored Job (AD-47, Story 
         .getAllByRole('checkbox')
         .filter((box) => (box as HTMLInputElement).checked)
         .map((box) => box.parentElement?.textContent)
-    const NO_REPOSITORY = 'Công việc này chưa liên kết repo GitHub nên chưa bàn giao mã nguồn được.'
+    const NO_REPOSITORY = 'Công việc này chưa liên kết repo GitHub nên giai đoạn chưa thể bàn giao mã nguồn.'
 
     it('starts with what the posting asked for', { timeout: 20_000 }, async () => {
       const user = userEvent.setup()
@@ -336,6 +336,17 @@ describe('JOB-6 and JOB-4 for the Customer of a Self-mentored Job (AD-47, Story 
       expect(code).toHaveAccessibleDescription(NO_REPOSITORY)
       // A Milestone that already names code can still drop it.
       expect(within(groups()[0]).getByRole('checkbox', { name: 'Mã nguồn' })).toBeEnabled()
+    })
+
+    it('names a Milestone that still asks for code as a problem until it is dropped (Story 26.2)', { timeout: 20_000 }, async () => {
+      const user = userEvent.setup()
+      own(['CODE', 'LINK'])
+      renderAt('/cong-viec/j1/thoa-thuan')
+
+      expect(await screen.findByText('Giai đoạn 1 chọn mã nguồn nhưng công việc chưa liên kết repo GitHub.')).toBeInTheDocument()
+      expect(screen.getByText('Bỏ chọn “Mã nguồn” để gửi được thỏa thuận này.')).toBeInTheDocument()
+      await user.click(within(groups()[0]).getByRole('checkbox', { name: 'Mã nguồn' }))
+      expect(screen.queryByText('Giai đoạn 1 chọn mã nguồn nhưng công việc chưa liên kết repo GitHub.')).toBeNull()
     })
 
     it('leaves nothing chosen when the hint wanted only code and there is no repository', { timeout: 20_000 }, async () => {

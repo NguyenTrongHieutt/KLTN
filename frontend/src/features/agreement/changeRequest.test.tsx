@@ -263,7 +263,7 @@ describe('JOB-6 Change Requests of what a Milestone hands over (R90)', () => {
 
     const section = await openForm(user)
     // A Held Milestone and a final one cannot change what they hand over.
-    expect(within(section).getByText('Bàn giao: Mã nguồn · Thứ bàn giao chỉ đổi được khi giai đoạn chưa bắt đầu.')).toBeInTheDocument()
+    expect(within(section).getByText('Bàn giao: Mã nguồn · Thứ bàn giao chỉ đổi được khi bạn chưa thanh toán cho giai đoạn này.')).toBeInTheDocument()
     const more = within(section).getAllByText('Đổi tên, giá, tiêu chí hoặc bỏ giai đoạn')
     await user.click(more[more.length - 1])
     expect(within(section).queryByRole('group', { name: 'Giai đoạn 1 bàn giao' })).toBeNull()
@@ -314,6 +314,19 @@ describe('JOB-6 Change Requests of what a Milestone hands over (R90)', () => {
 
     await waitFor(() => expect(sent).toHaveLength(1))
     expect(sent[0]).toEqual({ items: [{ milestoneId: 'm1', newDueOn: '2027-01-20' }], version: 7, description: 'Khách cần thêm thời gian' })
+  })
+
+  it('starts a Milestone added to an Assessment with its report link (R90)', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    backend({ 'GET /api/v1/boards/j1/change-requests': () => json(view({ assessment: true, wantedObjects: ['CODE'] })) })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = await openForm(user)
+    await user.click(within(section).getByRole('button', { name: 'Thêm giai đoạn' }))
+    const group = within(section).getByRole('group', { name: 'Giai đoạn mới 3 bàn giao' })
+    expect(within(group).getByRole('checkbox', { name: 'Liên kết' })).toBeChecked()
+    expect(within(group).getByRole('checkbox', { name: 'Liên kết' })).toBeDisabled()
+    expect(within(group).queryByRole('checkbox', { name: 'Mã nguồn' })).toBeNull()
   })
 
   it('lets an added Milestone choose what it hands over, starting from the posting hint', { timeout: 25_000 }, async () => {

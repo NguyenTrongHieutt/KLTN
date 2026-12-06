@@ -270,12 +270,9 @@ class Agreements {
 			saveAssessment(locked, current, command);
 		}
 		else {
-			boolean codeAllowed = codeAllowed(locked);
-			if (!codeAllowed && command.milestones().stream()
-				.anyMatch(milestone -> milestone.objects() != null && milestone.objects().contains(HandoverObject.CODE))) {
-				throw new ApiException(ErrorCode.VALIDATION, JobReason.CODE_NEEDS_REPOSITORY);
-			}
-			saveEntities(locked.id(), command, now, locked.wantedObjects(), codeAllowed);
+			// A Milestone that names code while the Product has no linked repository saves, like any gap of a draft
+			// (AD-23), and keeps the draft from being shared (MILESTONE_CODE_UNAVAILABLE).
+			saveEntities(locked.id(), command, now, locked.wantedObjects(), codeAllowed(locked));
 		}
 		List<Skill> skills = current.content().assessment() ? List.of() : this.catalog.byIds(command.skillIds());
 		if (!current.content().assessment()) {

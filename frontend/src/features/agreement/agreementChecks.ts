@@ -61,6 +61,7 @@ export type ProblemCode =
   | 'MILESTONE_INCOMPLETE'
   | 'MILESTONE_WITHOUT_CRITERION'
   | 'MILESTONE_WITHOUT_OBJECT'
+  | 'MILESTONE_CODE_UNAVAILABLE'
   | 'CRITERION_WITHOUT_STEPS'
   | 'PRICE_SUM_MISMATCH'
   | 'EXTERNAL_ACCESS_INCOMPLETE'
@@ -81,6 +82,7 @@ export function digits(text: string): number | undefined {
 export function problemsOf(
   draft: { scope: string; price: string; milestones: DraftMilestone[]; access: DraftAccess[] },
   assessment: boolean,
+  codeAllowed = true,
 ): DraftProblem[] {
   const problems: DraftProblem[] = []
   if (!assessment && draft.scope.trim() === '') {
@@ -103,6 +105,9 @@ export function problemsOf(
     }
     if (milestone.objects.length === 0) {
       problems.push({ code: 'MILESTONE_WITHOUT_OBJECT', milestone: m + 1 })
+    } else if (!assessment && !codeAllowed && milestone.objects.includes('CODE')) {
+      // Story 26.2: code waits for a linked repository; the server refuses to share it the same way.
+      problems.push({ code: 'MILESTONE_CODE_UNAVAILABLE', milestone: m + 1 })
     }
     milestone.criteria.forEach((criterion, c) => {
       if (criterion.statement.trim() === '' || criterion.checkSteps.trim() === '') {

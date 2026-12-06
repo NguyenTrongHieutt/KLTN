@@ -435,7 +435,8 @@ function initialDrafts(data: ChangeRequests): Record<string, MilestoneDraft> {
     drafts[milestone.id] = {
       title: milestone.title,
       price: milestone.priceVnd == null ? '' : String(milestone.priceVnd),
-      objects: milestone.objects ?? [],
+      // An Assessment's Milestone always hands over its report link (R90).
+      objects: data.assessment ? [...new Set<HandoverObject>(['LINK', ...(milestone.objects ?? [])])] : (milestone.objects ?? []),
       remove: false,
       criteria,
       added: [],
@@ -447,11 +448,17 @@ function initialDrafts(data: ChangeRequests): Record<string, MilestoneDraft> {
 /** Only a Planned Milestone's objects change (an earlier one is held or final); its chooser is offered by this. */
 const objectsChangeable = (milestone: ChangeRequests['milestones'][number]) => milestone.changeable && milestone.state === 'PLANNED'
 
-/** A chooser left empty: the request names a Milestone with nothing to hand over. */
+/**
+ * A chooser left empty, or code still ticked while it cannot be named (Story 26.2): the request names a Milestone the
+ * server would refuse.
+ */
 function objectsMissing(data: ChangeRequests, drafts: Record<string, MilestoneDraft>, added: AddedDraft[]): boolean {
+  const unusable = (objects: readonly HandoverObject[]) => objects.length === 0 || (!data.codeAllowed && objects.includes('CODE'))
   return (
-    data.milestones.some((milestone) => objectsChangeable(milestone) && !drafts[milestone.id]?.remove && drafts[milestone.id]?.objects.length === 0) ||
-    added.some((milestone) => milestone.title.trim() !== '' && milestone.objects.length === 0)
+    data.milestones.some((milestone) => {
+      const draft = drafts[milestone.id]
+      return objectsChangeable(milestone) && draft !== undefined && !draft.remove && unusable(draft.objects)
+    }) || added.some((milestone) => milestone.title.trim() !== '' && unusable(milestone.objects))
   )
 }
 
@@ -887,7 +894,8 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
                 price: '',
                 dueOn: '',
                 rounds: '2',
-                objects: startingObjects(source.hint, source.repositoryLinked),
+                // An Assessment's added Milestone hands over a report link too (R90).
+                objects: data.assessment ? ['LINK'] : startingObjects(source.hint, source.repositoryLinked),
                 criteria: [{ key: nextKey(), statement: '', steps: '' }],
               },
             ])

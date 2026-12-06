@@ -258,12 +258,20 @@ class AgreementDraftIT extends IntegrationTest {
 		UUID milestone = UUID.randomUUID();
 		List<String> criteria = List.of(criterion(UUID.randomUUID(), "Khách chọn giờ đã qua thì không đặt được", "1. Mở."));
 
-		save(job, 0, milestone, 800000, criteria, UUID.randomUUID(), "[\"CODE\"]").andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.reason").value("CODE_NEEDS_REPOSITORY"));
-		save(job, 0, milestone, 800000, criteria, UUID.randomUUID()).andExpect(status().isOk())
+		UUID access = UUID.randomUUID();
+		// The draft saves, and its problem keeps it from being shared (AD-23).
+		save(job, 0, milestone, 800000, criteria, access, "[\"CODE\"]").andExpect(status().isOk())
+			.andExpect(jsonPath("$.problems[0].code").value("MILESTONE_CODE_UNAVAILABLE"))
+			.andExpect(jsonPath("$.problems[0].milestoneId").value(milestone.toString()))
+			.andExpect(jsonPath("$.codeAllowed").value(false));
+		share(job, 1).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.reason").value("AGREEMENT_INCOMPLETE"))
+			.andExpect(jsonPath("$.problems[0].code").value("MILESTONE_CODE_UNAVAILABLE"));
+		UUID second = UUID.randomUUID();
+		save(job, 1, second, 800000, criteria, access).andExpect(status().isOk())
 			.andExpect(jsonPath("$.content.milestones[0].objects.length()").value(1))
-			.andExpect(jsonPath("$.content.milestones[0].objects[0]").value("LINK"));
+			.andExpect(jsonPath("$.content.milestones[0].objects[0]").value("LINK"))
+			.andExpect(jsonPath("$.problems.length()").value(0));
 	}
 
 	private ResultActions share(UUID job, int revision) throws Exception {

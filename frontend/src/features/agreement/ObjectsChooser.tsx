@@ -26,8 +26,15 @@ export function ObjectsChooser({
   const ids = useId()
   const noRepository = !assessment && repositoryLinked === false
   const missing = value.length === 0
+  // Story 26.2: code still ticked while it cannot be named keeps the draft or the request from being sent.
+  const codeUnavailable = noRepository && value.includes('CODE')
   const options = assessment ? HANDOVER_OBJECTS.filter((object) => object !== 'CODE') : HANDOVER_OBJECTS
-  const describedBy = [assessment && `${ids}-assessment`, noRepository && `${ids}-no-repo`, missing && `${ids}-missing`]
+  const describedBy = [
+    assessment && `${ids}-assessment`,
+    noRepository && `${ids}-no-repo`,
+    missing && `${ids}-missing`,
+    codeUnavailable && `${ids}-code`,
+  ]
     .filter(Boolean)
     .join(' ')
   const toggle = (object: HandoverObject, checked: boolean) =>
@@ -54,7 +61,9 @@ export function ObjectsChooser({
                 className="mt-1"
                 checked={checked}
                 disabled={disabled}
-                aria-describedby={object === 'CODE' && noRepository ? `${ids}-no-repo` : undefined}
+                aria-describedby={
+                  object === 'CODE' && noRepository ? `${ids}-no-repo` : object === 'LINK' && assessment ? `${ids}-assessment` : undefined
+                }
                 onChange={(event) => toggle(object, event.target.checked)}
               />
               {t(`screen.agreement.objects.${object}` as MessageKey)}
@@ -76,6 +85,12 @@ export function ObjectsChooser({
         <p id={`${ids}-missing`} className="flex items-center gap-1 text-caption text-destructive">
           <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
           {t('screen.agreement.objects.missing')}
+        </p>
+      )}
+      {codeUnavailable && (
+        <p id={`${ids}-code`} className="flex items-center gap-1 text-caption text-destructive">
+          <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
+          {t('screen.agreement.objects.codeUnavailable')}
         </p>
       )}
     </fieldset>

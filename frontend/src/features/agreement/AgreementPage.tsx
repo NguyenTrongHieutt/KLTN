@@ -212,7 +212,7 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
   const save = useSaveAgreement(jobId)
   const share = useShareAgreement(jobId)
   const toasts = useToasts()
-  const problems = problemsOf({ scope, price, milestones, access }, assessment)
+  const problems = problemsOf({ scope, price, milestones, access }, assessment, draft.codeAllowed)
   const total = milestones.reduce((sum, milestone) => sum + (digits(milestone.price) ?? 0), 0)
   const agreed = digits(price)
   const pending = save.isPending || share.isPending || alone?.confirming === true
