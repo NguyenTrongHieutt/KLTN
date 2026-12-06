@@ -298,7 +298,8 @@ class AgreementReviews {
 			throw new ApiException(ErrorCode.STALE);
 		}
 		// Story 26.3 gives a Job with no linked repository its start, so Story 26.1's stop here is gone. An Agreement that
-		// names code without a link is still kept from completion, by its problem MILESTONE_CODE_UNAVAILABLE (26.2).
+		// names code without a link is still kept from completion (Story 26.2): the one step by its problem
+		// MILESTONE_CODE_UNAVAILABLE, the Mentor's confirmation here, below, until Story 26.7.
 		if (job.selfMentored()) {
 			return confirmAlone(job, alone);
 		}
@@ -308,6 +309,11 @@ class AgreementReviews {
 			.orElseThrow(() -> new ApiException(ErrorCode.GUARD_FAILED, JobReason.AGREEMENT_NOT_APPROVED));
 		if (!draftMatchesShared(job, latest)) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.DRAFT_CHANGED);
+		}
+		if (!this.agreements.codeAllowed(job)
+				&& latest.content().milestones().stream().anyMatch(milestone -> milestone.objects() != null
+						&& milestone.objects().contains(vn.vibefix.job.HandoverObject.CODE))) {
+			throw new ApiException(ErrorCode.VALIDATION, JobReason.CODE_NEEDS_REPOSITORY);
 		}
 		Instant now = this.clock.instant();
 		this.jdbc.sql("""
