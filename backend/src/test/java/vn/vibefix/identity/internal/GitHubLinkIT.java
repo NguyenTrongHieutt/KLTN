@@ -523,7 +523,13 @@ class GitHubLinkIT extends IntegrationTest {
 		this.jdbc.sql("UPDATE product.product SET deleted_at = :now WHERE id = :id")
 			.param("now", Timestamp.from(this.clock.instant())).param("id", product).update();
 
-		job("AGREEMENT", lan, lan);
+		// A Self-mentored Job records its Customer as its Mentor (J11), which the table checks with the mode.
+		UUID own = job("AGREEMENT", UUID.randomUUID(), lan);
+		this.jdbc.sql("""
+				UPDATE job.job SET self_mentored = TRUE, mentor_account_id = customer_account_id, selected_application_id = NULL,
+				    self_mentored_notice_version = '1.0'
+				WHERE id = :id
+				""").param("id", own).update();
 		assertThat(blockerReasons()).as("a Self-mentored Customer is the Job's Mentor").containsExactly("JOB_ROLE");
 	}
 
