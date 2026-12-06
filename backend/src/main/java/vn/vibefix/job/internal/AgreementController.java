@@ -4,6 +4,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -25,6 +26,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import vn.vibefix.identity.ActiveAccount;
+import vn.vibefix.job.HandoverObject;
 import vn.vibefix.job.JobRole;
 import vn.vibefix.job.JobRules;
 import vn.vibefix.job.internal.Agreements.AccessLevel;
@@ -67,7 +69,8 @@ class AgreementController {
 
 	record MilestoneRequest(@NotNull UUID id, @NotNull @Size(max = 120) String title,
 			@Nullable @Min(1000) @Max(1_000_000_000) Long priceVnd, @Nullable LocalDate dueOn,
-			@Min(0) @Max(10) int revisionRounds, @NotNull @Size(max = Agreements.MAX_CRITERIA) List<@Valid CriterionRequest> criteria) {
+			@Min(0) @Max(10) int revisionRounds, @NotNull @Size(max = Agreements.MAX_CRITERIA) List<@Valid CriterionRequest> criteria,
+			@Nullable Set<@NotNull HandoverObject> objects) {
 	}
 
 	record ExternalAccessRequest(@NotNull UUID id, @NotNull @Size(max = 120) String system,
@@ -210,7 +213,7 @@ class AgreementController {
 						milestone.priceVnd(), milestone.dueOn(), milestone.revisionRounds(),
 						milestone.criteria().stream()
 							.map(criterion -> new CriterionInput(criterion.id(), criterion.statement(), criterion.checkSteps()))
-							.toList())).toList(),
+							.toList(), milestone.objects())).toList(),
 				body.externalAccess().stream().map(access -> new ExternalAccessInput(access.id(), access.system(),
 						access.purpose(), access.environment(), access.accessLevel())).toList()));
 		return view(mentorJob(mentor, jobId), draft);

@@ -213,6 +213,37 @@ class FullChangeRequestIT extends IntegrationTest {
 			.andExpect(jsonPath("$.reason").value("MILESTONE_FINAL"));
 	}
 
+	/**
+	 * R94 (Story 26.2): a Planned Milestone's objects change by request, with the same approval and a new version; a
+	 * Held one's stay; an Assessment's keep the report link. The version stored before the story reads as links.
+	 */
+	@Test
+	void aPlannedMilestonesObjectsChangeByRequestAndAHeldOnesStay() throws Exception {
+		propose(this.hung, Role.MENTOR, """
+				"milestones":[{"milestoneId":"%s","remove":false,"objects":["LINK","FILE"]}]""".formatted(this.first))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.reason").value("MILESTONE_HELD"));
+		propose(this.hung, Role.MENTOR, """
+				"milestones":[{"milestoneId":"%s","remove":false,"objects":["FILE"]}]""".formatted(this.second))
+			.andExpect(status().isBadRequest());
+		propose(this.hung, Role.MENTOR, """
+				"milestones":[{"milestoneId":"%s","remove":false,"objects":["LINK","FILE"]}]""".formatted(this.second))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.open.changes.milestones[0].oldObjects[0]").value("LINK"))
+			.andExpect(jsonPath("$.open.changes.milestones[0].objects[0]").value("FILE"))
+			.andExpect(jsonPath("$.open.changes.milestones[0].objects[1]").value("LINK"));
+		String request = text("SELECT id::text FROM job.change_request WHERE job_id = '" + this.job + "' AND status = 'OPEN'");
+		command(this.lan, Role.CUSTOMER, request, "approve", "{\"version\":" + version() + "}").andExpect(status().isOk());
+		command(this.hung, Role.MENTOR, request, "confirm", "{\"version\":" + version() + "}").andExpect(status().isOk());
+
+		assertThat(text("SELECT array_to_string(handover_objects, ',') FROM job.milestone WHERE id = '" + this.second + "'"))
+			.isEqualTo("FILE,LINK");
+		assertThat(text("SELECT content -> 'milestones' -> 1 -> 'objects' ->> 0 FROM job.confirmed_agreement WHERE job_id = '"
+				+ this.job + "' AND version_no = 2")).isEqualTo("FILE");
+		assertThat(text("SELECT content -> 'milestones' -> 0 -> 'objects' ->> 0 FROM job.confirmed_agreement WHERE job_id = '"
+				+ this.job + "' AND version_no = 2")).as("the first version named none: an Assessment's report link").isEqualTo("LINK");
+	}
+
 	private ResultActions propose(UUID account, Role role, String changes) throws Exception {
 		String impact = role == Role.MENTOR ? "\"impact\":\"Bớt 800.000 VND và giai đoạn 1\"," : "";
 		return this.mvc.perform(post("/api/v1/boards/" + this.job + "/change-requests").with(as(account, role)).with(csrf())

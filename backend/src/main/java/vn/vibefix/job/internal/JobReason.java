@@ -90,6 +90,12 @@ enum JobReason {
 	 */
 	REPOSITORY_NOT_LINKED,
 
+	/**
+	 * A Milestone names "Mã nguồn" while the Job's Product has no linked repository (Story 26.2): such a Job has no
+	 * start for code until Story 26.7.
+	 */
+	CODE_NEEDS_REPOSITORY,
+
 	/** Another Code Job of the Product is in Starting, Active, or Closing (AD-4). */
 	PRODUCT_HAS_RUNNING_JOB,
 

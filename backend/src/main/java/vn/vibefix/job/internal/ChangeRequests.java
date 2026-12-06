@@ -35,6 +35,7 @@ import vn.vibefix.audit.AuditLog;
 import vn.vibefix.audit.AuditObject;
 import vn.vibefix.job.AgreementConfirmed;
 import vn.vibefix.job.AgreementConfirmed.ConfirmedMilestone;
+import vn.vibefix.job.HandoverObject;
 import vn.vibefix.job.internal.Agreements.Content;
 import vn.vibefix.job.internal.Agreements.Criterion;
 import vn.vibefix.job.internal.Agreements.Milestone;
@@ -107,17 +108,30 @@ class ChangeRequests {
 	record Item(UUID milestoneId, int number, String title, @Nullable LocalDate oldDueOn, LocalDate newDueOn) {
 	}
 
-	/** A live Milestone's new title or price, or its removal (FR-36). */
-	record MilestoneChange(UUID milestoneId, @Nullable String title, @Nullable Long priceVnd, boolean remove) {
+	/**
+	 * A live Milestone's new title, price or objects, or its removal (FR-36).
+	 * @param objects what it is to deliver from now on (AD-50, R94): only a Planned Milestone's change; none keeps them
+	 */
+	record MilestoneChange(UUID milestoneId, @Nullable String title, @Nullable Long priceVnd, boolean remove,
+			@Nullable Set<HandoverObject> objects) {
 	}
 
 	/** One criterion of an added Milestone. */
 	record NewCriterion(UUID id, String statement, String checkSteps) {
 	}
 
-	/** A Milestone added after the live ones, Planned, with its criteria. */
+	/**
+	 * A Milestone added after the live ones, Planned, with its criteria.
+	 * @param objects what it delivers (AD-50); none asked is what a Milestone delivered before Story 26.2: code, or an
+	 * Assessment's report link
+	 */
 	record AddedMilestone(UUID id, String title, long priceVnd, LocalDate dueOn, int revisionRounds,
-			List<NewCriterion> criteria) {
+			List<NewCriterion> criteria, @Nullable Set<HandoverObject> objects) {
+
+		List<HandoverObject> named(boolean assessment) {
+			return this.objects == null ? MilestoneObjects.before26(assessment) : MilestoneObjects.sorted(this.objects);
+		}
+
 	}
 
 	/** A criterion added to a live Milestone. */
@@ -260,7 +274,7 @@ class ChangeRequests {
 		}
 		items.sort((a, b) -> Integer.compare(a.number(), b.number()));
 		Content current = this.reviews.confirmed(jobId).orElseThrow().content();
-		check(current, live, changes, today);
+		check(current, live, changes, today, this.agreements.codeAllowed(job));
 		List<Problem> problems = changes.isEmpty() ? List.of() : this.agreements.problems(resulting(current, dueDates, changes));
 		if (!problems.isEmpty()) {
 			throw new ApiException(ErrorCode.VALIDATION, JobReason.AGREEMENT_INCOMPLETE,
@@ -848,7 +862,7 @@ class ChangeRequests {
 				.update();
 			this.dueDates.rescheduled(job.id(), item.milestoneId());
 		}
-		applyLive(job.id(), changes, now);
+		applyLive(job.id(), changes, now, Agreements.assessment(job));
 		this.jdbc.sql("""
 				UPDATE job.job SET agreement_version_no = :next, version = version + 1, updated_at = :now WHERE id = :id
 				""").param("id", job.id()).param("next", next).param("now", Timestamp.from(now)).update();
@@ -1024,7 +1038,8 @@ class ChangeRequests {
 	 * and on a Milestone that is not final, a Held Milestone's price stays (Story 14.2), and every value
 	 * fits the Agreement editor's bounds.
 	 */
-	private void check(Content current, Map<UUID, LiveMilestone> live, Changes changes, LocalDate today) {
+	private void check(Content current, Map<UUID, LiveMilestone> live, Changes changes, LocalDate today,
+			boolean codeAllowed) {
 		Map<UUID, UUID> criterionMilestones = new HashMap<>();
 		Map<UUID, Long> prices = new HashMap<>();
 		for (Milestone milestone : current.milestones()) {
@@ -1038,6 +1053,13 @@ class ChangeRequests {
 			if (!seen.add(change.milestoneId()) || (change.title() != null && (change.title().isBlank() || change.title().length() > 120))
 					|| (change.priceVnd() != null && (change.priceVnd() < 1000 || change.priceVnd() > 1_000_000_000))) {
 				throw new ApiException(ErrorCode.VALIDATION);
+			}
+			if (!change.remove() && change.objects() != null) {
+				// R94: the objects of a Held or Accepted Milestone stay; an unfunded one's change like its scope.
+				if (!"PLANNED".equals(milestone.state())) {
+					throw new ApiException(ErrorCode.VALIDATION, JobReason.MILESTONE_HELD);
+				}
+				objects(change.objects(), current.assessment(), codeAllowed);
 			}
 			Long before = prices.get(change.milestoneId());
 			if (!change.remove() && change.priceVnd() != null && HELD.contains(milestone.state()) && before != null
@@ -1064,6 +1086,7 @@ class ChangeRequests {
 				throw new ApiException(ErrorCode.VALIDATION);
 			}
 			added.criteria().forEach(criterion -> criterion(criterion.statement(), criterion.checkSteps()));
+			objects(added.named(current.assessment()), current.assessment(), codeAllowed);
 		}
 		if (changes.scope() != null && (changes.scope().isBlank() || changes.scope().length() > 4000)) {
 			throw new ApiException(ErrorCode.VALIDATION);
@@ -1079,6 +1102,19 @@ class ChangeRequests {
 			throw new ApiException(ErrorCode.VALIDATION, JobReason.MILESTONE_FINAL);
 		}
 		return milestone;
+	}
+
+	/**
+	 * Objects a Milestone may name (AD-50, R90): one at least; never code for an Assessment, nor while the Job's
+	 * Product has no linked repository (Story 26.2, until Story 26.7).
+	 */
+	private static void objects(java.util.Collection<HandoverObject> objects, boolean assessment, boolean codeAllowed) {
+		if (objects.isEmpty() || assessment && (objects.contains(HandoverObject.CODE) || !objects.contains(HandoverObject.LINK))) {
+			throw new ApiException(ErrorCode.VALIDATION);
+		}
+		if (objects.contains(HandoverObject.CODE) && !codeAllowed) {
+			throw new ApiException(ErrorCode.VALIDATION, JobReason.CODE_NEEDS_REPOSITORY);
+		}
 	}
 
 	private static UUID criterionOn(Map<UUID, UUID> criterionMilestones, UUID criterionId) {
@@ -1126,14 +1162,15 @@ class ChangeRequests {
 			milestones.add(new Milestone(milestone.id(),
 					change != null && change.title() != null ? change.title().strip() : milestone.title(),
 					change != null && change.priceVnd() != null ? change.priceVnd() : milestone.priceVnd(),
-					dueDates.getOrDefault(milestone.id(), milestone.dueOn()), milestone.revisionRounds(), List.copyOf(criteria)));
+					dueDates.getOrDefault(milestone.id(), milestone.dueOn()), milestone.revisionRounds(), List.copyOf(criteria),
+					change != null && change.objects() != null ? MilestoneObjects.sorted(change.objects()) : milestone.objects()));
 		}
 		for (AddedMilestone added : changes.addedMilestones()) {
 			milestones.add(new Milestone(added.id(), added.title().strip(), added.priceVnd(), added.dueOn(), added.revisionRounds(),
 					added.criteria()
 						.stream()
 						.map(criterion -> new Criterion(criterion.id(), criterion.statement(), criterion.checkSteps()))
-						.toList()));
+						.toList(), added.named(content.assessment())));
 		}
 		long price = milestones.stream().mapToLong(milestone -> milestone.priceVnd() == null ? 0 : milestone.priceVnd()).sum();
 		return new Content(changes.scope() != null ? changes.scope().strip() : content.scope(),
@@ -1162,7 +1199,7 @@ class ChangeRequests {
 	}
 
 	/** The live entities follow the request without re-keying; removed ones are marked removed (AD-29). */
-	private void applyLive(UUID jobId, Changes changes, Instant now) {
+	private void applyLive(UUID jobId, Changes changes, Instant now, boolean assessment) {
 		Timestamp at = Timestamp.from(now);
 		for (MilestoneChange change : changes.milestones()) {
 			if (change.remove()) {
@@ -1174,11 +1211,13 @@ class ChangeRequests {
 				continue;
 			}
 			this.jdbc.sql("""
-					UPDATE job.milestone SET title = coalesce(:title, title), price_vnd = coalesce(:price, price_vnd)
+					UPDATE job.milestone SET title = coalesce(:title, title), price_vnd = coalesce(:price, price_vnd),
+					    handover_objects = coalesce(CAST(:objects AS TEXT[]), handover_objects)
 					WHERE id = :id AND job_id = :job
 					""")
 				.param("title", change.title() == null ? null : change.title().strip())
 				.param("price", change.priceVnd())
+				.param("objects", change.objects() == null ? null : MilestoneObjects.array(change.objects()))
 				.param("id", change.milestoneId())
 				.param("job", jobId)
 				.update();
@@ -1202,10 +1241,12 @@ class ChangeRequests {
 		}
 		for (AddedMilestone added : changes.addedMilestones()) {
 			this.jdbc.sql("""
-					INSERT INTO job.milestone (id, job_id, position, title, price_vnd, due_on, revision_rounds, created_at)
+					INSERT INTO job.milestone (id, job_id, position, title, price_vnd, due_on, revision_rounds, created_at,
+					    handover_objects)
 					VALUES (:id, :job, (SELECT coalesce(max(position) + 1, 0) FROM job.milestone WHERE job_id = :job), :title, :price,
-					    :due, :rounds, :now)
+					    :due, :rounds, :now, CAST(:objects AS TEXT[]))
 					""")
+				.param("objects", MilestoneObjects.array(added.named(assessment)))
 				.param("id", added.id())
 				.param("job", jobId)
 				.param("title", added.title().strip())

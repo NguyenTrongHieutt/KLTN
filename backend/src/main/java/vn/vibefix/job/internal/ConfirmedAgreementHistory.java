@@ -2,6 +2,7 @@ package vn.vibefix.job.internal;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -43,7 +44,7 @@ class ConfirmedAgreementHistory implements AgreementHistory {
 							criterion.checkSteps()));
 				}
 				milestones.add(new MilestoneLine(milestone.id(), milestones.size() + 1, milestone.title(), milestone.priceVnd(),
-						milestone.dueOn(), criteria));
+						milestone.dueOn(), criteria, Objects.requireNonNull(milestone.objects())));
 			}
 			return new ConfirmedVersion(rs.getInt("version_no"), rs.getTimestamp("approved_at").toInstant(),
 					rs.getTimestamp("confirmed_at").toInstant(), content.scope(), content.priceVnd(), milestones,

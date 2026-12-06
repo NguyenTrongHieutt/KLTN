@@ -38,6 +38,7 @@ import vn.vibefix.audit.AuditLog;
 import vn.vibefix.audit.AuditObject;
 import vn.vibefix.catalog.Catalog;
 import vn.vibefix.catalog.Skill;
+import vn.vibefix.job.HandoverObject;
 import vn.vibefix.job.internal.Jobs.Job;
 import vn.vibefix.notification.Audience;
 import vn.vibefix.notification.NotificationRequest;
@@ -45,6 +46,7 @@ import vn.vibefix.notification.Notifications;
 import vn.vibefix.notification.Recipient;
 import vn.vibefix.notification.TodoRequest;
 import vn.vibefix.notification.Todos;
+import vn.vibefix.product.ProductDirectory;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 
@@ -84,7 +86,7 @@ class Agreements {
 	/** Why a draft cannot be shared yet (FR-16). */
 	enum ProblemCode {
 		SCOPE_MISSING, PRICE_MISSING, MILESTONE_MISSING, MILESTONE_INCOMPLETE, MILESTONE_WITHOUT_CRITERION,
-		CRITERION_WITHOUT_STEPS, PRICE_SUM_MISMATCH, EXTERNAL_ACCESS_INCOMPLETE
+		CRITERION_WITHOUT_STEPS, PRICE_SUM_MISMATCH, EXTERNAL_ACCESS_INCOMPLETE, MILESTONE_WITHOUT_OBJECT
 	}
 
 	/** A problem, naming the entity it is about when there is one. */
@@ -95,8 +97,23 @@ class Agreements {
 	record Criterion(UUID id, String statement, String checkSteps) {
 	}
 
+	/**
+	 * One Milestone of the draft or of a version.
+	 * @param objects what it delivers (AD-50, Story 26.2), in the enum's order; empty in a draft not finished yet; none
+	 * in a version stored before Story 26.2, which {@link Content} reads as that version meant
+	 */
 	record Milestone(UUID id, String title, @Nullable Long priceVnd, @Nullable LocalDate dueOn, int revisionRounds,
-			List<Criterion> criteria) {
+			List<Criterion> criteria, @Nullable List<HandoverObject> objects) {
+
+		Milestone withObjects(List<HandoverObject> named) {
+			return new Milestone(this.id, this.title, this.priceVnd, this.dueOn, this.revisionRounds, this.criteria, named);
+		}
+
+		/** AD-50 fact 3: whether this Milestone names code. */
+		boolean namesCode() {
+			return this.objects != null && this.objects.contains(HandoverObject.CODE);
+		}
+
 	}
 
 	record ExternalAccess(UUID id, String system, String purpose, Environment environment, AccessLevel accessLevel) {
@@ -105,9 +122,22 @@ class Agreements {
 	record SkillName(UUID id, String name) {
 	}
 
-	/** The live draft, or a version's content: what an Agreement says, never who is paid what. */
+	/**
+	 * The live draft, or a version's content: what an Agreement says, never who is paid what. A version stored before
+	 * Story 26.2 names no objects: each of its Milestones delivered code, an Assessment's its report link, and it is
+	 * read so (AD-50).
+	 */
 	record Content(String scope, @Nullable Long priceVnd, boolean codeJob, boolean assessment, List<SkillName> skills,
 			List<Milestone> milestones, List<ExternalAccess> externalAccess) {
+
+		Content {
+			boolean report = assessment;
+			milestones = milestones.stream()
+				.map(milestone -> milestone.objects() == null ? milestone.withObjects(MilestoneObjects.before26(report))
+						: milestone.withObjects(MilestoneObjects.sorted(milestone.objects())))
+				.toList();
+		}
+
 	}
 
 	record Draft(UUID jobId, int revision, Content content) {
@@ -120,9 +150,12 @@ class Agreements {
 	record VersionSummary(int versionNo, Instant sharedAt) {
 	}
 
-	/** One entity of a save; {@code id} is the client's once-created UUID. */
+	/**
+	 * One entity of a save; {@code id} is the client's once-created UUID.
+	 * @param objects what it delivers; none asked keeps a Milestone's own, or gives a new one the posting's hint
+	 */
 	record MilestoneInput(UUID id, String title, @Nullable Long priceVnd, @Nullable LocalDate dueOn, int revisionRounds,
-			List<CriterionInput> criteria) {
+			List<CriterionInput> criteria, @Nullable Set<HandoverObject> objects) {
 	}
 
 	record CriterionInput(UUID id, String statement, String checkSteps) {
@@ -157,8 +190,11 @@ class Agreements {
 
 	private final Template template;
 
+	private final ProductDirectory products;
+
 	Agreements(JdbcClient jdbc, Catalog catalog, Notifications notifications, Todos todos, AuditLog auditLog, Clock clock,
-			AgreementReads reads) {
+			AgreementReads reads, ProductDirectory products) {
+		this.products = products;
 		this.reads = reads;
 		this.jdbc = jdbc;
 		this.catalog = catalog;
@@ -194,8 +230,9 @@ class Agreements {
 			.update();
 		if (assessment(job)) {
 			UUID milestone = UUID.randomUUID();
+			// R90: an Assessment delivers its report as a link, files optional, never code.
 			insertMilestone(job.id(), new MilestoneInput(milestone, this.template.milestone(), quote, null,
-					revisionRounds(job.id()), List.of()), 0, now);
+					revisionRounds(job.id()), List.of(), Set.of(HandoverObject.LINK)), 0, now);
 			for (int i = 0; i < this.template.criteria().size(); i++) {
 				Criterion criterion = this.template.criteria().get(i);
 				insertCriterion(job.id(), milestone,
@@ -237,7 +274,12 @@ class Agreements {
 			saveAssessment(locked, current, command);
 		}
 		else {
-			saveEntities(locked.id(), command, now);
+			boolean codeAllowed = codeAllowed(locked);
+			if (!codeAllowed && command.milestones().stream()
+				.anyMatch(milestone -> milestone.objects() != null && milestone.objects().contains(HandoverObject.CODE))) {
+				throw new ApiException(ErrorCode.VALIDATION, JobReason.CODE_NEEDS_REPOSITORY);
+			}
+			saveEntities(locked.id(), command, now, locked.wantedObjects(), codeAllowed);
 		}
 		List<Skill> skills = current.content().assessment() ? List.of() : this.catalog.byIds(command.skillIds());
 		if (!current.content().assessment()) {
@@ -294,6 +336,9 @@ class Agreements {
 				if (criterion.statement().isBlank() || criterion.checkSteps().isBlank()) {
 					problems.add(new Problem(ProblemCode.CRITERION_WITHOUT_STEPS, milestone.id(), criterion.id(), null));
 				}
+			}
+			if (milestone.objects() == null || milestone.objects().isEmpty()) {
+				problems.add(new Problem(ProblemCode.MILESTONE_WITHOUT_OBJECT, milestone.id(), null, null));
 			}
 			sum += milestone.priceVnd() == null ? 0 : milestone.priceVnd();
 		}
@@ -420,21 +465,38 @@ class Agreements {
 		return job.jobTypes().contains(JobType.ASSESSMENT);
 	}
 
+	/**
+	 * Whether a Milestone of the Job may name "Mã nguồn": while Story 26.7 is not built, only when the Job's Product
+	 * has a linked repository (Story 26.2).
+	 */
+	boolean codeAllowed(Job job) {
+		return this.products.find(job.productId()).map(ProductDirectory.ProductInfo::linked).orElse(false);
+	}
+
 	private void saveAssessment(Job job, Draft current, SaveCommand command) {
 		Milestone milestone = current.content().milestones().getFirst();
 		MilestoneInput input = command.milestones().stream()
 			.filter(found -> found.id().equals(milestone.id()))
 			.findFirst()
 			.orElse(null);
-		this.jdbc.sql("UPDATE job.milestone SET price_vnd = :price, due_on = :due WHERE id = :id AND job_id = :job")
+		// R90: the report's link always, files when asked, never code.
+		boolean files = input == null ? milestone.objects() != null && milestone.objects().contains(HandoverObject.FILE)
+				: input.objects() == null ? milestone.objects() != null && milestone.objects().contains(HandoverObject.FILE)
+						: input.objects().contains(HandoverObject.FILE);
+		this.jdbc.sql("""
+				UPDATE job.milestone SET price_vnd = :price, due_on = :due, handover_objects = CAST(:objects AS TEXT[])
+				WHERE id = :id AND job_id = :job
+				""")
 			.param("id", milestone.id())
 			.param("job", job.id())
 			.param("price", input == null ? milestone.priceVnd() : input.priceVnd())
 			.param("due", input == null ? date(milestone.dueOn()) : date(input.dueOn()))
+			.param("objects", MilestoneObjects.array(files ? List.of(HandoverObject.LINK, HandoverObject.FILE)
+					: List.of(HandoverObject.LINK)))
 			.update();
 	}
 
-	private void saveEntities(UUID jobId, SaveCommand command, Instant now) {
+	private void saveEntities(UUID jobId, SaveCommand command, Instant now, List<HandoverObject> hint, boolean codeAllowed) {
 		if (command.milestones().size() > MAX_MILESTONES || command.externalAccess().size() > MAX_EXTERNAL_ACCESS
 				|| command.milestones().stream().anyMatch(milestone -> milestone.criteria().size() > MAX_CRITERIA)) {
 			throw new ApiException(ErrorCode.VALIDATION);
@@ -457,9 +519,11 @@ class Agreements {
 				throw new ApiException(ErrorCode.VALIDATION);
 			}
 			if (milestoneOwners.containsKey(milestone.id())) {
+				// No objects asked keeps the Milestone's own.
 				this.jdbc.sql("""
 						UPDATE job.milestone SET position = :position, title = :title, price_vnd = :price, due_on = :due,
-						    revision_rounds = :rounds, removed_at = NULL
+						    revision_rounds = :rounds, removed_at = NULL,
+						    handover_objects = coalesce(CAST(:objects AS TEXT[]), handover_objects)
 						WHERE id = :id
 						""")
 					.param("id", milestone.id())
@@ -468,10 +532,13 @@ class Agreements {
 					.param("price", milestone.priceVnd())
 					.param("due", date(milestone.dueOn()))
 					.param("rounds", milestone.revisionRounds())
+					.param("objects", milestone.objects() == null ? null : MilestoneObjects.array(milestone.objects()))
 					.update();
 			}
 			else {
-				insertMilestone(jobId, milestone, m, now);
+				insertMilestone(jobId, new MilestoneInput(milestone.id(), milestone.title(), milestone.priceVnd(),
+						milestone.dueOn(), milestone.revisionRounds(), milestone.criteria(),
+						Set.copyOf(MilestoneObjects.defaulted(milestone.objects(), hint, codeAllowed))), m, now);
 			}
 			for (int c = 0; c < milestone.criteria().size(); c++) {
 				CriterionInput criterion = milestone.criteria().get(c);
@@ -558,8 +625,9 @@ class Agreements {
 
 	private void insertMilestone(UUID jobId, MilestoneInput milestone, int position, Instant now) {
 		this.jdbc.sql("""
-				INSERT INTO job.milestone (id, job_id, position, title, price_vnd, due_on, revision_rounds, created_at)
-				VALUES (:id, :job, :position, :title, :price, :due, :rounds, :now)
+				INSERT INTO job.milestone (id, job_id, position, title, price_vnd, due_on, revision_rounds, created_at,
+				    handover_objects)
+				VALUES (:id, :job, :position, :title, :price, :due, :rounds, :now, CAST(:objects AS TEXT[]))
 				""")
 			.param("id", milestone.id())
 			.param("job", jobId)
@@ -569,6 +637,7 @@ class Agreements {
 			.param("due", date(milestone.dueOn()))
 			.param("rounds", milestone.revisionRounds())
 			.param("now", Timestamp.from(now))
+			.param("objects", MilestoneObjects.array(milestone.objects() == null ? List.of() : milestone.objects()))
 			.update();
 	}
 
@@ -597,13 +666,14 @@ class Agreements {
 				.add(new Criterion(rs.getObject("id", UUID.class), rs.getString("statement"), rs.getString("check_steps")));
 		});
 		return this.jdbc.sql("""
-				SELECT id, title, price_vnd, due_on, revision_rounds FROM job.milestone
+				SELECT id, title, price_vnd, due_on, revision_rounds, handover_objects FROM job.milestone
 				WHERE job_id = :job AND removed_at IS NULL ORDER BY position, created_at, id
 				""").param("job", jobId).query((rs, n) -> {
 			UUID id = rs.getObject("id", UUID.class);
 			Date due = rs.getDate("due_on");
 			return new Milestone(id, rs.getString("title"), nullableLong(rs, "price_vnd"), due == null ? null : due.toLocalDate(),
-					rs.getInt("revision_rounds"), List.copyOf(criteria.getOrDefault(id, List.of())));
+					rs.getInt("revision_rounds"), List.copyOf(criteria.getOrDefault(id, List.of())),
+					MilestoneObjects.read(rs.getArray("handover_objects")));
 		}).list();
 	}
 
