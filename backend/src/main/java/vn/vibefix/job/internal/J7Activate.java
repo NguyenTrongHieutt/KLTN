@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import vn.vibefix.job.internal.JobLifecycle.Applying;
@@ -30,8 +30,7 @@ class J7Activate implements JobLifecycle.Step {
 	static final String ACCESS_VERIFIED = "accessVerified";
 
 	/**
-	 * Story 26.3 (R86): M1's cascade applies J7 right after J6 for a Job that has no repositories; J7 checks the fact J6
-	 * wrote, in the same transaction.
+	 * Story 26.3 (R86): M1's cascade applies J7 right after J6 for a Job that has no repositories.
 	 */
 	static final String NO_REPOSITORIES = "noRepositories";
 
@@ -41,10 +40,10 @@ class J7Activate implements JobLifecycle.Step {
 
 	private final Notifications notifications;
 
-	private final JdbcClient jdbc;
+	private final ObjectProvider<J6Start> start;
 
-	J7Activate(CrewService crews, Notifications notifications, JdbcClient jdbc) {
-		this.jdbc = jdbc;
+	J7Activate(CrewService crews, Notifications notifications, ObjectProvider<J6Start> start) {
+		this.start = start;
 		this.crews = crews;
 		this.notifications = notifications;
 	}
@@ -58,12 +57,9 @@ class J7Activate implements JobLifecycle.Step {
 	@Override
 	public void check(Applying applying) {
 		if (applying.has(NO_REPOSITORIES) && Boolean.TRUE.equals(applying.input(NO_REPOSITORIES))
-				&& (applying.dryRun() || Boolean.FALSE.equals(this.jdbc.sql("SELECT has_repositories FROM job.job WHERE id = :id")
-					.param("id", applying.job().id())
-					.query(Boolean.class)
-					.optional()
-					.orElse(null)))) {
-			// No repository to vouch for (Story 26.3); a dry run has not written J6's fact yet.
+				&& !this.start.getObject().repositories(applying.job())) {
+			// No repository to vouch for (Story 26.3): J6 decided so in the same cascade, from the same Product link (a
+			// cascade checks its steps before it writes, so J6's column is not read here).
 			return;
 		}
 		if (!(applying.has(ACCESS_VERIFIED) && Boolean.TRUE.equals(applying.input(ACCESS_VERIFIED)))) {
