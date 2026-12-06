@@ -24,6 +24,7 @@ import vn.vibefix.job.AgreementCriteria;
 import vn.vibefix.job.AgreementCriteria.MilestoneInForce;
 import vn.vibefix.job.Crews;
 import vn.vibefix.job.Crews.Selection;
+import vn.vibefix.job.HandoverObject;
 import vn.vibefix.job.JobRole;
 import vn.vibefix.job.MilestoneStates;
 import vn.vibefix.job.MilestoneStates.MilestoneDetail;
@@ -74,10 +75,12 @@ class JobProgressController {
 	 * @param agreedDueOn the date the Agreement holds, only when the due date in force differs from it
 	 * @param daysLate how many days late the current handover of a Submitted, Accepted or Settled Milestone came
 	 * (FR-87, UX-DR129); the page shows it when above 0
+	 * @param objects what it is to deliver, as the version in force names it (AD-50, FR-28)
 	 */
 	record MilestoneProgressView(UUID milestoneId, int number, String title, String state, @Nullable Long priceVnd,
 			@Nullable LocalDate dueOn, int roundsLeft, @Nullable Integer revisionCriteria, boolean autoAccepted,
-			boolean refunded, @Nullable Instant overdueSince, @Nullable LocalDate agreedDueOn, @Nullable Integer daysLate) {
+			boolean refunded, @Nullable Instant overdueSince, @Nullable LocalDate agreedDueOn, @Nullable Integer daysLate,
+			List<HandoverObject> objects) {
 	}
 
 	/**
@@ -172,7 +175,7 @@ class JobProgressController {
 					detail == null ? 0 : detail.roundsLeft(), detail == null ? null : detail.revisionCriteria(),
 					detail != null && detail.autoAccepted(), detail != null && detail.refunded(),
 					detail == null ? null : detail.overdueSince(), Objects.equals(agreed, inForce) ? null : agreed,
-					detail == null ? null : detail.daysLate()));
+					detail == null ? null : detail.daysLate(), milestone.objects()));
 		}
 		return header(viewer, milestones, crew(viewer), viewer.audience() != Audience.CUSTOMER && !job.code());
 	}

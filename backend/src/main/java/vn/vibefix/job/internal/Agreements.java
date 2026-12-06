@@ -86,7 +86,8 @@ class Agreements {
 	/** Why a draft cannot be shared yet (FR-16). */
 	enum ProblemCode {
 		SCOPE_MISSING, PRICE_MISSING, MILESTONE_MISSING, MILESTONE_INCOMPLETE, MILESTONE_WITHOUT_CRITERION,
-		CRITERION_WITHOUT_STEPS, PRICE_SUM_MISMATCH, EXTERNAL_ACCESS_INCOMPLETE, MILESTONE_WITHOUT_OBJECT
+		CRITERION_WITHOUT_STEPS, PRICE_SUM_MISMATCH, EXTERNAL_ACCESS_INCOMPLETE, MILESTONE_WITHOUT_OBJECT,
+		MILESTONE_CODE_UNAVAILABLE
 	}
 
 	/** A problem, naming the entity it is about when there is one. */
@@ -107,11 +108,6 @@ class Agreements {
 
 		Milestone withObjects(List<HandoverObject> named) {
 			return new Milestone(this.id, this.title, this.priceVnd, this.dueOn, this.revisionRounds, this.criteria, named);
-		}
-
-		/** AD-50 fact 3: whether this Milestone names code. */
-		boolean namesCode() {
-			return this.objects != null && this.objects.contains(HandoverObject.CODE);
 		}
 
 	}
@@ -312,8 +308,12 @@ class Agreements {
 		return draft(locked).orElseThrow();
 	}
 
-	/** What keeps the draft from being shared, in the order the editor lists them. */
-	List<Problem> problems(Content content) {
+	/**
+	 * What keeps the draft from being shared, in the order the editor lists them.
+	 * @param codeAllowed whether a Milestone may name code ({@link #codeAllowed}): a Milestone that names it otherwise is
+	 * a problem (Story 26.2)
+	 */
+	List<Problem> problems(Content content, boolean codeAllowed) {
 		List<Problem> problems = new ArrayList<>();
 		if (!content.assessment() && content.scope().isBlank()) {
 			problems.add(new Problem(ProblemCode.SCOPE_MISSING, null, null, null));
@@ -339,6 +339,9 @@ class Agreements {
 			}
 			if (milestone.objects() == null || milestone.objects().isEmpty()) {
 				problems.add(new Problem(ProblemCode.MILESTONE_WITHOUT_OBJECT, milestone.id(), null, null));
+			}
+			else if (!codeAllowed && milestone.objects().contains(HandoverObject.CODE)) {
+				problems.add(new Problem(ProblemCode.MILESTONE_CODE_UNAVAILABLE, milestone.id(), null, null));
 			}
 			sum += milestone.priceVnd() == null ? 0 : milestone.priceVnd();
 		}
@@ -373,7 +376,7 @@ class Agreements {
 		if (draft.revision() != revision) {
 			throw new ApiException(ErrorCode.STALE);
 		}
-		List<Problem> problems = problems(draft.content());
+		List<Problem> problems = problems(draft.content(), codeAllowed(locked));
 		if (!problems.isEmpty()) {
 			throw new ApiException(ErrorCode.VALIDATION, JobReason.AGREEMENT_INCOMPLETE, Map.of("problems", problems));
 		}

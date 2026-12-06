@@ -28,6 +28,7 @@ import vn.vibefix.dispute.internal.EvidenceReports.EvidenceReport;
 import vn.vibefix.identity.AccountAdministration;
 import vn.vibefix.job.AgreementHistory;
 import vn.vibefix.job.AgreementHistory.ConfirmedVersion;
+import vn.vibefix.job.HandoverObject;
 import vn.vibefix.job.JobOversight;
 import vn.vibefix.job.JobOversight.MilestoneLine;
 import vn.vibefix.payment.Ledger;
@@ -59,7 +60,7 @@ class AdminEvidenceController {
 	 * {@code dueOn}: a rework or late funding moved it without a new version (FR-87, AD-48)
 	 */
 	record EvidenceMilestone(UUID milestoneId, int number, String title, @Nullable Long priceVnd, @Nullable LocalDate dueOn,
-			List<EvidenceCriterion> criteria, @Nullable LocalDate dueInForce) {
+			List<EvidenceCriterion> criteria, @Nullable LocalDate dueInForce, List<HandoverObject> objects) {
 	}
 
 	/**
@@ -155,7 +156,7 @@ class AdminEvidenceController {
 											criterion.statement(), criterion.checkSteps()))
 									.toList(),
 								version.versionNo() == latest ? moved(milestone.dueOn(), inForce.get(milestone.milestoneId()))
-										: null))
+										: null, milestone.objects()))
 						.toList()))
 			.toList();
 	}

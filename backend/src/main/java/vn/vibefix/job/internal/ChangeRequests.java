@@ -274,8 +274,11 @@ class ChangeRequests {
 		}
 		items.sort((a, b) -> Integer.compare(a.number(), b.number()));
 		Content current = this.reviews.confirmed(jobId).orElseThrow().content();
-		check(current, live, changes, today, this.agreements.codeAllowed(job));
-		List<Problem> problems = changes.isEmpty() ? List.of() : this.agreements.problems(resulting(current, dueDates, changes));
+		boolean codeAllowed = this.agreements.codeAllowed(job);
+		changes = withObjects(changes, current.assessment(), job.wantedObjects(), codeAllowed);
+		check(current, live, changes, today, codeAllowed);
+		List<Problem> problems = changes.isEmpty() ? List.of()
+				: this.agreements.problems(resulting(current, dueDates, changes), codeAllowed);
 		if (!problems.isEmpty()) {
 			throw new ApiException(ErrorCode.VALIDATION, JobReason.AGREEMENT_INCOMPLETE,
 					Map.of("problems", problems.stream().map(problem -> problem.code().name()).distinct().toList()));
@@ -817,6 +820,7 @@ class ChangeRequests {
 		Map<UUID, LocalDate> dueDates = new HashMap<>();
 		request.items().forEach(item -> dueDates.put(item.milestoneId(), item.newDueOn()));
 		Changes changes = request.changes();
+		requireStillPlanned(job.id(), changes);
 		Content changed = resulting(confirmed.content(), dueDates, changes);
 		List<Planned> cascade = removals(job.id(), changes);
 		if (!cascade.isEmpty()) {
@@ -1054,6 +1058,9 @@ class ChangeRequests {
 					|| (change.priceVnd() != null && (change.priceVnd() < 1000 || change.priceVnd() > 1_000_000_000))) {
 				throw new ApiException(ErrorCode.VALIDATION);
 			}
+			if (change.remove() && change.objects() != null) {
+				throw new ApiException(ErrorCode.VALIDATION);
+			}
 			if (!change.remove() && change.objects() != null) {
 				// R94: the objects of a Held or Accepted Milestone stay; an unfunded one's change like its scope.
 				if (!"PLANNED".equals(milestone.state())) {
@@ -1102,6 +1109,26 @@ class ChangeRequests {
 			throw new ApiException(ErrorCode.VALIDATION, JobReason.MILESTONE_FINAL);
 		}
 		return milestone;
+	}
+
+	/**
+	 * The changes with each added Milestone's objects decided: what was asked, or with none asked the draft editor's
+	 * default ({@link MilestoneObjects#defaulted}), an Assessment's report link (Story 26.2, review A3).
+	 */
+	private static Changes withObjects(Changes changes, boolean assessment, List<HandoverObject> hint, boolean codeAllowed) {
+		if (changes.addedMilestones().stream().allMatch(added -> added.objects() != null)) {
+			return changes;
+		}
+		List<AddedMilestone> added = changes.addedMilestones()
+			.stream()
+			.map(milestone -> milestone.objects() != null ? milestone
+					: new AddedMilestone(milestone.id(), milestone.title(), milestone.priceVnd(), milestone.dueOn(),
+							milestone.revisionRounds(), milestone.criteria(),
+							java.util.EnumSet.copyOf(assessment ? List.of(HandoverObject.LINK)
+									: MilestoneObjects.defaulted(null, hint, codeAllowed))))
+			.toList();
+		return new Changes(changes.scope(), changes.milestones(), added, changes.addedCriteria(), changes.editedCriteria(),
+				changes.removedCriteria());
 	}
 
 	/**
@@ -1176,6 +1203,22 @@ class ChangeRequests {
 		return new Content(changes.scope() != null ? changes.scope().strip() : content.scope(),
 				changes.isEmpty() ? content.priceVnd() : Long.valueOf(price), content.codeJob(), content.assessment(),
 				content.skills(), List.copyOf(milestones), content.externalAccess());
+	}
+
+	/**
+	 * R94 at the moment a request takes effect: a Milestone whose objects it changes must still be Planned. One funded
+	 * since the proposal keeps what it was funded for, and the request is refused; the parties withdraw it or propose
+	 * again (Story 26.2, review A1).
+	 * @throws ApiException {@code GUARD_FAILED MILESTONE_HELD}
+	 */
+	private void requireStillPlanned(UUID jobId, Changes changes) {
+		Map<UUID, String> states = new HashMap<>();
+		milestones(jobId).forEach(milestone -> states.put(milestone.id(), milestone.state()));
+		for (MilestoneChange change : changes.milestones()) {
+			if (!change.remove() && change.objects() != null && !"PLANNED".equals(states.get(change.milestoneId()))) {
+				throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.MILESTONE_HELD);
+			}
+		}
 	}
 
 	/** The removed Milestones' cancellations: M6 for a Planned one, M7 with the full refund for a Held one. */

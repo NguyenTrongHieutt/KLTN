@@ -107,8 +107,8 @@ class ChangeRequestController {
 	/**
 	 * @param changeable not Accepted, Cancelled, or Settled
 	 * @param held Funded, Revision Requested, or Submitted: its price waits for Story 14.2
+	 * @param objects what it delivers in the version in force; only a Planned one's change (R94)
 	 */
-	/** @param objects what it delivers in the version in force; only a Planned one's change (R94) */
 	record ChangeMilestoneView(UUID id, int number, String title, @Nullable LocalDate dueOn, String state,
 			boolean changeable, @Nullable Long priceVnd, boolean held, List<ChangeCriterionView> criteria,
 			List<HandoverObject> objects) {
@@ -456,7 +456,7 @@ class ChangeRequestController {
 				return new MilestoneChangeView(change.milestoneId(), numbers.get(change.milestoneId()),
 						was == null ? "" : was.title(), change.title(), was == null ? null : was.priceVnd(), change.priceVnd(),
 						change.remove(), was == null || was.objects() == null ? List.of() : was.objects(),
-						change.objects() == null ? null : List.copyOf(java.util.EnumSet.copyOf(change.objects())));
+						change.objects() == null ? null : MilestoneObjects.sorted(change.objects()));
 			})
 			.toList();
 		List<AddedMilestoneView> added = changes.addedMilestones()
@@ -465,7 +465,7 @@ class ChangeRequestController {
 					milestone.revisionRounds(), milestone.criteria()
 						.stream()
 						.map(criterion -> new ChangeCriterionView(criterion.id(), criterion.statement(), criterion.checkSteps()))
-						.toList(), MilestoneObjects.sorted(milestone.objects())))
+						.toList(), milestone.named(content != null && content.assessment())))
 			.toList();
 		List<CriterionChangeView> criterionChanges = new ArrayList<>();
 		changes.addedCriteria()

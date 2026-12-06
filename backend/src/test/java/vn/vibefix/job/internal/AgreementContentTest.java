@@ -22,18 +22,15 @@ class AgreementContentTest {
 	void aVersionFromBeforeTheStoryReadsAsCodeOrAsTheReportLink() {
 		Agreements.Content code = AgreementReviews.content(BEFORE.formatted("false", ""));
 		assertThat(code.milestones().getFirst().objects()).containsExactly(HandoverObject.CODE);
-		assertThat(code.milestones().getFirst().namesCode()).isTrue();
 
 		Agreements.Content report = AgreementReviews.content(BEFORE.formatted("true", ""));
 		assertThat(report.milestones().getFirst().objects()).containsExactly(HandoverObject.LINK);
-		assertThat(report.milestones().getFirst().namesCode()).isFalse();
 	}
 
 	@Test
 	void aVersionThatNamesItsObjectsKeepsThemInOrder() {
 		Agreements.Content named = AgreementReviews.content(BEFORE.formatted("false", ",\"objects\":[\"LINK\",\"FILE\"]"));
 		assertThat(named.milestones().getFirst().objects()).containsExactly(HandoverObject.FILE, HandoverObject.LINK);
-		assertThat(named.milestones().getFirst().namesCode()).isFalse();
 	}
 
 }

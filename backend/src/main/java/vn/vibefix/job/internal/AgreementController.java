@@ -292,7 +292,8 @@ class AgreementController {
 				this.reviews.openChangeRequest(job.id()).map(this::changeRequestView).orElse(null),
 				latest == null ? null : this.reviews.approval(job.id(), latest).map(Approval::approvedAt).orElse(null),
 				shared != null && this.reviews.draftMatchesShared(job, shared));
-		return new AgreementDraftView(draft.revision(), draft.content(), this.agreements.problems(draft.content()),
+		return new AgreementDraftView(draft.revision(), draft.content(),
+				this.agreements.problems(draft.content(), this.agreements.codeAllowed(job)),
 				quote(job.id()), this.agreements.versions(job.id()), job.state(), review,
 				this.reviews.confirmed(job.id()).map(this::confirmedView).orElse(null), reworkDays(job.id()),
 				job.selfMentored());

@@ -369,7 +369,7 @@ class AgreementReviews {
 			throw new ApiException(ErrorCode.STALE);
 		}
 		Content content = draft.content();
-		List<Agreements.Problem> problems = this.agreements.problems(content);
+		List<Agreements.Problem> problems = this.agreements.problems(content, this.agreements.codeAllowed(job));
 		if (!problems.isEmpty()) {
 			throw new ApiException(ErrorCode.VALIDATION, JobReason.AGREEMENT_INCOMPLETE, Map.of("problems", problems));
 		}

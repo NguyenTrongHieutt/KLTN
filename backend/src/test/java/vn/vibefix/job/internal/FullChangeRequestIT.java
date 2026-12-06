@@ -225,7 +225,8 @@ class FullChangeRequestIT extends IntegrationTest {
 			.andExpect(jsonPath("$.reason").value("MILESTONE_HELD"));
 		propose(this.hung, Role.MENTOR, """
 				"milestones":[{"milestoneId":"%s","remove":false,"objects":["FILE"]}]""".formatted(this.second))
-			.andExpect(status().isBadRequest());
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"));
 		propose(this.hung, Role.MENTOR, """
 				"milestones":[{"milestoneId":"%s","remove":false,"objects":["LINK","FILE"]}]""".formatted(this.second))
 			.andExpect(status().isCreated())
@@ -242,6 +243,60 @@ class FullChangeRequestIT extends IntegrationTest {
 				+ this.job + "' AND version_no = 2")).isEqualTo("FILE");
 		assertThat(text("SELECT content -> 'milestones' -> 0 -> 'objects' ->> 0 FROM job.confirmed_agreement WHERE job_id = '"
 				+ this.job + "' AND version_no = 2")).as("the first version named none: an Assessment's report link").isEqualTo("LINK");
+	}
+
+	/**
+	 * Review A1, A2 (Story 26.2), outside an Assessment: objects sent with a removal are refused; a Milestone funded after
+	 * the proposal keeps what it was funded for, and the request cannot take effect.
+	 */
+	@Test
+	void aMilestoneFundedAfterTheProposalKeepsItsObjects() throws Exception {
+		codeJob();
+		propose(this.hung, Role.MENTOR, """
+				"milestones":[{"milestoneId":"%s","remove":true,"objects":[]}]""".formatted(this.second))
+			.andExpect(status().isBadRequest());
+		propose(this.hung, Role.MENTOR, """
+				"milestones":[{"milestoneId":"%s","remove":false,"objects":["FILE","CODE"]}]""".formatted(this.second))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.open.changes.milestones[0].oldObjects[0]").value("CODE"))
+			.andExpect(jsonPath("$.open.changes.milestones[0].objects[0]").value("CODE"))
+			.andExpect(jsonPath("$.open.changes.milestones[0].objects[1]").value("FILE"));
+		String request = text("SELECT id::text FROM job.change_request WHERE job_id = '" + this.job + "' AND status = 'OPEN'");
+		command(this.lan, Role.CUSTOMER, request, "approve", "{\"version\":" + version() + "}").andExpect(status().isOk());
+		this.jdbc.sql("UPDATE job.milestone SET state = 'FUNDED', funded_at = now() WHERE id = :id").param("id", this.second)
+			.update();
+
+		command(this.hung, Role.MENTOR, request, "confirm", "{\"version\":" + version() + "}")
+			.andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("MILESTONE_HELD"));
+		assertThat(text("SELECT array_to_string(handover_objects, ',') FROM job.milestone WHERE id = '" + this.second + "'"))
+			.isEqualTo("CODE");
+		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'")).isOne();
+	}
+
+	/** Story 26.2: while the Job's Product has no linked repository, a request names no code. */
+	@Test
+	void aRequestNamesNoCodeWhileTheProductHasNoRepository() throws Exception {
+		codeJob();
+		this.jdbc.sql("""
+				UPDATE product.product SET repository_github_id = NULL, repository_full_name = NULL, repository_owner_type = NULL,
+				    repository_default_branch = NULL, public_notice_version = NULL, copy_permission_version = NULL,
+				    detection_notice_version = NULL, acknowledged_at = NULL, source_status = NULL
+				WHERE id = :id
+				""").param("id", this.product).update();
+		propose(this.hung, Role.MENTOR, """
+				"addedMilestones":[{"title":"Báo cáo tuần","priceVnd":300000,"dueOn":"2026-12-15","revisionRounds":1,
+				  "criteria":[{"statement":"Có báo cáo số bàn","checkSteps":"1. Mở báo cáo."}],"objects":["CODE"]}]""")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.reason").value("CODE_NEEDS_REPOSITORY"));
+	}
+
+	/** The fixture's Job as one that is no Assessment, whose Milestones deliver code. */
+	private void codeJob() {
+		this.jdbc.sql("UPDATE job.job SET job_types = ARRAY['BUG_FIX'] WHERE id = :id").param("id", this.job).update();
+		this.jdbc.sql("UPDATE job.confirmed_agreement SET content = jsonb_set(content, '{assessment}', 'false') WHERE job_id = :id")
+			.param("id", this.job).update();
+		this.jdbc.sql("UPDATE job.milestone SET handover_objects = ARRAY['CODE'] WHERE job_id = :id").param("id", this.job).update();
 	}
 
 	private ResultActions propose(UUID account, Role role, String changes) throws Exception {
