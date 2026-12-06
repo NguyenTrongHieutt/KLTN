@@ -98,9 +98,12 @@ class JobProgressController {
 	 * what makes the page show N-12 and, under it, the link to the private read-only copy the team reads -- which the
 	 * frontend takes from {@code repo}'s own {@code GET /api/v1/jobs/{jobId}/setup}, from each viewer's own row (R6,
 	 * Story 23.11b). Nothing here names the Customer's Source Repository: a private Source would not serve the team
+	 * @param repositories whether the Job has repositories (AD-50 fact 2), decided at J6; none before. Without them the
+	 * Customer reads N-36 (R87, Story 26.3)
 	 */
 	record JobProgressView(UUID boardId, String title, String state, String productName, String mentorName,
-			String audience, List<MilestoneProgressView> milestones, List<CrewProgressView> crew, boolean assessment) {
+			String audience, List<MilestoneProgressView> milestones, List<CrewProgressView> crew, boolean assessment,
+			@Nullable Boolean repositories) {
 	}
 
 	/** Who the viewer is on this Job: the Customer, the Mentor, an active member, or a former one. */
@@ -185,7 +188,7 @@ class JobProgressController {
 		Job job = viewer.job();
 		ProductInfo info = this.products.find(job.productId()).orElse(null);
 		return new JobProgressView(job.id(), job.title(), job.state().name(), info == null ? "" : info.name(),
-				mentorName(job), viewer.audience().name(), milestones, crew, assessment);
+				mentorName(job), viewer.audience().name(), milestones, crew, assessment, job.hasRepositories());
 	}
 
 	/** AD-41: every row that is not released, then each former member who was ever active, once per Student. */
