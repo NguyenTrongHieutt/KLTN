@@ -14,7 +14,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,8 +33,8 @@ import vn.vibefix.job.JobRole;
 import vn.vibefix.job.JobRoles;
 import vn.vibefix.job.JobSelection;
 import vn.vibefix.support.IntegrationTest;
-import vn.vibefix.support.MutableClock;
 import vn.vibefix.support.TestPeople;
+import vn.vibefix.support.TestProducts;
 import vn.vibefix.timers.internal.DeadlinePoller;
 
 /**
@@ -71,16 +70,13 @@ class SelfMentoredSwitchIT extends IntegrationTest {
 
 	private UUID lan;
 
-	private UUID product;
-
 	@BeforeEach
-	void aCustomerWithAProduct() {
+	void aCustomer() {
 		this.lan = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
 		this.jdbc.sql("""
 				INSERT INTO identity.profile (account_id, kind, display_name, contact_email, updated_at)
 				VALUES (:id, 'INDIVIDUAL', 'Nguyễn Thị Lan', 'lan@example.com', now())
 				""").param("id", this.lan).update();
-		this.product = product(this.lan);
 	}
 
 	@Test
@@ -108,7 +104,7 @@ class SelfMentoredSwitchIT extends IntegrationTest {
 			.isEqualTo("AGREEMENT true true true true true true 1.0 true 14");
 		assertThat(this.roles.roleOf(job, this.lan)).isEqualTo(JobRole.CUSTOMER_MENTOR);
 		assertThat(this.jdbc.sql("SELECT product_id FROM product.job_pin WHERE job_id = :id").param("id", job)
-			.query(UUID.class).list()).as("the Product is pinned while the Job runs").containsExactly(this.product);
+			.query(UUID.class).list()).as("the Product is pinned while the Job runs").containsExactly(TestProducts.of(this.jdbc, job));
 		assertThat(this.jdbc.sql("""
 				SELECT count(*) FROM audit.audit_entry
 				WHERE action = 'job.transition_j12' AND job_id = :id AND actor_account_id = :lan
@@ -240,7 +236,7 @@ class SelfMentoredSwitchIT extends IntegrationTest {
 			this.mvc.perform(post("/api/v1/jobs/" + job + "/self-mentored").with(as(stranger)).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON).content(request(1, NOTICE))).andExpect(status().isNotFound());
 		}
-		// A Customer who unlinked GitHub is asked to link it first, as for publishing (FR-80).
+		// A Customer who unlinked GitHub is asked to link it first, as for publishing a Self-mentored Draft (FR-80, R79).
 		IdentityTestSupport.unlinkGitHub(this.jdbc, this.lan);
 		switchIt(job, 1, NOTICE).andExpect(status().isForbidden()).andExpect(jsonPath("$.reason").value("GITHUB_NOT_LINKED"));
 		assertThat(state(job)).isEqualTo("OPEN");
@@ -321,10 +317,11 @@ class SelfMentoredSwitchIT extends IntegrationTest {
 
 	private String body() {
 		return """
-				{"productId":"%s","title":"Thêm thanh toán online","problem":"Khách chưa trả tiền trước được.",
+				{"product":{"name":"Sổ đặt bàn Quán Mây","description":"Đặt bàn cho quán.","tools":["LOVABLE"]},
+				 "title":"Thêm thanh toán online","problem":"Khách chưa trả tiền trước được.",
 				 "expected":"Khách trả tiền cọc khi đặt bàn.","appUsers":"Khách đặt bàn trên điện thoại.",
 				 "jobTypes":["BUG_FIX"],"skillIds":[],"budget":"FROM_2M_TO_5M","deadline":"2026-12-15"}
-				""".formatted(this.product);
+				""";
 	}
 
 	private UUID application(UUID job, UUID mentor) {
@@ -337,7 +334,7 @@ class SelfMentoredSwitchIT extends IntegrationTest {
 				""")
 			.param("id", id)
 			.param("job", job)
-			.param("product", this.product)
+			.param("product", TestProducts.of(this.jdbc, job))
 			.param("owner", this.lan)
 			.param("mentor", mentor)
 			.param("now", Timestamp.from(this.clock.instant()))
@@ -365,24 +362,6 @@ class SelfMentoredSwitchIT extends IntegrationTest {
 
 	private long count(String sql, UUID job) {
 		return this.jdbc.sql(sql).param("id", job).query(Long.class).single();
-	}
-
-	private UUID product(UUID owner) {
-		UUID id = UUID.randomUUID();
-		Timestamp now = Timestamp.from(MutableClock.DEFAULT_INSTANT);
-		this.jdbc.sql("""
-				INSERT INTO product.product (id, customer_account_id, name, description, ai_tools, repository_github_id,
-				    repository_full_name, repository_owner_type, repository_default_branch, public_notice_version,
-				    copy_permission_version, detection_notice_version, acknowledged_at, created_at)
-				VALUES (:id, :owner, 'Sổ đặt bàn Quán Mây', 'Đặt bàn cho quán.', ARRAY['LOVABLE'], :github,
-				    'lan/so-dat-ban', 'User', 'main', '1.0', '1.0', '1.0', :now, :now)
-				""")
-			.param("id", id)
-			.param("owner", owner)
-			.param("github", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE))
-			.param("now", now)
-			.update();
-		return id;
 	}
 
 	/** Signed in; an account's role in a Job comes from the Job, not from the session (AD-43). */

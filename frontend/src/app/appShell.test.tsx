@@ -96,7 +96,7 @@ describe('the signed-in shell from 768 px (the layout of 2026-11-23)', () => {
     expect(router.state.location.pathname).toBe('/viec-can-lam')
   })
 
-  it('"Tạo" posts a Job on the one Product, and registers a Product', { timeout: 15_000 }, async () => {
+  it('"Tạo" has one item, "Đăng công việc", which opens a new Draft whatever Products the user has (2026-12-02)', { timeout: 15_000 }, async () => {
     windowOf(768)
     const user = userEvent.setup()
     fakeBackend(signedInUser, {
@@ -105,15 +105,12 @@ describe('the signed-in shell from 768 px (the layout of 2026-11-23)', () => {
     const router = renderAt('/thong-bao')
 
     await user.click(await screen.findByRole('button', { name: 'Tạo' }))
-    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
-      'Đăng công việc',
-      'Đăng ký sản phẩm',
-    ])
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Đăng công việc'])
     await user.click(screen.getByRole('menuitem', { name: 'Đăng công việc' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/san-pham/p1/cong-viec-moi'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/cong-viec/moi'))
   })
 
-  it('"Tạo" sends a user with no Product, or several, to Sản phẩm to pick one', { timeout: 15_000 }, async () => {
+  it('"Tạo" opens the same new Draft for a user with no Product', { timeout: 15_000 }, async () => {
     windowOf(768)
     const user = userEvent.setup()
     fakeBackend(signedInUser, { 'GET /api/v1/products': () => json([]) })
@@ -121,7 +118,7 @@ describe('the signed-in shell from 768 px (the layout of 2026-11-23)', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Tạo' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Đăng công việc' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/san-pham'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/cong-viec/moi'))
   })
 
   it('keeps the sidebar to the four destinations until 1024 px', { timeout: 15_000 }, async () => {

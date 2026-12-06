@@ -57,14 +57,11 @@ class JobPostSearchIT extends IntegrationTest {
 
 	private UUID lan;
 
-	private UUID product;
-
 	private UUID hung;
 
 	@BeforeEach
-	void aCustomerWithAProductAndAnApprovedMentor() {
+	void aCustomerAndAnApprovedMentor() {
 		this.lan = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
-		this.product = product(this.lan);
 		this.hung = IdentityTestSupport.insertAccount(this.jdbc, Role.MENTOR, null);
 	}
 
@@ -184,7 +181,7 @@ class JobPostSearchIT extends IntegrationTest {
 				    CAST(:names AS TEXT[]), CAST(:rules AS JSONB), :days, :opened, :lapses, 1, :now, :now)
 				""")
 			.param("id", id)
-			.param("product", this.product)
+			.param("product", product(this.lan))
 			.param("owner", this.lan)
 			.param("state", state)
 			.param("title", title)
@@ -216,7 +213,7 @@ class JobPostSearchIT extends IntegrationTest {
 				    :now, :now)
 				""")
 			.param("id", id)
-			.param("product", this.product)
+			.param("product", product(this.lan))
 			.param("owner", this.lan)
 			.param("title", title)
 			.param("now", now)
@@ -236,10 +233,11 @@ class JobPostSearchIT extends IntegrationTest {
 				    repository_full_name, repository_owner_type, repository_default_branch, public_notice_version,
 				    copy_permission_version, detection_notice_version, acknowledged_at, created_at)
 				VALUES (:id, :owner, 'Sổ đặt bàn Quán Mây', 'Đặt bàn cho quán.', ARRAY['LOVABLE'], :github,
-				    'lan/so-dat-ban', 'User', 'main', '1.0', '1.0', '1.0', :now, :now)
+				    :fullName, 'User', 'main', '1.0', '1.0', '1.0', :now, :now)
 				""")
 			.param("id", id)
 			.param("owner", owner)
+			.param("fullName", "lan/so-dat-ban-" + id)
 			.param("github", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE))
 			.param("now", now)
 			.update();

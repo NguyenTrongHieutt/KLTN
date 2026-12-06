@@ -59,8 +59,6 @@ class OversightIT extends IntegrationTest {
 
 	private UUID hung;
 
-	private UUID product;
-
 	@Test
 	void jobsFilterByStateOverdueAndFrozenAndTheAuditLogByJobAndUser() throws Exception {
 		Administrator ha = AdministratorTestSupport.create(this.context, "ha.phuong@vibefix.test", "Hà Phương");
@@ -171,15 +169,21 @@ class OversightIT extends IntegrationTest {
 				""").param("id", this.lan).update();
 		this.hung = TestPeople.mentor(this.jdbc, "Đỗ Mạnh Hùng",
 				List.of(TestPeople.REACT), "React");
-		this.product = UUID.randomUUID();
+	}
+
+	/** A Product of Lan's; a Product has exactly one Job, so each Job a test inserts needs its own. */
+	private UUID product() {
+		UUID id = UUID.randomUUID();
 		this.jdbc.sql("""
 				INSERT INTO product.product (id, customer_account_id, name, description, ai_tools, repository_github_id,
 				    repository_full_name, repository_owner_type, repository_default_branch, public_notice_version,
 				    copy_permission_version, detection_notice_version, acknowledged_at, created_at)
-				VALUES (:id, :owner, 'Sổ đặt bàn', 'Đặt bàn.', ARRAY['LOVABLE'], :github, 'lan/so-dat-ban', 'User', 'main',
+				VALUES (:id, :owner, 'Sổ đặt bàn', 'Đặt bàn.', ARRAY['LOVABLE'], :github, :fullName, 'User', 'main',
 				    '1.0', '1.0', '1.0', now(), now())
-				""").param("id", this.product).param("owner", this.lan)
-			.param("github", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)).update();
+				""").param("id", id).param("owner", this.lan)
+			.param("github", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE))
+			.param("fullName", "lan/so-dat-ban-" + id).update();
+		return id;
 	}
 
 	private UUID job(String state, boolean frozen) {
@@ -194,7 +198,7 @@ class OversightIT extends IntegrationTest {
 				    :now, :frozen)
 				""")
 			.param("id", job)
-			.param("product", this.product)
+			.param("product", product())
 			.param("owner", this.lan)
 			.param("state", state)
 			.param("mentor", "OPEN".equals(state) ? null : this.hung)

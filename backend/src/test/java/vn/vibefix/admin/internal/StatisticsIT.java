@@ -151,10 +151,9 @@ class StatisticsIT extends IntegrationTest {
 		UUID minh = IdentityTestSupport.insertGoogleAccount(this.jdbc, "google-minh", "3.1");
 		// Lan is the Customer of Jobs A and C and the Mentor of Job B; Hung the Mentor of Job A and the Customer of
 		// Job B; Vy a Crew member of Job A; Minh's Crew row on Job B was never activated, so it counts for nothing.
-		UUID productA = product(lan);
-		UUID jobA = job(productA, lan, hung, "ACTIVE", true);
+		UUID jobA = job(product(lan), lan, hung, "ACTIVE", true);
 		UUID jobB = job(product(hung), hung, lan, "AGREEMENT", true);
-		job(productA, lan, hung, "CLOSED", true);
+		job(product(lan), lan, hung, "CLOSED", true);
 		crewRow(jobA, vy, true);
 		crewRow(jobB, minh, false);
 
@@ -198,20 +197,21 @@ class StatisticsIT extends IntegrationTest {
 		UUID lan = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
 		UUID hung = TestPeople.mentor(this.jdbc, "Đỗ Mạnh Hùng", List.of(TestPeople.REACT),
 				"React");
-		UUID product = product(lan);
-		List<UUID> closed = List.of(job(product, lan, hung, "CLOSED", true), job(product, lan, hung, "CLOSED", true),
-				job(product, lan, hung, "CLOSED", true));
-		job(product, lan, hung, "CANCELLED", true);
-		job(product, lan, hung, "CANCELLED", false);
+		// A Product has exactly one Job: each of the three closed Jobs has its own, which its Rating and Team Issue carry.
+		List<UUID> products = List.of(product(lan), product(lan), product(lan));
+		List<UUID> closed = List.of(job(products.get(0), lan, hung, "CLOSED", true),
+				job(products.get(1), lan, hung, "CLOSED", true), job(products.get(2), lan, hung, "CLOSED", true));
+		job(product(lan), lan, hung, "CANCELLED", true);
+		job(product(lan), lan, hung, "CANCELLED", false);
 		// due 2026-11-20 ends at 17:00 UTC: one handover in time, one an hour late
 		milestone(closed.get(0), Instant.parse("2026-11-20T16:00:00Z"), false, 0);
 		milestone(closed.get(1), Instant.parse("2026-11-20T18:00:00Z"), true, 1);
-		rating(closed.get(0), product, lan, hung, 5, false);
-		rating(closed.get(1), product, lan, hung, 4, false);
-		rating(closed.get(2), product, lan, hung, 1, true);
-		teamIssue(closed.get(0), product, null, null);
-		teamIssue(closed.get(1), product, Instant.parse("2026-11-22T03:00:00Z"), null);
-		teamIssue(closed.get(2), product, null, "ACCEPTED");
+		rating(closed.get(0), products.get(0), lan, hung, 5, false);
+		rating(closed.get(1), products.get(1), lan, hung, 4, false);
+		rating(closed.get(2), products.get(2), lan, hung, 1, true);
+		teamIssue(closed.get(0), products.get(0), null, null);
+		teamIssue(closed.get(1), products.get(1), Instant.parse("2026-11-22T03:00:00Z"), null);
+		teamIssue(closed.get(2), products.get(2), null, "ACCEPTED");
 
 		this.mvc.perform(get("/api/v1/admin/statistics").with(admin(ha))).andExpect(status().isOk())
 			.andExpect(jsonPath("$.groups[?(@.group == 'rates')].counts[?(@.key == 'COMPLETION')].value").value(750))
@@ -242,10 +242,11 @@ class StatisticsIT extends IntegrationTest {
 				INSERT INTO product.product (id, customer_account_id, name, description, ai_tools, repository_github_id,
 				    repository_full_name, repository_owner_type, repository_default_branch, public_notice_version,
 				    copy_permission_version, detection_notice_version, acknowledged_at, created_at)
-				VALUES (:id, :owner, 'Sổ đặt bàn', 'Đặt bàn.', ARRAY['LOVABLE'], :github, 'lan/so-dat-ban', 'User', 'main',
+				VALUES (:id, :owner, 'Sổ đặt bàn', 'Đặt bàn.', ARRAY['LOVABLE'], :github, :fullName, 'User', 'main',
 				    '1.0', '1.0', '1.0', now(), now())
 				""").param("id", id).param("owner", owner)
-			.param("github", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)).update();
+			.param("github", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE))
+			.param("fullName", "lan/so-dat-ban-" + id).update();
 		return id;
 	}
 

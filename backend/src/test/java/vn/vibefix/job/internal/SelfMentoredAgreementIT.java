@@ -30,8 +30,8 @@ import vn.vibefix.identity.internal.IdentityTestSupport;
 import vn.vibefix.identity.internal.Role;
 import vn.vibefix.job.CrewPicks;
 import vn.vibefix.support.IntegrationTest;
-import vn.vibefix.support.MutableClock;
 import vn.vibefix.support.TestPeople;
+import vn.vibefix.support.TestProducts;
 
 /**
  * FR-16, FR-17, FR-75, FR-85, AD-47 (exception 3, B-11), AD-41, Story 25.3: in a Self-mentored Job the Customer drafts
@@ -72,14 +72,17 @@ class SelfMentoredAgreementIT extends IntegrationTest {
 	@BeforeEach
 	void aSelfMentoredJobInAgreement() throws Exception {
 		this.lan = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
-		UUID product = product(this.lan);
 		String created = this.mvc.perform(post("/api/v1/jobs").with(as(this.lan, Role.CUSTOMER)).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON).content("""
-					{"productId":"%s","title":"Thêm thanh toán online","problem":"Khách chưa trả tiền trước được.",
+					{"product":{"name":"Sổ đặt bàn Quán Mây","description":"Đặt bàn cho quán.","tools":["LOVABLE"]},
+					 "title":"Thêm thanh toán online","problem":"Khách chưa trả tiền trước được.",
 					 "expected":"Khách trả tiền cọc khi đặt bàn.","appUsers":"Khách đặt bàn trên điện thoại.",
 					 "jobTypes":["BUG_FIX"],"skillIds":[],"budget":"FROM_2M_TO_5M","deadline":"2026-12-15","selfMentored":true}
-					""".formatted(product))).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+					""")).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
 		this.job = UUID.fromString(com.jayway.jsonpath.JsonPath.read(created, "$.id"));
+		// The Agreement is not confirmed while the Job's Product has no repository (Story 26.1): link the one the Draft made.
+		TestProducts.link(this.jdbc, TestProducts.of(this.jdbc, this.job), ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+				"lan/so-dat-ban");
 		this.mvc.perform(post("/api/v1/jobs/" + this.job + "/publish").with(as(this.lan, Role.CUSTOMER)).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON).content(NOTICE)).andExpect(status().isOk())
 			.andExpect(jsonPath("$.state").value("AGREEMENT"));
@@ -304,6 +307,21 @@ class SelfMentoredAgreementIT extends IntegrationTest {
 		crewAgreement(member("Đỗ Gia Huy"), "").andExpect(status().isNotFound());
 	}
 
+	/**
+	 * Story 26.1, until Stories 26.3 and 26.7: the one step is the Agreement's completion in the mode, so it too is
+	 * refused while the Job's Product has no linked repository, before the draft is looked at.
+	 */
+	@Test
+	void theOneStepIsRefusedWhileTheJobsProductHasNoRepository() throws Exception {
+		TestProducts.unlink(this.jdbc, TestProducts.of(this.jdbc, this.job));
+
+		confirm(jobVersion(), 0, 0, true, List.of()).andExpect(status().is(422))
+			.andExpect(jsonPath("$.reason").value("REPOSITORY_NOT_LINKED"));
+
+		assertThat(this.jdbc.sql("SELECT count(*) FROM job.job WHERE id = :job AND agreement_version_no IS NULL")
+			.param("job", this.job).query(Long.class).single()).as("the Agreement is not confirmed").isOne();
+	}
+
 	private ResultActions confirm(long version, long crewVersion, int revision, boolean freeze, List<UUID> live)
 			throws Exception {
 		return this.mvc.perform(post("/api/v1/mentor/jobs/" + this.job + "/agreement/confirm").with(as(this.lan, Role.CUSTOMER))
@@ -385,24 +403,6 @@ class SelfMentoredAgreementIT extends IntegrationTest {
 
 	private long count(String sql) {
 		return this.jdbc.sql(sql).param("id", this.job).query(Long.class).single();
-	}
-
-	private UUID product(UUID owner) {
-		UUID id = UUID.randomUUID();
-		Timestamp now = Timestamp.from(MutableClock.DEFAULT_INSTANT);
-		this.jdbc.sql("""
-				INSERT INTO product.product (id, customer_account_id, name, description, ai_tools, repository_github_id,
-				    repository_full_name, repository_owner_type, repository_default_branch, public_notice_version,
-				    copy_permission_version, detection_notice_version, acknowledged_at, created_at)
-				VALUES (:id, :owner, 'Sổ đặt bàn Quán Mây', 'Đặt bàn cho quán.', ARRAY['LOVABLE'], :github,
-				    'lan/so-dat-ban', 'User', 'main', '1.0', '1.0', '1.0', :now, :now)
-				""")
-			.param("id", id)
-			.param("owner", owner)
-			.param("github", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE))
-			.param("now", now)
-			.update();
-		return id;
 	}
 
 	private RequestPostProcessor as(UUID account, Role role) {

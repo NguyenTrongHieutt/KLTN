@@ -15,7 +15,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,8 +33,8 @@ import vn.vibefix.identity.internal.Role;
 import vn.vibefix.job.JobRole;
 import vn.vibefix.job.JobRoles;
 import vn.vibefix.support.IntegrationTest;
-import vn.vibefix.support.MutableClock;
 import vn.vibefix.support.TestPeople;
+import vn.vibefix.support.TestProducts;
 
 /**
  * FR-85, AD-47, AD-4, Story 25.2a: with {@code features.selfMentoredJobs} on, a Customer chooses "Tôi tự hướng dẫn" on
@@ -60,12 +59,9 @@ class SelfMentoredPublishIT extends IntegrationTest {
 
 	private UUID lan;
 
-	private UUID product;
-
 	@BeforeEach
-	void aCustomerWithAProduct() {
+	void aCustomer() {
 		this.lan = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
-		this.product = product(this.lan);
 	}
 
 	@Test
@@ -126,7 +122,7 @@ class SelfMentoredPublishIT extends IntegrationTest {
 			.andExpect(jsonPath("$.revision").exists())
 			.andExpect(jsonPath("$.quote").doesNotExist());
 		assertThat(this.jdbc.sql("SELECT product_id FROM product.job_pin WHERE job_id = :id").param("id", job)
-			.query(UUID.class).list()).as("the Product is pinned while the Job runs").containsExactly(this.product);
+			.query(UUID.class).list()).as("the Product is pinned while the Job runs").containsExactly(TestProducts.of(this.jdbc, job));
 		// The Job keeps the notice the Customer read, and the audit names the transition and its one actor.
 		assertThat(this.jdbc.sql("SELECT self_mentored_notice_version FROM job.job WHERE id = :id").param("id", job)
 			.query(String.class).single()).isEqualTo(J11PublishSelfMentored.NOTICE_VERSION);
@@ -187,6 +183,23 @@ class SelfMentoredPublishIT extends IntegrationTest {
 		publish(normal, NOTICE).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("OPEN"))
 			.andExpect(jsonPath("$.selfMentored").value(false));
 		assertThat(this.roles.roleOf(normal, this.lan)).isEqualTo(JobRole.CUSTOMER);
+	}
+
+	/**
+	 * FR-80, R78, R79 (Story 26.1): the mode records the Customer as the Job's Mentor, so J11 keeps the GitHub gate
+	 * that J1 lost. The Draft itself is saved with no GitHub account, in either mode.
+	 */
+	@Test
+	void j11NeedsALinkedGitHubAccountAndJ1DoesNot() throws Exception {
+		IdentityTestSupport.unlinkGitHub(this.jdbc, this.lan);
+		UUID job = draft(true, "\"2026-11-15\"");
+
+		publish(job, NOTICE).andExpect(status().isForbidden()).andExpect(jsonPath("$.reason").value("GITHUB_NOT_LINKED"));
+		assertThat(state(job)).isEqualTo("DRAFT");
+		assertThat(this.roles.roleOf(job, this.lan)).isEqualTo(JobRole.CUSTOMER);
+
+		UUID normal = draft(false, "\"2026-11-15\"");
+		publish(normal, null).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("OPEN"));
 	}
 
 	/**
@@ -263,10 +276,11 @@ class SelfMentoredPublishIT extends IntegrationTest {
 	/** A Draft's answers; {@code selfMentored} absent is a client that knows no mode. */
 	private String body(Boolean selfMentored, String deadline) {
 		return """
-				{"productId":"%s","title":"Thêm thanh toán online","problem":"Khách chưa trả tiền trước được.",
+				{"product":{"name":"Sổ đặt bàn Quán Mây","description":"Đặt bàn cho quán.","tools":["LOVABLE"]},
+				 "title":"Thêm thanh toán online","problem":"Khách chưa trả tiền trước được.",
 				 "expected":"Khách trả tiền cọc khi đặt bàn.","appUsers":"Khách đặt bàn trên điện thoại.",
 				 "jobTypes":["BUG_FIX"],"skillIds":[],"budget":"FROM_2M_TO_5M","deadline":%s%s}
-				""".formatted(this.product, deadline, selfMentored == null ? "" : ",\"selfMentored\":" + selfMentored);
+				""".formatted(deadline, selfMentored == null ? "" : ",\"selfMentored\":" + selfMentored);
 	}
 
 	private String state(UUID job) {
@@ -275,24 +289,6 @@ class SelfMentoredPublishIT extends IntegrationTest {
 
 	private long count(String sql, UUID job) {
 		return this.jdbc.sql(sql).param("id", job).query(Long.class).single();
-	}
-
-	private UUID product(UUID owner) {
-		UUID id = UUID.randomUUID();
-		Timestamp now = Timestamp.from(MutableClock.DEFAULT_INSTANT);
-		this.jdbc.sql("""
-				INSERT INTO product.product (id, customer_account_id, name, description, ai_tools, repository_github_id,
-				    repository_full_name, repository_owner_type, repository_default_branch, public_notice_version,
-				    copy_permission_version, detection_notice_version, acknowledged_at, created_at)
-				VALUES (:id, :owner, 'Sổ đặt bàn Quán Mây', 'Đặt bàn cho quán.', ARRAY['LOVABLE'], :github,
-				    'lan/so-dat-ban', 'User', 'main', '1.0', '1.0', '1.0', :now, :now)
-				""")
-			.param("id", id)
-			.param("owner", owner)
-			.param("github", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE))
-			.param("now", now)
-			.update();
-		return id;
 	}
 
 	private RequestPostProcessor as(UUID account) {

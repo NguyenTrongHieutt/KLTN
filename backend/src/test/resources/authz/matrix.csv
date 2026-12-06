@@ -317,13 +317,6 @@ POST /api/v1/products/workflow-check,LOCKED,,product-repository-check.json,401
 POST /api/v1/products/workflow-check,CUSTOMER,,product-repository-check.json,422 GUARD_FAILED GITHUB_UNAVAILABLE
 POST /api/v1/products/workflow-check,CROSS_ROLE,,product-repository-check.json,422 GUARD_FAILED GITHUB_UNAVAILABLE
 POST /api/v1/products/workflow-check,ADMINISTRATOR,,product-repository-check.json,404 NOT_FOUND
-POST /api/v1/products,ANONYMOUS,,product-registration.json,401
-POST /api/v1/products,USER_UNVERIFIED,,product-registration.json,403 FORBIDDEN GITHUB_NOT_LINKED
-POST /api/v1/products,USER,,product-registration.json,422 GUARD_FAILED GITHUB_UNAVAILABLE
-POST /api/v1/products,LOCKED,,product-registration.json,401
-POST /api/v1/products,CUSTOMER,,product-registration.json,422 GUARD_FAILED GITHUB_UNAVAILABLE
-POST /api/v1/products,CROSS_ROLE,,product-registration.json,422 GUARD_FAILED GITHUB_UNAVAILABLE
-POST /api/v1/products,ADMINISTRATOR,,product-registration.json,404 NOT_FOUND
 # The Source App's Setup URL (product, Story 23.5): GitHub's return goes back to CUS-3 for every signed-in caller;
 # only the signed-in Customer who minted the state consumes it, and nothing is bound there.
 GET /api/v1/github/source-app/setup,ANONYMOUS,,,401
@@ -494,11 +487,11 @@ GET /api/v1/jobs,CREW_FORMER,,,200
 GET /api/v1/jobs,CROSS_ROLE,,,200
 GET /api/v1/jobs,ADMINISTRATOR,,,404 NOT_FOUND
 POST /api/v1/jobs,ANONYMOUS,,job-draft.json,401
-POST /api/v1/jobs,USER_UNVERIFIED,,job-draft.json,404 NOT_FOUND
-POST /api/v1/jobs,USER,,job-draft.json,404 NOT_FOUND
+POST /api/v1/jobs,USER_UNVERIFIED,,job-draft.json,201
+POST /api/v1/jobs,USER,,job-draft.json,201
 POST /api/v1/jobs,LOCKED,,job-draft.json,401
 POST /api/v1/jobs,CUSTOMER,,job-draft.json,201
-POST /api/v1/jobs,CROSS_ROLE,,job-draft.json,404 NOT_FOUND
+POST /api/v1/jobs,CROSS_ROLE,,job-draft.json,201
 POST /api/v1/jobs,ADMINISTRATOR,,job-draft.json,404 NOT_FOUND
 # The one shell (Story 20.6, AD-43, UX-DR85 to UX-DR87): "Công việc" lists every Job where the caller holds a role,
 # a former member's included, and JOB-H reads the caller's role in one Job in any state. Every role holder of the
@@ -559,6 +552,19 @@ PUT /api/v1/jobs/{jobId},CREW_ACTIVE,job=crew,job-draft.json,404 NOT_FOUND
 PUT /api/v1/jobs/{jobId},CREW_FORMER,job=crew,job-draft.json,404 NOT_FOUND
 PUT /api/v1/jobs/{jobId},CROSS_ROLE,job=crew,job-draft.json,404 NOT_FOUND
 PUT /api/v1/jobs/{jobId},ADMINISTRATOR,job=crew,job-draft.json,404 NOT_FOUND
+PUT /api/v1/jobs/{jobId}/repository,ANONYMOUS,,job-repository.json,401
+PUT /api/v1/jobs/{jobId}/repository,USER_UNVERIFIED,job=crew,job-repository.json,404 NOT_FOUND
+PUT /api/v1/jobs/{jobId}/repository,USER,job=crew,job-repository.json,404 NOT_FOUND
+PUT /api/v1/jobs/{jobId}/repository,LOCKED,job=crew,job-repository.json,401
+PUT /api/v1/jobs/{jobId}/repository,CUSTOMER,,job-repository.json,422 GUARD_FAILED GITHUB_UNAVAILABLE
+PUT /api/v1/jobs/{jobId}/repository,CUSTOMER,job=crew,job-repository.json,409 CONFLICT JOB_NOT_DRAFT
+PUT /api/v1/jobs/{jobId}/repository,MENTOR,job=crew,job-repository.json,404 NOT_FOUND
+PUT /api/v1/jobs/{jobId}/repository,BIDDER,job=crew,job-repository.json,404 NOT_FOUND
+PUT /api/v1/jobs/{jobId}/repository,CREW_ASSIGNED,job=crew,job-repository.json,404 NOT_FOUND
+PUT /api/v1/jobs/{jobId}/repository,CREW_ACTIVE,job=crew,job-repository.json,404 NOT_FOUND
+PUT /api/v1/jobs/{jobId}/repository,CREW_FORMER,job=crew,job-repository.json,404 NOT_FOUND
+PUT /api/v1/jobs/{jobId}/repository,CROSS_ROLE,job=crew,job-repository.json,404 NOT_FOUND
+PUT /api/v1/jobs/{jobId}/repository,ADMINISTRATOR,job=crew,job-repository.json,404 NOT_FOUND
 POST /api/v1/jobs/{jobId}/screenshots,ANONYMOUS,,upload.png,401
 POST /api/v1/jobs/{jobId}/screenshots,USER_UNVERIFIED,job=crew,upload.png,404 NOT_FOUND
 POST /api/v1/jobs/{jobId}/screenshots,USER,job=crew,upload.png,404 NOT_FOUND
@@ -3392,6 +3398,7 @@ GET /api/v1/files/{fileId},CUSTOMER_MENTOR,job=self;file=proof-upload,,404 NOT_F
 GET /api/v1/jobs/{jobId}/role,CUSTOMER_MENTOR,job=self,,200
 GET /api/v1/jobs/{jobId},CUSTOMER_MENTOR,job=self,,200
 PUT /api/v1/jobs/{jobId},CUSTOMER_MENTOR,job=self,job-draft.json,409 CONFLICT JOB_NOT_DRAFT
+PUT /api/v1/jobs/{jobId}/repository,CUSTOMER_MENTOR,job=self,job-repository.json,409 CONFLICT JOB_NOT_DRAFT
 POST /api/v1/jobs/{jobId}/screenshots,CUSTOMER_MENTOR,job=self,upload.png,409 CONFLICT JOB_NOT_DRAFT
 DELETE /api/v1/jobs/{jobId}/screenshots/{screenshotId},CUSTOMER_MENTOR,job=self,,409 CONFLICT JOB_NOT_DRAFT
 POST /api/v1/jobs/{jobId}/publish,CUSTOMER_MENTOR,job=self,,409 STALE STATE_CHANGED

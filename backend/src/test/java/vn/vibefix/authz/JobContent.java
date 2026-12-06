@@ -50,6 +50,21 @@ public final class JobContent {
 		return product;
 	}
 
+	/** The Product of a Job Draft of {@code owner} (AD-49): no repository, no statements; returns its ID. */
+	public static UUID draftProduct(JdbcClient jdbc, UUID owner, String name) {
+		UUID product = UUID.randomUUID();
+		jdbc.sql("""
+				INSERT INTO product.product (id, customer_account_id, name, description, ai_tools, created_at, source_status)
+				VALUES (:id, :owner, :name, 'Mô tả', ARRAY['LOVABLE'], :at, NULL)
+				""")
+			.param("id", product)
+			.param("owner", owner)
+			.param("name", name)
+			.param("at", Timestamp.from(SIGNED))
+			.update();
+		return product;
+	}
+
 	/** An Active Job of the Product, selected and started {@link #SIGNED}; returns its ID. */
 	public static UUID activeJob(JdbcClient jdbc, UUID product, UUID customer, UUID mentor, String title) {
 		return activeJob(jdbc, product, customer, mentor, title, SIGNED);

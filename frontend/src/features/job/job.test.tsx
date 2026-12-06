@@ -8,8 +8,8 @@ import { routes } from '@/app/routes'
 import { fakeBackend, json, signedInUser, signedInWithGoogle, inEveryJob } from '@/test/fakeBackend'
 import { PAYLOADS } from '@/test/payloads'
 
-function renderAt(path: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] })
+function renderAt(path: string, state?: unknown) {
+  const router = createMemoryRouter(routes, { initialEntries: [state === undefined ? path : { pathname: path, state }] })
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
@@ -56,6 +56,7 @@ const draft = {
   skills: [{ id: 'react', name: 'React', active: true }],
   budget: 'FROM_2M_TO_5M',
   deadline: '2026-11-15',
+  wantedObjects: [],
   screenshots: [],
   createdAt: '2026-10-16T03:00:00Z',
   updatedAt: '2026-10-16T03:00:00Z',
@@ -238,18 +239,13 @@ describe('CUS-7, the Jobs of every role (UX-DR66, UX-DR86)', () => {
   })
 })
 
-describe('CUS-6, drafting a Job (FR-9)', () => {
-  it('asks the guided questions with examples, pre-selects the suggested Skills, and saves a Draft', { timeout: 20_000 }, async () => {
+describe('CUS-6, drafting a Job and its Product (FR-9, changed 2026-12-02)', () => {
+  it('asks "Sản phẩm của bạn" first, then the guided questions, and saves a new Draft with its Product and no Skill pre-selected', { timeout: 30_000 }, async () => {
     const user = userEvent.setup()
     let saved: Record<string, unknown> | undefined
-    fakeBackend(signedInUser, {
+    const seen = fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),
       'GET /api/v1/products/p1': () => json(product()),
-      'GET /api/v1/products/p1/skill-suggestions': () =>
-        json([
-          { id: 'react', name: 'React', hint: 'Dependency dựng giao diện web.' },
-          { id: 'supabase', name: 'Supabase', hint: 'Dịch vụ lưu dữ liệu và đăng nhập.' },
-        ]),
       'GET /api/v1/catalog': catalog,
       'POST /api/v1/jobs': async (request) => {
         saved = await request.json()
@@ -257,84 +253,307 @@ describe('CUS-6, drafting a Job (FR-9)', () => {
       },
       'GET /api/v1/jobs/j1': () => json(draft),
     })
-    renderAt('/san-pham/p1/cong-viec-moi')
+    renderAt('/cong-viec/moi')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Đăng công việc' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Sản phẩm của bạn' })).toBeInTheDocument()
+    for (const label of ['Tên sản phẩm', 'Mô tả ngắn', 'Đường dẫn bản chạy thử (không bắt buộc)']) {
+      expect(screen.getByLabelText(label)).toBeInTheDocument()
+    }
+    expect(screen.getByRole('group', { name: 'Công cụ AI bạn đã dùng' })).toBeInTheDocument()
     for (const label of ['Điều gì đang chưa đúng?', 'Bạn muốn nó hoạt động thế nào?', 'Ai dùng ứng dụng này?']) {
       expect(screen.getByLabelText(label)).toBeInTheDocument()
     }
     expect(screen.getByText('Ví dụ: "Khách đặt bánh nhưng đơn không hiện trong danh sách."')).toBeInTheDocument()
-    expect(screen.getByText(/vibefix đoán từ mã nguồn và công cụ AI bạn dùng/)).toBeInTheDocument()
-    expect(screen.getByText('2/10 kỹ năng. Mỗi kỹ năng có một câu giải thích ngắn.')).toBeInTheDocument()
+    expect(screen.getByText('0/10 kỹ năng. Mỗi kỹ năng có một câu giải thích ngắn.')).toBeInTheDocument()
     expect(screen.getByText(/Mọi người dùng vibefix đã liên kết GitHub đều đọc được tin này/)).toBeInTheDocument()
     expect(screen.getByText('Lưu nháp để thêm ảnh chụp màn hình.')).toBeInTheDocument()
+    // No repository and no Product to suggest Skills from: the form reads nothing of either.
+    expect(seen.some((request) => new URL(request.url, 'http://localhost').pathname.includes('skill-suggestions'))).toBe(false)
+    expect(screen.queryByText(/Liên kết kho GitHub/)).toBeNull()
 
+    await user.type(screen.getByLabelText('Tên sản phẩm'), 'Sổ đặt bàn Quán Mây')
+    await user.type(screen.getByLabelText('Mô tả ngắn'), 'Đặt bàn cho quán.')
+    await user.click(screen.getByRole('checkbox', { name: 'Lovable' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Cursor' }))
+    await user.type(screen.getByLabelText('Đường dẫn bản chạy thử (không bắt buộc)'), 'https://so-dat-ban.lovable.app')
     await user.type(screen.getByLabelText('Tên công việc'), 'Thêm thanh toán online khi đặt bàn')
     await user.type(screen.getByLabelText('Điều gì đang chưa đúng?'), 'Khách đặt rồi không đến.')
-    await user.click(screen.getByRole('checkbox', { name: /Chưa rõ — đánh giá trước/ }))
-    expect(screen.getByRole('checkbox', { name: /Sửa lỗi/ })).toBeDisabled()
+    await user.click(screen.getByRole('checkbox', { name: /Tính năng mới/ }))
     await user.selectOptions(screen.getByLabelText('Ngân sách dự kiến'), '2.000.000–5.000.000 VND')
+    const wanted = screen.getByRole('group', { name: 'Bạn muốn nhận gì? (không bắt buộc)' })
+    expect(within(wanted).getByText(/gợi ý cho thỏa thuận về sau, không ràng buộc ai/)).toBeInTheDocument()
+    await user.click(within(wanted).getByRole('checkbox', { name: 'Liên kết' }))
+    await user.click(within(wanted).getByRole('checkbox', { name: 'Mã nguồn' }))
     await user.click(screen.getByRole('button', { name: 'Lưu nháp' }))
 
     await waitFor(() =>
       expect(saved).toMatchObject({
-        productId: 'p1',
+        product: {
+          name: 'Sổ đặt bàn Quán Mây',
+          description: 'Đặt bàn cho quán.',
+          tools: ['LOVABLE', 'CURSOR'],
+          demoUrl: 'https://so-dat-ban.lovable.app',
+        },
         title: 'Thêm thanh toán online khi đặt bàn',
         problem: 'Khách đặt rồi không đến.',
-        jobTypes: ['ASSESSMENT'],
-        skillIds: ['react', 'supabase'],
+        jobTypes: ['NEW_FEATURE'],
+        skillIds: [],
         budget: 'FROM_2M_TO_5M',
+        wantedObjects: ['CODE', 'LINK'],
       }),
     )
+    expect(saved).not.toHaveProperty('productId')
     expect(await screen.findByRole('heading', { level: 1, name: 'Sửa công việc' })).toBeInTheDocument()
   })
 
-  it('needs a title before saving', { timeout: 15_000 }, async () => {
+  it('shows one fixed line for an Assessment in place of "Bạn muốn nhận gì?", and sends a link', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let saved: Record<string, unknown> | undefined
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/products/p1': () => json(product()),
+      'GET /api/v1/catalog': catalog,
+      'POST /api/v1/jobs': async (request) => {
+        saved = await request.json()
+        return json({ id: 'j1' }, 201)
+      },
+      'GET /api/v1/jobs/j1': () => json(draft),
+    })
+    renderAt('/cong-viec/moi')
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Mã nguồn' }))
+    await user.click(screen.getByRole('checkbox', { name: /Chưa rõ — đánh giá trước/ }))
+
+    expect(screen.queryByRole('group', { name: /Bạn muốn nhận gì\?/ })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: 'Mã nguồn' })).toBeNull()
+    expect(screen.getByText(/trả về một đường dẫn tới báo cáo, có thể kèm theo tệp/)).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Tên sản phẩm'), 'Sổ đặt bàn Quán Mây')
+    await user.type(screen.getByLabelText('Mô tả ngắn'), 'Đặt bàn cho quán.')
+    await user.click(screen.getByRole('checkbox', { name: 'Lovable' }))
+    await user.type(screen.getByLabelText('Tên công việc'), 'Đánh giá ứng dụng đặt bàn')
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }))
+
+    await waitFor(() => expect(saved).toMatchObject({ jobTypes: ['ASSESSMENT'], wantedObjects: ['LINK'] }))
+  })
+
+  it('needs a title and the Product step before saving, with each error at its field and focus on the first', { timeout: 15_000 }, async () => {
     const user = userEvent.setup()
     const seen = fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),
-      'GET /api/v1/products/p1': () => json(product()),
-      'GET /api/v1/products/p1/skill-suggestions': () => json([]),
       'GET /api/v1/catalog': catalog,
     })
-    renderAt('/san-pham/p1/cong-viec-moi')
+    renderAt('/cong-viec/moi')
 
     await user.click(await screen.findByRole('button', { name: 'Lưu nháp' }))
 
     expect(await screen.findByText('Hãy đặt tên cho công việc.')).toBeInTheDocument()
     expect(screen.getByLabelText('Tên công việc')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Tên sản phẩm')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Mô tả ngắn')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getAllByText('Hãy điền mục này.')).toHaveLength(2)
+    expect(screen.getByText('Hãy chọn ít nhất một công cụ.', { selector: 'p[role="alert"]' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Tên sản phẩm')).toHaveFocus()
+    expect(seen.some((request) => request.method === 'POST')).toBe(false)
+
+    // A demo address must be https.
+    await user.type(screen.getByLabelText('Đường dẫn bản chạy thử (không bắt buộc)'), 'http://demo.example')
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }))
+    expect(await screen.findByText('Đường dẫn phải bắt đầu bằng https:// và không có dấu cách.')).toBeInTheDocument()
     expect(seen.some((request) => request.method === 'POST')).toBe(false)
   })
 
-  it('pre-fills a Job that merges a finished Job’s code (FR-38, Story 23.10c)', { timeout: 15_000 }, async () => {
+  it('says plainly that the daily limit of Drafts is reached (429 PRODUCT_LIMIT)', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/catalog': catalog,
+      'POST /api/v1/jobs': () => json({ status: 429, code: 'RATE_LIMITED', reason: 'PRODUCT_LIMIT' }, 429),
+    })
+    renderAt('/cong-viec/moi')
+
+    await user.type(await screen.findByLabelText('Tên sản phẩm'), 'Sổ đặt bàn Quán Mây')
+    await user.type(screen.getByLabelText('Mô tả ngắn'), 'Đặt bàn cho quán.')
+    await user.click(screen.getByRole('checkbox', { name: 'Lovable' }))
+    await user.type(screen.getByLabelText('Tên công việc'), 'Thêm thanh toán online')
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }))
+
+    expect(
+      await screen.findAllByText('Mỗi ngày bạn tạo được tối đa 5 bản nháp công việc và hôm nay bạn đã tạo đủ. Hãy thử lại vào ngày mai.'),
+    ).not.toHaveLength(0)
+  })
+
+  it('pre-fills the Product step of a saved Draft from its Product, and suggests Skills right after its first save', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let saved: Record<string, unknown> | undefined
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json({ ...draft, skills: [] }),
+      'GET /api/v1/products/p1': () => json({ ...product(), tools: ['LOVABLE', 'CURSOR'], demoUrl: 'https://so-dat-ban.lovable.app' }),
+      'GET /api/v1/products/p1/skill-suggestions': () =>
+        json([
+          { id: 'react', name: 'React', hint: 'Dependency dựng giao diện web.' },
+          { id: 'supabase', name: 'Supabase', hint: 'Dịch vụ lưu dữ liệu và đăng nhập.' },
+        ]),
+      'GET /api/v1/catalog': catalog,
+      'PUT /api/v1/jobs/j1': async (request) => {
+        saved = await request.json()
+        return json(draft)
+      },
+    })
+    // The new form's first save opens the edit form with this marker.
+    renderAt('/cong-viec/j1/sua', { suggestSkills: true })
+
+    expect(await screen.findByLabelText('Tên sản phẩm')).toHaveValue('Sổ đặt bàn Quán Mây')
+    expect(screen.getByLabelText('Mô tả ngắn')).toHaveValue('Đặt bàn cho quán.')
+    expect(screen.getByLabelText('Đường dẫn bản chạy thử (không bắt buộc)')).toHaveValue('https://so-dat-ban.lovable.app')
+    expect(screen.getByRole('checkbox', { name: 'Lovable' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Cursor' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Bolt' })).not.toBeChecked()
+    expect(screen.queryByText(/Đã chép thông tin từ sản phẩm/)).toBeNull()
+    // The suggested Skills are chosen, and saved only when the Customer saves.
+    expect(screen.getByText('2/10 kỹ năng. Mỗi kỹ năng có một câu giải thích ngắn.')).toBeInTheDocument()
+    expect(saved).toBeUndefined()
+
+    await user.clear(screen.getByLabelText('Tên sản phẩm'))
+    await user.type(screen.getByLabelText('Tên sản phẩm'), 'Sổ đặt bàn mới')
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }))
+
+    await waitFor(() =>
+      expect(saved).toMatchObject({
+        product: { name: 'Sổ đặt bàn mới', tools: ['LOVABLE', 'CURSOR'], demoUrl: 'https://so-dat-ban.lovable.app' },
+        skillIds: ['react', 'supabase'],
+      }),
+    )
+  })
+
+  it('does not suggest Skills again when a Draft with none is opened later', { timeout: 15_000 }, async () => {
+    const seen = fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json({ ...draft, skills: [] }),
+      'GET /api/v1/products/p1': () => json(product()),
+      'GET /api/v1/catalog': catalog,
+    })
+    renderAt('/cong-viec/j1/sua')
+
+    expect(await screen.findByText('0/10 kỹ năng. Mỗi kỹ năng có một câu giải thích ngắn.')).toBeInTheDocument()
+    expect(seen.some((request) => new URL(request.url, 'http://localhost').pathname.includes('skill-suggestions'))).toBe(false)
+  })
+
+  it('does not suggest Skills for a Draft that already has some', { timeout: 15_000 }, async () => {
+    const seen = fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(draft),
+      'GET /api/v1/products/p1': () => json(product()),
+      'GET /api/v1/catalog': catalog,
+    })
+    renderAt('/cong-viec/j1/sua')
+
+    expect(await screen.findByText('1/10 kỹ năng. Mỗi kỹ năng có một câu giải thích ngắn.')).toBeInTheDocument()
+    expect(seen.some((request) => new URL(request.url, 'http://localhost').pathname.includes('skill-suggestions'))).toBe(false)
+  })
+
+  it('starts as a copy of a Product with ?tu-san-pham, and still sends a new Product', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let saved: Record<string, unknown> | undefined
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/products/p1': () => json({ ...product(), tools: ['LOVABLE', 'CURSOR'], demoUrl: 'https://so-dat-ban.lovable.app' }),
+      'GET /api/v1/catalog': catalog,
+      'POST /api/v1/jobs': async (request) => {
+        saved = await request.json()
+        return json({ id: 'j2' }, 201)
+      },
+      'GET /api/v1/jobs/j2': () => json({ ...draft, id: 'j2' }),
+    })
+    renderAt('/cong-viec/moi?tu-san-pham=p1')
+
+    expect(await screen.findByLabelText('Tên sản phẩm')).toHaveValue('Sổ đặt bàn Quán Mây')
+    expect(screen.getByLabelText('Mô tả ngắn')).toHaveValue('Đặt bàn cho quán.')
+    expect(screen.getByLabelText('Đường dẫn bản chạy thử (không bắt buộc)')).toHaveValue('https://so-dat-ban.lovable.app')
+    expect(screen.getByRole('checkbox', { name: 'Lovable' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Cursor' })).toBeChecked()
+    expect(screen.getByText(/Đã chép thông tin từ sản phẩm Sổ đặt bàn Quán Mây/)).toBeInTheDocument()
+    // The Job's own questions start empty, with no Skill chosen.
+    expect(screen.getByLabelText('Tên công việc')).toHaveValue('')
+    expect(screen.getByText('0/10 kỹ năng. Mỗi kỹ năng có một câu giải thích ngắn.')).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Tên công việc'), 'Thêm thanh toán online tiếp nối')
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }))
+
+    await waitFor(() =>
+      expect(saved).toMatchObject({
+        product: { name: 'Sổ đặt bàn Quán Mây', description: 'Đặt bàn cho quán.', tools: ['LOVABLE', 'CURSOR'] },
+        title: 'Thêm thanh toán online tiếp nối',
+      }),
+    )
+    expect(saved).not.toHaveProperty('productId')
+    expect(saved).not.toHaveProperty('tu-san-pham')
+  })
+
+  it('starts with an empty Product step when the Product to copy cannot be read', { timeout: 15_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/products/p9': () => json({ status: 404, code: 'NOT_FOUND' }, 404),
+      'GET /api/v1/catalog': catalog,
+    })
+    renderAt('/cong-viec/moi?tu-san-pham=p9')
+
+    expect(await screen.findByLabelText('Tên sản phẩm')).toHaveValue('')
+    expect(screen.queryByText(/Đã chép thông tin từ sản phẩm/)).toBeNull()
+  })
+
+  it('pre-fills a Job that merges a finished Job’s code (FR-38, Story 23.10c), with the Product copied', { timeout: 15_000 }, async () => {
     fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),
       'GET /api/v1/products/p1': () => json(product()),
-      'GET /api/v1/products/p1/skill-suggestions': () => json([]),
       'GET /api/v1/catalog': catalog,
     })
-    renderAt('/san-pham/p1/cong-viec-moi?ghep-ma=j9')
+    renderAt('/cong-viec/moi?tu-san-pham=p1&ghep-ma=j9')
 
     expect(await screen.findByLabelText('Tên công việc')).toHaveValue('Ghép mã đã hoàn thiện vào dự án')
     expect(screen.getByLabelText('Điều gì đang chưa đúng?')).toHaveValue(
       'Một công việc trước đã hoàn thiện mã nhưng không chép tự động được vào repo nguồn. Mã đã hoàn thiện nằm trong repo trung gian của công việc đó trên GitHub, tôi tự tải về được.',
     )
     expect(screen.getByRole('checkbox', { name: /Chỉnh sửa/ })).toBeChecked()
+    expect(screen.getByLabelText('Tên sản phẩm')).toHaveValue('Sổ đặt bàn Quán Mây')
   })
 
   it('offers every Job Type, as no scan gates a Code Job (Story 23.1)', { timeout: 15_000 }, async () => {
     fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),
-      'GET /api/v1/products/p1': () => json(product()),
-      'GET /api/v1/products/p1/skill-suggestions': () => json([]),
       'GET /api/v1/catalog': catalog,
     })
-    renderAt('/san-pham/p1/cong-viec-moi')
+    renderAt('/cong-viec/moi')
 
     expect(await screen.findByRole('checkbox', { name: /Tính năng mới/ })).toBeEnabled()
     expect(screen.getByRole('checkbox', { name: /Sửa lỗi/ })).toBeEnabled()
     expect(screen.getByRole('checkbox', { name: /^Đánh giá/ })).toBeEnabled()
     expect(screen.queryByText(/vấn đề cần xử lý/)).toBeNull()
+  })
+
+  it('opens the new form from the retired registration address', { timeout: 15_000 }, async () => {
+    fakeBackend(signedInUser, { ...inEveryJob('CUSTOMER'), 'GET /api/v1/catalog': catalog })
+    const router = renderAt('/san-pham/moi')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Đăng công việc' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/cong-viec/moi')
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('opens the new form from the retired "post a Job on this Product" address, copying the Product and keeping its query', { timeout: 15_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/products/p1': () => json(product()),
+      'GET /api/v1/catalog': catalog,
+    })
+    const router = renderAt('/san-pham/p1/cong-viec-moi?ghep-ma=j9')
+
+    expect(await screen.findByLabelText('Tên sản phẩm')).toHaveValue('Sổ đặt bàn Quán Mây')
+    expect(router.state.location.pathname).toBe('/cong-viec/moi')
+    expect(router.state.location.search).toBe('?tu-san-pham=p1&ghep-ma=j9')
+    expect(screen.getByLabelText('Tên công việc')).toHaveValue('Ghép mã đã hoàn thiện vào dự án')
   })
 
   it('uploads screenshots to a saved Draft and repeats the personal-data reminder', { timeout: 15_000 }, async () => {
@@ -580,19 +799,73 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     expect(seen.some((request) => request.method !== 'GET')).toBe(false)
   })
 
-  it('says GitHub must be linked first and links to ACC-2 (FR-80)', { timeout: 15_000 }, async () => {
+  it('publishes a normal Job with a Google-only account, asking nothing of GitHub (2026-12-02)', { timeout: 20_000 }, async () => {
     const user = userEvent.setup()
-    fakeBackend(signedInUser, {
+    let published = false
+    const seen = fakeBackend(signedInWithGoogle, {
       ...inEveryJob('CUSTOMER'),
-      'GET /api/v1/jobs/j1': () => json(complete),
+      'GET /api/v1/jobs/j1': () => json(published ? openJob : complete),
       'GET /api/v1/products/p1': () => json(product()),
       'GET /api/v1/catalog': catalog,
       'PUT /api/v1/jobs/j1': () => json(complete),
-      'POST /api/v1/jobs/j1/publish': () => json({ status: 403, code: 'FORBIDDEN', reason: 'GITHUB_NOT_LINKED' }, 403),
+      'POST /api/v1/jobs/j1/publish': () => {
+        published = true
+        return json(openJob)
+      },
     })
     renderAt('/cong-viec/j1/sua')
 
     await user.click(await screen.findByRole('button', { name: 'Đăng tin' }))
+    expect(screen.queryByRole('heading', { name: /Liên kết GitHub để/ })).toBeNull()
+    await user.click(within(await screen.findByRole('dialog', { name: 'Đăng tin công việc?' })).getByRole('button', { name: 'Đăng tin' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: complete.title })).toBeInTheDocument()
+    expect(published).toBe(true)
+    expect(seen.some((request) => new URL(request.url, 'http://localhost').pathname.includes('identity/github'))).toBe(false)
+  })
+
+  it('shows the GitHub gate when a Google-only account chooses to mentor itself, and publishes nothing (FR-80, FR-85)', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    const seen = fakeBackend(
+      { ...signedInWithGoogle, selfMentoredJobs: true },
+      {
+        ...inEveryJob('CUSTOMER'),
+        'GET /api/v1/jobs/j1': () => json(complete),
+        'GET /api/v1/products/p1': () => json(product()),
+        'GET /api/v1/catalog': catalog,
+      },
+    )
+    renderAt('/cong-viec/j1/sua')
+
+    const mode = await screen.findByRole('group', { name: 'Ai hướng dẫn công việc này?' })
+    await user.click(within(mode).getByRole('radio', { name: /^Tôi tự hướng dẫn/ }))
+    expect(await screen.findByRole('heading', { name: 'Liên kết GitHub để tự hướng dẫn công việc này' })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /Tôi hiểu và muốn tự hướng dẫn công việc này/ })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Đăng tin' }))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(seen.some((request) => request.method !== 'GET')).toBe(false)
+  })
+
+  it('says GitHub must be linked first for a Self-mentored Job and links to ACC-2 (FR-80, FR-85)', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    fakeBackend(
+      { ...signedInUser, selfMentoredJobs: true },
+      {
+        ...inEveryJob('CUSTOMER'),
+        'GET /api/v1/jobs/j1': () => json(complete),
+        'GET /api/v1/products/p1': () => json(product()),
+        'GET /api/v1/catalog': catalog,
+        'PUT /api/v1/jobs/j1': () => json(complete),
+        'POST /api/v1/jobs/j1/publish': () => json({ status: 403, code: 'FORBIDDEN', reason: 'GITHUB_NOT_LINKED' }, 403),
+      },
+    )
+    renderAt('/cong-viec/j1/sua')
+
+    const mode = await screen.findByRole('group', { name: 'Ai hướng dẫn công việc này?' })
+    await user.click(within(mode).getByRole('radio', { name: /^Tôi tự hướng dẫn/ }))
+    await user.click(screen.getByRole('checkbox', { name: /Tôi hiểu và muốn tự hướng dẫn công việc này/ }))
+    await user.click(screen.getByRole('button', { name: 'Đăng tin' }))
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Đăng tin' }))
 
     expect(await screen.findAllByText('Bạn không thể làm việc này. Hãy liên kết GitHub trước.')).not.toHaveLength(0)

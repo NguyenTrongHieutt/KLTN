@@ -49,6 +49,7 @@ import vn.vibefix.job.CrewPicks;
 import vn.vibefix.support.IntegrationTest;
 import vn.vibefix.support.MutableClock;
 import vn.vibefix.support.TestPeople;
+import vn.vibefix.support.TestProducts;
 
 /**
  * FR-16, FR-17, AD-29, AD-41: the Customer's review, the Mentor's confirmation, which waits for no Crew condition and
@@ -232,6 +233,22 @@ class AgreementReviewIT extends IntegrationTest {
 		this.mvc.perform(get("/api/v1/mentor/jobs/" + this.job + "/crew").with(as(this.hung, Role.MENTOR)))
 			.andExpect(jsonPath("$.signedMember").value(false))
 			.andExpect(jsonPath("$.members.length()").value(0));
+	}
+
+	/**
+	 * Story 26.1, until Stories 26.3 and 26.7 give such a Job its start: a Job whose Product has no linked repository
+	 * (AD-49) cannot complete its Agreement, so none reaches J6.
+	 */
+	@Test
+	void aJobWhoseProductHasNoRepositoryCannotCompleteItsAgreementYet() throws Exception {
+		approve(jobVersion(), 1, true, List.of()).andExpect(status().isNoContent());
+		TestProducts.unlink(this.jdbc, TestProducts.of(this.jdbc, this.job));
+
+		confirm(jobVersion(), crewVersion()).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("REPOSITORY_NOT_LINKED"));
+
+		assertThat(this.jdbc.sql("SELECT count(*) FROM job.job WHERE id = :job AND agreement_version_no IS NULL")
+			.param("job", this.job).query(Long.class).single()).as("the Agreement is not confirmed").isOne();
 	}
 
 	/**

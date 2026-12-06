@@ -28,6 +28,7 @@ import vn.vibefix.identity.CustomerNames.CustomerSince;
 import vn.vibefix.identity.GitHubGate;
 import vn.vibefix.identity.MentorDirectory;
 import vn.vibefix.identity.MentorDirectory.MentorCard;
+import vn.vibefix.job.HandoverObject;
 import vn.vibefix.job.JobPhase;
 import vn.vibefix.job.JobPosts.JobNeed;
 import vn.vibefix.job.internal.JobController.ScreenshotView;
@@ -105,13 +106,14 @@ class JobPostController {
 	 * One listed Job as MEN-3 shows it.
 	 * @param lapsesAt when the Job Post lapses, while Open
 	 * @param selfMentored "Khách hàng tự hướng dẫn" (FR-85): the Mentor named here is the Job's Customer
+	 * @param wantedObjects the Customer's hint of what they want to receive (R90); empty when they answered nothing
 	 */
 	record JobPostView(UUID id, UUID productId, String title, String productName, String productDescription,
 			List<String> productTools, @Nullable String problem, @Nullable String expected,
 			@Nullable String appUsers, @Nullable String doneCheck, List<JobType> jobTypes, List<JobPostSkillView> skills,
 			@Nullable Budget budget, @Nullable LocalDate deadline, Instant openedAt, @Nullable Instant lapsesAt,
 			List<ScreenshotView> screenshots, @Nullable JobPhase phase, JobNeed need, @Nullable PostMentorView mentor,
-			@Nullable PostRecruitmentView recruitment, boolean selfMentored) {
+			@Nullable PostRecruitmentView recruitment, boolean selfMentored, List<HandoverObject> wantedObjects) {
 	}
 
 	/** The user's FR-13 position as Mentor, and why they cannot bid now: only the Mentor Job limit (Story 21.2). */
@@ -229,7 +231,7 @@ class JobPostController {
 				this.jobs.screenshots(job.id()).stream().map(ScreenshotView::of).toList(),
 				this.posts.phases(List.of(post)).get(job.id()), post.need(),
 				job.mentorId() == null ? null : mentors(List.of(post)).get(job.mentorId()),
-				recruitment(post.recruitment()), job.selfMentored());
+				recruitment(post.recruitment()), job.selfMentored(), job.wantedObjects());
 	}
 
 	/**

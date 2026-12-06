@@ -213,7 +213,8 @@ class FollowUps {
 	}
 
 	/**
-	 * The Customer turns a submitted follow-up into a Draft Job Post on the same Product.
+	 * The Customer turns a submitted follow-up into a Draft Job Post, which gets a Product of its own copied from the
+	 * assessed Job's Product (AD-49).
 	 * @return the Draft's Job ID, for CUS-6
 	 * @throws ApiException {@code NOT_FOUND} for the Customer of a Self-mentored Job, whose submit made the Drafts;
 	 * {@code FORBIDDEN CUSTOMER_ONLY}; {@code CONFLICT FOLLOW_UP_NOT_AWAITING}; as {@link JobDrafts#createDraft}
@@ -226,7 +227,10 @@ class FollowUps {
 		return draft;
 	}
 
-	/** The Draft Job Post a follow-up becomes, on the assessed Job's Product and in the viewer's name. */
+	/**
+	 * The Draft Job Post a follow-up becomes, in the viewer's name, on a new Product that takes the assessed Job's
+	 * Product's answers and no repository (AD-49).
+	 */
 	private UUID draftOf(Viewer viewer, FollowUp followUp) {
 		return this.drafts.createDraft(viewer.accountId(), viewer.job().productId(), followUp.title(), followUp.scope(),
 				String.join("\n", followUp.criteria().stream().map(line -> "- " + line).toList()), followUp.jobTypes(),

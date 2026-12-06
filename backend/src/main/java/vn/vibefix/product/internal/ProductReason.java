@@ -27,6 +27,9 @@ enum ProductReason {
 	/** A live Product already has this repository (FR-7, NFR-5). */
 	REPO_ALREADY_LINKED,
 
+	/** The Product already has a linked repository (AD-49); unlinking comes with the link windows (R76). */
+	PRODUCT_HAS_REPOSITORY,
+
 	/** The repository uses Git LFS or submodules (AD-13). */
 	REPO_UNSUPPORTED_CONTENT,
 

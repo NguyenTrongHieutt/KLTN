@@ -109,24 +109,27 @@ class JobPostsIT extends IntegrationTest {
 	}
 
 	@Test
-	void aUserWithNoRoleDraftsOnTheirOwnProductAndBrowsesEveryJobPostButTheirOwn() throws Exception {
+	void aUserWithNoRoleDraftsAJobAndBrowsesEveryJobPostButTheirOwn() throws Exception {
 		UUID minh = IdentityTestSupport.insertGoogleAccount(this.jdbc, "google-minh", "3.1");
 		IdentityTestSupport.linkGitHub(this.jdbc, minh);
-		UUID own = product(minh);
 		UUID lans = openJob("Tin của Lan", "BUG_FIX", TestPeople.REACT, "React", "UNDER_2M", "2026-03-01",
 				MutableClock.DEFAULT_INSTANT);
 
 		String created = this.mvc.perform(post("/api/v1/jobs").with(as(minh, null)).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
-			.content(draftBody(own)))
+			.content(draftBody()))
 			.andExpect(status().isCreated())
 			.andReturn()
 			.getResponse()
 			.getContentAsString();
 		UUID job = UUID.fromString(com.jayway.jsonpath.JsonPath.read(created, "$.id"));
+		// AD-49: a Draft carries its Product's first step, no product ID, so a Draft with no "product" is a validation refusal.
 		this.mvc.perform(post("/api/v1/jobs").with(as(minh, null)).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
-			.content(draftBody(this.product))).andExpect(status().isNotFound());
+			.content("{\"title\":\"Không có sản phẩm\",\"jobTypes\":[],\"skillIds\":[]}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.errors[0].field").value("product"));
 		this.mvc.perform(get("/api/v1/jobs").with(as(minh, null))).andExpect(status().isOk())
 			.andExpect(jsonPath("$.length()").value(1))
 			.andExpect(jsonPath("$[0].id").value(job.toString()));
@@ -559,7 +562,7 @@ class JobPostsIT extends IntegrationTest {
 				    :opened, :lapses, 1, :opened, :opened)
 				""")
 			.param("id", id)
-			.param("product", this.product)
+			.param("product", product(this.lan))
 			.param("owner", this.lan)
 			.param("title", title)
 			.param("types", "{" + type + "}")
@@ -690,10 +693,11 @@ class JobPostsIT extends IntegrationTest {
 		String created = this.mvc.perform(post("/api/v1/jobs").with(as(this.lan, Role.CUSTOMER)).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("""
-					{"productId":"%s","title":"Thêm thanh toán online","problem":"Khách chưa trả tiền trước được.",
+					{"product":{"name":"Sổ đặt bàn Quán Mây","description":"Đặt bàn cho quán.","tools":["LOVABLE"]},
+					 "title":"Thêm thanh toán online","problem":"Khách chưa trả tiền trước được.",
 					 "expected":"Khách trả tiền cọc khi đặt bàn.","appUsers":"Khách đặt bàn trên điện thoại.",
 					 "jobTypes":["NEW_FEATURE"],"skillIds":["%s"],"budget":"FROM_2M_TO_5M","deadline":"2026-11-15"}
-					""".formatted(this.product, TestPeople.REACT)))
+					""".formatted(TestPeople.REACT)))
 			.andExpect(status().isCreated())
 			.andReturn()
 			.getResponse()
@@ -701,12 +705,13 @@ class JobPostsIT extends IntegrationTest {
 		return UUID.fromString(com.jayway.jsonpath.JsonPath.read(created, "$.id"));
 	}
 
-	private static String draftBody(UUID product) {
+	private static String draftBody() {
 		return """
-				{"productId":"%s","title":"Thêm thanh toán online","problem":"Khách chưa trả tiền trước được.",
+				{"product":{"name":"Sổ đặt bàn Quán Mây","description":"Đặt bàn cho quán.","tools":["LOVABLE"]},
+				 "title":"Thêm thanh toán online","problem":"Khách chưa trả tiền trước được.",
 				 "expected":"Khách trả tiền cọc khi đặt bàn.","appUsers":"Khách đặt bàn trên điện thoại.",
 				 "jobTypes":["NEW_FEATURE"],"skillIds":["%s"],"budget":"FROM_2M_TO_5M","deadline":"2026-11-15"}
-				""".formatted(product, TestPeople.REACT);
+				""".formatted(TestPeople.REACT);
 	}
 
 	private UUID product(UUID owner) {
@@ -717,10 +722,11 @@ class JobPostsIT extends IntegrationTest {
 				    repository_full_name, repository_owner_type, repository_default_branch, public_notice_version,
 				    copy_permission_version, detection_notice_version, acknowledged_at, created_at)
 				VALUES (:id, :owner, 'Sổ đặt bàn Quán Mây', 'Đặt bàn cho quán.', ARRAY['LOVABLE'], :github,
-				    'lan/so-dat-ban', 'User', 'main', '1.0', '1.0', '1.0', :now, :now)
+				    :fullName, 'User', 'main', '1.0', '1.0', '1.0', :now, :now)
 				""")
 			.param("id", id)
 			.param("owner", owner)
+			.param("fullName", "lan/so-dat-ban-" + id)
 			.param("github", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE))
 			.param("now", now)
 			.update();

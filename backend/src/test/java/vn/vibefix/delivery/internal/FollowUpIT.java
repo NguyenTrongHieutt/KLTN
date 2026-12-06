@@ -35,6 +35,7 @@ import vn.vibefix.identity.internal.Role;
 import vn.vibefix.job.JobTransitioned;
 import vn.vibefix.support.IntegrationTest;
 import vn.vibefix.support.TestPeople;
+import vn.vibefix.support.TestProducts;
 
 /**
  * FR-11, FR-9: M5 on an Assessment Job opens the Mentor's follow-up to-do; the Mentor drafts follow-up
@@ -136,6 +137,7 @@ class FollowUpIT extends IntegrationTest {
 				FROM job.job WHERE id = :id
 				""").param("id", UUID.fromString(draft)).query(String.class).single())
 			.isEqualTo("DRAFT:Sửa lỗi đặt trùng bàn:BUG_FIX:true");
+		assertOnItsOwnProductWithNoRepository(job, UUID.fromString(draft));
 		this.mvc.perform(post("/api/v1/follow-ups/" + first + "/open").with(as(this.lan, Role.CUSTOMER)).with(csrf()))
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.reason").value("FOLLOW_UP_NOT_AWAITING"));
@@ -228,6 +230,10 @@ class FollowUpIT extends IntegrationTest {
 				ORDER BY f.created_at
 				""").param("job", job).param("lan", this.lan).query(String.class).list())
 			.containsExactly("Sửa lỗi đặt trùng bàn", "Viết hướng dẫn cho nhân viên");
+		for (UUID draftJob : this.jdbc.sql("SELECT draft_job_id FROM delivery.follow_up WHERE job_id = :job")
+			.param("job", job).query(UUID.class).list()) {
+			assertOnItsOwnProductWithNoRepository(job, draftJob);
+		}
 		assertThat(this.jdbc.sql("SELECT count(*) FROM job.job WHERE state = 'DRAFT'").query(Long.class).single())
 			.isEqualTo(draftsBefore + 2);
 		assertThat(openTodo("delivery.draft_follow_ups", this.lan, job)).isFalse();
@@ -246,6 +252,24 @@ class FollowUpIT extends IntegrationTest {
 			.andExpect(status().isNotFound());
 		this.mvc.perform(post("/api/v1/follow-ups/" + first + "/discard").with(as(this.lan, Role.CUSTOMER)).with(csrf()))
 			.andExpect(status().isNotFound());
+	}
+
+	/**
+	 * AD-49: a follow-up Draft is a new Job with a Product of its own, which copies the name, the description and the AI
+	 * tools of the Product it follows and has no repository.
+	 */
+	private void assertOnItsOwnProductWithNoRepository(UUID sourceJob, UUID draftJob) {
+		UUID source = TestProducts.of(this.jdbc, sourceJob);
+		UUID own = TestProducts.of(this.jdbc, draftJob);
+		assertThat(own).as("the Draft is not put on the Product it follows").isNotEqualTo(source);
+		assertThat(this.jdbc.sql("""
+				SELECT name || '|' || description || '|' || array_to_string(ai_tools, ',') || '|' || (repository_github_id IS NULL)
+				    || '|' || (repository_full_name IS NULL) || '|' || (source_status IS NULL) || '|' || customer_account_id
+				FROM product.product WHERE id = :id
+				""").param("id", own).query(String.class).single())
+			.isEqualTo("Sổ đặt bàn|Đặt bàn.|LOVABLE|true|true|true|" + this.lan);
+		assertThat(this.jdbc.sql("SELECT repository_full_name FROM product.product WHERE id = :id").param("id", source)
+			.query(String.class).single()).as("the source Product keeps its repository").isEqualTo("lan/so-dat-ban");
 	}
 
 	private void people() {

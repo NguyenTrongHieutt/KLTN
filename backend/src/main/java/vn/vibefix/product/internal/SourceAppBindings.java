@@ -135,7 +135,7 @@ class SourceAppBindings {
 		this.app = app;
 		this.jdbc = jdbc;
 		this.transactions = new TransactionTemplate(transactionManager);
-		// A write of its own, never the caller's: the registration's and the re-confirmation's transactions read GitHub.
+		// A write of its own, never the caller's: the re-confirmation's transaction reads GitHub.
 		this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 		this.ids = ids;
 		this.clock = clock;
@@ -315,7 +315,7 @@ class SourceAppBindings {
 	}
 
 	/**
-	 * The registration's binding becomes the Product's, in the registration's transaction; the Customer's other
+	 * The link step's binding becomes the Product's, in the transaction that records the link; the Customer's other
 	 * drafts of the same repository end.
 	 */
 	void attach(UUID bindingId, UUID productId, UUID customerId, long repositoryId) {

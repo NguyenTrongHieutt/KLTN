@@ -14,7 +14,8 @@ import { Card } from '@/components/ui/card'
 /** What CUS-2 shows once a Product is gone: its name, and the Source App guidance (R23). */
 export interface DeletedProduct {
   name: string
-  repository: string
+  /** The linked repository's `owner/name`; none for a Product with no linked repository. */
+  repository?: string
   sourceApp?: SourceApp
 }
 
@@ -23,8 +24,8 @@ export interface DeletedProduct {
  * before anything happens; the Product's information, its acknowledgments, and its Source App binding go with
  * it, and the repository on GitHub is not touched. vibefix never uninstalls the Customer's Source App, so the
  * dialog, and CUS-2 after the deletion, tell them to deselect the repository on GitHub, or to uninstall the App
- * when no other live Product uses it, with GitHub's installation settings link. A Product a running Job pins is
- * refused.
+ * when no other live Product uses it, with GitHub's installation settings link; a Product with no Source App (no linked
+ * repository, 2026-12-02) shows no such guidance. A Product a running Job pins is refused.
  */
 export function DeleteProduct({ product }: { product: Product }) {
   const [open, setOpen] = useState(false)
@@ -53,7 +54,10 @@ export function DeleteProduct({ product }: { product: Product }) {
       <h2 id="delete-heading" className="text-h3">
         {t('screen.product.detail.deleteHeading')}
       </h2>
-      <p className="text-body-sm text-muted-foreground">{t('screen.product.detail.deleteBody')}</p>
+      <p className="text-body-sm text-muted-foreground">
+        {t('screen.product.detail.deleteBody')}
+        {product.repositoryFullName && ` ${t('screen.product.detail.deleteBodyGithub')}`}
+      </p>
       <Button
         type="button"
         variant="secondary"
@@ -83,9 +87,13 @@ export function DeleteProduct({ product }: { product: Product }) {
                 <li>{t('screen.product.detail.deleteInfo')}</li>
                 {product.sourceApp && <li>{t('screen.product.detail.deleteBinding')}</li>}
               </ul>
-              <p className="text-body-sm text-muted-foreground">{t('screen.product.detail.deleteGithub')}</p>
+              {product.repositoryFullName && (
+                <p className="text-body-sm text-muted-foreground">{t('screen.product.detail.deleteGithub')}</p>
+              )}
             </div>
-            {product.sourceApp && <SourceAppGuidance repository={product.repositoryFullName} sourceApp={product.sourceApp} />}
+            {product.sourceApp && product.repositoryFullName && (
+              <SourceAppGuidance repository={product.repositoryFullName} sourceApp={product.sourceApp} />
+            )}
             <div className="flex flex-wrap justify-between gap-3">
               <Dialog.Close render={<Button variant="secondary" />}>{t('screen.product.detail.deleteBack')}</Dialog.Close>
               <Button type="button" variant="destructive" onClick={confirm} disabled={remove.isPending}>

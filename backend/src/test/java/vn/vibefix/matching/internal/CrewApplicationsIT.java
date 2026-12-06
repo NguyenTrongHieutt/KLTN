@@ -239,7 +239,7 @@ class CrewApplicationsIT extends IntegrationTest {
 			.andExpect(jsonPath("$.reason").value("CREW_REJOIN_REFUSED"));
 		uploadAs(left).andExpect(status().is(422)).andExpect(jsonPath("$.reason").value("CREW_REJOIN_REFUSED"));
 
-		UUID other = JobContent.activeJob(this.jdbc, this.product, this.lan, this.hung, "Việc khác");
+		UUID other = JobContent.activeJob(this.jdbc, anotherProduct(this.lan), this.lan, this.hung, "Việc khác");
 		UUID busy = applicant("Phạm Hải Tùng");
 		JobContent.crewRow(this.jdbc, other, busy, "ACTIVE", null);
 		apply(busy, this.job, true, List.of(), "[]").andExpect(status().is(422))
@@ -694,7 +694,9 @@ class CrewApplicationsIT extends IntegrationTest {
 	@Test
 	void deletingTheProductDeletesTheSignaturesOfAJobNobodyBidOn() {
 		UUID other = TestPeople.mentor(this.jdbc, "Lê Thu Trang", List.of(TestPeople.REACT), "React");
-		UUID noBid = JobContent.job(this.jdbc, this.product, this.lan, other, "Thêm thanh toán online", JobContent.SIGNED,
+		// A Product has exactly one Job, so the Job nobody bid on has a Product of its own, and that one is deleted.
+		UUID noBidProduct = anotherProduct(this.lan);
+		UUID noBid = JobContent.job(this.jdbc, noBidProduct, this.lan, other, "Thêm thanh toán online", JobContent.SIGNED,
 				"AGREEMENT");
 		UUID owner = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
 		UUID elsewhere = JobContent.job(this.jdbc, product(owner), owner, other, "Việc của sản phẩm khác", JobContent.SIGNED,
@@ -707,7 +709,7 @@ class CrewApplicationsIT extends IntegrationTest {
 					""").param("job", signed).param("minh", this.minh).param("at", Timestamp.from(JobContent.SIGNED)).update();
 		}
 
-		new TransactionTemplate(this.transactions).executeWithoutResult(status -> this.matching.deleteProduct(this.product));
+		new TransactionTemplate(this.transactions).executeWithoutResult(status -> this.matching.deleteProduct(noBidProduct));
 
 		assertThat(this.jdbc.sql("SELECT job_id FROM matching.nda_signature WHERE account_id = :minh")
 			.param("minh", this.minh)
@@ -785,8 +787,8 @@ class CrewApplicationsIT extends IntegrationTest {
 		this.jdbc.sql("""
 				INSERT INTO job.job (id, product_id, customer_account_id, state, title, job_types, created_at, updated_at)
 				VALUES (:id, :product, :lan, 'DRAFT', 'Bản nháp', ARRAY['BUG_FIX'], now(), now())
-				""").param("id", draft).param("product", this.product).param("lan", this.lan).update();
-		UUID closed = JobContent.job(this.jdbc, this.product, this.lan, this.hung, "Việc đã xong", JobContent.SIGNED,
+				""").param("id", draft).param("product", anotherProduct(this.lan)).param("lan", this.lan).update();
+		UUID closed = JobContent.job(this.jdbc, anotherProduct(this.lan), this.lan, this.hung, "Việc đã xong", JobContent.SIGNED,
 				"CLOSED");
 
 		for (UUID hidden : List.of(draft, closed, UUID.randomUUID())) {
@@ -993,6 +995,15 @@ class CrewApplicationsIT extends IntegrationTest {
 
 	/** A Product of {@code owner}'s, bound to a Source App installation of its own (Story 23.5b). */
 	private UUID product(UUID owner) {
+		return product(owner, "lan/so-dat-ban");
+	}
+
+	/** A Product of {@code owner}'s for one more Job of theirs: a Product has exactly one Job, so each Job needs its own. */
+	private UUID anotherProduct(UUID owner) {
+		return product(owner, "lan/so-dat-ban-" + UUID.randomUUID());
+	}
+
+	private UUID product(UUID owner, String fullName) {
 		UUID id = UUID.randomUUID();
 		long github = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
 		Timestamp now = Timestamp.from(this.clock.instant());
@@ -1001,14 +1012,15 @@ class CrewApplicationsIT extends IntegrationTest {
 				    repository_full_name, repository_owner_type, repository_default_branch, public_notice_version,
 				    copy_permission_version, detection_notice_version, acknowledged_at, created_at)
 				VALUES (:id, :owner, 'Sổ đặt bàn Quán Mây', 'Đặt bàn cho quán.', ARRAY['LOVABLE'], :github,
-				    'lan/so-dat-ban', 'User', 'main', '1.0', '1.0', '1.0', :now, :now)
+				    :fullName, 'User', 'main', '1.0', '1.0', '1.0', :now, :now)
 				""")
 			.param("id", id)
 			.param("owner", owner)
 			.param("github", github)
+			.param("fullName", fullName)
 			.param("now", now)
 			.update();
-		SOURCE.bind(this.jdbc, id, owner, github, "lan/so-dat-ban");
+		SOURCE.bind(this.jdbc, id, owner, github, fullName);
 		return id;
 	}
 

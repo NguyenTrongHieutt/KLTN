@@ -436,9 +436,10 @@ class GoogleSignInIT extends IntegrationTest {
 		welcome(version());
 
 		// No role gates a global screen (Story 20.3): an unlocked user lists their own Products and Jobs and
-		// suggests a Skill; registering a Product and reading "Tìm việc" need GitHub, which this account has not linked.
+		// suggests a Skill; checking a repository to link and reading "Tìm việc" need GitHub, which this account has not linked.
 		assertThat(status(HttpMethod.GET, "/api/v1/products", null)).isEqualTo(200);
-		assertThat(status(HttpMethod.POST, "/api/v1/products", body("product-registration.json"))).isEqualTo(403);
+		assertThat(status(HttpMethod.POST, "/api/v1/products/repository-check", body("product-repository-check.json")))
+			.isEqualTo(403);
 		assertThat(status(HttpMethod.GET, "/api/v1/mentor/job-posts", null)).isEqualTo(403);
 		assertThat(status(HttpMethod.GET, "/api/v1/jobs", null)).isEqualTo(200);
 		assertThat(status(HttpMethod.POST, "/api/v1/skill-suggestions", body("skill-suggestion.json"))).isEqualTo(201);

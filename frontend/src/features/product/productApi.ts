@@ -6,11 +6,31 @@ export type Product = components['schemas']['ProductView']
 export type SourceApp = components['schemas']['SourceAppView']
 export type RepositoryCheck = components['schemas']['RepositoryCheckView']
 export type WorkflowFile = components['schemas']['WorkflowFileView']
-export type ProductRegistration = components['schemas']['ProductRegistrationRequest']
-export type Tool = ProductRegistration['tools'][number]
+/** An AI tool a Product was made with (`JobProductRequest.tools`, the Product step of CUS-6). */
+export type Tool = components['schemas']['JobProductRequest']['tools'][number]
 /** A Product's recorded Source App and workflow status (Story 23.5c): the Workflow status badge. */
-export type SourceStatus = Product['sourceStatus']
+export type SourceStatus = NonNullable<Product['sourceStatus']>
 export type SourceCheck = components['schemas']['SourceCheckView']
+
+/**
+ * A Product whose Job has a linked repository (the optional link step, 2026-12-02): every repository field is there.
+ * A Product with no repository has none of them.
+ */
+export type LinkedProduct = Product & {
+  repositoryFullName: string
+  repositoryUrl: string
+  defaultBranch: string
+  sourceStatus: SourceStatus
+}
+
+export function isLinked(product: Product): product is LinkedProduct {
+  return (
+    product.repositoryFullName !== undefined &&
+    product.repositoryUrl !== undefined &&
+    product.defaultBranch !== undefined &&
+    product.sourceStatus !== undefined
+  )
+}
 
 export const PRODUCTS_QUERY_KEY = ['product'] as const
 
@@ -86,14 +106,5 @@ export function useDeleteProduct(productId: string) {
 export function useRepositoryCheck() {
   return useMutation({
     mutationFn: (url: string) => unwrap(apiClient.POST('/api/v1/products/repository-check', { body: { url } })),
-  })
-}
-
-/** CUS-3 step 5: "Đăng ký sản phẩm"; the Product is registered at once, with no scan (FR-7). */
-export function useRegisterProduct() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: ProductRegistration) => unwrap(apiClient.POST('/api/v1/products', { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: PRODUCTS_QUERY_KEY }),
   })
 }

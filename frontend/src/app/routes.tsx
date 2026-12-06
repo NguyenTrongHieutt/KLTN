@@ -1,10 +1,12 @@
 import { Navigate, type RouteObject } from 'react-router'
 import { SignInPage } from '@/features/identity/SignInPage'
 import { StartPage } from '@/features/identity/StartPage'
+import { NEW_JOB_PATH } from '@/features/job/newJobRoute'
 import { LandingPage } from '@/features/public/LandingPage'
 import { PrivacyPage } from '@/features/public/PrivacyPage'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { PublicLayout } from './PublicLayout'
+import { PostJobFromProduct } from './PostJobFromProduct'
 import { ShellSkeleton } from './ShellSkeleton'
 
 /**
@@ -58,8 +60,13 @@ export const routes: RouteObject[] = [
         lazy: async () => ({ Component: (await import('@/features/product/ProductPage')).ProductPage }),
       },
       {
+        // CUS-3, the standalone registration, is retired (2026-12-02): CUS-6 creates the Product with the Draft.
+        path: 'san-pham/moi',
+        element: <Navigate replace to={NEW_JOB_PATH} />,
+      },
+      {
         path: 'san-pham/:productId/cong-viec-moi',
-        lazy: async () => ({ Component: (await import('@/features/job/JobFormPage')).JobFormPage }),
+        element: <PostJobFromProduct />,
       },
       {
         path: 'tim-viec',
@@ -72,6 +79,11 @@ export const routes: RouteObject[] = [
       {
         path: 'cong-viec',
         lazy: async () => ({ Component: (await import('@/features/job/JobsPage')).JobsPage }),
+      },
+      {
+        // CUS-6 for a new Draft: its Product is created with it (2026-12-02).
+        path: 'cong-viec/moi',
+        lazy: async () => ({ Component: (await import('@/features/job/JobFormPage')).JobFormPage }),
       },
       {
         path: 'cong-viec/:jobId',
@@ -144,22 +156,6 @@ export const routes: RouteObject[] = [
         path: 'cong-viec/:jobId/kho-trung-gian',
         lazy: async () => ({
           Component: (await import('@/features/job/IntermediaryInvitationPage')).IntermediaryInvitationPage,
-        }),
-      },
-    ],
-  },
-  {
-    // CUS-3, a focused task route (UX-DR8): signed in, without the navigation.
-    path: 'san-pham/moi',
-    lazy: async () => {
-      const [{ FocusedLayout }, { t }] = await Promise.all([import('./FocusedLayout'), import('@/i18n/t')])
-      return { element: <FocusedLayout title={t('screen.product.wizard.title')} closeTo="/san-pham" /> }
-    },
-    children: [
-      {
-        index: true,
-        lazy: async () => ({
-          Component: (await import('@/features/product/RegisterProductPage')).RegisterProductPage,
         }),
       },
     ],

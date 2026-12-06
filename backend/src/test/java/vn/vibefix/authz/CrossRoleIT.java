@@ -904,8 +904,9 @@ class CrossRoleIT extends IntegrationTest {
 					INSERT INTO job.job_screenshot (job_id, file_id, file_name, size_bytes, added_at)
 					VALUES (:job, :file, 'man-hinh.png', 100, :at)
 					""").param("job", this.job).param("file", screenshot).param("at", signed).update();
-			// The Customer's next Job on the Product, an Open Job Post, to which they invited this Job's Mentor (FR-14):
-			// the post reads name it (review iteration 3, B5).
+			// The Customer's next Job, an Open Job Post on a Product of its own (a Product has one Job, AD-49), to which they
+			// invited this Job's Mentor (FR-14): the post reads name it (review iteration 3, B5).
+			UUID postProduct = JobContent.product(jdbc, customer, "Sản phẩm của tin " + tag);
 			UUID post = UUID.randomUUID();
 			jdbc.sql("""
 					INSERT INTO job.job (id, product_id, customer_account_id, state, title, problem, expected, app_users,
@@ -915,7 +916,7 @@ class CrossRoleIT extends IntegrationTest {
 					    DATE '2026-12-01', '{}'::jsonb, 14, :at, :lapses, 1, :at, :at)
 					""")
 				.param("id", post)
-				.param("product", product)
+				.param("product", postProduct)
 				.param("customer", customer)
 				.param("title", "Tin " + tag)
 				.param("at", written)
@@ -926,7 +927,7 @@ class CrossRoleIT extends IntegrationTest {
 					INSERT INTO matching.invitation (id, job_id, product_id, customer_account_id, mentor_account_id, status,
 					    invited_at)
 					VALUES (:id, :job, :product, :customer, :mentor, 'OPEN', :at)
-					""").param("id", invitation).param("job", post).param("product", product)
+					""").param("id", invitation).param("job", post).param("product", postProduct)
 				.param("customer", customer).param("mentor", mentor).param("at", written).update();
 			// The first Milestone's split with a Split Resolution on it (Story 22.3): only its parties read the case, and only
 			// through this Job's split.

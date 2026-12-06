@@ -137,10 +137,10 @@ class BidCardsIT extends IntegrationTest {
 		UUID hung = TestPeople.student(this.jdbc, "Đỗ Mạnh Hùng", true,
 				List.of(TestPeople.SUPABASE, TestPeople.REACT), "Supabase, React", LocalDate.parse("2026-09-30"));
 		UUID other = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
-		UUID otherProduct = JobContent.product(this.jdbc, other, "Ứng dụng khác");
+		// A Product has exactly one Job: each Job below has a Product of its own, of the same Customer.
 		// As Mentor: one Job closed with four accepted dated Milestones, three handed over by the end of the due day in
 		// Vietnam (23:30 on it counts, 00:30 the next day does not); an undated one and an unaccepted one do not count.
-		UUID mentored = JobContent.job(this.jdbc, otherProduct, other, hung, "Việc đã hướng dẫn", JobContent.SIGNED,
+		UUID mentored = JobContent.job(this.jdbc, otherProduct(other), other, hung, "Việc đã hướng dẫn", JobContent.SIGNED,
 				"CLOSED");
 		milestone(mentored, 0, "2025-12-01", "2025-11-30T10:00:00Z", "ACCEPTED");
 		milestone(mentored, 1, "2025-12-02", "2025-12-02T16:30:00Z", "ACCEPTED");
@@ -150,13 +150,13 @@ class BidCardsIT extends IntegrationTest {
 		milestone(mentored, 5, "2025-12-06", null, "CANCELLED");
 		// As Crew member: one Job of another Mentor closed with Accepted work done while Hùng was active on it.
 		UUID tam = TestPeople.mentor(this.jdbc, "Phan Văn Tâm", List.of(TestPeople.REACT), "React");
-		UUID crewed = JobContent.job(this.jdbc, otherProduct, other, tam, "Việc làm thành viên nhóm", JobContent.SIGNED,
+		UUID crewed = JobContent.job(this.jdbc, otherProduct(other), other, tam, "Việc làm thành viên nhóm", JobContent.SIGNED,
 				"CLOSED");
 		milestone(crewed, 0, "2025-12-30", "2025-12-28T10:00:00Z", "ACCEPTED");
 		JobContent.crewRow(this.jdbc, crewed, hung, "JOB_ENDED", JobContent.SIGNED.plus(Duration.ofDays(5)));
 		// And one Self-mentored Job of that Customer, closed with Accepted work done while Hùng was a member: it counts
 		// on the Crew side like any Job and is marked, and on no Mentor side (AD-17, R52).
-		UUID led = JobContent.job(this.jdbc, otherProduct, other, tam, "Việc khách hàng tự hướng dẫn", JobContent.SIGNED,
+		UUID led = JobContent.job(this.jdbc, otherProduct(other), other, tam, "Việc khách hàng tự hướng dẫn", JobContent.SIGNED,
 				"CLOSED");
 		this.jdbc.sql("""
 				UPDATE job.job SET self_mentored = TRUE, mentor_account_id = customer_account_id,
@@ -166,7 +166,7 @@ class BidCardsIT extends IntegrationTest {
 		milestone(led, 0, "2025-12-30", "2025-12-28T10:00:00Z", "ACCEPTED");
 		JobContent.crewRow(this.jdbc, led, hung, "JOB_ENDED", JobContent.SIGNED.plus(Duration.ofDays(5)));
 		// Now: Mentor of one running Job.
-		JobContent.activeJob(this.jdbc, otherProduct, other, hung, "Việc đang hướng dẫn");
+		JobContent.activeJob(this.jdbc, otherProduct(other), other, hung, "Việc đang hướng dẫn");
 		bid(hung, MONDAY, 800_000);
 
 		String body = cards().andExpect(status().isOk())
@@ -194,6 +194,11 @@ class BidCardsIT extends IntegrationTest {
 			.doesNotContain("Việc đã hướng dẫn", "Việc làm thành viên nhóm", "Việc đang hướng dẫn",
 					"Việc khách hàng tự hướng dẫn", "Phan Văn Tâm", other.toString(), mentored.toString(),
 					crewed.toString(), led.toString());
+	}
+
+	/** A Product of {@code owner} for one more of their Jobs: a Product has exactly one Job. */
+	private UUID otherProduct(UUID owner) {
+		return JobContent.product(this.jdbc, owner, "Ứng dụng khác");
 	}
 
 	/** A bid of {@code bidder}, submitted at {@code at}, written as {@code Applications.submit} writes it. */

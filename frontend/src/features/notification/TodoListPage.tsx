@@ -18,6 +18,7 @@ import { needText } from '@/features/job/phaseText'
 import { StageStrip } from '@/features/job/StageStrip'
 import { audienceOf } from '@/features/job/jobStateText'
 import { useJobs } from '@/features/job/jobApi'
+import { NEW_JOB_PATH } from '@/features/job/newJobRoute'
 import { roleLabel, useMyJobs, type MyJob } from '@/features/job/jobRoleApi'
 import { useJobPostRecommendations } from '@/features/matching/recommendationApi'
 import { useProducts } from '@/features/product/productApi'
@@ -123,9 +124,9 @@ function RunningJobs() {
   const jobs = useMyJobs()
   const products = useProducts()
   const running = (jobs.data ?? []).filter((job) => !ENDED.includes(job.state) && !job.left)
-  // With a Product and nothing running, the next step is to post a Job for it; finding work stays beside it.
+  // With nothing running, the next step is to post a Job (a new Customer's first one creates its Product); finding
+  // work stays beside it. The hint speaks to a Customer who already has a Product.
   const list = products.data ?? []
-  const postTo = list.length === 1 ? `/san-pham/${list[0].id}/cong-viec-moi` : '/san-pham'
   return (
     <section aria-labelledby="overview-jobs" className="flex flex-col gap-3">
       <SectionTitle
@@ -155,11 +156,9 @@ function RunningJobs() {
             description={list.length > 0 ? t('screen.shared.overview.runningEmptyHint') : undefined}
             action={
               <div className="flex flex-wrap justify-center gap-2">
-                {list.length > 0 && (
-                  <Link to={postTo} className={buttonVariants()}>
-                    {t('screen.shared.overview.postJob')}
-                  </Link>
-                )}
+                <Link to={NEW_JOB_PATH} className={buttonVariants()}>
+                  {t('screen.shared.overview.postJob')}
+                </Link>
                 <Link to="/tim-viec" className={buttonVariants({ variant: 'secondary' })}>
                   {t('screen.shared.overview.findWork')}
                 </Link>
@@ -215,7 +214,7 @@ function Products() {
                 <Link to={`/san-pham/${product.id}`} className={tile}>
                   <span className="text-label font-semibold break-words text-foreground">{product.name}</span>
                   <span className="flex flex-wrap items-center gap-2">
-                    <SourceStatusBadge status={product.sourceStatus} />
+                    {product.sourceStatus && <SourceStatusBadge status={product.sourceStatus} />}
                     {jobs.data && (
                       <span className="text-caption text-muted-foreground">
                         {productJobsText(productJobCounts(jobs.data, product.id))}
@@ -232,8 +231,8 @@ function Products() {
             icon={Package}
             title={t('screen.shared.overview.productsEmpty')}
             action={
-              <Link to="/san-pham/moi" className={buttonVariants({ variant: 'secondary' })}>
-                {t('screen.shared.overview.registerProduct')}
+              <Link to={NEW_JOB_PATH} className={buttonVariants({ variant: 'secondary' })}>
+                {t('screen.shared.overview.postJob')}
               </Link>
             }
           />

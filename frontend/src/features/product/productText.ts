@@ -4,24 +4,8 @@ import { formatDayMonthTime } from '@/lib/dates'
 import { problemMessage } from '@/lib/problemMessage'
 import type { SourceStatus, Tool } from './productApi'
 
-/** The AI tools of CUS-3 step 1, in the frames' order (FR-7). */
+/** The AI tools of CUS-6's Product step, in the frames' order (FR-7). */
 export const TOOLS: Tool[] = ['LOVABLE', 'BOLT', 'V0', 'REPLIT', 'BASE44', 'CURSOR', 'CLAUDE_CODE', 'CODEX', 'OTHER']
-
-/**
- * Each tool's documentation for getting its code into a GitHub repository, public or private. The help text
- * itself is in `vi.json` (`screen.product.toolHelp`); both are drafts until OQ7 settles them.
- */
-export const TOOL_DOCS: Record<Tool, string> = {
-  LOVABLE: 'https://docs.lovable.dev',
-  BOLT: 'https://support.bolt.new',
-  V0: 'https://vercel.com/docs/v0',
-  REPLIT: 'https://docs.replit.com',
-  BASE44: 'https://docs.base44.com',
-  CURSOR: 'https://docs.cursor.com',
-  CLAUDE_CODE: 'https://docs.anthropic.com/en/docs/claude-code/overview',
-  CODEX: 'https://developers.openai.com/codex',
-  OTHER: 'https://docs.github.com/en/repositories/creating-and-managing-repositories/quickstart-for-repositories',
-}
 
 /** N-2's credential items (PRD addendum §B6), each with the page where its keys are changed or revoked. */
 export const SECRET_PROVIDERS = [

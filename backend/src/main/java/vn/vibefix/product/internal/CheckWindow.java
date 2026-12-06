@@ -16,7 +16,7 @@ import vn.vibefix.shared.RateLimitedException;
 
 /**
  * The "Kiểm tra" limit (AD-34 seed limits, Story 23.5c): every check that reads GitHub through the Source App on a
- * Customer's request (CUS-3's repository and workflow checks and each registration attempt, which reads them all again,
+ * Customer's request (the link step's repository and workflow checks and each link attempt, which reads them all again,
  * and CUS-4's "Kiểm tra lại") spends the Source App's shared
  * GitHub quota, so each subject gets {@value #PER_SUBJECT} an hour (a Product, or for a draft the Customer and the
  * repository's full name in lower case) and each Customer {@value #PER_CUSTOMER} an hour across all of them

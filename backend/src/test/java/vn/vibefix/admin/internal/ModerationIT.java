@@ -105,7 +105,7 @@ class ModerationIT extends IntegrationTest {
 	void aHiddenRecruitingJobLeavesTimViec() throws Exception {
 		Administrator ha = AdministratorTestSupport.create(this.context, "ha.phuong@vibefix.test", "Hà Phương");
 		world();
-		UUID job = recruitingJob();
+		UUID job = recruitingJob(this.product);
 		UUID vy = TestPeople.mentor(this.jdbc, "Lê Thảo Vy", List.of(TestPeople.REACT), "React");
 		this.mvc.perform(get("/api/v1/mentor/job-posts").with(as(vy, Role.MENTOR)))
 			.andExpect(jsonPath("$.items[0].id").value(job.toString()));
@@ -126,13 +126,17 @@ class ModerationIT extends IntegrationTest {
 		Administrator ha = AdministratorTestSupport.create(this.context, "ha.phuong@vibefix.test", "Hà Phương");
 		world();
 		UUID post = openPost();
-		UUID recruiting = recruitingJob();
+		// A Product has exactly one Job: the recruiting Job (Story 21.1) is on a Product of its own.
+		UUID recruitingProduct = product();
+		UUID recruiting = recruitingJob(recruitingProduct);
 		hide(ha, "PRODUCT", this.product, "Sản phẩm vi phạm bản quyền").andExpect(status().isOk());
 		assertThat(this.products.hidden(List.of(this.product))).containsExactly(this.product);
 		await().atMost(Duration.ofSeconds(10))
 			.until(() -> "Sản phẩm của tin tuyển này đã bị ẩn".equals(text("SELECT coalesce(hidden_reason, '') FROM job.job WHERE id = '"
 					+ post + "'")));
-		// Story 21.1: a recruiting Job of the Product is hidden with it.
+		// Story 21.1: the recruiting Job is hidden with its own Product.
+		hide(ha, "PRODUCT", recruitingProduct, "Sản phẩm vi phạm bản quyền").andExpect(status().isOk());
+		assertThat(this.products.hidden(List.of(recruitingProduct))).containsExactly(recruitingProduct);
 		await().atMost(Duration.ofSeconds(10))
 			.until(() -> "Sản phẩm của tin tuyển này đã bị ẩn".equals(text("SELECT coalesce(hidden_reason, '') FROM job.job WHERE id = '"
 					+ recruiting + "'")));
@@ -162,15 +166,22 @@ class ModerationIT extends IntegrationTest {
 				""").param("id", this.lan).update();
 		this.hung = TestPeople.mentor(this.jdbc, "Đỗ Mạnh Hùng",
 				List.of(TestPeople.REACT), "React");
-		this.product = UUID.randomUUID();
+		this.product = product();
+	}
+
+	/** A Product of Lan's; a Product has exactly one Job, so each Job a test inserts needs its own. */
+	private UUID product() {
+		UUID id = UUID.randomUUID();
 		this.jdbc.sql("""
 				INSERT INTO product.product (id, customer_account_id, name, description, ai_tools, repository_github_id,
 				    repository_full_name, repository_owner_type, repository_default_branch, public_notice_version,
 				    copy_permission_version, detection_notice_version, acknowledged_at, created_at)
-				VALUES (:id, :owner, 'Sổ đặt bàn', 'Đặt bàn.', ARRAY['LOVABLE'], :github, 'lan/so-dat-ban', 'User', 'main',
+				VALUES (:id, :owner, 'Sổ đặt bàn', 'Đặt bàn.', ARRAY['LOVABLE'], :github, :fullName, 'User', 'main',
 				    '1.0', '1.0', '1.0', now(), now())
-				""").param("id", this.product).param("owner", this.lan)
-			.param("github", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)).update();
+				""").param("id", id).param("owner", this.lan)
+			.param("github", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE))
+			.param("fullName", "lan/so-dat-ban-" + id).update();
+		return id;
 	}
 
 	private UUID openPost() {
@@ -192,7 +203,7 @@ class ModerationIT extends IntegrationTest {
 	}
 
 	/** A Job in Agreement whose Mentor, Hùng, recruits one more member (Story 21.1). */
-	private UUID recruitingJob() {
+	private UUID recruitingJob(UUID product) {
 		UUID job = UUID.randomUUID();
 		Timestamp now = Timestamp.from(this.clock.instant());
 		this.jdbc.sql("""
@@ -204,7 +215,7 @@ class ModerationIT extends IntegrationTest {
 				    :now)
 				""")
 			.param("id", job)
-			.param("product", this.product)
+			.param("product", product)
 			.param("owner", this.lan)
 			.param("mentor", this.hung)
 			.param("application", UUID.randomUUID())

@@ -469,7 +469,8 @@ final class CrewJobWorld {
 		decidedResolution(world, job, product, owner);
 		world.put("crewCriterionId", criterion);
 		world.put("item", "NON_CODE_DATA");
-		privateFeedback(product, owner, escalating);
+		// AD-49: the earlier Job has a Product of its own.
+		privateFeedback(JobContent.product(this.jdbc, owner, "Sản phẩm của việc trước"), owner, escalating);
 		secondJob();
 		world.put("username", TestPeople.login(this.jdbc, this.mentor));
 		world.put("memberUsername", TestPeople.login(this.jdbc, escalating));
@@ -892,7 +893,8 @@ final class CrewJobWorld {
 	}
 
 	/**
-	 * The Mentor's earlier Job of the Customer's Product (review iteration 4, G9), Closed {@code ended}: J3 selected the
+	 * The Mentor's earlier Job for the Customer, on a Product of its own (AD-49; review iteration 4, G9), Closed
+	 * {@code ended}: J3 selected the
 	 * Mentor's bid, its Agreement's one Milestone was Funded, accepted and released to the Mentor and its two members,
 	 * the former member and the member who hides their student name, and J9 ended their rows. Returns its ID.
 	 */

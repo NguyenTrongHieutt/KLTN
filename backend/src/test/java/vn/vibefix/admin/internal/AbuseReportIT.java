@@ -69,6 +69,9 @@ class AbuseReportIT extends IntegrationTest {
 
 	private UUID post;
 
+	/** The Product of {@link #post}. */
+	private UUID postProduct;
+
 	private UUID crewMessage;
 
 	private UUID otherMessage;
@@ -84,13 +87,24 @@ class AbuseReportIT extends IntegrationTest {
 				VALUES (:id, 'quan.le@vibefix.test', 'Lê Quân', '$argon2id$x', 1, '\\x00'::bytea, '\\x00'::bytea, now())
 				""").param("id", this.quan).update();
 		Timestamp at = Timestamp.from(this.clock.instant().minus(Duration.ofDays(1)));
+		// A Product has exactly one Job: the Open Job Post has a Product of its own, beside the running Job's.
+		this.postProduct = UUID.randomUUID();
+		this.jdbc.sql("""
+				INSERT INTO product.product (id, customer_account_id, name, description, ai_tools, repository_github_id,
+				    repository_full_name, repository_owner_type, repository_default_branch, public_notice_version,
+				    copy_permission_version, detection_notice_version, acknowledged_at, created_at)
+				VALUES (:id, :owner, 'Sổ đặt bàn Quán Mây', 'Đặt bàn.', ARRAY['LOVABLE'], :github, :name, 'User', 'main',
+				    '1.0', '1.0', '1.0', now(), now())
+				""").param("id", this.postProduct).param("owner", this.world.lan())
+			.param("github", java.util.concurrent.ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE))
+			.param("name", "lan/so-dat-ban-" + this.postProduct).update();
 		this.post = UUID.randomUUID();
 		this.jdbc.sql("""
 				INSERT INTO job.job (id, product_id, customer_account_id, state, title, problem, expected, app_users,
 				    job_types, budget, deadline, rules, selection_days, opened_at, lapses_at, version, created_at, updated_at)
 				VALUES (:id, :product, :owner, 'OPEN', 'Thêm thanh toán QR', 'Chưa có', 'Có QR', 'Khách', ARRAY['BUG_FIX'],
 				    'UNDER_2M', DATE '2026-12-01', '{}'::jsonb, 14, :at, :lapses, 1, :at, :at)
-				""").param("id", this.post).param("product", this.world.product()).param("owner", this.world.lan())
+				""").param("id", this.post).param("product", this.postProduct).param("owner", this.world.lan())
 			.param("at", at).param("lapses", Timestamp.from(this.clock.instant().plus(Duration.ofDays(10)))).update();
 		UUID chat = UUID.randomUUID();
 		this.jdbc.sql("INSERT INTO chat.chat (id, job_id, product_id, kind, opened_at) VALUES (:id, :job, :product, 'CREW', :at)")
@@ -111,8 +125,8 @@ class AbuseReportIT extends IntegrationTest {
 		file(this.ha.accountId(), Role.ADMINISTRATOR, "JOB_POST", this.post).andExpect(status().isNotFound());
 		// Nobody reports their own content: the Job Post's Customer reads it on "Tìm việc" but cannot report it.
 		file(this.world.lan(), Role.CUSTOMER, "JOB_POST", this.post).andExpect(status().isNotFound());
-		file(this.world.lan(), Role.CUSTOMER, "PRODUCT", this.world.product()).andExpect(status().isNotFound());
-		file(this.world.hung(), Role.MENTOR, "PRODUCT", this.world.product()).andExpect(status().isCreated());
+		file(this.world.lan(), Role.CUSTOMER, "PRODUCT", this.postProduct).andExpect(status().isNotFound());
+		file(this.world.hung(), Role.MENTOR, "PRODUCT", this.postProduct).andExpect(status().isCreated());
 
 		this.mvc.perform(get("/api/v1/admin/abuse-reports").with(admin(this.ha.accountId())))
 			.andExpect(status().isOk())

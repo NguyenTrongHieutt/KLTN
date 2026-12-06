@@ -3,19 +3,13 @@ package vn.vibefix.product.internal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,9 +26,8 @@ import vn.vibefix.github.SourceApp;
 import vn.vibefix.github.SourceApp.PublishedWorkflow;
 import vn.vibefix.identity.ActiveAccount;
 import vn.vibefix.identity.GitHubGate;
+import vn.vibefix.product.AiTool;
 import vn.vibefix.product.internal.Products.Product;
-import vn.vibefix.product.internal.Products.Registration;
-import vn.vibefix.product.internal.Products.Tool;
 import vn.vibefix.product.internal.SourceAppBindings.ProductBinding;
 import vn.vibefix.shared.Access;
 import vn.vibefix.shared.ApiException;
@@ -44,22 +37,20 @@ import vn.vibefix.shared.ErrorCode;
 import vn.vibefix.shared.Gate;
 
 /**
- * CUS-2 to CUS-4 (FR-7, AD-13, AD-45): a user's own Products, the registration wizard's Source App install link,
- * its live repository check, the published workflow file and its check, the submission, and one Product's detail,
- * which only its Customer and Administrators read (AD-20); vibefix scans no code (Story 23.1), so none of them shows
- * a scan. No account role gates them (Story 20.3): the install link, the checks and the registration need GitHub
- * linked ({@code FORBIDDEN GITHUB_NOT_LINKED}, FR-80), the published workflow any signed-in caller, every other
- * endpoint an unlocked user, and every query is scoped to the caller's own Products, so any other caller finds
- * nothing. Each Product carries its recorded Source App and workflow status, which CUS-4's "Kiểm tra lại" reads again
- * (Story 23.5c); every "Kiểm tra" that reads GitHub, a registration attempt included, counts against the
- * {@link CheckWindow} limit.
+ * CUS-2 and CUS-4 (FR-7, AD-13, AD-45, AD-49): a user's own Products; the link step's Source App install link, live
+ * repository check, published workflow file and workflow check (the link itself is {@code job}'s
+ * {@code PUT /api/v1/jobs/{jobId}/repository}); and one Product's detail, which only its Customer and Administrators
+ * read (AD-20). vibefix scans no code (Story 23.1), so none of them shows a scan. No account role gates them (Story
+ * 20.3): the install link and the checks need GitHub linked ({@code FORBIDDEN GITHUB_NOT_LINKED}, FR-80), the
+ * published workflow any signed-in caller, every other endpoint an unlocked user, and every query is scoped to the
+ * caller's own Products, so any other caller finds nothing. Each linked Product carries its recorded Source App and
+ * workflow status, which CUS-4's "Kiểm tra lại" reads again (Story 23.5c); every "Kiểm tra" that reads GitHub, a
+ * link attempt included, counts against the {@link CheckWindow} limit.
  */
 @RestController
 @RequestMapping("/api/v1/products")
 @Access(Gate.SIGNED_IN)
 class ProductController {
-
-	private static final Logger log = LoggerFactory.getLogger(ProductController.class);
 
 	record RepositoryCheckRequest(@NotBlank @Size(max = 300) String url) {
 	}
@@ -90,17 +81,6 @@ class ProductController {
 	record WorkflowCheckView(String fullName, String defaultBranch) {
 	}
 
-	record ProductRegistrationRequest(@NotBlank @Size(max = 300) String repositoryUrl,
-			@NotNull @NotEmpty Set<@NotNull Tool> tools, @NotBlank @Size(max = 80) String name,
-			@NotBlank @Size(max = 1000) String description,
-			@Nullable @Size(max = 300) @Pattern(regexp = "^https://\\S+$") String demoUrl,
-			@Nullable String publicNoticeVersion, @Nullable String copyPermissionVersion,
-			@Nullable String detectionNoticeVersion) {
-	}
-
-	record ProductCreatedView(UUID id) {
-	}
-
 	/**
 	 * The Product's Source App installation, for the deletion guidance on CUS-4 (R23).
 	 * @param accountType {@code User} or {@code Organization}
@@ -111,10 +91,11 @@ class ProductController {
 	}
 
 	/**
-	 * One Product as CUS-2 and CUS-4 show it.
+	 * One Product as CUS-2 and CUS-4 show it. A Product with no linked repository (AD-49) has no repository name,
+	 * address, owner type, default branch or Source status.
 	 * @param sourceApp its Source App installation on CUS-4, once bound; none on CUS-2
 	 * @param sourceStatus its last known Source App and workflow status, read without a GitHub call: the Workflow
-	 * status badge (Story 23.5c)
+	 * status badge (Story 23.5c); none while no repository is linked
 	 * @param sourceCheckedAt when a check last read it; none for a Product no check has read since the status began
 	 * @param defaultBranch the default branch as last read, where "Thêm file workflow ↗" adds the file
 	 * @param workflowEndsOn on CUS-4, the last day of the version its file matched while that day is
@@ -122,16 +103,17 @@ class ProductController {
 	 * @param installUrl on CUS-4 while the Source App is missing, GitHub's install page for the App with no state; none
 	 * when GitHub cannot name it now, and on CUS-2
 	 */
-	record ProductView(UUID id, String name, String description, @Nullable String demoUrl, List<Tool> tools,
-			String repositoryFullName, String repositoryUrl, String repositoryOwnerType, @Nullable String forkParent,
-			Instant createdAt, int jobs, @Nullable SourceAppView sourceApp, SourceStatuses.Status sourceStatus,
-			@Nullable Instant sourceCheckedAt, String defaultBranch, @Nullable LocalDate workflowEndsOn,
-			@Nullable String installUrl) {
+	record ProductView(UUID id, String name, String description, @Nullable String demoUrl, List<AiTool> tools,
+			@Nullable String repositoryFullName, @Nullable String repositoryUrl, @Nullable String repositoryOwnerType,
+			@Nullable String forkParent, Instant createdAt, int jobs, @Nullable SourceAppView sourceApp,
+			SourceStatuses.@Nullable Status sourceStatus, @Nullable Instant sourceCheckedAt, @Nullable String defaultBranch,
+			@Nullable LocalDate workflowEndsOn, @Nullable String installUrl) {
 
 		static ProductView of(Product product, @Nullable SourceAppView sourceApp, @Nullable LocalDate workflowEndsOn,
 				@Nullable String installUrl) {
 			return new ProductView(product.id(), product.name(), product.description(), product.demoUrl(), product.tools(),
-					product.repositoryFullName(), "https://github.com/" + product.repositoryFullName(),
+					product.repositoryFullName(),
+					product.linked() ? "https://github.com/" + product.repositoryFullName() : null,
 					product.repositoryOwnerType(), product.forkParent(), product.createdAt(), 0, sourceApp,
 					product.sourceStatus(), product.sourceCheckedAt(), product.defaultBranch(), workflowEndsOn, installUrl);
 		}
@@ -247,30 +229,6 @@ class ProductController {
 		draftCheck(customer, body.url());
 		RepositoryMetadata repository = this.checks.checkWorkflow(customer, body.url());
 		return new WorkflowCheckView(repository.fullName(), repository.defaultBranch());
-	}
-
-	/**
-	 * CUS-3 step 5: "Đăng ký sản phẩm"; GitHub must be linked (FR-80). Each attempt reads GitHub through the Source App
-	 * again, so it counts against the "Kiểm tra" limit under the draft, before the checks (Story 23.5c). Once the
-	 * registration has committed, a version already ending within 14 days gets its to-do and notice at once (R12).
-	 * @throws ApiException {@code RATE_LIMITED CHECK_LIMIT} past the "Kiểm tra" limit, besides the registration's own
-	 */
-	@PostMapping
-	@ResponseStatus(HttpStatus.CREATED)
-	ProductCreatedView register(@Valid @RequestBody ProductRegistrationRequest body) {
-		UUID customer = linkedUser();
-		draftCheck(customer, body.repositoryUrl());
-		UUID id = this.products.register(customer,
-				new Registration(body.repositoryUrl(), body.tools(), body.name(), body.description(), body.demoUrl(),
-						body.publicNoticeVersion(), body.copyPermissionVersion(), body.detectionNoticeVersion()));
-		try {
-			this.statuses.followEndDate(id);
-		}
-		catch (RuntimeException failed) {
-			// The Product is registered; the daily job follows its end date anyway.
-			log.warn("The workflow end date of Product {} was not followed at registration", id, failed);
-		}
-		return new ProductCreatedView(id);
 	}
 
 	/**
@@ -391,7 +349,7 @@ class ProductController {
 		return customer;
 	}
 
-	/** The calling user with GitHub linked (FR-80, X1), for the commands that register a Product. */
+	/** The calling user with GitHub linked (FR-80, X1), for the checks of the link step (AD-49). */
 	private UUID linkedUser() {
 		Caller caller = this.callers.get();
 		if (!caller.isUser()) {

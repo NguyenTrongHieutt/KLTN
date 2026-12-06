@@ -64,7 +64,7 @@ class ProductPersonalData implements PersonalDataParticipant, GitHubLinkParticip
 
 	@Override
 	public Set<String> tables() {
-		return Set.of("product.product", "product.job_pin", "product.source_app_binding");
+		return Set.of("product.product", "product.job_pin", "product.source_app_binding", "product.daily_creation");
 	}
 
 	@Override
@@ -102,7 +102,10 @@ class ProductPersonalData implements PersonalDataParticipant, GitHubLinkParticip
 			product.put("aiTools", rs.getString("tools"));
 			product.put("sourceRepository", rs.getString("repository_full_name"));
 			product.put("acknowledgmentsVersion", rs.getString("copy_permission_version"));
-			product.put("acknowledgedAt", rs.getTimestamp("acknowledged_at").toInstant().toString());
+			// A Product with no linked repository (AD-49) has no repository and no acknowledgment.
+			if (rs.getTimestamp("acknowledged_at") != null) {
+				product.put("acknowledgedAt", rs.getTimestamp("acknowledged_at").toInstant().toString());
+			}
 			product.put("registeredAt", rs.getTimestamp("created_at").toInstant().toString());
 			if (rs.getTimestamp("deleted_at") != null) {
 				product.put("deletedAt", rs.getTimestamp("deleted_at").toInstant().toString());
@@ -130,6 +133,8 @@ class ProductPersonalData implements PersonalDataParticipant, GitHubLinkParticip
 		}
 		// The Source App bindings of drafts never registered (Story 23.5).
 		this.jdbc.sql("DELETE FROM product.source_app_binding WHERE customer_account_id = :id").param("id", accountId).update();
+		// The day's count of new Products (Story 26.1).
+		this.jdbc.sql("DELETE FROM product.daily_creation WHERE customer_account_id = :id").param("id", accountId).update();
 	}
 
 	/**
@@ -150,11 +155,15 @@ class ProductPersonalData implements PersonalDataParticipant, GitHubLinkParticip
 		return List.of();
 	}
 
-	/** Each live Product of the account: its Source Repository is known by the linked GitHub account. */
+	/**
+	 * Each live Product of the account with a linked repository: the Source Repository is known by the linked GitHub
+	 * account. A Product with no repository, as every Draft's is (AD-49), keeps nothing on GitHub.
+	 */
 	@Override
 	public List<GitHubLinkBlocker> githubLinkBlockers(UUID accountId) {
 		return this.jdbc.sql("""
-				SELECT id, name FROM product.product WHERE customer_account_id = :id AND deleted_at IS NULL
+				SELECT id, name FROM product.product
+				WHERE customer_account_id = :id AND deleted_at IS NULL AND repository_github_id IS NOT NULL
 				ORDER BY created_at, id
 				""")
 			.param("id", accountId)

@@ -141,8 +141,8 @@ class AgreementDraftIT extends IntegrationTest {
 		UUID otherJob = UUID.randomUUID();
 		this.jdbc.sql("""
 				INSERT INTO job.job (id, product_id, customer_account_id, state, title, version, created_at, updated_at)
-				SELECT :id, product_id, customer_account_id, 'DRAFT', 'Khác', 0, now(), now() FROM job.job WHERE id = :job
-				""").param("id", otherJob).param("job", job).update();
+				SELECT :id, :product, customer_account_id, 'DRAFT', 'Khác', 0, now(), now() FROM job.job WHERE id = :job
+				""").param("id", otherJob).param("product", product(this.lan)).param("job", job).update();
 		this.jdbc.sql("""
 				INSERT INTO job.milestone (id, job_id, position, revision_rounds, created_at) VALUES (:id, :job, 0, 2, now())
 				""").param("id", foreign).param("job", otherJob).update();
