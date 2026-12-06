@@ -275,7 +275,7 @@ class ChangeRequests {
 		items.sort((a, b) -> Integer.compare(a.number(), b.number()));
 		Content current = this.reviews.confirmed(jobId).orElseThrow().content();
 		// R88 (Story 26.3): a Job that started with no repositories gets none later; else code needs the Product's link.
-		JobReason codeRefusal = job.hasRepositories() != null && !job.repositories() ? JobReason.JOB_HAS_NO_REPOSITORIES
+		JobReason codeRefusal = !job.repositories() ? JobReason.JOB_HAS_NO_REPOSITORIES
 				: this.agreements.codeAllowed(job) ? null : JobReason.CODE_NEEDS_REPOSITORY;
 		boolean codeAllowed = codeRefusal == null;
 		changes = withObjects(changes, current.assessment(), job.wantedObjects(), codeAllowed);

@@ -94,11 +94,12 @@ class Jobs {
 		}
 
 		/**
-		 * AD-50 fact 2: the Job has repositories, decided at J6 ({@code has_repositories}); false before J6. An
-		 * Assessment with a linked repository has its read-only copy.
+		 * AD-50 fact 2: the Job has repositories, decided at J6 ({@code has_repositories}). An Assessment with a linked
+		 * repository has its read-only copy. Before J6 it is not decided, and the rules keep the repository path they had
+		 * before Story 26.3; only a Job J6 found without repositories leaves it.
 		 */
 		boolean repositories() {
-			return Boolean.TRUE.equals(this.hasRepositories);
+			return !Boolean.FALSE.equals(this.hasRepositories);
 		}
 
 		/**

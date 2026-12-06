@@ -87,6 +87,10 @@ class JobWithoutRepositoriesIT extends IntegrationTest {
 				    "criteria":[{"id":"%s","statement":"Có bản cuối","checkSteps":"1. Mở liên kết."}]}]}
 				""".formatted(this.first, UUID.randomUUID(), this.second, UUID.randomUUID());
 		this.jdbc.sql("""
+				INSERT INTO job.agreement_version (job_id, version_no, status, content, author_account_id, created_at)
+				VALUES (:job, 1, 'SHARED', CAST(:content AS JSONB), :mentor, :now)
+				""").param("job", this.job).param("content", content).param("mentor", this.hung).param("now", now).update();
+		this.jdbc.sql("""
 				INSERT INTO job.confirmed_agreement (job_id, version_no, draft_version_no, content, crew_usernames,
 				    freeze_committed, customer_account_id, approved_at, mentor_account_id, confirmed_at)
 				VALUES (:job, 1, 1, CAST(:content AS JSONB), '{}', false, :owner, :now, :mentor, :now)
