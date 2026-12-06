@@ -108,8 +108,8 @@ class SignIns {
 	}
 
 	/**
-	 * PUB-3's "Đồng ý và bắt đầu": records the acknowledgment of N-10 with its version (NFR-9), opens
-	 * {@code identity.link_github} while GitHub is not linked, and audits the sign-in it completes.
+	 * PUB-3's "Đồng ý và bắt đầu": records the acknowledgment of N-10 with its version (NFR-9) and audits the sign-in
+	 * it completes; no GitHub to-do opens (R78, Story 26.1).
 	 * @throws ApiException {@code NOT_FOUND} when the account is locked, erased, or gone meanwhile
 	 */
 	@Transactional

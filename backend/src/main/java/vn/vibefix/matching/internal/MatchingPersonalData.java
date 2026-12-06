@@ -273,8 +273,9 @@ class MatchingPersonalData implements PersonalDataParticipant, GitHubLinkPartici
 
 	/**
 	 * Each Application of the Mentor still waiting for the Customer's choice, submitted or on hold ({@code OPEN_BID}),
-	 * and each Crew Application of the person still open, waiting for the Mentor or picked and waiting for the
-	 * signature ({@code OPEN_CREW_APPLICATION}, Story 26.1): both need the GitHub account they were made with.
+	 * and each Crew Application of the person still waiting for the Mentor ({@code OPEN_CREW_APPLICATION}, Story
+	 * 26.1): both need the GitHub account they were made with. A picked one is not listed: the pick wrote its Crew row,
+	 * which {@code job} lists as the Job's role.
 	 */
 	@Override
 	public List<GitHubLinkBlocker> githubLinkBlockers(UUID accountId) {
@@ -289,7 +290,7 @@ class MatchingPersonalData implements PersonalDataParticipant, GitHubLinkPartici
 			.forEach(job -> blockers.add(new GitHubLinkBlocker("matching", "OPEN_BID", job, title(job))));
 		this.jdbc.sql("""
 				SELECT job_id FROM matching.crew_application
-				WHERE applicant_account_id = :id AND status IN ('PENDING', 'PICKED')
+				WHERE applicant_account_id = :id AND status = 'PENDING'
 				ORDER BY submitted_at, id
 				""")
 			.param("id", accountId)

@@ -504,6 +504,29 @@ class GitHubLinkIT extends IntegrationTest {
 			.getStatus()).as("a locked account is signed out").isEqualTo(401);
 	}
 
+	/**
+	 * R78, Story 26.1: the Customer of a running Job keeps no link by that role, with or without a Product of no
+	 * repository; a linked repository keeps it as the Product's; a Self-mentored Customer keeps it as the Job's Mentor;
+	 * a picked Crew Application is listed once, as the Job's role its Crew row gives.
+	 */
+	@Test
+	void theCustomerOfARunningJobKeepsNoLinkByThatRoleAndASelfMentoredCustomerDoes() throws Exception {
+		UUID lan = signIn(this.browser, "google-lan", "lan.nguyen@gmail.test", "Nguyễn Thị Lan");
+		link(this.browser);
+		UUID running = job("ACTIVE", UUID.randomUUID(), lan);
+		assertThat(blockerReasons()).as("the Customer of an Active Job").isEmpty();
+
+		UUID product = liveProduct(lan, "Sổ đặt bàn Quán Mây");
+		this.jdbc.sql("UPDATE job.job SET product_id = :product WHERE id = :id").param("product", product)
+			.param("id", running).update();
+		assertThat(blockerReasons()).as("its Product has a linked repository").containsExactly("LIVE_PRODUCT");
+		this.jdbc.sql("UPDATE product.product SET deleted_at = :now WHERE id = :id")
+			.param("now", Timestamp.from(this.clock.instant())).param("id", product).update();
+
+		job("AGREEMENT", lan, lan);
+		assertThat(blockerReasons()).as("a Self-mentored Customer is the Job's Mentor").containsExactly("JOB_ROLE");
+	}
+
 	@Test
 	void aMentorOnARunningJobAndAnUnreleasedCrewRowKeepTheLinkAndAReleasedRowOrAClosedJobDoNot() throws Exception {
 		UUID lan = signIn(this.browser, "google-lan", "lan.nguyen@gmail.test", "Nguyễn Thị Lan");
@@ -625,6 +648,10 @@ class GitHubLinkIT extends IntegrationTest {
 
 	/** A Job of the Customer's, with a Mentor; {@code mentor} may be the account under test. */
 	private UUID job(String state, UUID mentor) {
+		return job(state, mentor, UUID.randomUUID());
+	}
+
+	private UUID job(String state, UUID mentor, UUID customer) {
 		UUID id = UUID.randomUUID();
 		Timestamp now = Timestamp.from(this.clock.instant());
 		this.jdbc.sql("""
@@ -632,7 +659,7 @@ class GitHubLinkIT extends IntegrationTest {
 				    mentor_account_id, selected_application_id, selected_at, created_at, updated_at)
 				VALUES (:id, :product, :customer, :state, 'Sửa lỗi đặt bàn', ARRAY['BUG_FIX'], '{}'::jsonb, 14, :mentor,
 				    :application, :now, :now, :now)
-				""").param("id", id).param("product", UUID.randomUUID()).param("customer", UUID.randomUUID())
+				""").param("id", id).param("product", UUID.randomUUID()).param("customer", customer)
 			.param("state", state).param("mentor", mentor).param("application", UUID.randomUUID()).param("now", now).update();
 		return id;
 	}

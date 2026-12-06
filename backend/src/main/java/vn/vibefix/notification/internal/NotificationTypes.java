@@ -22,7 +22,7 @@ class NotificationTypes implements NotificationCatalog {
 
 	/**
 	 * Link GitHub (UX-DR89, UX-DR112). Retired by Story 26.1 (R78): nothing opens it any more, and V202612061000 closed
-	 * the open ones; the type stays so that the closed rows keep their title, and a link still closes one.
+	 * the open ones; the type stays for the closed rows until the purge removes them, and a link still closes one.
 	 */
 	static final TodoType IDENTITY_LINK_GITHUB = new TodoType("identity.link_github", Set.of(Audience.SUBJECT), 1,
 			Set.of());

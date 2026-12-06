@@ -84,7 +84,8 @@ class GitHubLinkController {
 
 	/**
 	 * Something that keeps the link as it is (R14).
-	 * @param reason {@code LIVE_PRODUCT}, {@code JOB_ROLE}, or {@code OPEN_BID}
+	 * @param reason {@code LIVE_PRODUCT}, {@code JOB_ROLE}, {@code MILESTONE_PENDING}, {@code SPLIT_PENDING},
+	 * {@code OPEN_BID} or {@code OPEN_CREW_APPLICATION}
 	 * @param name the Product's name or the Job's title
 	 */
 	record GitHubLinkBlockerView(String module, String reason, UUID subjectId, String name) {
