@@ -1291,6 +1291,8 @@ class JobSetupIT extends IntegrationTest {
 		readSwitch(this.customer, Role.CUSTOMER, false).andExpect(status().isOk());
 		assertThat(audits("repo.read_switch_off")).as("the same value changes nothing").isOne();
 
+		// Rows made at one instant tie on created_at, and UUIDv7 IDs of one millisecond sort randomly.
+		this.clock.advance(Duration.ofSeconds(1));
 		readSwitch(this.customer, Role.CUSTOMER, true).andExpect(status().isOk())
 			.andExpect(jsonPath("$.intermediaryRead.on").value(true));
 		this.worker.runDue(Lane.GITHUB_SHORT);
@@ -1350,6 +1352,7 @@ class JobSetupIT extends IntegrationTest {
 		active();
 		assertThat(customerGrant().status()).isEqualTo("INVITED");
 		readSwitch(this.customer, Role.CUSTOMER, false).andExpect(status().isOk());
+		this.clock.advance(Duration.ofSeconds(1));
 		readSwitch(this.customer, Role.CUSTOMER, true).andExpect(status().isOk());
 		assertThat(customerGrants()).extracting(JobGrants.Grant::status).containsExactly("REVOKING");
 
@@ -1371,6 +1374,7 @@ class JobSetupIT extends IntegrationTest {
 
 		readSwitch(this.customer, Role.CUSTOMER, false).andExpect(status().isOk());
 		this.worker.runDue(Lane.GITHUB_SHORT);
+		this.clock.advance(Duration.ofSeconds(1));
 		readSwitch(this.customer, Role.CUSTOMER, true).andExpect(status().isOk());
 		this.worker.runDue(Lane.GITHUB_SHORT);
 
