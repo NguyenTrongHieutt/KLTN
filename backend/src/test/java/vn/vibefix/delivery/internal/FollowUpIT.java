@@ -258,7 +258,7 @@ class FollowUpIT extends IntegrationTest {
 	 * AD-49: a follow-up Draft is a new Job with a Product of its own, which copies the name, the description and the AI
 	 * tools of the Product it follows and has no repository.
 	 */
-	private void assertOnItsOwnProductWithNoRepository(UUID sourceJob, UUID draftJob) {
+	private void assertOnItsOwnProductWithNoRepository(UUID sourceJob, UUID draftJob) throws Exception {
 		UUID source = TestProducts.of(this.jdbc, sourceJob);
 		UUID own = TestProducts.of(this.jdbc, draftJob);
 		assertThat(own).as("the Draft is not put on the Product it follows").isNotEqualTo(source);
@@ -272,6 +272,13 @@ class FollowUpIT extends IntegrationTest {
 			.query(String.class).single()).as("the source Product keeps its repository").isEqualTo("lan/so-dat-ban");
 		assertThat(this.jdbc.sql("SELECT continues_from_job_id FROM job.job WHERE id = :id").param("id", draftJob)
 			.query(UUID.class).single()).as("the Draft records the Assessment it continues from (R75)").isEqualTo(sourceJob);
+		this.mvc.perform(get("/api/v1/jobs/{id}", sourceJob).with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.continuedBy[?(@.jobId == '" + draftJob + "')].productId").value(own.toString()));
+		this.mvc.perform(get("/api/v1/jobs/{id}", draftJob).with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.continuesFrom.jobId").value(sourceJob.toString()))
+			.andExpect(jsonPath("$.continuesFrom.repositoryUrl").value("https://github.com/lan/so-dat-ban"));
 	}
 
 	private void people() {

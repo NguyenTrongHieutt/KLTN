@@ -43,4 +43,9 @@ class JobDraftsFromFollowUps implements JobDrafts {
 						Set.of()));
 	}
 
+	@Override
+	public void hold(UUID jobId) {
+		this.jobs.hold(jobId);
+	}
+
 }

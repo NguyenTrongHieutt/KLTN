@@ -298,12 +298,16 @@ class JobDraftProductIT extends IntegrationTest {
 			.andExpect(jsonPath("$.continuedBy[0].productName").value("Sổ đặt bàn tiếp"))
 			.andExpect(jsonPath("$.continuedBy[0].repositoryUrl").doesNotExist());
 
-		// Saving the Draft again keeps the continuation whatever the form sends.
+		// Saving the Draft again keeps the continuation, even when the form names another Closed Job.
+		UUID another = JobContent.job(this.jdbc, JobContent.product(this.jdbc, this.lan, "Ứng dụng khác"), this.lan, hung,
+				"Việc khác", JobContent.SIGNED, "CLOSED");
 		this.mvc.perform(put("/api/v1/jobs/{id}", job).with(as(this.lan)).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
-			.content(draft("Sổ đặt bàn tiếp", "[\"BUG_FIX\"]", null)))
+			.content(followUp(another)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.continuesFrom.jobId").value(earlier.toString()));
+		assertThat(this.jdbc.sql("SELECT continues_from_job_id FROM job.job WHERE id = :id").param("id", job)
+			.query(UUID.class).single()).isEqualTo(earlier);
 	}
 
 	@Test
@@ -325,6 +329,13 @@ class JobDraftProductIT extends IntegrationTest {
 		}
 		create(followUp(othersClosed)).andExpect(status().isNotFound());
 		create(followUp(UUID.randomUUID())).andExpect(status().isNotFound());
+		UUID closed = JobContent.job(this.jdbc, JobContent.product(this.jdbc, this.lan, "Ứng dụng đã xong"), this.lan, hung,
+				"Việc đã xong", JobContent.SIGNED, "CLOSED");
+		this.mvc.perform(post("/api/v1/jobs").with(IdentityTestSupport.signedIn(this.sessions, hung, Role.MENTOR,
+				this.clock.instant())).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(followUp(closed)))
+			.andExpect(status().isNotFound());
+		assertThat(this.jdbc.sql("SELECT count(*) FROM job.job WHERE continues_from_job_id = :id").param("id", closed)
+			.query(Long.class).single()).as("only the Job's Customer continues it").isZero();
 
 		assertThat(products()).as("a refused follow-up creates nothing").isEqualTo(products);
 		assertThat(this.jdbc.sql("SELECT created FROM product.daily_creation WHERE customer_account_id = :lan")
@@ -350,8 +361,8 @@ class JobDraftProductIT extends IntegrationTest {
 
 		this.mvc.perform(delete("/api/v1/products/{id}", earlierProduct).with(as(this.lan)).with(csrf()))
 			.andExpect(status().isNoContent());
-		assertThat(this.jdbc.sql("SELECT continues_from_job_id FROM job.job WHERE id = :id").param("id", second)
-			.query(UUID.class).optional()).as("NFR-10: the deleted Job is no longer named").isEmpty();
+		assertThat(this.jdbc.sql("SELECT continues_from_job_id IS NULL FROM job.job WHERE id = :id").param("id", second)
+			.query(Boolean.class).single()).as("NFR-10: the deleted Job is no longer named").isTrue();
 		this.mvc.perform(get("/api/v1/jobs/{id}", second).with(as(this.lan)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.continuesFrom").doesNotExist());

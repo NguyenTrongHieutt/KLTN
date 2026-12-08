@@ -23,4 +23,12 @@ public interface JobDrafts {
 	UUID createDraft(UUID customerId, UUID assessedJobId, String title, @Nullable String problem,
 			@Nullable String expected, List<String> jobTypes, List<UUID> skillIds);
 
+	/**
+	 * Holds the Job's row {@code FOR KEY SHARE} until the caller's transaction ends, so that every follow-up command
+	 * takes the Job's row before its follow-ups' rows, as a Customer's erasure and a Product's deletion do: a Draft's
+	 * foreign key names that row (R75), and taking it after the follow-ups could deadlock with them. Joins the caller's
+	 * transaction; a Job that does not exist holds nothing.
+	 */
+	void hold(UUID jobId);
+
 }

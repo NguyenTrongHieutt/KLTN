@@ -212,6 +212,11 @@ class Jobs {
 			.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 	}
 
+	/** {@link vn.vibefix.job.JobDrafts#hold}: the Job's row {@code FOR KEY SHARE}, before any follow-up row. */
+	void hold(UUID jobId) {
+		this.jdbc.sql("SELECT id FROM job.job WHERE id = :id FOR KEY SHARE").param("id", jobId).query(UUID.class).list();
+	}
+
 	/** A Job another Job continues from or is continued by (R75, R99), whose Product is live. */
 	record Continuation(UUID jobId, UUID productId, String title, JobState state) {
 	}
@@ -220,14 +225,20 @@ class Jobs {
 	Optional<Continuation> continuesFrom(UUID jobId) {
 		return this.jdbc.sql("""
 				SELECT e.id, e.product_id, e.title, e.state FROM job.job j JOIN job.job e ON e.id = j.continues_from_job_id
-				WHERE j.id = :id AND e.product_deleted_at IS NULL
+				WHERE j.id = :id AND e.customer_account_id = j.customer_account_id AND e.product_deleted_at IS NULL
 				""").param("id", jobId).query(Jobs::continuation).optional();
 	}
 
-	/** The Jobs that continue this one, oldest first, whose Products are live. */
+	/**
+	 * The Jobs that continue this one, oldest first, whose Products are live. Both queries name only the same
+	 * Customer's Jobs, as every writer of the continuation checks.
+	 */
 	List<Continuation> continuedBy(UUID jobId) {
-		return this.jdbc.sql("SELECT id, product_id, title, state FROM job.job WHERE continues_from_job_id = :id AND " + LIVE
-				+ " ORDER BY created_at, id").param("id", jobId).query(Jobs::continuation).list();
+		return this.jdbc.sql("""
+				SELECT l.id, l.product_id, l.title, l.state FROM job.job j JOIN job.job l ON l.continues_from_job_id = j.id
+				WHERE j.id = :id AND l.customer_account_id = j.customer_account_id AND l.product_deleted_at IS NULL
+				ORDER BY l.created_at, l.id
+				""").param("id", jobId).query(Jobs::continuation).list();
 	}
 
 	private static Continuation continuation(ResultSet rs, int n) throws SQLException {

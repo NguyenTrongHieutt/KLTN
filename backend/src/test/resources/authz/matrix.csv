@@ -3498,6 +3498,8 @@ GET /api/v1/jobs/{jobId},CUSTOMER_MENTOR,job=self,,200
 PUT /api/v1/jobs/{jobId},CUSTOMER_MENTOR,job=self,job-draft.json,409 CONFLICT JOB_NOT_DRAFT
 POST /api/v1/jobs,CUSTOMER_MENTOR,job=self,job-follow-up.json,409 CONFLICT JOB_NOT_CLOSED
 POST /api/v1/jobs,CUSTOMER_MENTOR,job=self;selfJob=closed,job-follow-up-closed.json,201
+POST /api/v1/jobs,CREW_ACTIVE,job=self;selfJob=closed,job-follow-up-closed.json,404 NOT_FOUND
+POST /api/v1/jobs,CREW_FORMER,job=self;selfJob=closed,job-follow-up-closed.json,404 NOT_FOUND
 PUT /api/v1/jobs/{jobId}/repository,CUSTOMER_MENTOR,job=self,job-repository.json,422 GUARD_FAILED REPOSITORY_LINK_FIXED
 DELETE /api/v1/jobs/{jobId}/repository,CUSTOMER_MENTOR,job=self,,422 GUARD_FAILED REPOSITORY_LINK_FIXED
 POST /api/v1/jobs/{jobId}/screenshots,CUSTOMER_MENTOR,job=self,upload.png,409 CONFLICT JOB_NOT_DRAFT
