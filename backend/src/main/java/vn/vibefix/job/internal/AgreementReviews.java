@@ -30,6 +30,7 @@ import vn.vibefix.audit.AuditLog;
 import vn.vibefix.audit.AuditObject;
 import vn.vibefix.job.AgreementConfirmed;
 import vn.vibefix.job.AgreementConfirmed.ConfirmedMilestone;
+import vn.vibefix.job.HandoverObject;
 import vn.vibefix.job.internal.Agreements.Content;
 import vn.vibefix.job.internal.Agreements.Criterion;
 import vn.vibefix.job.internal.Agreements.ExternalAccess;
@@ -282,9 +283,10 @@ class AgreementReviews {
 	 * @param alone what the one step carries in a Self-mentored Job; a normal Job reads none of it
 	 * @throws ApiException {@code STALE} past Agreement, for a moved {@code Job.version} or
 	 * {@code crewVersion}, or once confirmed; {@code GUARD_FAILED AGREEMENT_NOT_APPROVED}, or
-	 * {@code DRAFT_CHANGED} when the live draft differs from the approved version; {@code GUARD_FAILED
-	 * REPOSITORY_NOT_LINKED} for a Job that is no Assessment while its Product has no linked repository (until Stories
-	 * 26.4 and 26.7). In a Self-mentored Job:
+	 * {@code DRAFT_CHANGED} when the live draft differs from the approved version. A Job with no linked repository
+	 * confirms an Agreement that names no code and starts with no repositories (Stories 26.3 and 26.4); an Agreement that
+	 * names code without a link is refused as incomplete ({@code MILESTONE_CODE_UNAVAILABLE}, Story 26.2) until Story
+	 * 26.7. In a Self-mentored Job:
 	 * {@code STALE} for another draft revision too; {@code VALIDATION} without a revision, with
 	 * {@code AGREEMENT_INCOMPLETE} and its {@code problems}, with {@code FREEZE_COMMITMENT_REQUIRED} for a Code Job, or
 	 * for an ID that is not one of the draft's External Access entries
@@ -299,12 +301,8 @@ class AgreementReviews {
 				|| job.agreementVersionNo() != null) {
 			throw new ApiException(ErrorCode.STALE);
 		}
-		// Story 26.3 starts a Job with no repositories (J6, then J7 at once), and an Assessment with no linked repository
-		// delivers its report link with none. Any other Job with no link would start and then have nothing it could hand
-		// over: until Story 26.4 (files and links) and Story 26.7 (code with no link) it stops here, as in Story 26.1.
-		if (!Agreements.assessment(job) && !this.agreements.codeAllowed(job)) {
-			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.REPOSITORY_NOT_LINKED);
-		}
+		// Story 26.4 retired the stop of Stories 26.1 and 26.3 for a Job with no linked repository: its Milestones deliver
+		// files and links, and one that names code is a problem of the draft until Story 26.7.
 		if (job.selfMentored()) {
 			return confirmAlone(job, alone);
 		}
@@ -314,6 +312,14 @@ class AgreementReviews {
 			.orElseThrow(() -> new ApiException(ErrorCode.GUARD_FAILED, JobReason.AGREEMENT_NOT_APPROVED));
 		if (!draftMatchesShared(job, latest)) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.DRAFT_CHANGED);
+		}
+		// AD-50 fact 2 (Story 26.4): J6 gives a Job repositories from its Product's link, so a confirmed Agreement never
+		// names code without one, whenever the version was shared; the one step of a Self-mentored Job checks its draft's
+		// problems, MILESTONE_CODE_UNAVAILABLE among them. Story 26.7 lifts this.
+		if (!this.agreements.codeAllowed(job)
+				&& latest.content().milestones().stream().anyMatch(milestone -> milestone.objects() != null
+						&& milestone.objects().contains(HandoverObject.CODE))) {
+			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.CODE_NEEDS_REPOSITORY);
 		}
 		Instant now = this.clock.instant();
 		this.jdbc.sql("""

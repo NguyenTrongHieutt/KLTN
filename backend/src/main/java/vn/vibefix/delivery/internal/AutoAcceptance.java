@@ -74,8 +74,10 @@ class AutoAcceptance implements DeadlineHandler {
 		if (job == null) {
 			return DeadlineOutcome.OBSOLETE;
 		}
-		if (!job.assessment() && this.handovers.getObject().code(handover.id()).isPresent()) {
-			// FR-33: a Code Job's Auto-acceptance merges first, as the Customer's would.
+		Handovers handovers = this.handovers.getObject();
+		if (handovers.code(handover.id()).isPresent() || handovers.namesCode(handover)) {
+			// FR-33, AD-50 fact 3 (R93): a Milestone that names code is merged first, as the Customer's acceptance would;
+			// with no Handover Commit to merge the Deadline is obsolete, as M5 would refuse it. Any other applies M5 now.
 			return this.merges.getObject().requestAutomatically(handover);
 		}
 		return this.decisions.getObject().acceptAutomatically(handover, job.customerId()) ? DeadlineOutcome.FIRED

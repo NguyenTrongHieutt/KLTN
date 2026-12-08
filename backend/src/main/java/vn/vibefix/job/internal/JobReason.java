@@ -85,12 +85,6 @@ enum JobReason {
 	AGREEMENT_NOT_CONFIRMED,
 
 	/**
-	 * The Job is no Assessment and its Product has no linked repository (AD-49), so the Agreement cannot be completed
-	 * yet: the stop of Stories 26.1 and 26.3, until Story 26.4 (files and links) and Story 26.7 (code with no link).
-	 */
-	REPOSITORY_NOT_LINKED,
-
-	/**
 	 * A Milestone names "Mã nguồn" while the Job's Product has no linked repository (Story 26.2): such a Job has no
 	 * start for code until Story 26.7.
 	 */

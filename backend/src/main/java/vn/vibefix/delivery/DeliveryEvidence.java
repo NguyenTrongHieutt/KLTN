@@ -26,10 +26,21 @@ public interface DeliveryEvidence {
 	record Image(UUID fileId, String fileName, long size) {
 	}
 
-	/** A link's kind as the Mentor picked it: a recording or video, or a document (Story 24.3). */
+	/**
+	 * One file a handover carries as its object "Tệp" (AD-50, R92, Story 26.4), downloaded through
+	 * {@code /api/v1/files/{fileId}} as an attachment. Only a Dispute's Evidence Package shows it: AD-20's row
+	 * "Download a handover file" names that package alone.
+	 */
+	record DeliveredFile(UUID fileId, String fileName, long size) {
+	}
+
+	/**
+	 * A link's kind as the Mentor picked it: a recording or video, or a document (Story 24.3), or what the Milestone
+	 * delivers as its object "Liên kết", "Sản phẩm bàn giao" (AD-50, Story 26.4).
+	 */
 	enum LinkKind {
 
-		VIDEO, DOCUMENT
+		VIDEO, DOCUMENT, DELIVERABLE
 
 	}
 
@@ -55,17 +66,20 @@ public interface DeliveryEvidence {
 	 * (FR-32, AD-47 exception 1); {@code null} once that account was erased
 	 * @param returned the Customer of a Self-mentored Job returned it (FR-86), which voided it
 	 * @param returnReason the Customer's reason for the return, in their words
+	 * @param files the files in the Mentor's order, the object "Tệp" (Story 26.4)
 	 */
 	record Report(UUID handoverId, UUID milestoneId, int milestoneNumber, String milestoneTitle, int round, String status,
 			Instant submittedAt, @Nullable Instant decidedAt, boolean auto, @Nullable Instant voidedAt,
 			@Nullable String handoverCommit, List<CriterionStatus> criteria, @Nullable String previewUrl,
 			@Nullable String previewDomain, @Nullable String noPreviewReason, List<Image> images, List<Link> links,
-			@Nullable Integer daysLate, @Nullable UUID handedOverBy, boolean returned, @Nullable String returnReason) {
+			@Nullable Integer daysLate, @Nullable UUID handedOverBy, boolean returned, @Nullable String returnReason,
+			List<DeliveredFile> files) {
 
 		public Report {
 			criteria = List.copyOf(criteria);
 			images = List.copyOf(images);
 			links = List.copyOf(links);
+			files = List.copyOf(files);
 		}
 
 	}

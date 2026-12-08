@@ -71,11 +71,8 @@ class HandoverScreenshots {
 	@Transactional
 	Screenshot add(Viewer mentor, PreparedFile file) {
 		UUID jobId = mentor.job().jobId();
-		long used = this.uploads.screenshotBytes(jobId) + this.jdbc.sql(
-				"SELECT coalesce(sum(size_bytes), 0) FROM delivery.handover_screenshot WHERE job_id = :job")
-			.param("job", jobId)
-			.query(Long.class)
-			.single();
+		// Story 26.4: the handovers' files share the quota with the images.
+		long used = HandoverFiles.usedBytes(this.jdbc, this.uploads, jobId);
 		if (used + file.size() > JobUploads.QUOTA_BYTES) {
 			throw new ApiException(ErrorCode.VALIDATION, DeliveryReason.JOB_FILE_QUOTA);
 		}

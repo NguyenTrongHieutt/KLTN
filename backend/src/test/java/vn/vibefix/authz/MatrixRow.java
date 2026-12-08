@@ -38,7 +38,9 @@ import org.springframework.http.HttpMethod;
  * former or cross-role member instead of the active member's; {@code file=upload}, {@code file=chat} and {@code file=screenshot} make
  * {@code {fileId}} name one of the crew Job's stored files (the Mentor's screenshot upload waiting for the next
  * handover, a Crew Chat attachment, a handover's screenshot) instead of the Open Job Post's
- * public screenshot; {@code file=proof} and {@code file=proof-upload} make it name the post's bid's proof file or the
+ * public screenshot; {@code file=handover} and {@code file=handover-upload} a file the handover carries as its object
+ * "Tệp" or the Mentor's file waiting for the next handover (Story 26.4);
+ * {@code file=proof} and {@code file=proof-upload} make it name the post's bid's proof file or the
  * Bidder's proof upload no bid took yet (Story 21.2); {@code job=recruit} and {@code post=recruit} make {@code {jobId}}
  * and {@code {postId}} the recruiting Job, where {@code {crewApplicationId}} lives, and {@code file=crew-proof} and
  * {@code file=crew-proof-upload} make {@code {fileId}} its Crew Application's proof file or the applicant's waiting
@@ -213,6 +215,19 @@ public record MatrixRow(HttpMethod method, String path, MatrixCaller caller, Map
 		 * {@code HandoverScreenshotFiles} serves to the Delivery Report's readers.
 		 */
 		HANDOVER_FILE("file", "screenshot", "fileId", "handoverScreenshotFileId"),
+
+		/**
+		 * {@code file=handover}: {@code {fileId}} names a file the crew Job's handover carries as its object "Tệp" (Story
+		 * 26.4), which {@code HandoverFileReadPolicy} serves to the Delivery Report's readers and then to the assignee of
+		 * the Job's Dispute only.
+		 */
+		HANDOVER_DELIVERED_FILE("file", "handover", "fileId", "handoverFileId"),
+
+		/**
+		 * {@code file=handover-upload}: {@code {fileId}} names the crew Job's Mentor's file that waits for the next
+		 * handover (Story 26.4), which only that Mentor reads and removes.
+		 */
+		HANDOVER_FILE_UPLOAD("file", "handover-upload", "fileId", "handoverFileUploadId"),
 
 		/**
 		 * {@code file=proof}: {@code {fileId}} names the stored file of the Open post's bid's proof, which

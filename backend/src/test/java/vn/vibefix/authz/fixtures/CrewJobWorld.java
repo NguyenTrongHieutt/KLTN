@@ -422,6 +422,35 @@ final class CrewJobWorld {
 			.param("at", written)
 			.update();
 		world.put("handoverUploadId", upload);
+		// Story 26.4 (AD-50, R92): a file the handover carries as its object "Tệp" (file=handover), which
+		// HandoverFileReadPolicy serves to the Delivery Report's readers and then to the Dispute's assignee, and the
+		// Mentor's file waiting for the next handover (file=handover-upload), the uploader's alone.
+		UUID handoverFile = storedFile("delivery.handover_file", this.mentor, "ban-giao.pdf");
+		this.jdbc.sql("""
+				INSERT INTO delivery.handover_file (file_id, job_id, product_id, account_id, file_name, size_bytes,
+				    handover_id, position, uploaded_at)
+				VALUES (:file, :job, :product, :mentor, 'ban-giao.pdf', 2048, :handover, 0, :at)
+				""")
+			.param("file", handoverFile)
+			.param("job", job)
+			.param("product", product)
+			.param("mentor", this.mentor)
+			.param("handover", handover)
+			.param("at", written)
+			.update();
+		world.put("handoverFileId", handoverFile);
+		UUID fileUpload = storedFile("delivery.handover_file", this.mentor, "ban-giao-tiep.pdf");
+		this.jdbc.sql("""
+				INSERT INTO delivery.handover_file (file_id, job_id, product_id, account_id, file_name, size_bytes, uploaded_at)
+				VALUES (:file, :job, :product, :mentor, 'ban-giao-tiep.pdf', 2048, :at)
+				""")
+			.param("file", fileUpload)
+			.param("job", job)
+			.param("product", product)
+			.param("mentor", this.mentor)
+			.param("at", written)
+			.update();
+		world.put("handoverFileUploadId", fileUpload);
 		UUID followUp = assessment(owner);
 		world.put("followUpId", followUp);
 		UUID changeRequest = UUID.randomUUID();

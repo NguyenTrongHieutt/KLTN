@@ -28,10 +28,13 @@ class HandoverEvidence implements DeliveryEvidence {
 
 	private final HandoverScreenshots screenshots;
 
-	HandoverEvidence(JdbcClient jdbc, Handovers handovers, HandoverScreenshots screenshots) {
+	private final HandoverFiles files;
+
+	HandoverEvidence(JdbcClient jdbc, Handovers handovers, HandoverScreenshots screenshots, HandoverFiles files) {
 		this.jdbc = jdbc;
 		this.handovers = handovers;
 		this.screenshots = screenshots;
+		this.files = files;
 	}
 
 	@Override
@@ -51,8 +54,16 @@ class HandoverEvidence implements DeliveryEvidence {
 					instant(rs.getTimestamp("voided_at")), rs.getString("handover_commit"), criteria(handover), preview,
 					preview == null ? null : PreviewChecks.domain(preview), rs.getString("no_preview_reason"), images(handover),
 					links(handover), (Integer) rs.getObject("days_late"), rs.getObject("mentor_account_id", UUID.class),
-					rs.getBoolean("returned"), rs.getString("return_reason"));
+					rs.getBoolean("returned"), rs.getString("return_reason"), files(handover));
 		}).list();
+	}
+
+	/** The handover's files, the object "Tệp" (Story 26.4), in the Mentor's order. */
+	private List<DeliveredFile> files(UUID handoverId) {
+		return this.files.of(handoverId)
+			.stream()
+			.map(file -> new DeliveredFile(file.fileId(), file.fileName(), file.size()))
+			.toList();
 	}
 
 	@Override
@@ -112,6 +123,7 @@ class HandoverEvidence implements DeliveryEvidence {
 		return switch (kind) {
 			case VIDEO -> LinkKind.VIDEO;
 			case DOCUMENT -> LinkKind.DOCUMENT;
+			case DELIVERABLE -> LinkKind.DELIVERABLE;
 		};
 	}
 

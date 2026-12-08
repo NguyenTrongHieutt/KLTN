@@ -537,7 +537,7 @@ class SelfMentoredHandoverIT extends IntegrationTest {
 	private ResultActions handOver(UUID account, long version) throws Exception {
 		String json = "{\"milestoneId\":\"" + this.milestone + "\",\"version\":" + version + ",\"criteria\":[{\"criterionId\":\""
 				+ this.criterion + "\",\"met\":true,\"note\":\"Đã rà đủ chín mục.\"}]"
-				+ ",\"links\":[{\"kind\":\"DOCUMENT\",\"url\":\"https://docs.google.com/document/d/bao-cao\",\"label\":\"Báo cáo đánh giá\"}]}";
+				+ ",\"links\":[{\"kind\":\"DELIVERABLE\",\"url\":\"https://docs.google.com/document/d/bao-cao\",\"label\":\"Báo cáo đánh giá\"}]}";
 		return this.mvc.perform(post("/api/v1/boards/" + this.job + "/handovers").with(as(account)).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content(json));

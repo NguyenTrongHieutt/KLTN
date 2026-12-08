@@ -432,6 +432,31 @@ GET /api/v1/files/{fileId},ADMIN_TEAM_ISSUE_GRANT,file=chat,,200
 GET /api/v1/files/{fileId},ADMIN_TEAM_ISSUE_GRANT,file=screenshot,,404 NOT_FOUND
 GET /api/v1/files/{fileId},ADMIN_ABUSE_REPORT_GRANT,file=chat,,404 NOT_FOUND
 GET /api/v1/files/{fileId},ADMIN_ABUSE_REPORT_GRANT,file=screenshot,,404 NOT_FOUND
+# file=handover, a file the handover carries as its object "Tệp" (HandoverFileReadPolicy, Story 26.4, AD-50, R92): the
+# Delivery Report's readers, then the assignee of the Job's Dispute alone, through HandoverEvidenceReaders (AD-20's row
+# "Download a handover file"); file=handover-upload, the Mentor's file waiting for the next handover: the uploader's.
+GET /api/v1/files/{fileId},USER,file=handover,,404 NOT_FOUND
+GET /api/v1/files/{fileId},CUSTOMER,file=handover,,200
+GET /api/v1/files/{fileId},MENTOR,file=handover,,200
+GET /api/v1/files/{fileId},CREW_ASSIGNED,file=handover,,404 NOT_FOUND
+GET /api/v1/files/{fileId},CREW_ACTIVE,file=handover,,200
+GET /api/v1/files/{fileId},CREW_FORMER,file=handover,,404 NOT_FOUND
+GET /api/v1/files/{fileId},CROSS_ROLE,file=handover,,200
+GET /api/v1/files/{fileId},ADMINISTRATOR,file=handover,,404 NOT_FOUND
+GET /api/v1/files/{fileId},ADMIN_DISPUTE_GRANT,file=handover,,200
+GET /api/v1/files/{fileId},ADMIN_TEAM_ISSUE_GRANT,file=handover,,404 NOT_FOUND
+GET /api/v1/files/{fileId},ADMIN_ABUSE_REPORT_GRANT,file=handover,,404 NOT_FOUND
+GET /api/v1/files/{fileId},USER,file=handover-upload,,404 NOT_FOUND
+GET /api/v1/files/{fileId},CUSTOMER,file=handover-upload,,404 NOT_FOUND
+GET /api/v1/files/{fileId},MENTOR,file=handover-upload,,200
+GET /api/v1/files/{fileId},CREW_ASSIGNED,file=handover-upload,,404 NOT_FOUND
+GET /api/v1/files/{fileId},CREW_ACTIVE,file=handover-upload,,404 NOT_FOUND
+GET /api/v1/files/{fileId},CREW_FORMER,file=handover-upload,,404 NOT_FOUND
+GET /api/v1/files/{fileId},CROSS_ROLE,file=handover-upload,,404 NOT_FOUND
+GET /api/v1/files/{fileId},ADMINISTRATOR,file=handover-upload,,404 NOT_FOUND
+GET /api/v1/files/{fileId},ADMIN_DISPUTE_GRANT,file=handover-upload,,404 NOT_FOUND
+GET /api/v1/files/{fileId},ADMIN_TEAM_ISSUE_GRANT,file=handover-upload,,404 NOT_FOUND
+GET /api/v1/files/{fileId},ADMIN_ABUSE_REPORT_GRANT,file=handover-upload,,404 NOT_FOUND
 # file=proof, the Open post's bid's proof file (BidProofFiles, Story 21.2, AD-20): the Bidder and the post's Customer read it,
 # nobody else, no Administrator grant included; file=proof-upload, the Bidder's upload no bid took yet: the Bidder's alone.
 GET /api/v1/files/{fileId},ANONYMOUS,file=proof,,401
@@ -2008,6 +2033,34 @@ DELETE /api/v1/boards/{boardId}/handovers/screenshots/{fileId},CREW_FORMER,,,404
 DELETE /api/v1/boards/{boardId}/handovers/screenshots/{fileId},CROSS_ROLE,,,403 FORBIDDEN MENTOR_ONLY
 DELETE /api/v1/boards/{boardId}/handovers/screenshots/{fileId},ADMINISTRATOR,,,404 NOT_FOUND
 DELETE /api/v1/boards/{boardId}/handovers/screenshots/{fileId},ADMIN_TEAM_ISSUE_GRANT,,,404 NOT_FOUND
+# Story 26.4 (AD-50, R92): the Mentor uploads the files of the next handover's object "Tệp" and removes one no
+# handover took yet (file=handover-upload), as the screenshots; the Customer and the Crew are refused (MENTOR_ONLY).
+POST /api/v1/boards/{boardId}/handovers/files,ANONYMOUS,,upload.png,401
+POST /api/v1/boards/{boardId}/handovers/files,USER_UNVERIFIED,,upload.png,404 NOT_FOUND
+POST /api/v1/boards/{boardId}/handovers/files,USER,,upload.png,404 NOT_FOUND
+POST /api/v1/boards/{boardId}/handovers/files,LOCKED,,upload.png,401
+POST /api/v1/boards/{boardId}/handovers/files,CUSTOMER,,upload.png,403 FORBIDDEN MENTOR_ONLY
+POST /api/v1/boards/{boardId}/handovers/files,MENTOR,,upload.png,201
+POST /api/v1/boards/{boardId}/handovers/files,BIDDER,,upload.png,404 NOT_FOUND
+POST /api/v1/boards/{boardId}/handovers/files,CREW_ASSIGNED,,upload.png,404 NOT_FOUND
+POST /api/v1/boards/{boardId}/handovers/files,CREW_ACTIVE,,upload.png,403 FORBIDDEN MENTOR_ONLY
+POST /api/v1/boards/{boardId}/handovers/files,CREW_FORMER,,upload.png,404 NOT_FOUND
+POST /api/v1/boards/{boardId}/handovers/files,CROSS_ROLE,,upload.png,403 FORBIDDEN MENTOR_ONLY
+POST /api/v1/boards/{boardId}/handovers/files,ADMINISTRATOR,,upload.png,404 NOT_FOUND
+POST /api/v1/boards/{boardId}/handovers/files,ADMIN_TEAM_ISSUE_GRANT,,upload.png,404 NOT_FOUND
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},ANONYMOUS,,,401
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},USER_UNVERIFIED,,,404 NOT_FOUND
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},USER,,,404 NOT_FOUND
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},LOCKED,,,401
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},CUSTOMER,,,403 FORBIDDEN MENTOR_ONLY
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},MENTOR,file=handover-upload,,204
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},BIDDER,,,404 NOT_FOUND
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},CREW_ASSIGNED,,,404 NOT_FOUND
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},CREW_ACTIVE,,,403 FORBIDDEN MENTOR_ONLY
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},CREW_FORMER,,,404 NOT_FOUND
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},CROSS_ROLE,,,403 FORBIDDEN MENTOR_ONLY
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},ADMINISTRATOR,,,404 NOT_FOUND
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},ADMIN_TEAM_ISSUE_GRANT,,,404 NOT_FOUND
 GET /api/v1/handovers/{handoverId},ANONYMOUS,,,401
 GET /api/v1/handovers/{handoverId},USER_UNVERIFIED,,,404 NOT_FOUND
 GET /api/v1/handovers/{handoverId},USER,,,404 NOT_FOUND
@@ -3381,6 +3434,9 @@ GET /api/v1/files/{fileId},ADMIN_SPLIT_RESOLUTION_GRANT,file=chat,,200
 # The screenshot is on the second Milestone's handover; the open Split Resolution is on the fifth, whose "Bàn giao" tab
 # shows only its own Milestone (Story 24.3b), so HandoverEvidenceReaders answers no.
 GET /api/v1/files/{fileId},ADMIN_SPLIT_RESOLUTION_GRANT,file=screenshot,,404 NOT_FOUND
+# Story 26.4: a Split Resolution's package lists no handover file, so its assignee reads none (AD-20).
+GET /api/v1/files/{fileId},ADMIN_SPLIT_RESOLUTION_GRANT,file=handover,,404 NOT_FOUND
+GET /api/v1/files/{fileId},ADMIN_SPLIT_RESOLUTION_GRANT,file=handover-upload,,404 NOT_FOUND
 GET /api/v1/files/{fileId},ADMIN_SPLIT_RESOLUTION_GRANT,file=proof,,404 NOT_FOUND
 GET /api/v1/files/{fileId},ADMIN_SPLIT_RESOLUTION_GRANT,file=crew-proof,,404 NOT_FOUND
 
@@ -3391,6 +3447,8 @@ GET /api/v1/files/{fileId},ADMIN_SPLIT_RESOLUTION_GRANT,file=crew-proof,,404 NOT
 GET /api/v1/files/{fileId},CUSTOMER_MENTOR,job=self,,200
 GET /api/v1/files/{fileId},CUSTOMER_MENTOR,job=self;file=chat,,200
 GET /api/v1/files/{fileId},CUSTOMER_MENTOR,job=self;file=screenshot,,200
+GET /api/v1/files/{fileId},CUSTOMER_MENTOR,job=self;file=handover,,200
+GET /api/v1/files/{fileId},CUSTOMER_MENTOR,job=self;file=handover-upload,,404 NOT_FOUND
 GET /api/v1/files/{fileId},CUSTOMER_MENTOR,job=self;file=crew-proof,,200
 GET /api/v1/files/{fileId},CUSTOMER_MENTOR,job=self;file=crew-proof-upload,,404 NOT_FOUND
 GET /api/v1/files/{fileId},CUSTOMER_MENTOR,job=self;file=proof,,404 NOT_FOUND
@@ -3514,6 +3572,8 @@ POST /api/v1/boards/{boardId}/handovers,CUSTOMER_MENTOR,job=self,handover.json,4
 POST /api/v1/boards/{boardId}/handovers/preview-check,CUSTOMER_MENTOR,job=self,preview-check.json,403 FORBIDDEN TEAM_ONLY
 POST /api/v1/boards/{boardId}/handovers/screenshots,CUSTOMER_MENTOR,job=self,upload.png,403 FORBIDDEN TEAM_ONLY
 DELETE /api/v1/boards/{boardId}/handovers/screenshots/{fileId},CUSTOMER_MENTOR,job=self;file=upload,,403 FORBIDDEN TEAM_ONLY
+POST /api/v1/boards/{boardId}/handovers/files,CUSTOMER_MENTOR,job=self,upload.png,403 FORBIDDEN TEAM_ONLY
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},CUSTOMER_MENTOR,job=self;file=handover-upload,,403 FORBIDDEN TEAM_ONLY
 GET /api/v1/handovers/{handoverId},CUSTOMER_MENTOR,job=self,,200
 POST /api/v1/handovers/{handoverId}/accept,CUSTOMER_MENTOR,job=self,handover-accept.json,409 STALE
 POST /api/v1/handovers/{handoverId}/revision,CUSTOMER_MENTOR,job=self,handover-revision.json,409 STALE
@@ -3674,6 +3734,24 @@ DELETE /api/v1/boards/{boardId}/handovers/screenshots/{fileId},LOCKED,job=self;f
 DELETE /api/v1/boards/{boardId}/handovers/screenshots/{fileId},ADMIN_DISPUTE_GRANT,job=self;file=upload,,404 NOT_FOUND
 DELETE /api/v1/boards/{boardId}/handovers/screenshots/{fileId},ADMIN_SPLIT_RESOLUTION_GRANT,job=self;file=upload,,404 NOT_FOUND
 DELETE /api/v1/boards/{boardId}/handovers/screenshots/{fileId},ADMIN_TEAM_ISSUE_GRANT,job=self;file=upload,,404 NOT_FOUND
+POST /api/v1/boards/{boardId}/handovers/files,CREW_ASSIGNED,job=self,upload.png,404 NOT_FOUND
+POST /api/v1/boards/{boardId}/handovers/files,CREW_ACTIVE,job=self,upload.png,201
+POST /api/v1/boards/{boardId}/handovers/files,CREW_FORMER,job=self,upload.png,404 NOT_FOUND
+POST /api/v1/boards/{boardId}/handovers/files,CREW_ACTIVE_PARTY,job=self,upload.png,201
+POST /api/v1/boards/{boardId}/handovers/files,CREW_FORMER_PARTY,job=self,upload.png,404 NOT_FOUND
+POST /api/v1/boards/{boardId}/handovers/files,LOCKED,job=self,upload.png,401
+POST /api/v1/boards/{boardId}/handovers/files,ADMIN_DISPUTE_GRANT,job=self,upload.png,404 NOT_FOUND
+POST /api/v1/boards/{boardId}/handovers/files,ADMIN_SPLIT_RESOLUTION_GRANT,job=self,upload.png,404 NOT_FOUND
+POST /api/v1/boards/{boardId}/handovers/files,ADMIN_TEAM_ISSUE_GRANT,job=self,upload.png,404 NOT_FOUND
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},CREW_ASSIGNED,job=self;file=handover-upload,,404 NOT_FOUND
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},CREW_ACTIVE,job=self;file=handover-upload,,204
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},CREW_FORMER,job=self;file=handover-upload,,404 NOT_FOUND
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},CREW_ACTIVE_PARTY,job=self;file=handover-upload,,404 NOT_FOUND
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},CREW_FORMER_PARTY,job=self;file=handover-upload,,404 NOT_FOUND
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},LOCKED,job=self;file=handover-upload,,401
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},ADMIN_DISPUTE_GRANT,job=self;file=handover-upload,,404 NOT_FOUND
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},ADMIN_SPLIT_RESOLUTION_GRANT,job=self;file=handover-upload,,404 NOT_FOUND
+DELETE /api/v1/boards/{boardId}/handovers/files/{fileId},ADMIN_TEAM_ISSUE_GRANT,job=self;file=handover-upload,,404 NOT_FOUND
 GET /api/v1/boards/{boardId}/handovers/submission,CREW_ASSIGNED,job=self,,404 NOT_FOUND
 GET /api/v1/boards/{boardId}/handovers/submission,CREW_ACTIVE,job=self,,404 NOT_FOUND
 GET /api/v1/boards/{boardId}/handovers/submission,CREW_FORMER,job=self,,404 NOT_FOUND

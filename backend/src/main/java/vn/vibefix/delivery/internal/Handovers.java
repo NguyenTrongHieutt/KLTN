@@ -29,6 +29,7 @@ import vn.vibefix.delivery.internal.DeliveryAccess.Viewer;
 import vn.vibefix.job.AgreementCriteria;
 import vn.vibefix.job.AgreementCriteria.CriterionInForce;
 import vn.vibefix.job.AgreementCriteria.MilestoneInForce;
+import vn.vibefix.job.HandoverObject;
 import vn.vibefix.job.MilestoneHandovers;
 import vn.vibefix.job.MilestoneHandovers.Submitted;
 import vn.vibefix.job.MilestoneStates;
@@ -57,7 +58,12 @@ import vn.vibefix.timers.Deadlines;
  * the one who hands over, wherever this class says "the Mentor" (FR-32, AD-47 exception 1, Story 25.5), and
  * {@code mentor_account_id} names that member. An Assessment Job hands over the Milestone
  * itself: its criteria are the Assessment Report's sections, and the report reaches the Customer as the
- * handover's "Tài liệu" link, since the platform stores no documents (FR-10).
+ * handover's "Sản phẩm bàn giao" link, since the platform stores no documents (FR-10; a "Tài liệu" link until Story
+ * 26.4).
+ * <p>
+ * Since Story 26.4 a handover carries exactly the objects its Milestone names in the version in force (AD-50, R91 to
+ * R94): "Mã nguồn" is the Handover Commit the runner copies, "Tệp" the files ({@link HandoverFiles}), "Liên kết" the
+ * "Sản phẩm bàn giao" links. Only a handover of code is copied and waits for its copy; any other is recorded at once.
  */
 @Component
 class Handovers {
@@ -99,15 +105,19 @@ class Handovers {
 	}
 
 	/**
-	 * One link a handover carries (D3, FR-10, FR-32): a recording or a document the Mentor's own tools host, which
-	 * vibefix never requests (AD-32); the screens show the domain from its text, with N-11 (AD-35).
+	 * One link a handover carries (D3, FR-10, FR-32): a recording or a document the Mentor's own tools host, or what the
+	 * Milestone delivers as its object "Liên kết" (AD-50, R91), which vibefix never requests (AD-32); the screens show
+	 * the domain from its text, with N-11 (AD-35).
 	 * @param label the Mentor's short label, stored as written
 	 */
 	record Link(Kind kind, String url, String label) {
 
-		/** "Bản ghi / video" or "Tài liệu". */
+		/**
+		 * "Bản ghi / video" or "Tài liệu", which every handover may carry, or "Sản phẩm bàn giao", the object "Liên kết"
+		 * of a Milestone that names it (Story 26.4): an Assessment's report is one.
+		 */
 		enum Kind {
-			VIDEO, DOCUMENT
+			VIDEO, DOCUMENT, DELIVERABLE
 		}
 
 	}
@@ -158,10 +168,11 @@ class Handovers {
 	 * @param previewUrl the preview link, which the caller checks before {@link #record}
 	 * @param noPreviewReason why a preview is impossible, as written; with at least one VIDEO link
 	 * @param links the Mentor's links in their order, never fetched
+	 * @param fileIds the uploads the handover carries as its object "Tệp", in their order (Story 26.4)
 	 */
 	record Draft(MilestoneInForce milestone, List<CriterionInForce> criteria, Map<UUID, Boolean> met,
 			Map<UUID, String> criterionNotes, @Nullable String previewUrl, @Nullable String noPreviewReason,
-			List<Link> links, List<UUID> screenshotIds) {
+			List<Link> links, List<UUID> screenshotIds, List<UUID> fileIds) {
 	}
 
 	/** One Acceptance Criterion as the Mentor marked it, ready to store. */
@@ -176,17 +187,21 @@ class Handovers {
 	 * @param version the Job's version M2 is applied on (AD-23)
 	 * @param links the Mentor's links in their order (Story 24.3); a draft stored before that story was rewritten
 	 * by its migration, and one that names none reads back with none
-	 * @param teamCode the Mentor's N-33 confirmation for a Code Job; none for an Assessment Job (Story 23.8b)
+	 * @param teamCode the Mentor's N-33 confirmation for a Milestone that names code; none otherwise (Stories 23.8b,
+	 * 26.4)
+	 * @param fileIds the uploads the handover carries as its object "Tệp" (Story 26.4); a draft stored before that story
+	 * names none and reads back with none
 	 */
 	record Pending(UUID id, UUID jobId, UUID productId, UUID customerId, UUID mentorId, long version, UUID milestoneId,
 			int milestoneNumber, String milestoneTitle, List<PendingCriterion> criteria, @Nullable String previewUrl,
 			@Nullable String noPreviewReason, List<Link> links, List<UUID> screenshotIds,
-			@Nullable TeamCodeConfirmation teamCode) {
+			@Nullable TeamCodeConfirmation teamCode, List<UUID> fileIds) {
 
 		Pending {
 			criteria = List.copyOf(criteria);
 			links = links == null ? List.of() : List.copyOf(links);
 			screenshotIds = List.copyOf(screenshotIds);
+			fileIds = fileIds == null ? List.of() : List.copyOf(fileIds);
 		}
 
 		/** What the Mentor's drafted handover will store, under {@code id}. */
@@ -200,23 +215,30 @@ class Handovers {
 								criterion.statement(), criterion.checkSteps(), draft.met().get(criterion.criterionId()),
 								draft.criterionNotes().get(criterion.criterionId())))
 						.toList(),
-					draft.previewUrl(), draft.noPreviewReason(), draft.links(), draft.screenshotIds(), teamCode);
+					draft.previewUrl(), draft.noPreviewReason(), draft.links(), draft.screenshotIds(), teamCode,
+					draft.fileIds());
 		}
 
 	}
 
 	/**
-	 * The preview link, or why a preview is impossible, and the links and images for "Gửi bàn giao" (FR-32, AD-35,
-	 * Story 24.3).
+	 * The preview link, or why a preview is impossible, and the links, images and files for "Gửi bàn giao" (FR-32,
+	 * AD-35, Stories 24.3 and 26.4).
 	 */
 	record Evidence(@Nullable String previewUrl, @Nullable String noPreviewReason, List<Link> links,
-			List<UUID> screenshotIds) {
+			List<UUID> screenshotIds, List<UUID> fileIds) {
 
-		static final Evidence NONE = new Evidence(null, null, List.of(), List.of());
+		static final Evidence NONE = new Evidence(null, null, List.of(), List.of(), List.of());
 
 		Evidence {
 			links = List.copyOf(links);
 			screenshotIds = List.copyOf(screenshotIds);
+			fileIds = List.copyOf(fileIds);
+		}
+
+		/** Evidence with no file. */
+		Evidence(@Nullable String previewUrl, @Nullable String noPreviewReason, List<Link> links, List<UUID> screenshotIds) {
+			this(previewUrl, noPreviewReason, links, screenshotIds, List.of());
 		}
 
 	}
@@ -274,10 +296,12 @@ class Handovers {
 
 	private final HandoverScreenshots screenshots;
 
+	private final HandoverFiles files;
+
 	private final String noticeVersion;
 
 	Handovers(JdbcClient jdbc, MilestoneHandovers jobs, AgreementCriteria criteria, MilestoneStates states, Todos todos,
-			Deadlines deadlines, IdGenerator ids, Clock clock, HandoverScreenshots screenshots,
+			Deadlines deadlines, IdGenerator ids, Clock clock, HandoverScreenshots screenshots, HandoverFiles files,
 			@Value("${vibefix.delivery.team-code-notice-version}") String noticeVersion) {
 		if (noticeVersion == null || !NOTICE_VERSION.matcher(noticeVersion).matches()) {
 			throw new IllegalStateException(
@@ -285,6 +309,7 @@ class Handovers {
 		}
 		this.noticeVersion = noticeVersion;
 		this.screenshots = screenshots;
+		this.files = files;
 		this.jdbc = jdbc;
 		this.jobs = jobs;
 		this.criteria = criteria;
@@ -313,8 +338,32 @@ class Handovers {
 	}
 
 	/**
-	 * The form's preflight for one Milestone in force; a Code Job's checks of its Working Repository come
-	 * from {@link CodeHandovers}, read outside the transaction.
+	 * AD-50 fact 3 for the handover being made (Story 26.4): whether it hands over code, that is, the Milestone names
+	 * "Mã nguồn" in the version in force and the Job is no Assessment, whose Milestone never names it. Only such a
+	 * handover is copied on the runner, records a Handover Commit and N-33's confirmation, and answers the new-commit,
+	 * workflow and preview rules.
+	 */
+	static boolean carriesCode(Viewer maker, MilestoneInForce milestone) {
+		return !maker.job().assessment() && milestone.namesCode();
+	}
+
+	/**
+	 * AD-50 fact 3 for a handover already made: whether its Milestone names code in the version in force, which never
+	 * changes once the Milestone is funded (R94). Its acceptance merges first if so.
+	 */
+	@Transactional(readOnly = true)
+	boolean namesCode(Handover handover) {
+		return milestones(handover.jobId()).stream()
+			.filter(found -> found.milestoneId().equals(handover.milestoneId()))
+			.findFirst()
+			.map(MilestoneInForce::namesCode)
+			.orElse(false);
+	}
+
+	/**
+	 * The form's preflight for one Milestone in force. The checks of a handover of code read the Working Repository
+	 * through {@link CodeHandovers}, outside the transaction; any other handover's only ask whether another handover of
+	 * the Job is being copied (Story 26.4).
 	 */
 	@Transactional(readOnly = true)
 	Preflight preflight(Viewer mentor, UUID milestoneId, CodeHandovers.@Nullable Check code) {
@@ -325,7 +374,7 @@ class Handovers {
 		if (!HANDABLE.contains(state)) {
 			problems.add(DeliveryReason.MILESTONE_NOT_HELD.name());
 		}
-		if (!mentor.job().assessment() && code != null) {
+		if (code != null) {
 			problems.addAll(code.problems());
 		}
 		return new Preflight(milestone, state, mentor.job().version(), mentor.job().assessment(),
@@ -338,11 +387,17 @@ class Handovers {
 	 * copied. The criterion notes and the no-preview reason are stored as the Mentor wrote them, stripped: nothing
 	 * checks, masks or refuses their text (D5). A Code Job's commit is copied on the runner between this and
 	 * {@link #record}.
+	 * <p>
+	 * The handover carries exactly the objects its Milestone names in the version in force (AD-50, R91, R94, Story
+	 * 26.4): "Tệp" at least one file, "Liên kết" at least one "Sản phẩm bàn giao" link, and neither when it is not
+	 * named; "Mã nguồn" is the copy the caller runs. Images and the "Bản ghi / video" and "Tài liệu" links go on every
+	 * handover. The preview rule belongs to a handover of code (readiness J3).
 	 * @throws ApiException {@code NOT_FOUND} for a Milestone not in force; {@code GUARD_FAILED
 	 * MILESTONE_NOT_HELD}; {@code VALIDATION CRITERION_MARK_MISSING}, {@code TOO_MANY_LINKS}, {@code PREVIEW_OR_RECORDING},
-	 * {@code RECORDING_REASON_MISSING}, {@code PREVIEW_REQUIRED}, {@code REPORT_LINK_MISSING},
-	 * {@code TOO_MANY_SCREENSHOTS}, or {@code SCREENSHOT_UNKNOWN}; plain {@code VALIDATION} for a link that is not
-	 * {@code https} or whose label is blank or too long, or a note longer than {@value #MAX_NOTE} characters
+	 * {@code RECORDING_REASON_MISSING}, {@code PREVIEW_REQUIRED}, {@code HANDOVER_OBJECT_MISSING} or
+	 * {@code HANDOVER_OBJECT_NOT_NAMED} with its {@code object}, {@code TOO_MANY_SCREENSHOTS}, {@code SCREENSHOT_UNKNOWN},
+	 * {@code TOO_MANY_FILES}, or {@code FILE_UNKNOWN}; plain {@code VALIDATION} for a link that is not {@code https} or
+	 * whose label is blank or too long, or a note longer than {@value #MAX_NOTE} characters
 	 */
 	@Transactional(readOnly = true)
 	Draft draft(Viewer mentor, UUID milestoneId, List<CriterionMark> marks, Evidence evidence) {
@@ -378,17 +433,42 @@ class Handovers {
 		if (reason != null && links.stream().noneMatch(link -> link.kind() == Link.Kind.VIDEO)) {
 			throw new ApiException(ErrorCode.VALIDATION, DeliveryReason.RECORDING_REASON_MISSING);
 		}
-		if (mentor.job().previewRequired() && preview == null && reason == null) {
+		// Readiness J3 (AD-50 fact 3): the preview or recording belongs to a handover of code; files or links ask none.
+		if (carriesCode(mentor, milestone) && mentor.job().previewRequired() && preview == null && reason == null) {
 			throw new ApiException(ErrorCode.VALIDATION, DeliveryReason.PREVIEW_REQUIRED);
 		}
-		// FR-10: the platform stores no documents, so an Assessment Report reaches the Customer as a document link.
-		if (mentor.job().assessment() && links.stream().noneMatch(link -> link.kind() == Link.Kind.DOCUMENT)) {
-			throw new ApiException(ErrorCode.VALIDATION, DeliveryReason.REPORT_LINK_MISSING);
-		}
+		requireObjects(milestone, links, evidence.fileIds());
 		this.screenshots.requireAttachable(jobId, mentor.accountId(), evidence.screenshotIds());
+		this.files.requireAttachable(jobId, mentor.accountId(), evidence.fileIds());
 		Map<UUID, Boolean> met = new HashMap<>();
 		criteria.forEach(criterion -> met.put(criterion.criterionId(), byCriterion.get(criterion.criterionId()).met()));
-		return new Draft(milestone, criteria, met, criterionNotes, preview, reason, links, evidence.screenshotIds());
+		return new Draft(milestone, criteria, met, criterionNotes, preview, reason, links, evidence.screenshotIds(),
+				evidence.fileIds());
+	}
+
+	/**
+	 * AD-50, R91, R94 (Story 26.4): the files and the "Sản phẩm bàn giao" links are the objects "Tệp" and "Liên kết",
+	 * present exactly when the Milestone names them. FR-10: the platform stores no documents, so an Assessment's report
+	 * reaches the Customer as its "Sản phẩm bàn giao" link, the object every Assessment Milestone names.
+	 */
+	private static void requireObjects(MilestoneInForce milestone, List<Link> links, List<UUID> fileIds) {
+		boolean deliverable = links.stream().anyMatch(link -> link.kind() == Link.Kind.DELIVERABLE);
+		if (milestone.objects().contains(HandoverObject.FILE) && fileIds.isEmpty()) {
+			throw objectRefusal(DeliveryReason.HANDOVER_OBJECT_MISSING, HandoverObject.FILE);
+		}
+		if (milestone.objects().contains(HandoverObject.LINK) && !deliverable) {
+			throw objectRefusal(DeliveryReason.HANDOVER_OBJECT_MISSING, HandoverObject.LINK);
+		}
+		if (!milestone.objects().contains(HandoverObject.FILE) && !fileIds.isEmpty()) {
+			throw objectRefusal(DeliveryReason.HANDOVER_OBJECT_NOT_NAMED, HandoverObject.FILE);
+		}
+		if (!milestone.objects().contains(HandoverObject.LINK) && deliverable) {
+			throw objectRefusal(DeliveryReason.HANDOVER_OBJECT_NOT_NAMED, HandoverObject.LINK);
+		}
+	}
+
+	private static ApiException objectRefusal(DeliveryReason reason, HandoverObject object) {
+		return new ApiException(ErrorCode.VALIDATION, reason, Map.<String, Object>of("object", object.name()));
 	}
 
 	/**
@@ -483,6 +563,8 @@ class Handovers {
 			.param("daysLate", submitted.daysLate())
 			.update();
 		this.screenshots.attach(id, jobId, pending.mentorId(), pending.screenshotIds());
+		// AD-50, R92 (Story 26.4): the object "Tệp", the uploads the form named, in their order.
+		this.files.attach(id, jobId, pending.mentorId(), pending.fileIds());
 		// D3 (AD-32): stored as the Mentor wrote them, in their order, and never requested.
 		for (int position = 0; position < pending.links().size(); position++) {
 			Link link = pending.links().get(position);
@@ -662,7 +744,12 @@ class Handovers {
 		return this.criteria.inForce(jobId).map(inForce -> inForce.milestones()).orElse(List.of());
 	}
 
-	private MilestoneInForce milestone(UUID jobId, UUID milestoneId) {
+	/**
+	 * One Milestone in force, with the objects its version names (AD-50).
+	 * @throws ApiException {@code NOT_FOUND} for a Milestone not in force
+	 */
+	@Transactional(readOnly = true)
+	MilestoneInForce milestone(UUID jobId, UUID milestoneId) {
 		return milestones(jobId).stream()
 			.filter(found -> found.milestoneId().equals(milestoneId))
 			.findFirst()

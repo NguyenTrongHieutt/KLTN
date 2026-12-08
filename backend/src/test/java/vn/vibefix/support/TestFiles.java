@@ -128,6 +128,70 @@ public final class TestFiles {
 		return bytes.toByteArray();
 	}
 
+	/**
+	 * The shape of a Word file (Story 26.4): a ZIP whose first entry is {@code [Content_Types].xml}, which tika's magic
+	 * names {@code application/x-tika-ooxml}.
+	 */
+	public static byte[] docx() {
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+			zip.putNextEntry(new ZipEntry("[Content_Types].xml"));
+			zip.write("<?xml version=\"1.0\"?><Types/>".getBytes(StandardCharsets.US_ASCII));
+			zip.closeEntry();
+			zip.putNextEntry(new ZipEntry("word/document.xml"));
+			zip.write("<w:document/>".getBytes(StandardCharsets.US_ASCII));
+			zip.closeEntry();
+		}
+		catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
+		return bytes.toByteArray();
+	}
+
+	/**
+	 * The shape of an OpenDocument text (Story 26.4): a ZIP whose first entry, stored, is {@code mimetype} with the
+	 * type, which tika's magic reads at offset 30.
+	 */
+	public static byte[] odt() {
+		byte[] type = "application/vnd.oasis.opendocument.text".getBytes(StandardCharsets.US_ASCII);
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+			ZipEntry mimetype = new ZipEntry("mimetype");
+			mimetype.setMethod(ZipEntry.STORED);
+			mimetype.setSize(type.length);
+			mimetype.setCompressedSize(type.length);
+			CRC32 crc = new CRC32();
+			crc.update(type);
+			mimetype.setCrc(crc.getValue());
+			zip.putNextEntry(mimetype);
+			zip.write(type);
+			zip.closeEntry();
+			zip.putNextEntry(new ZipEntry("content.xml"));
+			zip.write("<office:document-content/>".getBytes(StandardCharsets.US_ASCII));
+			zip.closeEntry();
+		}
+		catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
+		return bytes.toByteArray();
+	}
+
+	/** The OLE2 header of an older binary Office file ({@code .doc}, {@code .xls}), which is refused (Story 26.4). */
+	public static byte[] oldOffice() {
+		return concat(new byte[] { (byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0, (byte) 0xA1, (byte) 0xB1, 0x1A,
+				(byte) 0xE1 }, new byte[504]);
+	}
+
+	/** A Markdown document, which is plain text by its bytes. */
+	public static byte[] markdown() {
+		return "# Báo cáo\n\n- Mục một\n- Mục hai\n".getBytes(StandardCharsets.UTF_8);
+	}
+
+	/** A CSV table, which is plain text by its bytes. */
+	public static byte[] csv() {
+		return "ten,so_luong\nBàn,4\nGhế,12\n".getBytes(StandardCharsets.UTF_8);
+	}
+
 	/** Whether {@code content} holds {@link #METADATA_MARKER} anywhere. */
 	public static boolean holdsMarker(byte[] content) {
 		return new String(content, StandardCharsets.ISO_8859_1).contains(METADATA_MARKER);

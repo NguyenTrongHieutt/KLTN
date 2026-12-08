@@ -308,16 +308,17 @@ class SelfMentoredAgreementIT extends IntegrationTest {
 	}
 
 	/**
-	 * Story 26.1, until Stories 26.3 and 26.7: the one step is the Agreement's completion in the mode, so it too is
-	 * refused while the Job's Product has no linked repository, before the draft is looked at.
+	 * Story 26.4 (AD-50 fact 2), until Story 26.7: the one step checks the draft's problems with the Product as it is
+	 * now, so a draft that names code is incomplete once the Product has no linked repository.
 	 */
 	@Test
-	void theOneStepIsRefusedWhileTheJobsProductHasNoRepository() throws Exception {
-		// Stories 26.1 and 26.3, until Story 26.4 (files and links) and Story 26.7 (code with no link).
+	void theOneStepRefusesADraftThatNamesCodeWhileTheJobsProductHasNoRepository() throws Exception {
+		save(0, "Thêm bước trả tiền cọc khi đặt bàn.").andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1));
 		TestProducts.unlink(this.jdbc, TestProducts.of(this.jdbc, this.job));
 
-		confirm(jobVersion(), 0, 0, true, List.of()).andExpect(status().is(422))
-			.andExpect(jsonPath("$.reason").value("REPOSITORY_NOT_LINKED"));
+		confirm(jobVersion(), 0, 1, true, List.of()).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.reason").value("AGREEMENT_INCOMPLETE"))
+			.andExpect(jsonPath("$.problems[*].code").value(org.hamcrest.Matchers.hasItem("MILESTONE_CODE_UNAVAILABLE")));
 
 		assertThat(this.jdbc.sql("SELECT count(*) FROM job.job WHERE id = :job AND agreement_version_no IS NULL")
 			.param("job", this.job).query(Long.class).single()).as("the Agreement is not confirmed").isOne();
