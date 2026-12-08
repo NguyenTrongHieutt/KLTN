@@ -1206,7 +1206,7 @@ class ChangeRequests {
 		long price = milestones.stream().mapToLong(milestone -> milestone.priceVnd() == null ? 0 : milestone.priceVnd()).sum();
 		return new Content(changes.scope() != null ? changes.scope().strip() : content.scope(),
 				changes.isEmpty() ? content.priceVnd() : Long.valueOf(price), content.codeJob(), content.assessment(),
-				content.skills(), List.copyOf(milestones), content.externalAccess());
+				content.skills(), List.copyOf(milestones), content.externalAccess(), content.repository());
 	}
 
 	/**

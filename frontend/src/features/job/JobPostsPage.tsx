@@ -35,6 +35,7 @@ import {
   type PostCustomerRating,
 } from './jobPostApi'
 import { PhaseBadge } from './PhaseBadge'
+import { PostRepository } from './PostRepository'
 import { needText, phaseText } from './phaseText'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
@@ -559,6 +560,7 @@ function PostItem({
           <span className="text-body-sm font-semibold">{needText(post.need, post.recruitment?.openSlots)}</span>
         )}
         <span className="text-caption text-muted-foreground break-words">{postMeta(post)}</span>
+        <PostRepository repository={post.repository} compact />
         {post.skills.length > 0 && (
           <span className="flex flex-wrap gap-1.5">
             {post.skills.map((skill) => (

@@ -403,6 +403,47 @@ class FundingIT extends IntegrationTest {
 			.andExpect(jsonPath("$.milestones[0].fundable").value(true));
 	}
 
+	/**
+	 * AD-49, R76 (Story 26.5): another running Job that is no Assessment, of a Product linked to the same repository,
+	 * holds Milestone 1 back at J6; an Assessment on it does not count.
+	 */
+	@Test
+	void anotherRunningJobOnTheSameRepositoryHoldsMilestoneOneBack() throws Exception {
+		confirmedAgreement("BUG_FIX");
+		long github = this.jdbc.sql("""
+				SELECT p.repository_github_id FROM product.product p JOIN job.job j ON j.product_id = p.id WHERE j.id = :id
+				""").param("id", this.job).query(Long.class).single();
+		UUID other = UUID.randomUUID();
+		Timestamp now = Timestamp.from(this.clock.instant());
+		this.jdbc.sql("""
+				INSERT INTO product.product (id, customer_account_id, name, description, ai_tools, repository_github_id,
+				    repository_full_name, repository_owner_type, repository_default_branch, public_notice_version,
+				    copy_permission_version, detection_notice_version, acknowledged_at, created_at)
+				VALUES (:id, :owner, 'Sổ đặt bàn, bản cũ', 'Đặt bàn.', ARRAY['LOVABLE'], :github,
+				    'lan/so-dat-ban', 'User', 'main', '1.0', '1.0', '1.0', :now, :now)
+				""").param("id", other).param("owner", this.lan).param("github", github).param("now", now).update();
+		UUID running = UUID.randomUUID();
+		this.jdbc.sql("""
+				INSERT INTO job.job (id, product_id, customer_account_id, mentor_account_id, selected_application_id, selected_at,
+				    state, title, problem, expected, app_users, job_types, budget, deadline, rules, selection_days, opened_at,
+				    lapses_at, version, created_at, updated_at)
+				VALUES (:id, :product, :owner, :mentor, :application, :now, 'ACTIVE', 'Thêm nhắc lịch', 'Lỗi', 'Đúng', 'Khách',
+				    ARRAY['NEW_FEATURE'], 'UNDER_2M', DATE '2026-12-01', '{"REVISION_ROUNDS":2}'::jsonb, 14, :now, :lapses, 1,
+				    :now, :now)
+				""").param("id", running).param("product", other).param("owner", this.lan).param("mentor", this.hung)
+			.param("application", UUID.randomUUID()).param("now", now)
+			.param("lapses", Timestamp.from(now.toInstant().plus(Duration.ofDays(14)))).update();
+
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/funding").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(jsonPath("$.milestones[0].fundable").value(false))
+			.andExpect(jsonPath("$.milestones[0].blockedReason").value("REPOSITORY_HAS_RUNNING_JOB"));
+		order(jobVersion()).andExpect(status().is(422)).andExpect(jsonPath("$.reason").value("REPOSITORY_HAS_RUNNING_JOB"));
+
+		this.jdbc.sql("UPDATE job.job SET job_types = ARRAY['ASSESSMENT'] WHERE id = :id").param("id", running).update();
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/funding").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(jsonPath("$.milestones[0].fundable").value(true));
+	}
+
 	/** Story 20.4: the lock released the last member's row, so J6's guard fails until another member signs. */
 	@Test
 	void aLockedCrewMemberHoldsMilestoneOneBack() throws Exception {

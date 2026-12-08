@@ -19,7 +19,6 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -30,8 +29,10 @@ import vn.vibefix.audit.AuditEntry;
 import vn.vibefix.audit.AuditLog;
 import vn.vibefix.audit.AuditObject;
 import vn.vibefix.github.GitHubRepositories.RepositoryMetadata;
+import vn.vibefix.notification.Todos;
 import vn.vibefix.product.AiTool;
 import vn.vibefix.product.ProductDeleted;
+import vn.vibefix.product.ProductDirectory;
 import vn.vibefix.product.ProductDrafts;
 import vn.vibefix.product.ProductLinks;
 import vn.vibefix.product.internal.RepositoryChecks.Passed;
@@ -116,10 +117,13 @@ class Products implements ProductDrafts {
 
 	private final SourceAppBindings bindings;
 
+	private final Todos todos;
+
 	Products(JdbcClient jdbc, RepositoryChecks checks, ProductProperties properties, AuditLog auditLog,
 			PersonalData personalData, ApplicationEventPublisher events, IdGenerator ids, Clock clock,
-			SourceAppBindings bindings) {
+			SourceAppBindings bindings, Todos todos) {
 		this.bindings = bindings;
+		this.todos = todos;
 		this.jdbc = jdbc;
 		this.checks = checks;
 		this.properties = properties;
@@ -243,14 +247,12 @@ class Products implements ProductDrafts {
 	}
 
 	/**
-	 * The link step's checks that read no GitHub (AD-49): the Product is the Customer's, live and with no repository,
-	 * and every statement is of the current version. Takes no lock; {@link #recordLink} checks the repository again
-	 * under the Product's lock.
-	 * @throws ApiException {@code NOT_FOUND} for a Product that is not the Customer's; {@code GUARD_FAILED
-	 * PRODUCT_HAS_REPOSITORY}; {@code VALIDATION NOTICE_REQUIRED}
+	 * The link step's checks that read no GitHub (AD-49): the Product is the Customer's and live, and every statement is
+	 * of the current version. Takes no lock.
+	 * @throws ApiException {@code NOT_FOUND} for a Product that is not the Customer's; {@code VALIDATION NOTICE_REQUIRED}
 	 */
 	void requireLinkable(UUID customerId, UUID productId, ProductLinks.Link link) {
-		requireUnlinked(customerId, productId, false);
+		linkedRepository(customerId, productId, false);
 		String version = this.properties.noticeVersion();
 		if (!version.equals(link.publicNoticeVersion()) || !version.equals(link.copyPermissionVersion())
 				|| !version.equals(link.detectionNoticeVersion())) {
@@ -260,62 +262,119 @@ class Products implements ProductDrafts {
 
 	/**
 	 * Records a repository that passed every check, through the Source App and with the published workflow, as the
-	 * Source Repository of the Customer's Product (AD-49's link step, which took over the registration's checks), in
-	 * the caller's transaction, after the caller locked the Product's Job (AD-4: the Job row comes first). The Product's
-	 * row is locked and checked again: two links of one Product at once run one after the other. The statements are
-	 * recorded at the current version, which {@link #requireLinkable} checked; the status is {@code READY} with the blob
-	 * the file matched, checked now (Story 23.5c); the draft's Source App binding becomes the Product's.
-	 * @throws ApiException {@code NOT_FOUND}; {@code GUARD_FAILED PRODUCT_HAS_REPOSITORY}; {@code GUARD_FAILED
-	 * REPO_ALREADY_LINKED} when another live Product took the repository meanwhile
+	 * Source Repository of the Customer's Product in place of the one it had (AD-49's link step, R82), in the caller's
+	 * transaction, after the caller locked the Product's Job (AD-4: the Job row comes first). The repository's advisory
+	 * lock comes next, then the Product's row: two links of one repository by two accounts run one after the other, and
+	 * the one that comes second finds the repository held (R76). The statements are recorded at the current version,
+	 * which {@link #requireLinkable} checked; the status is {@code READY} with the blob the file matched, checked now
+	 * (Story 23.5c); the Product's former binding ends and the draft's binding becomes the Product's. The languages stay
+	 * only for the same repository; the link's own are read after the commit.
+	 * @throws ApiException {@code NOT_FOUND}; {@code GUARD_FAILED REPO_ALREADY_LINKED} when another account's live
+	 * Product took the repository meanwhile
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	ProductLinks.Linked recordLink(UUID customerId, UUID productId, Passed passed) {
-		requireUnlinked(customerId, productId, true);
-		Instant now = this.clock.instant();
 		RepositoryMetadata repository = passed.repository();
-		try {
-			this.jdbc.sql("""
-					UPDATE product.product
-					SET repository_github_id = :repositoryId, repository_full_name = :fullName,
-					    repository_owner_type = :ownerType, repository_default_branch = :branch,
-					    repository_fork_parent = :parent, public_notice_version = :version,
-					    copy_permission_version = :version, detection_notice_version = :version, acknowledged_at = :now,
-					    source_status = 'READY', source_checked_at = :now, workflow_blob = :blob
-					WHERE id = :id
-					""")
-				.param("id", productId)
-				.param("repositoryId", repository.id())
-				.param("fullName", repository.fullName())
-				.param("ownerType", repository.ownerType())
-				.param("branch", repository.defaultBranch())
-				.param("parent", repository.forkParent())
-				.param("version", this.properties.noticeVersion())
-				.param("now", Timestamp.from(now))
-				.param("blob", passed.workflowBlob())
-				.update();
-		}
-		catch (DuplicateKeyException ex) {
+		lockRepository(this.jdbc, repository.id());
+		Long before = linkedRepository(customerId, productId, true);
+		if (RepositoryChecks.heldByAnother(this.jdbc, repository.id(), customerId)) {
 			throw RepositoryChecks.refuse(ProductReason.REPO_ALREADY_LINKED, repository);
 		}
+		Instant now = this.clock.instant();
+		this.jdbc.sql("""
+				UPDATE product.product
+				SET repository_github_id = :repositoryId, repository_full_name = :fullName,
+				    repository_owner_type = :ownerType, repository_default_branch = :branch,
+				    repository_fork_parent = :parent, public_notice_version = :version,
+				    copy_permission_version = :version, detection_notice_version = :version, acknowledged_at = :now,
+				    source_status = 'READY', source_checked_at = :now, workflow_blob = :blob,
+				    repository_languages = CASE WHEN repository_github_id = :repositoryId THEN repository_languages END
+				WHERE id = :id
+				""")
+			.param("id", productId)
+			.param("repositoryId", repository.id())
+			.param("fullName", repository.fullName())
+			.param("ownerType", repository.ownerType())
+			.param("branch", repository.defaultBranch())
+			.param("parent", repository.forkParent())
+			.param("version", this.properties.noticeVersion())
+			.param("now", Timestamp.from(now))
+			.param("blob", passed.workflowBlob())
+			.update();
 		this.bindings.attach(passed.bound().bindingId(), productId, customerId, repository.id());
+		// The new link is READY: what the former one asked of the Customer on CUS-4 no longer applies.
+		this.todos.closeAll(SourceStatuses.INSTALL_SOURCE_APP, productId);
+		this.todos.closeAll(SourceStatuses.ADD_WORKFLOW, productId);
 		this.auditLog.record(AuditEntry.of(AuditActor.user(customerId), "product.repository_linked",
 				AuditObject.of("product.product", productId)));
-		return new ProductLinks.Linked(productId, repository.fullName());
+		return new ProductLinks.Linked(productId, repository.fullName(), before == null || before != repository.id());
 	}
 
-	private void requireUnlinked(UUID customerId, UUID productId, boolean lock) {
-		Boolean linked = this.jdbc.sql("""
-				SELECT repository_github_id IS NOT NULL FROM product.product
+	/**
+	 * Removes the link of the Customer's Product, in the caller's transaction, which locked the Product's Job first
+	 * (AD-4). See {@link ProductLinks#unlink}.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	boolean unlink(UUID customerId, UUID productId) {
+		if (linkedRepository(customerId, productId, true) == null) {
+			return false;
+		}
+		this.jdbc.sql("""
+				UPDATE product.product
+				SET repository_github_id = NULL, repository_full_name = NULL, repository_owner_type = NULL,
+				    repository_default_branch = NULL, repository_fork_parent = NULL, public_notice_version = NULL,
+				    copy_permission_version = NULL, detection_notice_version = NULL, acknowledged_at = NULL,
+				    source_status = NULL, source_checked_at = NULL, workflow_blob = NULL, repository_languages = NULL
+				WHERE id = :id
+				""").param("id", productId).update();
+		this.bindings.end(customerId, productId);
+		this.todos.closeAll(SourceStatuses.INSTALL_SOURCE_APP, productId);
+		this.todos.closeAll(SourceStatuses.ADD_WORKFLOW, productId);
+		this.auditLog.record(AuditEntry.of(AuditActor.user(customerId), "product.repository_unlinked",
+				AuditObject.of("product.product", productId)));
+		return true;
+	}
+
+	/**
+	 * Records the linked repository's languages for the Job Post (R85), as GitHub gave them, while the Product is
+	 * still linked to that repository.
+	 */
+	@Transactional
+	void recordLanguages(UUID productId, long repositoryId, List<String> languages) {
+		this.jdbc.sql("""
+				UPDATE product.product SET repository_languages = CAST(:languages AS TEXT[])
+				WHERE id = :id AND repository_github_id = :repository AND deleted_at IS NULL
+				""")
+			.param("languages", languages.toArray(String[]::new))
+			.param("id", productId)
+			.param("repository", repositoryId)
+			.update();
+	}
+
+	/**
+	 * AD-49, R76: the transaction-level advisory lock on a permanent repository ID, under which a link checks that no
+	 * other account holds the repository; {@code job}'s J6 takes the same lock
+	 * ({@link ProductDirectory#repositoryLockKey}).
+	 */
+	static void lockRepository(JdbcClient jdbc, long repositoryId) {
+		jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
+			.param("key", ProductDirectory.repositoryLockKey(repositoryId))
+			.query((rs, n) -> 1)
+			.list();
+	}
+
+	/** The Customer's live Product's linked repository ID, none without a link. */
+	private @Nullable Long linkedRepository(UUID customerId, UUID productId, boolean lock) {
+		return this.jdbc.sql("""
+				SELECT repository_github_id FROM product.product
 				WHERE id = :id AND customer_account_id = :customer AND deleted_at IS NULL
 				""" + (lock ? " FOR UPDATE" : ""))
 			.param("id", productId)
 			.param("customer", customerId)
-			.query(Boolean.class)
+			.query((rs, n) -> Optional.ofNullable(rs.getObject("repository_github_id", Long.class)))
 			.optional()
-			.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-		if (linked) {
-			throw new ApiException(ErrorCode.GUARD_FAILED, ProductReason.PRODUCT_HAS_REPOSITORY);
-		}
+			.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND))
+			.orElse(null);
 	}
 
 	/**

@@ -68,6 +68,17 @@ class RepositoryChecks {
 	}
 
 	/**
+	 * Whether a live Product of another account holds the repository (AD-49, R76): the same Customer may link it to
+	 * several of their Products, one per Job. {@link Products#recordLink} asks again under the repository's lock.
+	 */
+	static boolean heldByAnother(JdbcClient jdbc, long repositoryId, UUID customerId) {
+		return jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM product.product
+				    WHERE repository_github_id = :id AND deleted_at IS NULL AND customer_account_id <> :customer)
+				""").param("id", repositoryId).param("customer", customerId).query(Boolean.class).single();
+	}
+
+	/**
 	 * The link step's repository checks, and with {@code workflow} the link's own too.
 	 * @return the repository and the bound pair, when every check passes
 	 * @throws ApiException {@code GUARD_FAILED} with the first check that refuses
@@ -81,10 +92,7 @@ class RepositoryChecks {
 				admin(customerId, token, repository);
 				// Only an administrator's draft is bound (AD-13): nobody keeps a binding of another's repository.
 				Bound bound = this.bindings.record(customerId, address.owner() + "/" + address.name(), found);
-				boolean linked = this.jdbc.sql("""
-						SELECT EXISTS (SELECT 1 FROM product.product WHERE repository_github_id = :id AND deleted_at IS NULL)
-						""").param("id", repository.id()).query(Boolean.class).single();
-				if (linked) {
+				if (heldByAnother(this.jdbc, repository.id(), customerId)) {
 					throw refuse(ProductReason.REPO_ALREADY_LINKED, repository);
 				}
 				if (repository.lfs() || repository.submodules()) {

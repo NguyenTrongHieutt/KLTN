@@ -37,7 +37,6 @@ import vn.vibefix.files.StoredFiles;
 import vn.vibefix.job.HandoverObject;
 import vn.vibefix.job.JobUploads;
 import vn.vibefix.product.ProductDrafts;
-import vn.vibefix.product.ProductLinks;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 import vn.vibefix.shared.IdGenerator;
@@ -129,8 +128,6 @@ class Jobs {
 
 	private final ProductDrafts products;
 
-	private final ProductLinks links;
-
 	private final Catalog catalog;
 
 	private final StoredFiles files;
@@ -143,12 +140,11 @@ class Jobs {
 
 	private final boolean selfMentoredJobs;
 
-	Jobs(JdbcClient jdbc, ProductDrafts products, ProductLinks links, Catalog catalog, StoredFiles files, AuditLog auditLog,
+	Jobs(JdbcClient jdbc, ProductDrafts products, Catalog catalog, StoredFiles files, AuditLog auditLog,
 			IdGenerator ids, Clock clock, @Value("${vibefix.features.self-mentored-jobs:false}") boolean selfMentoredJobs) {
 		this.selfMentoredJobs = selfMentoredJobs;
 		this.jdbc = jdbc;
 		this.products = products;
-		this.links = links;
 		this.catalog = catalog;
 		this.files = files;
 		this.auditLog = auditLog;
@@ -224,27 +220,6 @@ class Jobs {
 			.params(fields(draft, skills))
 			.param("now", Timestamp.from(this.clock.instant()))
 			.update();
-	}
-
-	/**
-	 * AD-49's link step on the Customer's Draft: the repository becomes the Source Repository of the Draft's Product.
-	 * {@code product} reads GitHub with no lock held, then records the link in a short transaction that locks the
-	 * Draft first and checks again that it is still a Draft and that {@code recheck} passes, so the Job cannot be
-	 * published halfway through the link. Never called inside a transaction. Story 26.5 widens the window to Open,
-	 * Selecting and Agreement and adds unlinking.
-	 * @param recheck what the caller checks again under the Draft's lock, such as the caller's standing
-	 * @throws ApiException {@code NOT_FOUND} for a Job that is not the Customer's; {@code CONFLICT JOB_NOT_DRAFT}
-	 * once published; as {@link ProductLinks#link}
-	 */
-	ProductLinks.Linked linkRepository(UUID customerId, UUID jobId, ProductLinks.Link link, Runnable recheck) {
-		Job job = find(customerId, jobId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-		if (job.state() != JobState.DRAFT) {
-			throw new ApiException(ErrorCode.CONFLICT, JobReason.JOB_NOT_DRAFT);
-		}
-		return this.links.link(customerId, job.productId(), link, () -> {
-			lockDraft(customerId, jobId);
-			recheck.run();
-		});
 	}
 
 	/**

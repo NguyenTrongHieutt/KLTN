@@ -2510,7 +2510,7 @@ export interface paths {
         get?: never;
         put: operations["linkRepository"];
         post?: never;
-        delete?: never;
+        delete: operations["unlinkRepository"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4977,6 +4977,7 @@ export interface components {
             milestones: components["schemas"]["Milestone"][];
             /** Format: int64 */
             priceVnd?: number;
+            repository?: components["schemas"]["Repository"];
             scope: string;
             skills: components["schemas"]["SkillName"][];
         };
@@ -6104,6 +6105,7 @@ export interface components {
             phase?: "FINDING_MENTOR" | "FINDING_CREW" | "RECRUITING" | "AGREEING";
             productName: string;
             recruitment?: components["schemas"]["PostRecruitmentView"];
+            repository?: components["schemas"]["PostRepositoryView"];
             selfMentored: boolean;
             skills: string[];
             title: string;
@@ -6135,6 +6137,7 @@ export interface components {
             productName: string;
             productTools: string[];
             recruitment?: components["schemas"]["PostRecruitmentView"];
+            repository?: components["schemas"]["PostRepositoryView"];
             screenshots: components["schemas"]["ScreenshotView"][];
             selfMentored: boolean;
             skills: components["schemas"]["JobPostSkillView"][];
@@ -6802,6 +6805,9 @@ export interface components {
             openSlots: number;
             skills: string[];
         };
+        PostRepositoryView: {
+            languages: string[];
+        };
         PreviewCheckRequest: {
             url: string;
         };
@@ -7067,6 +7073,11 @@ export interface components {
             skills: components["schemas"]["RecruitmentSkillView"][];
             /** @enum {string} */
             state: "DRAFT" | "OPEN" | "SELECTING" | "AGREEMENT" | "STARTING" | "ACTIVE" | "CLOSING" | "CLOSED" | "CANCELLED";
+        };
+        Repository: {
+            fullName: string;
+            /** Format: int64 */
+            githubId: number;
         };
         RepositoryCheckRequest: {
             url: string;
@@ -12131,6 +12142,26 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["JobRepositoryView"];
                 };
+            };
+        };
+    };
+    unlinkRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

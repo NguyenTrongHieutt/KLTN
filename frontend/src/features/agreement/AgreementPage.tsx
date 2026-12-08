@@ -1,6 +1,6 @@
 import { Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
-import { Navigate, useParams } from 'react-router'
+import { Link, Navigate, useParams } from 'react-router'
 import { usePageTitle } from '@/app/usePageTitle'
 import { inputClass } from '@/components/formField-props'
 import { RegionState } from '@/components/RegionState'
@@ -17,6 +17,7 @@ import { mentorMeta } from '@/features/job/jobMeta'
 import { MentorJobTabs } from '@/features/matching/MentorJobTabs'
 import { useMentorJob } from '@/features/matching/mentorJobApi'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
+import { rich } from '@/i18n/rich'
 import { t, type MessageKey } from '@/i18n/t'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ApiError } from '@/lib/apiClient'
@@ -25,7 +26,7 @@ import { formatVnd, groupDigits } from '@/lib/money'
 import { isNotFound, problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { TestTag } from '@/components/TestTag'
-import { CodeRights, DueRulesNote } from './AgreementContent'
+import { CodeRights, DueRulesNote, RepositoryLine } from './AgreementContent'
 import {
   useConfirmAgreement,
   useMentorAgreement,
@@ -49,6 +50,7 @@ import { CustomerAgreement, FreezeCommitment } from './CustomerAgreement'
 import { ChangeRequestSection } from './ChangeRequestSection'
 import { ExternalAccessSection } from './ExternalAccessSection'
 import { codeRefusal } from './handoverObjects'
+import { confirmFailed } from './confirmText'
 import { ConfirmCard, ConfirmedView, CustomerFeedback } from './MentorReview'
 import { ObjectsChooser } from './ObjectsChooser'
 import { inOrder } from './reviewTargets'
@@ -289,11 +291,7 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
       })
       toasts.success(t('screen.agreement.review.confirmed'))
     } catch (error) {
-      toasts.error(
-        error instanceof ApiError && error.problem.code === 'STALE'
-          ? t('error.STALE')
-          : (codeRefusal(error) ?? problemMessage(error, { module: 'job', action: t('screen.agreement.review.confirmAction') }).text),
-      )
+      toasts.error(codeRefusal(error) ?? confirmFailed(error, true))
     } finally {
       alone.onAsking(false)
     }
@@ -379,6 +377,22 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
           )}
         </div>
       </Card>
+
+      {/* R82: the Agreement names the repository the Job links; the Customer changes it on the Job's page. */}
+      <RepositoryLine
+        repository={content.repository}
+        note={
+          alone
+            ? rich('screen.agreement.repositoryNoteAlone', {
+                job: (
+                  <Link to={`/cong-viec/${jobId}`} className="text-primary underline-offset-4 hover:underline">
+                    {t('screen.agreement.repositoryNoteAloneLink')}
+                  </Link>
+                ),
+              })
+            : t('screen.agreement.repositoryNote')
+        }
+      />
 
       <section aria-labelledby={`${ids}-milestones`} className="flex flex-col gap-3">
         <h2 id={`${ids}-milestones`} className="text-h2">

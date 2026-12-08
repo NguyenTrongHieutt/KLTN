@@ -163,14 +163,15 @@ class SourceChecks implements ProductSources {
 		Checked checked = this.bindings.forProduct(product.customerId(), productId, product.githubId(), product.fullName());
 		if (checked.refusal() != null) {
 			Status status = Status.valueOf(checked.refusal().name());
-			this.statuses.record(productId, status, null, null);
+			this.statuses.record(productId, product.githubId(), status, null, null);
 			return new Refreshed(status, false);
 		}
 		Bound bound = checked.bound();
 		Found found = this.app.withToken(bound.installationId(), bound.repositoryId(), SourceAppBindings.READ,
 				token -> found(product, bound, token));
 		RepositoryMetadata repository = found.repository();
-		this.statuses.record(productId, found.status(), found.blob(), repository == null ? null : repository.defaultBranch());
+		this.statuses.record(productId, product.githubId(), found.status(), found.blob(),
+				repository == null ? null : repository.defaultBranch());
 		return new Refreshed(found.status(), found.lineEndings());
 	}
 
@@ -191,7 +192,7 @@ class SourceChecks implements ProductSources {
 			if (checked.refusal() != null) {
 				log.warn("The contributors of Product {} are unknown: the Source App binding does not hold ({})", productId,
 						checked.refusal());
-				recordQuietly(productId, Status.valueOf(checked.refusal().name()), null, null);
+				recordQuietly(productId, product.githubId(), Status.valueOf(checked.refusal().name()), null, null);
 				return Optional.empty();
 			}
 			Bound bound = checked.bound();
@@ -217,13 +218,13 @@ class SourceChecks implements ProductSources {
 		Row product = row(productId);
 		Checked checked = this.bindings.forProduct(product.customerId(), productId, product.githubId(), product.fullName());
 		if (checked.refusal() != null) {
-			recordQuietly(productId, Status.valueOf(checked.refusal().name()), null, null);
+			recordQuietly(productId, product.githubId(), Status.valueOf(checked.refusal().name()), null, null);
 			return new Drift(Block.valueOf(checked.refusal().name()), null, product.fullName(), false);
 		}
 		Bound bound = checked.bound();
 		DriftRead read = this.app.withToken(bound.installationId(), bound.repositoryId(), SourceAppBindings.READ,
 				token -> drift(product, bound, token));
-		recordQuietly(productId, read.status(), read.blob(), read.branchRead());
+		recordQuietly(productId, product.githubId(), read.status(), read.blob(), read.branchRead());
 		return read.drift();
 	}
 
@@ -243,7 +244,7 @@ class SourceChecks implements ProductSources {
 		Checked checked = this.bindings.forProduct(product.customerId(), productId, product.githubId(), product.fullName());
 		if (checked.refusal() != null) {
 			Block block = Block.valueOf(checked.refusal().name());
-			recordQuietly(productId, Status.valueOf(block.name()), null, null);
+			recordQuietly(productId, product.githubId(), Status.valueOf(block.name()), null, null);
 			return new Head(block, null, product.defaultBranch(), product.fullName());
 		}
 		Bound bound = checked.bound();
@@ -258,7 +259,7 @@ class SourceChecks implements ProductSources {
 			return new J7Read<>(new Head(null, sha, repository.defaultBranch(), repository.fullName()), found.status(),
 					found.blob(), repository.defaultBranch());
 		});
-		recordQuietly(productId, read.status(), read.blob(), read.branchRead());
+		recordQuietly(productId, product.githubId(), read.status(), read.blob(), read.branchRead());
 		return read.answer();
 	}
 
@@ -268,7 +269,7 @@ class SourceChecks implements ProductSources {
 		Checked checked = this.bindings.forProduct(product.customerId(), productId, product.githubId(), product.fullName());
 		if (checked.refusal() != null) {
 			Block block = Block.valueOf(checked.refusal().name());
-			recordQuietly(productId, Status.valueOf(block.name()), null, null);
+			recordQuietly(productId, product.githubId(), Status.valueOf(block.name()), null, null);
 			return new DispatchTarget(block, 0, product.githubId(), product.fullName(), product.defaultBranch());
 		}
 		Bound bound = checked.bound();
@@ -283,7 +284,7 @@ class SourceChecks implements ProductSources {
 					return new J7Read<>(new DispatchTarget(null, bound.installationId(), repository.id(), repository.fullName(),
 							repository.defaultBranch()), found.status(), found.blob(), repository.defaultBranch());
 				});
-		recordQuietly(productId, read.status(), read.blob(), read.branchRead());
+		recordQuietly(productId, product.githubId(), read.status(), read.blob(), read.branchRead());
 		return read.answer();
 	}
 
@@ -293,7 +294,7 @@ class SourceChecks implements ProductSources {
 		Checked checked = this.bindings.forProduct(product.customerId(), productId, product.githubId(), product.fullName());
 		if (checked.refusal() != null) {
 			Block block = Block.valueOf(checked.refusal().name());
-			recordQuietly(productId, Status.valueOf(block.name()), null, null);
+			recordQuietly(productId, product.githubId(), Status.valueOf(block.name()), null, null);
 			return new SourceWorkflows(block, new TreeMap<>());
 		}
 		Bound bound = checked.bound();
@@ -310,7 +311,7 @@ class SourceChecks implements ProductSources {
 					return new J7Read<>(new SourceWorkflows(null, files), found.status(), found.blob(),
 							repository.defaultBranch());
 				});
-		recordQuietly(productId, read.status(), read.blob(), read.branchRead());
+		recordQuietly(productId, product.githubId(), read.status(), read.blob(), read.branchRead());
 		return read.answer();
 	}
 
@@ -320,7 +321,7 @@ class SourceChecks implements ProductSources {
 		Checked checked = this.bindings.forProduct(product.customerId(), productId, product.githubId(), product.fullName());
 		if (checked.refusal() != null) {
 			Block block = Block.valueOf(checked.refusal().name());
-			recordQuietly(productId, Status.valueOf(block.name()), null, null);
+			recordQuietly(productId, product.githubId(), Status.valueOf(block.name()), null, null);
 			return new SourceBranch(block, null);
 		}
 		Bound bound = checked.bound();
@@ -344,7 +345,7 @@ class SourceChecks implements ProductSources {
 					}
 					return new J7Read<>(new SourceBranch(null, sha), found.status(), found.blob(), repository.defaultBranch());
 				});
-		recordQuietly(productId, read.status(), read.blob(), read.branchRead());
+		recordQuietly(productId, product.githubId(), read.status(), read.blob(), read.branchRead());
 		return read.answer();
 	}
 
@@ -372,13 +373,13 @@ class SourceChecks implements ProductSources {
 		Checked checked = this.bindings.forProduct(product.customerId(), productId, product.githubId(), fullName);
 		if (checked.refusal() != null) {
 			Block block = Block.valueOf(checked.refusal().name());
-			recordQuietly(productId, Status.valueOf(block.name()), null, null);
+			recordQuietly(productId, product.githubId(), Status.valueOf(block.name()), null, null);
 			return new Read(block, product.defaultBranch(), fullName, Status.valueOf(block.name()), null, null);
 		}
 		Bound bound = checked.bound();
 		Read read = this.app.withToken(bound.installationId(), bound.repositoryId(), SourceAppBindings.READ,
 				token -> read(product, bound, token));
-		recordQuietly(productId, read.status(), read.blob(), read.branchRead());
+		recordQuietly(productId, product.githubId(), read.status(), read.blob(), read.branchRead());
 		return read;
 	}
 
@@ -418,9 +419,10 @@ class SourceChecks implements ProductSources {
 	 * answer what GitHub said even when the side effect fails (a notification refused, a database error), which is
 	 * logged with the Product.
 	 */
-	private void recordQuietly(UUID productId, Status status, @Nullable String blob, @Nullable String branch) {
+	private void recordQuietly(UUID productId, long repositoryId, Status status, @Nullable String blob,
+			@Nullable String branch) {
 		try {
-			this.statuses.record(productId, status, blob, branch);
+			this.statuses.record(productId, repositoryId, status, blob, branch);
 		}
 		catch (RuntimeException failed) {
 			log.warn("The Source status {} of Product {} was not recorded; the check answers anyway", status, productId,

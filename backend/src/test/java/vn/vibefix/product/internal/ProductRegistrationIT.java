@@ -272,20 +272,20 @@ class ProductRegistrationIT extends IntegrationTest {
 		assertThat(binding("lan-nguyen/shop-gom")).isEqualTo("PENDING:-:-");
 
 		// The earlier link's state no longer counts; the newer one counts once.
-		setup(this.lan, state, "1", "install").andExpect(header().string("Location", "/san-pham/moi"));
-		setup(this.lan, again, "1", "install").andExpect(header().string("Location", "/san-pham/moi?ung-dung=da-cai"));
-		setup(this.lan, again, "1", "install").andExpect(header().string("Location", "/san-pham/moi"));
+		setup(this.lan, state, "1", "install").andExpect(header().string("Location", "/lien-ket-repo"));
+		setup(this.lan, again, "1", "install").andExpect(header().string("Location", "/lien-ket-repo?ung-dung=da-cai"));
+		setup(this.lan, again, "1", "install").andExpect(header().string("Location", "/lien-ket-repo"));
 		assertThat(binding("lan-nguyen/shop-gom")).as("the return binds nothing").isEqualTo("PENDING:-:-");
 
 		UUID other = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
 		String request = state(installLink("https://github.com/lan-nguyen/shop-gom"));
-		setup(other, request, null, "request").andExpect(header().string("Location", "/san-pham/moi"));
-		setup(this.lan, request, null, "request").andExpect(header().string("Location", "/san-pham/moi?ung-dung=cho-duyet"));
+		setup(other, request, null, "request").andExpect(header().string("Location", "/lien-ket-repo"));
+		setup(this.lan, request, null, "request").andExpect(header().string("Location", "/lien-ket-repo?ung-dung=cho-duyet"));
 		String nothing = state(installLink("https://github.com/lan-nguyen/shop-gom"));
-		setup(this.lan, nothing, null, null).andExpect(header().string("Location", "/san-pham/moi?ung-dung=chua-thay"));
+		setup(this.lan, nothing, null, null).andExpect(header().string("Location", "/lien-ket-repo?ung-dung=chua-thay"));
 		String expired = state(installLink("https://github.com/lan-nguyen/shop-gom"));
 		this.clock.advance(Duration.ofMinutes(61));
-		setup(this.lan, expired, "1", "install").andExpect(header().string("Location", "/san-pham/moi"));
+		setup(this.lan, expired, "1", "install").andExpect(header().string("Location", "/lien-ket-repo"));
 
 		// An organization owner approves the install later: the next "Kiểm tra" binds it, with no state.
 		long installation = GITHUB.installSource("lan-nguyen", "shop-gom", 4001, this.lanGithubId);
@@ -399,9 +399,16 @@ class ProductRegistrationIT extends IntegrationTest {
 	}
 
 	@Test
-	void aRepositoryLinkedAlreadyIsRefusedEvenUnderANewName() throws Exception {
+	void aRepositoryAnotherAccountLinkedIsRefusedEvenUnderANewName() throws Exception {
 		long installation = ready("lan-nguyen/shop-gom", 4001, this.lanGithubId, "User", false, 10, "");
 		register("https://github.com/lan-nguyen/shop-gom", "2.1").andExpect(status().isOk());
+		// R76: the same Customer may link it to another of their Products; a live Product of another account holds it.
+		register("https://github.com/lan-nguyen/shop-gom", "2.1").andExpect(status().isOk());
+		assertThat(linkedProducts()).isEqualTo(2);
+		UUID other = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
+		this.jdbc.sql("UPDATE product.product SET customer_account_id = :other WHERE repository_github_id = 4001")
+			.param("other", other)
+			.update();
 		REPOSITORIES.remove("/repos/lan-nguyen/shop-gom");
 		repository("lan-nguyen/gom-shop", 4001, this.lanGithubId, "User", false, 10, "");
 		GITHUB.mergeInstallations.get(installation).deselect(4001).repository(4001, "lan-nguyen/gom-shop", this.lanGithubId);
@@ -458,10 +465,14 @@ class ProductRegistrationIT extends IntegrationTest {
 		assertThat(this.jdbc.sql("SELECT name FROM product.product WHERE id = :id").param("id", product)
 			.query(String.class).single()).as("the first step's answers stay").isEqualTo("Shop Gốm Bát Tràng");
 
-		link(lan, job, "https://github.com/lan-nguyen/shop-gom-2", "2.1").andExpect(status().isUnprocessableEntity())
-			.andExpect(jsonPath("$.reason").value("PRODUCT_HAS_REPOSITORY"));
+		// R82: a second link replaces the first.
+		link(lan, job, "https://github.com/lan-nguyen/shop-gom-2", "2.1").andExpect(status().isOk())
+			.andExpect(jsonPath("$.repositoryFullName").value("lan-nguyen/shop-gom-2"));
 		assertThat(this.jdbc.sql("SELECT repository_github_id FROM product.product WHERE id = :id").param("id", product)
-			.query(Long.class).single()).isEqualTo(4001L);
+			.query(Long.class).single()).isEqualTo(4002L);
+		assertThat(this.jdbc.sql("""
+				SELECT count(*) FROM product.source_app_binding WHERE product_id = :id AND status = 'BOUND'
+				""").param("id", product).query(Long.class).single()).as("the former binding ended").isOne();
 		this.mvc.perform(post("/api/v1/jobs/{id}/publish", job).with(lan).with(csrf()))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.state").value("OPEN"));
@@ -476,12 +487,12 @@ class ProductRegistrationIT extends IntegrationTest {
 		}, lockedJob, "https://github.com/lan-nguyen/shop-gom-2", "2.1").andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.reason").value("ACCOUNT_LOCKED"));
 
-		// Once the Job has left Draft the link step is closed, until Story 26.5 widens its window.
+		// R82: the window stays open once the Job is published; R76: the same Customer links the same repository to
+		// another of their Products.
 		UUID second = draft(lan);
 		this.mvc.perform(post("/api/v1/jobs/{id}/publish", second).with(lan).with(csrf())).andExpect(status().isOk());
-		link(lan, second, "https://github.com/lan-nguyen/shop-gom-2", "2.1").andExpect(status().isConflict())
-			.andExpect(jsonPath("$.reason").value("JOB_NOT_DRAFT"));
-		assertThat(linkedProducts()).isOne();
+		link(lan, second, "https://github.com/lan-nguyen/shop-gom-2", "2.1").andExpect(status().isOk());
+		assertThat(linkedProducts()).isEqualTo(2);
 	}
 
 	/** The day's limit counts the Drafts (R80), and the link step counts nothing more. */
@@ -1007,8 +1018,8 @@ class ProductRegistrationIT extends IntegrationTest {
 			.param("setup_action", "install"))
 			.andExpect(status().isSeeOther())
 			.andExpect(header().string("Location", "/san-pham"));
-		setup(this.lan, "", "21", "install").andExpect(header().string("Location", "/san-pham/moi"));
-		setup(this.lan, "not-a-state", "21", "install").andExpect(header().string("Location", "/san-pham/moi"));
+		setup(this.lan, "", "21", "install").andExpect(header().string("Location", "/lien-ket-repo"));
+		setup(this.lan, "not-a-state", "21", "install").andExpect(header().string("Location", "/lien-ket-repo"));
 	}
 
 	/**

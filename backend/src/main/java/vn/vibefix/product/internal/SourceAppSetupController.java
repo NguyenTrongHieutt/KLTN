@@ -17,19 +17,19 @@ import vn.vibefix.shared.Gate;
 
 /**
  * The Source App's Setup URL (AD-10, Story 23.5), where GitHub returns after "Cài ứng dụng vibefix trên GitHub ↗":
- * a valid {@code state} is consumed only for the signed-in Customer who minted it, and the answer goes back to CUS-3
- * with a marker, {@code ung-dung=da-cai} (installed), {@code cho-duyet} (waiting for an organization owner,
- * {@code setup_action=request}) or {@code chua-thay} (nothing seen), where the wizard runs "Kiểm tra". It binds
- * nothing: the check binds. Any other return, an expired, used, or another Customer's state, goes back to CUS-3
- * with nothing recorded. A return that carries no {@code state} at all is the plain install page CUS-4 links to for a
+ * a valid {@code state} is consumed only for the signed-in Customer who minted it, and the answer goes back to the link
+ * step's return page with a marker, {@code ung-dung=da-cai} (installed), {@code cho-duyet} (waiting for an
+ * organization owner, {@code setup_action=request}) or {@code chua-thay} (nothing seen); that page takes the Customer
+ * back to the Job where they started, whose link step runs "Kiểm tra" (Story 26.5). It binds nothing: the check binds.
+ * Any other return, an expired, used, or another Customer's state, goes back to that page with nothing recorded. A return that carries no {@code state} at all is the plain install page CUS-4 links to for a
  * registered Product (Story 23.5c), so it goes to CUS-2, where the Customer opens the Product and runs "Kiểm tra lại".
  */
 @RestController
 @Access(Gate.SIGNED_IN)
 class SourceAppSetupController {
 
-	/** CUS-3, the registration wizard. */
-	static final String WIZARD = "/san-pham/moi";
+	/** The link step's return page (AD-49, Story 26.5): it takes the Customer back to the Job where they started. */
+	static final String WIZARD = "/lien-ket-repo";
 
 	/** CUS-2, the Products. */
 	static final String PRODUCTS = "/san-pham";

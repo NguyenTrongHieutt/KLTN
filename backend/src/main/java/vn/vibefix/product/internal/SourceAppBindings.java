@@ -25,6 +25,8 @@ import vn.vibefix.github.GitHubException;
 import vn.vibefix.github.SourceApp;
 import vn.vibefix.github.SourceApp.Installation;
 import vn.vibefix.github.SourceApp.SelectedRepository;
+import vn.vibefix.shared.ApiException;
+import vn.vibefix.shared.ErrorCode;
 import vn.vibefix.shared.IdGenerator;
 
 /**
@@ -290,6 +292,17 @@ class SourceAppBindings {
 		Installation found = installation;
 		UUID id = this.transactions.execute(status -> {
 			lock(customerId);
+			// Story 26.5: the Product's repository was read before GitHub answered; once another is linked in its place,
+			// or none, this read binds nothing (the link's own binding stands) and the caller tries again.
+			Long linked = this.jdbc
+				.sql("SELECT repository_github_id FROM product.product WHERE id = :product AND deleted_at IS NULL")
+				.param("product", productId)
+				.query((rs, n) -> rs.getObject("repository_github_id", Long.class))
+				.optional()
+				.orElse(null);
+			if (linked == null || linked != repositoryId) {
+				throw new ApiException(ErrorCode.STALE);
+			}
 			UUID binding = this.jdbc.sql("""
 					SELECT id FROM product.source_app_binding WHERE product_id = :product AND status <> 'ENDED'
 					""").param("product", productId).query(UUID.class).optional().orElse(null);
@@ -315,21 +328,40 @@ class SourceAppBindings {
 	}
 
 	/**
-	 * The link step's binding becomes the Product's, in the transaction that records the link; the Customer's other
-	 * drafts of the same repository end.
+	 * The link step's binding becomes the Product's, in the transaction that records the link; the Product's former
+	 * binding, of the repository it replaces or of the same one, ends (R82), and so do the Customer's other drafts of the
+	 * same repository.
 	 */
 	void attach(UUID bindingId, UUID productId, UUID customerId, long repositoryId) {
 		lock(customerId);
+		endOf(productId, bindingId);
 		this.jdbc.sql("""
 				UPDATE product.source_app_binding SET status = 'ENDED', ended_at = :now, state_hash = NULL, state_expires_at = NULL
 				WHERE customer_account_id = :customer AND product_id IS NULL AND status <> 'ENDED' AND id <> :id
 				    AND repository_github_id = :repository
 				""").param("now", now()).param("customer", customerId).param("id", bindingId).param("repository", repositoryId)
 			.update();
-		this.jdbc.sql("""
+		int attached = this.jdbc.sql("""
 				UPDATE product.source_app_binding SET product_id = :product, state_hash = NULL, state_expires_at = NULL
-				WHERE id = :id AND status = 'BOUND'
+				WHERE id = :id AND status = 'BOUND' AND product_id IS NULL
 				""").param("product", productId).param("id", bindingId).update();
+		if (attached == 0) {
+			// Two links of one repository by the same Customer at once shared the draft binding; the other took it.
+			throw new ApiException(ErrorCode.STALE);
+		}
+	}
+
+	/** The Product's binding ends with its link (R82), in the transaction that removes the link. */
+	void end(UUID customerId, UUID productId) {
+		lock(customerId);
+		endOf(productId, null);
+	}
+
+	private void endOf(UUID productId, @Nullable UUID kept) {
+		this.jdbc.sql("""
+				UPDATE product.source_app_binding SET status = 'ENDED', ended_at = :now, state_hash = NULL, state_expires_at = NULL
+				WHERE product_id = :product AND status <> 'ENDED' AND id IS DISTINCT FROM CAST(:kept AS UUID)
+				""").param("now", now()).param("product", productId).param("kept", kept).update();
 	}
 
 	/** The Product's binding with how many other live Products use its installation; none before it is bound. */

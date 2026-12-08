@@ -226,7 +226,8 @@
         "findWork": "tìm việc",
         "publicProfile": "có hồ sơ công khai",
         "bid": "chào giá",
-        "join": "xin vào nhóm"
+        "join": "xin vào nhóm",
+        "linkRepository": "gắn kho GitHub vào công việc"
       }
     },
     "public": {
@@ -1688,6 +1689,87 @@
         },
         "publishAction": "đăng tin"
       },
+      "link": {
+        "returnTitle": "Quay về công việc",
+        "returning": "Đang đưa bạn về công việc để kiểm tra lại repo…",
+        "title": "Liên kết kho GitHub (không bắt buộc)",
+        "lead": "Chỉ ra repo GitHub chứa mã của sản phẩm để nhóm làm việc từ mã của bạn. Bạn bỏ qua bước này cũng được, và làm được cho đến khi thỏa thuận hoàn tất.",
+        "advice": "Nhóm có thể làm nhanh hơn và an toàn hơn khi có repo GitHub.",
+        "choose": "Liên kết kho GitHub",
+        "saveFirst": "Hãy bấm “Lưu nháp” trước, rồi liên kết kho GitHub ngay tại đây.",
+        "linkedHeading": "Kho GitHub của công việc",
+        "linkedBadge": "Đã liên kết",
+        "fixedBadge": "Đã chốt",
+        "fixedAgreement": "Liên kết repo được chốt từ khi thỏa thuận hoàn tất, nên không đổi hay bỏ được. Bạn nhận mã khi công việc kết thúc.",
+        "fixedEnded": "Liên kết repo đã chốt, không đổi hay bỏ được.",
+        "forkOf": "Sao từ {parent}",
+        "notifyApplicants": "Người đã chào giá hoặc xin vào nhóm sẽ được báo khi bạn đổi hoặc bỏ liên kết. Đơn của họ vẫn giữ nguyên.",
+        "notifyCrewApplicants": "Người đã xin vào nhóm và còn đang chờ sẽ được báo khi bạn đổi hoặc bỏ liên kết. Đơn của họ vẫn giữ nguyên.",
+        "agreementWarnTitle": "Thỏa thuận nêu rõ repo này",
+        "agreementWarn": "Đổi hoặc bỏ liên kết sẽ xóa các chữ ký đã có. Người hướng dẫn phải gửi lại thỏa thuận, rồi bạn duyệt lại.",
+        "agreementWarnDraft": "Người hướng dẫn chưa gửi thỏa thuận cho bạn. Đổi hoặc bỏ liên kết thì bản nháp sẽ nêu repo mới.",
+        "agreementWarnTitleNew": "Thỏa thuận sẽ nêu repo này",
+        "agreementWarnNew": "Liên kết repo lúc này sẽ được ghi vào thỏa thuận và xóa các chữ ký đã có. Người hướng dẫn phải gửi lại thỏa thuận, rồi bạn duyệt lại.",
+        "agreementWarnNewDraft": "Người hướng dẫn chưa gửi thỏa thuận cho bạn. Nếu bạn liên kết repo, bản nháp sẽ nêu repo đó.",
+        "agreementWarnSelf": "Đổi hoặc bỏ liên kết thì bản nháp thỏa thuận nêu repo mới, và các thành viên nhóm đang đọc bản nháp được báo.",
+        "agreementWarnNewSelf": "Nếu bạn liên kết repo, bản nháp thỏa thuận sẽ nêu repo đó, và các thành viên nhóm đang đọc bản nháp được báo.",
+        "change": "Đổi repo",
+        "remove": "Bỏ liên kết",
+        "removeTitle": "Bỏ liên kết repo GitHub?",
+        "removeBody": "Công việc sẽ không còn repo GitHub. Bạn vẫn liên kết lại được cho đến khi thỏa thuận hoàn tất.",
+        "removeApplicants": "Người đã chào giá hoặc xin vào nhóm sẽ được báo.",
+        "removeCrewApplicants": "Người xin vào nhóm còn đang chờ sẽ được báo.",
+        "removeAgreement": "Các chữ ký đã có sẽ bị xóa và người hướng dẫn phải gửi lại thỏa thuận.",
+        "removeAgreementDraft": "Bản nháp thỏa thuận sẽ không nêu repo nữa.",
+        "removeAgreementSelf": "Bản nháp thỏa thuận sẽ không nêu repo nữa, và các thành viên nhóm đang đọc bản nháp được báo.",
+        "removing": "Đang bỏ liên kết…",
+        "removeConfirm": "Bỏ liên kết",
+        "removed": "Đã bỏ liên kết repo GitHub.",
+        "skillsAdded": "Đã thêm {n} kỹ năng gợi ý từ repo. Hãy bấm “Lưu nháp” để giữ.",
+        "linkedToast": "Đã liên kết {repo}.",
+        "urlLabel": "Đường dẫn repo trên GitHub",
+        "urlHelper": "Ví dụ: https://github.com/ten-cua-ban/ten-du-an",
+        "check": "Kiểm tra",
+        "checking": "Đang kiểm tra…",
+        "installHeading": "Cài {app} trên repo",
+        "installAgain": "Cài lại trên GitHub",
+        "opening": "Đang mở GitHub…",
+        "installHint": "Trên GitHub, chọn “Only select repositories” rồi chỉ chọn repo này. Sau khi cài, GitHub đưa bạn quay lại công việc này và vibefix kiểm tra ngay.",
+        "waitingBadge": "Chờ chủ tổ chức duyệt",
+        "waiting": "Yêu cầu cài app vibefix đang chờ chủ tổ chức {org} duyệt trên GitHub. Hãy nhờ họ chấp nhận cho đúng repo {repo}, rồi bấm “Kiểm tra”.",
+        "messageTitle": "Lời nhắn gửi chủ tổ chức",
+        "message": "Nhờ duyệt giúp yêu cầu cài app vibefix cho đúng repo {repo} trên GitHub. Yêu cầu đang chờ trong phần GitHub Apps của tổ chức {org}.",
+        "copyMessage": "Sao chép lời nhắn",
+        "copied": "Đã sao chép.",
+        "notSeen": "Chưa thấy app vibefix được cài cho repo {repo}, cũng không có yêu cầu nào đang chờ duyệt. Nếu GitHub không cho bạn cài hay gửi yêu cầu, tổ chức {org} đang chặn việc này: hãy nhờ chủ tổ chức cho phép bạn cài ứng dụng GitHub.",
+        "resultHeading": "Kết quả kiểm tra",
+        "checkSourceApp": "App vibefix được cài cho đúng repo này",
+        "checkFound": "Tìm thấy repo",
+        "checkAdmin": "Bạn có quyền admin repo này",
+        "checkNotLinked": "Chưa có tài khoản khác dùng repo này",
+        "checkContent": "Không dùng Git LFS hay submodule",
+        "checkSize": "Dung lượng dưới giới hạn 250 MB",
+        "checkSizePassed": "Dung lượng {size}, dưới giới hạn 250 MB",
+        "notChecked": "chưa kiểm tra",
+        "forkAlert": "Repo này được sao từ {parent}",
+        "forkBody": "Không sao cả. vibefix chỉ làm việc với bản của bạn.",
+        "workflowCardHeading": "Thêm {file} vào repo",
+        "workflowLead": "Thêm file vibefix.yml vào {repo} một lần, đúng nội dung vibefix đưa. Nhờ nó, việc sao chép mã chạy trên GitHub Actions của dự án, không qua máy chủ của vibefix.",
+        "workflowNotChecked": "Bấm “Kiểm tra lại” sau khi lưu file trên GitHub.",
+        "workflowMatches": "Đúng bản vibefix công bố",
+        "secretsHeading": "Tự kiểm tra trước khi người khác đọc mã",
+        "noticesHeading": "Xác nhận các lưu ý",
+        "noticesLead": "Đọc và đánh dấu từng mục. vibefix lưu phiên bản của lưu ý cùng liên kết.",
+        "tickAll": "Đánh dấu đủ 3 mục để liên kết.",
+        "linkWhenPassed": "Liên kết khi mọi mục kiểm tra đều đạt.",
+        "submit": "Liên kết",
+        "submitting": "Đang liên kết…",
+        "cancel": "Đóng",
+        "allPassed": "Mọi mục kiểm tra đều đạt. Hãy đánh dấu các lưu ý rồi liên kết.",
+        "resultPassed": "Đạt",
+        "resultFailed": "Không đạt",
+        "saveBlocked": "Hãy điền đủ tên sản phẩm và tên công việc để lưu nháp trước khi sang GitHub. Những gì bạn nhập chưa lưu sẽ mất nếu rời trang."
+      },
       "detail": {
         "breadcrumb": "Công việc",
         "lapsesChip": "Tin hết hạn {date}",
@@ -1873,7 +1955,9 @@
       "recommend": {
         "title": "Đề xuất cho bạn",
         "invited": "Bạn được mời"
-      }
+      },
+      "repository": "Có kho GitHub",
+      "repositoryLanguages": "Ngôn ngữ của repo"
     },
     "matching": {
       "test": "THỬ NGHIỆM",
@@ -2250,7 +2334,8 @@
         "dialogBody": "Thỏa thuận có hiệu lực ngay và chỉ thay đổi được qua đề nghị thay đổi. Công việc bắt đầu khi có ít nhất một thành viên nhóm đã ký và bạn thanh toán Giai đoạn 1.",
         "dialogLive": "Nhóm thực hiện được vào {n} production bạn đã chọn.",
         "confirmedLine": "Bạn đã xác nhận thỏa thuận này.",
-        "confirmedMeta": "Xác nhận lúc {confirmed}"
+        "confirmedMeta": "Xác nhận lúc {confirmed}",
+        "draftChanged": "Liên kết repo GitHub của công việc vừa thay đổi. Hãy xem lại thỏa thuận rồi xác nhận lại."
       },
       "version": "Phiên bản",
       "versionOption": "Bản nháp {n} · {date}",
@@ -2360,8 +2445,15 @@
         "confirmAction": "xác nhận thỏa thuận",
         "decisionAction": "gửi quyết định",
         "confirmedTitle": "Thỏa thuận · phiên bản {n}",
-        "confirmedMeta": "Khách hàng duyệt bản nháp {draft} lúc {approved} · bạn xác nhận lúc {confirmed}"
-      }
+        "confirmedMeta": "Khách hàng duyệt bản nháp {draft} lúc {approved} · bạn xác nhận lúc {confirmed}",
+        "draftChanged": "Liên kết repo GitHub của công việc vừa thay đổi nên bản này không còn đúng. Hãy chờ người hướng dẫn gửi lại thỏa thuận.",
+        "draftChangedMentor": "Thỏa thuận có thay đổi chưa gửi cho khách hàng, kể cả khi khách hàng đổi liên kết repo GitHub. Hãy gửi lại thỏa thuận, rồi chờ khách hàng duyệt."
+      },
+      "repositoryTitle": "Kho GitHub",
+      "noRepository": "chưa liên kết",
+      "repositoryNote": "Khách hàng đổi liên kết thì bạn cần gửi lại thỏa thuận cho khách hàng.",
+      "repositoryNoteAlone": "Đổi liên kết ở {job}. Bản nháp này nêu repo đang liên kết lúc bạn xác nhận.",
+      "repositoryNoteAloneLink": "trang công việc"
     },
     "crew": {
       "leave": {
@@ -3865,7 +3957,7 @@
     },
     "product": {
       "version": "2.1",
-      "versionLine": "Lưu ý khi đăng ký sản phẩm · phiên bản {version} · 22/11/2026",
+      "versionLine": "Lưu ý khi liên kết repo GitHub · phiên bản {version} · 22/11/2026",
       "public": "Tôi hiểu vibefix giữ các bản sao riêng tư của repo nguồn trên GitHub. Chỉ người hướng dẫn và nhóm thực hiện của công việc tôi đặt, và tôi, được cấp quyền vào các bản sao đó. Việc sao chép và merge cuối chạy trên GitHub Actions của repo nguồn, dùng một ít số phút GitHub cho tôi (mỗi lần vài giây). vibefix không tải mã về máy chủ của mình và không quét mã.",
       "copy": "Tôi là chủ sở hữu mã nguồn này hoặc có quyền cho phép người khác dùng nó. Chỉ để thực hiện các công việc tôi đặt cho sản phẩm này, tôi cho phép vibefix: chạy file workflow vibefix đã công bố trong repo nguồn để sao chép nó vào các repo riêng tư của vibefix trên GitHub; để người hướng dẫn tôi chọn và nhóm thực hiện của họ chỉnh sửa bản sao; và chép mã đã nghiệm thu vào một nhánh mới của repo nguồn chỉ khi tôi chọn merge cuối. App vibefix trên repo nguồn chỉ có quyền đọc mã, đọc thông tin repo và chạy file workflow (Contents: đọc, Metadata: đọc, Actions: ghi). Ứng dụng này báo cho vibefix khi một lần chạy trên GitHub Actions xong, và khi repo nguồn hoặc file workflow vibefix thay đổi: có thay đổi mới, đổi tên, chuyển đi, lưu trữ, xóa, bị bỏ khỏi danh sách dự án của ứng dụng, hoặc ứng dụng bị gỡ hay tạm ngưng. Quyền này không chuyển quyền sở hữu mã và kết thúc khi vibefix xóa các bản sao.",
       "detection": "Tôi hiểu vibefix không quét mã. Trước khi mỗi công việc bắt đầu, tôi sẽ tự xác nhận repo nguồn đã sạch secret và dữ liệu cá nhân.",
@@ -4490,6 +4582,9 @@
       "agreement_changes_requested": {
         "title": "Khách hàng góp ý thỏa thuận {job}"
       },
+      "agreement_repository_changed": {
+        "title": "Khách hàng đã đổi liên kết repo GitHub của {job}. Hãy xem lại thỏa thuận rồi gửi lại cho khách hàng."
+      },
       "agreement_awaiting_confirmation": {
         "title": "Khách hàng đã duyệt thỏa thuận {job}. Hãy xác nhận."
       },
@@ -4618,6 +4713,9 @@
       },
       "change_request_awaiting_top_up": {
         "title": "Hãy thanh toán thêm {amount} THỬ NGHIỆM để thay đổi ở {job} có hiệu lực"
+      },
+      "repository_link_changed": {
+        "title": "Liên kết repo GitHub của {job} đã thay đổi. Hãy xem lại tin công việc."
       }
     },
     "matching": {
@@ -4904,16 +5002,15 @@
       "SOURCE_APP_MISSING": "App vibefix chưa được cài trên {repo}. Hãy cài ứng dụng trên GitHub rồi quay lại.",
       "SOURCE_APP_WRONG_REPOSITORY": "App vibefix phải được cài cho {repo}. Hãy chọn lại trên GitHub: chọn “Only select repositories”, rồi chọn {repo} trong danh sách. Các repo khác bạn đã chọn cứ để nguyên.",
       "REPO_NOT_FOUND": "Không tìm thấy repo này trên GitHub. Hãy kiểm tra đường dẫn.",
-      "NO_ADMIN_PERMISSION": "Tài khoản GitHub của bạn không có quyền admin repo này, nên không thể đăng ký.",
+      "NO_ADMIN_PERMISSION": "Tài khoản GitHub của bạn không có quyền admin repo này, nên không thể liên kết.",
       "WORKFLOW_MISSING": "Chưa có file workflow .github/workflows/vibefix.yml trong {repo}. Hãy bấm “Thêm file workflow”, lưu trên GitHub, rồi bấm “Kiểm tra”.",
       "WORKFLOW_MISMATCH": "File workflow trong {repo} khác bản vibefix công bố. Hãy thêm lại file bằng nút “Thêm file workflow”, rồi bấm “Kiểm tra”.",
-      "REPO_ALREADY_LINKED": "Repo này đã được đăng ký cho một sản phẩm khác.",
-      "PRODUCT_HAS_REPOSITORY": "Công việc này đã liên kết một repo GitHub rồi.",
+      "REPO_ALREADY_LINKED": "Repo này đang được một tài khoản khác dùng. Hãy dùng repo của bạn.",
       "REPO_UNSUPPORTED_CONTENT": "Repo dùng Git LFS hoặc có submodule, vibefix chưa hỗ trợ.",
       "PRODUCT_HAS_ACTIVE_JOB": "Không thể xóa sản phẩm khi còn công việc đang thực hiện.",
       "REPO_TOO_LARGE": "Repo lớn hơn giới hạn 250 MB.",
       "GITHUB_UNAVAILABLE": "Chưa đọc được repo từ GitHub. Hãy thử lại sau ít phút.",
-      "NOTICE_REQUIRED": "Hãy đánh dấu đủ 3 lưu ý trước khi đăng ký. Nếu bạn đã đánh dấu đủ, hãy tải lại trang: các lưu ý vừa được cập nhật.",
+      "NOTICE_REQUIRED": "Hãy đánh dấu đủ 3 lưu ý trước khi liên kết. Nếu bạn đã đánh dấu đủ, hãy tải lại trang: các lưu ý vừa được cập nhật.",
       "PRODUCT_LIMIT": "Hôm nay bạn đã tạo đủ 5 bản nháp công việc. Hãy tạo tiếp vào ngày mai.",
       "CHECK_LIMIT": "Bạn đã bấm “Kiểm tra” quá nhiều lần trong một giờ. Hãy thử lại sau {time}."
     },
@@ -4946,7 +5043,7 @@
       "AGREEMENT_CONFIRMED": "thỏa thuận đã được xác nhận, chỉ thay đổi được qua đề nghị thay đổi",
       "DRAFT_CHANGED": "bản nháp có thay đổi chưa gửi cho khách hàng",
       "AGREEMENT_NOT_CONFIRMED": "thỏa thuận chưa được xác nhận",
-      "PRODUCT_HAS_RUNNING_JOB": "sản phẩm này đang có một công việc khác chạy",
+      "REPOSITORY_HAS_RUNNING_JOB": "repo GitHub này đang có một công việc khác chạy",
       "MILESTONE_HELD": "một giai đoạn khác đang được giữ tiền",
       "MILESTONE_NOT_FUNDABLE": "giai đoạn này chưa đến lượt thanh toán",
       "REPOSITORIES_NOT_READY": "repo của công việc chưa sẵn sàng",
@@ -4994,7 +5091,8 @@
       "SPLIT_FINAL": "phân chia đã chốt",
       "SPLIT_FINAL_PAST_DUE": "đã hết hạn xác nhận; phân chia đang được chốt theo bản hiện tại",
       "PARTY_ONLY": "Chỉ thành viên trong phân chia mới xác nhận được.",
-      "NO_SPLIT_PARTY": "Không còn thành viên nào được chia tiền của giai đoạn này, nên không nghiệm thu được. Nếu còn lượt, bạn có thể trả lại bàn giao hoặc yêu cầu sửa để thành viên mới làm tiếp; nếu không, hãy hủy giai đoạn đang giữ tiền để nhận hoàn tiền."
+      "NO_SPLIT_PARTY": "Không còn thành viên nào được chia tiền của giai đoạn này, nên không nghiệm thu được. Nếu còn lượt, bạn có thể trả lại bàn giao hoặc yêu cầu sửa để thành viên mới làm tiếp; nếu không, hãy hủy giai đoạn đang giữ tiền để nhận hoàn tiền.",
+      "REPOSITORY_LINK_FIXED": "liên kết repo GitHub không đổi hay bỏ được ở bước này của công việc"
     },
     "matching": {
       "JOB_POST_NOT_OPEN": "công việc không còn nhận chào giá",

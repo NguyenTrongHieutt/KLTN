@@ -1,0 +1,8 @@
+subject: Khách hàng đã đổi liên kết repo GitHub của {job}. Hãy xem lại thỏa thuận rồi gửi lại cho khách hàng.
+---
+Xin chào,
+
+Khách hàng đã đổi liên kết repo GitHub của công việc {job}. Thỏa thuận nêu rõ repo này, nên bản đã gửi
+không còn được duyệt hay xác nhận nữa.
+Hãy mở vibefix để xem lại bản nháp và gửi lại cho khách hàng.
+---

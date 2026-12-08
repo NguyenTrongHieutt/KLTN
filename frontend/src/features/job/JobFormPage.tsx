@@ -1,6 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { FileText, TriangleAlert, X } from 'lucide-react'
-import { useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
@@ -45,6 +46,8 @@ import {
 import { Page } from '@/components/ui/page'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 import { Card, CardHeader } from '@/components/ui/card'
+import { fetchSkillSuggestions, linkAdvised } from './link/linkApi'
+import { RepositoryLinkPanel } from './link/RepositoryLinkPanel'
 
 /** The version of notice N-34 this form shows; the server checks it and the Job keeps it (FR-85). */
 const SELF_MENTORED_NOTICE_VERSION = t('screen.job.form.selfMentored.noticeVersion')
@@ -140,7 +143,7 @@ interface FormValues {
  * tin" saves it, shows N-3, and publishes it as a Job Post (J1), landing on JOB-1; publishing a normal Job asks for no
  * GitHub account. While the platform offers Self-mentored Jobs, the form asks "Ai hướng dẫn công việc này?"
  * (UX-DR120): choosing "Tôi tự hướng dẫn" shows N-34 with its checkbox, and "Đăng tin" then puts the Job in
- * Agreement (J11) with the Customer as its Mentor (FR-85). The optional repository link step is a later story.
+ * Agreement (J11) with the Customer as its Mentor (FR-85). "Liên kết kho GitHub (không bắt buộc)" sits before the choice of who guides, as a part of the Job (Story 26.5): it opens once the Draft is saved.
  */
 export function JobFormPage() {
   const { jobId } = useParams()
@@ -313,6 +316,12 @@ function JobForm({
   const navigate = useNavigate()
   const ids = useId()
   const assessment = values.jobTypes.includes('ASSESSMENT')
+  const queryClient = useQueryClient()
+  // The Skills on screen as the last render left them, for what a link adds after an await.
+  const skillsOnScreen = useRef(values.skillIds)
+  useEffect(() => {
+    skillsOnScreen.current = values.skillIds
+  })
   const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) =>
     setValues((current) => ({ ...current, [key]: value }))
   // A change in the Product step clears that field's error: the next save or publish checks it again.
@@ -352,6 +361,26 @@ function JobForm({
     wantedObjects: assessment ? ['LINK'] : values.wantedObjects,
     selfMentored,
   })
+  // R82: after a link in a Draft the Skills the repository's languages suggest are added as the first save adds them,
+  // unsaved until "Lưu nháp"; none is removed, and a failed read adds nothing.
+  const addSuggestedSkills = (productId: string) => {
+    void fetchSkillSuggestions(queryClient, productId)
+      .then((suggested) => {
+        const room = Math.max(0, 10 - skillsOnScreen.current.length)
+        const added = suggested
+          .map((skill) => skill.id)
+          .filter((id) => !skillsOnScreen.current.includes(id))
+          .slice(0, room)
+        if (added.length > 0) {
+          setValues((current) => ({
+            ...current,
+            skillIds: [...current.skillIds, ...added.filter((id) => !current.skillIds.includes(id))],
+          }))
+          toasts.success(t('screen.job.link.skillsAdded', { n: added.length }))
+        }
+      })
+      .catch(() => undefined)
+  }
   // After the dialog closes, so the field keeps the focus.
   const focusProductField = (field: ProductField) =>
     window.setTimeout(() => document.getElementById(`${ids}-product-${field === 'tools' ? 'tools-first' : field}`)?.focus())
@@ -386,6 +415,25 @@ function JobForm({
       setConfirming(true)
     } else if (unanswered.length === 0) {
       notice.current?.focus()
+    }
+  }
+  // Going to GitHub (the gate, the Source App's install) leaves the page: the Draft is saved first, as "Lưu nháp" does,
+  // so nothing typed or added is lost on the way, and the browser stays when the save is refused.
+  const saveBeforeLeaving = async (): Promise<boolean> => {
+    if (!job || job.state !== 'DRAFT') {
+      return true
+    }
+    if (!checkSaveable()) {
+      toasts.error(t('screen.job.link.saveBlocked'))
+      return false
+    }
+    try {
+      await save.mutateAsync(body())
+      toasts.success(t('screen.job.form.saved'))
+      return true
+    } catch (error) {
+      showSaveProblem(error)
+      return false
     }
   }
   // A failed save: the Draft limit and the server's own field errors say what to fix, else the usual sentence.
@@ -638,6 +686,18 @@ function JobForm({
           </fieldset>
         )}
 
+        {job ? (
+          <RepositoryLinkPanel
+            job={job}
+            returnTo={`/cong-viec/${job.id}/sua`}
+            jobTypes={values.jobTypes}
+            beforeLeave={saveBeforeLeaving}
+            onLinked={job.state === 'DRAFT' ? addSuggestedSkills : undefined}
+          />
+        ) : (
+          <LinkAfterSave advised={linkAdvised(values.jobTypes)} />
+        )}
+
         {offered && (
           <fieldset className="flex flex-col gap-2">
             <legend className="text-label font-semibold">{t('screen.job.form.selfMentored.question')}</legend>
@@ -759,6 +819,21 @@ function JobForm({
         </Dialog.Portal>
       </Dialog.Root>
     </>
+  )
+}
+
+/**
+ * "Liên kết kho GitHub (không bắt buộc)" on a Draft not saved yet (frame `CUS-6-lien-ket-tuy-chon`): the option is
+ * offered, and the step opens once "Lưu nháp" gives the Draft its ID, because the link belongs to the saved Job.
+ */
+function LinkAfterSave({ advised }: { advised: boolean }) {
+  const id = useId()
+  return (
+    <Card as="section" aria-labelledby={id} className="flex flex-col gap-2">
+      <CardHeader id={id} title={t('screen.job.link.title')} description={t('screen.job.link.lead')} />
+      {advised && <p className="text-body-sm font-semibold">{t('screen.job.link.advice')}</p>}
+      <p className="text-body-sm text-muted-foreground">{t('screen.job.link.saveFirst')}</p>
+    </Card>
   )
 }
 

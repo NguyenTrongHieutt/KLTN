@@ -541,6 +541,25 @@ class CrewApplications {
 	}
 
 	/**
+	 * AD-49, R82: the Job's repository link changed; each Crew applicant with a pending Crew Application is told, and
+	 * the Application stays open (FR-81).
+	 */
+	void repositoryLinkChanged(UUID jobId, UUID eventId) {
+		String title = this.recruitment.recruitment(jobId).map(Recruitment::title).orElse("");
+		this.jdbc.sql("SELECT id, applicant_account_id FROM matching.crew_application WHERE job_id = :job AND status = 'PENDING'")
+			.param("job", jobId)
+			.query((rs, n) -> {
+				UUID application = rs.getObject("id", UUID.class);
+				this.notifications.send(new NotificationRequest(Applications.REPOSITORY_LINK_CHANGED,
+						UUID.nameUUIDFromBytes((eventId + ":" + application).getBytes()),
+						List.of(new Recipient(rs.getObject("applicant_account_id", UUID.class), Audience.SUBJECT)),
+						Map.of("job", title), APPLICANT_LINK, null, application));
+				return null;
+			})
+			.list();
+	}
+
+	/**
 	 * FR-60: an Administrator hid the Job Post, so its pending applications lapse ({@code JOB_HIDDEN}), each applicant
 	 * told through {@code matching.crew_application_lapsed}; while hidden, the Job takes none.
 	 */

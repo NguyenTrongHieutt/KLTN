@@ -24,11 +24,11 @@ enum ProductReason {
 	/** The Customer's linked GitHub account does not administer the repository (AD-13). */
 	NO_ADMIN_PERMISSION,
 
-	/** A live Product already has this repository (FR-7, NFR-5). */
+	/**
+	 * A live Product of another account has this repository (FR-7, NFR-5); the same Customer may link it to several of
+	 * their Products, one per Job (AD-49, R76).
+	 */
 	REPO_ALREADY_LINKED,
-
-	/** The Product already has a linked repository (AD-49); unlinking comes with the link windows (R76). */
-	PRODUCT_HAS_REPOSITORY,
 
 	/** The repository uses Git LFS or submodules (AD-13). */
 	REPO_UNSUPPORTED_CONTENT,

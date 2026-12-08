@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { showsDeadlineChip, todoText } from './texts'
+import { notificationTitle, showsDeadlineChip, todoText } from './texts'
 
 describe("a to-do's deadline chip", () => {
   const deadlineAt = '2026-12-01T03:00:00Z'
@@ -33,5 +33,16 @@ describe("a to-do's sentence", () => {
       'Ký cam kết bảo mật cho Sửa lỗi đặt bàn',
     )
     expect(todoText({ key: 'delivery.hand_over', jobId: 'j1', params: { n: '2' } })).toBe('Bàn giao Giai đoạn 2')
+  })
+})
+
+describe('the notices of a change of repository link (R82, Story 26.5)', () => {
+  it('tells the applicants the link of the Job changed, and the Mentor to send the Agreement again', () => {
+    expect(notificationTitle({ type: 'job.repository_link_changed', params: { job: 'Sửa lỗi đặt bàn' } })).toBe(
+      'Liên kết repo GitHub của Sửa lỗi đặt bàn đã thay đổi. Hãy xem lại tin công việc.',
+    )
+    expect(notificationTitle({ type: 'job.agreement_repository_changed', params: { job: 'Sửa lỗi đặt bàn' } })).toBe(
+      'Khách hàng đã đổi liên kết repo GitHub của Sửa lỗi đặt bàn. Hãy xem lại thỏa thuận rồi gửi lại cho khách hàng.',
+    )
   })
 })
