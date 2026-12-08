@@ -32,6 +32,7 @@ import vn.vibefix.github.GitHubRepositories.RepositoryMetadata;
 import vn.vibefix.notification.Todos;
 import vn.vibefix.product.AiTool;
 import vn.vibefix.product.ProductDeleted;
+import vn.vibefix.product.ProductDirectory;
 import vn.vibefix.product.ProductDrafts;
 import vn.vibefix.product.ProductLinks;
 import vn.vibefix.product.internal.RepositoryChecks.Passed;
@@ -352,11 +353,12 @@ class Products implements ProductDrafts {
 
 	/**
 	 * AD-49, R76: the transaction-level advisory lock on a permanent repository ID, under which a link checks that no
-	 * other account holds the repository; {@code job}'s J6 takes its own on the same ID.
+	 * other account holds the repository; {@code job}'s J6 takes the same lock
+	 * ({@link ProductDirectory#repositoryLockKey}).
 	 */
 	static void lockRepository(JdbcClient jdbc, long repositoryId) {
 		jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
-			.param("key", "product.repository:" + repositoryId)
+			.param("key", ProductDirectory.repositoryLockKey(repositoryId))
 			.query((rs, n) -> 1)
 			.list();
 	}

@@ -70,8 +70,8 @@ class J6Start implements JobLifecycle.Step {
 				: this.products.find(job.productId()).map(ProductDirectory.ProductInfo::repositoryId).orElse(null);
 		if (repository != null) {
 			if (!applying.dryRun()) {
-				this.jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:repository, 6))")
-					.param("repository", "job.running_repository:" + repository)
+				this.jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:repository, 0))")
+					.param("repository", ProductDirectory.repositoryLockKey(repository))
 					.query(Object.class)
 					.single();
 			}

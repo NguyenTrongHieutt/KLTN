@@ -541,11 +541,6 @@ class CrewApplications {
 	}
 
 	/**
-	 * FR-60: an Administrator hid the Job Post, so its pending applications lapse ({@code JOB_HIDDEN}), each applicant
-	 * told through {@code matching.crew_application_lapsed}; while hidden, the Job takes none.
-	 */
-	@Transactional
-	/**
 	 * AD-49, R82: the Job's repository link changed; each Crew applicant with a pending Crew Application is told, and
 	 * the Application stays open (FR-81).
 	 */
@@ -564,6 +559,11 @@ class CrewApplications {
 			.list();
 	}
 
+	/**
+	 * FR-60: an Administrator hid the Job Post, so its pending applications lapse ({@code JOB_HIDDEN}), each applicant
+	 * told through {@code matching.crew_application_lapsed}; while hidden, the Job takes none.
+	 */
+	@Transactional
 	void postHidden(UUID jobId) {
 		List<CrewApplication> open = this.jdbc.sql("SELECT " + COLUMNS + """
 				 FROM matching.crew_application WHERE job_id = :job AND status = 'PENDING' ORDER BY submitted_at, id FOR UPDATE

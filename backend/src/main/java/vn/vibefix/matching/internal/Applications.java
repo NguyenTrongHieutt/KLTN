@@ -351,14 +351,16 @@ class Applications {
 	}
 
 	/**
-	 * AD-49, R82: the Job's repository link changed; each bidder with a submitted or held Application is told, and
-	 * the Application stays open (FR-13).
+	 * AD-49, R82: the Job's repository link changed; each bidder with a submitted or held Application is told, and so
+	 * is the selected Mentor before the Agreement (who signs the NDA next; in Agreement {@code job} tells them), and the
+	 * Application stays open (FR-13).
 	 */
-	void repositoryLinkChanged(UUID jobId, UUID eventId) {
+	void repositoryLinkChanged(UUID jobId, UUID eventId, boolean agreement) {
 		String title = this.posts.post(jobId).map(JobPostState::title).orElse("");
 		this.jdbc.sql("""
-				SELECT id, mentor_account_id FROM matching.application WHERE job_id = :job AND status IN ('SUBMITTED', 'ON_HOLD')
-				""").param("job", jobId).query((rs, n) -> {
+				SELECT id, mentor_account_id FROM matching.application
+				WHERE job_id = :job AND (status IN ('SUBMITTED', 'ON_HOLD') OR (status = 'SELECTED' AND NOT :agreement))
+				""").param("job", jobId).param("agreement", agreement).query((rs, n) -> {
 			UUID application = rs.getObject("id", UUID.class);
 			this.notifications.send(new NotificationRequest(REPOSITORY_LINK_CHANGED,
 					UUID.nameUUIDFromBytes((eventId + ":" + application).getBytes()),

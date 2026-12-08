@@ -43,6 +43,15 @@ public interface ProductDirectory {
 	 */
 	List<UUID> linkedTo(long repositoryId);
 
+	/**
+	 * AD-49, R76: the key of the transaction-level advisory lock on a permanent repository ID, taken as
+	 * {@code pg_advisory_xact_lock(hashtextextended(key, 0))} by J6 and by every link of that repository, so a start and
+	 * a link of one repository run one after the other.
+	 */
+	static String repositoryLockKey(long repositoryId) {
+		return "product.repository:" + repositoryId;
+	}
+
 	/** Which of these Products an Administrator hid (FR-60). */
 	Set<UUID> hidden(Collection<UUID> productIds);
 

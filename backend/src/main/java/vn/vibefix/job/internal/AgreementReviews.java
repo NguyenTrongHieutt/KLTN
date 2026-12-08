@@ -240,7 +240,7 @@ class AgreementReviews {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.CHANGES_REQUESTED);
 		}
 		// R82: the version names the repository link; one changed since it was shared clears it, as an edit would.
-		if (!Objects.equals(latest.content().repository(), this.agreements.repository(job))) {
+		if (!Agreements.Repository.same(latest.content().repository(), this.agreements.repository(job))) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.DRAFT_CHANGED);
 		}
 		if (this.agreements.sourceToFreeze(job) && !freezeCommitment) {
@@ -498,7 +498,7 @@ class AgreementReviews {
 					&& live.skills().stream().map(Agreements.SkillName::id).toList()
 						.equals(shared.skills().stream().map(Agreements.SkillName::id).toList())
 					&& live.milestones().equals(shared.milestones()) && live.externalAccess().equals(shared.externalAccess())
-					&& Objects.equals(live.repository(), shared.repository());
+					&& Agreements.Repository.same(live.repository(), shared.repository());
 		}).orElse(false);
 	}
 

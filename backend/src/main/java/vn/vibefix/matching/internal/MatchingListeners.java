@@ -126,7 +126,7 @@ class MatchingListeners {
 		if (!this.processedEvents.markProcessed("matching.MatchingListeners.onRepositoryLinkChanged", event.eventId())) {
 			return;
 		}
-		this.applications.repositoryLinkChanged(event.jobId(), event.eventId());
+		this.applications.repositoryLinkChanged(event.jobId(), event.eventId(), event.agreement());
 		this.crewApplications.repositoryLinkChanged(event.jobId(), event.eventId());
 	}
 

@@ -145,6 +145,15 @@ class Agreements {
 
 	/** A linked GitHub repository as an Agreement names it: its permanent ID and its full name at the time (R82). */
 	record Repository(long githubId, String fullName) {
+
+		/**
+		 * Whether two Agreements name the same repository: by its permanent ID, so a rename linked again changes nothing
+		 * (review of Story 26.5).
+		 */
+		static boolean same(@Nullable Repository one, @Nullable Repository other) {
+			return one == null ? other == null : other != null && one.githubId() == other.githubId();
+		}
+
 	}
 
 	record Draft(UUID jobId, int revision, Content content) {
@@ -505,19 +514,21 @@ class Agreements {
 	 */
 	void repositoryChanged(Job locked) {
 		Instant now = this.clock.instant();
+		// A draft never saved has nothing to clear and nobody read it (in a Self-mentored Job a picked applicant reads
+		// a saved one only).
 		Integer revision = this.jdbc.sql("""
-				UPDATE job.agreement_draft SET revision = revision + 1, saved_at = :now WHERE job_id = :job RETURNING revision
+				UPDATE job.agreement_draft SET revision = revision + 1, saved_at = :now WHERE job_id = :job AND revision > 0
+				RETURNING revision
 				""")
 			.param("job", locked.id())
 			.param("now", Timestamp.from(now))
 			.query(Integer.class)
 			.optional()
 			.orElse(null);
-		if (revision == null) {
-			return;
-		}
 		if (locked.selfMentored()) {
-			this.reads.draftChanged(locked.id(), locked.title(), revision);
+			if (revision != null) {
+				this.reads.draftChanged(locked.id(), locked.title(), revision);
+			}
 			return;
 		}
 		this.todos.closeAll(REVIEW_TODO, locked.id());
@@ -535,7 +546,7 @@ class Agreements {
 					agreementLink(locked.id()), due, locked.id()));
 		}
 		this.notifications.send(new NotificationRequest(REPOSITORY_CHANGED,
-				UUID.nameUUIDFromBytes((locked.id() + ":repository:" + revision).getBytes()),
+				UUID.nameUUIDFromBytes((locked.id() + ":repository:" + locked.version()).getBytes()),
 				List.of(new Recipient(mentor, Audience.MENTOR)), Map.of("job", locked.title()), agreementLink(locked.id()),
 				locked.id(), null));
 	}

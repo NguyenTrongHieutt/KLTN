@@ -137,8 +137,10 @@ class SourceStatuses {
 	 * read no repository
 	 */
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
-	void record(UUID productId, Status status, @Nullable String blob, @Nullable String defaultBranch) {
-		Row row = lock(productId);
+	void record(UUID productId, long repositoryId, Status status, @Nullable String blob, @Nullable String defaultBranch) {
+		// Story 26.5: a check read the Product's repository before GitHub answered; one linked in its place since keeps
+		// its own status.
+		Row row = lock(productId, repositoryId);
 		if (row != null) {
 			apply(productId, row, status, blob, defaultBranch);
 		}
@@ -266,11 +268,17 @@ class SourceStatuses {
 	}
 
 	private @Nullable Row lock(UUID productId) {
+		return lock(productId, null);
+	}
+
+	private @Nullable Row lock(UUID productId, @Nullable Long repositoryId) {
 		return this.jdbc.sql("""
 				SELECT customer_account_id, repository_full_name, source_status, workflow_blob FROM product.product
-				WHERE id = :id AND deleted_at IS NULL AND repository_github_id IS NOT NULL FOR UPDATE
+				WHERE id = :id AND deleted_at IS NULL AND repository_github_id IS NOT NULL
+				    AND (CAST(:repository AS BIGINT) IS NULL OR repository_github_id = :repository) FOR UPDATE
 				""")
 			.param("id", productId)
+			.param("repository", repositoryId)
 			.query((rs, n) -> new Row(rs.getObject("customer_account_id", UUID.class), rs.getString("repository_full_name"),
 					Status.valueOf(rs.getString("source_status")), rs.getString("workflow_blob")))
 			.optional()

@@ -99,7 +99,8 @@ class RepositoryLinks {
 			this.agreements.repositoryChanged(locked);
 		}
 		if (locked.state() != JobState.DRAFT) {
-			this.events.publishEvent(new JobRepositoryLinkChanged(this.ids.newId(), locked.id()));
+			this.events.publishEvent(
+					new JobRepositoryLinkChanged(this.ids.newId(), locked.id(), locked.state() == JobState.AGREEMENT));
 		}
 	}
 

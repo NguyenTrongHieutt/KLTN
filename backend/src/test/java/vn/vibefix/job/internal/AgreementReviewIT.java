@@ -184,11 +184,11 @@ class AgreementReviewIT extends IntegrationTest {
 	}
 
 	/**
-	 * AD-49, R82, R85 (Story 26.5): a bidder on an Open post is told when its repository link changes, and the bid stays
-	 * open; the Job Post says whether a repository is linked.
+	 * AD-49, R82, R85 (Story 26.5): while Selecting, the selected Mentor and the bidders still held are told when the
+	 * repository link changes, and their bids stay; the Job Post says whether a repository is linked, never which.
 	 */
 	@Test
-	void theBiddersOfAnOpenPostAreToldWhenItsLinkChanges() throws Exception {
+	void theBiddersOfAPostAreToldWhenItsLinkChanges() throws Exception {
 		UUID product = product(this.lan);
 		this.jdbc.sql("UPDATE product.product SET repository_languages = ARRAY['TypeScript', 'CSS'] WHERE id = :id")
 			.param("id", product).update();
@@ -211,20 +211,32 @@ class AgreementReviewIT extends IntegrationTest {
 				""")
 			.param("id", bid).param("job", open).param("product", product).param("lan", this.lan)
 			.param("ha", ha).param("now", Timestamp.from(now)).update();
+		UUID khoa = TestPeople.mentor(this.jdbc, "Ngô Đăng Khoa", List.of(TestPeople.REACT), "React");
+		UUID other = UUID.randomUUID();
+		this.jdbc.sql("""
+				INSERT INTO matching.application (id, job_id, product_id, customer_account_id, mentor_account_id, status,
+				    price_vnd, timeline_days, approach, public_code_notice_version, submitted_at)
+				VALUES (:id, :job, :product, :lan, :khoa, 'SUBMITTED', 900000, 9, 'Cách khác', '1.0', :now)
+				""")
+			.param("id", other).param("job", open).param("product", product).param("lan", this.lan)
+			.param("khoa", khoa).param("now", Timestamp.from(now)).update();
 		this.mvc.perform(get("/api/v1/mentor/job-posts/" + open).with(as(ha, Role.MENTOR)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.repository.languages[0]").value("TypeScript"))
 			.andExpect(jsonPath("$.repository.fullName").doesNotExist());
+		this.mvc.perform(post("/api/v1/jobs/" + open + "/applications/" + bid + "/select").with(as(this.lan, Role.CUSTOMER))
+			.with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"version\":1}")).andExpect(status().isOk());
 
 		this.mvc.perform(delete("/api/v1/jobs/" + open + "/repository").with(as(this.lan, Role.CUSTOMER)).with(csrf()))
 			.andExpect(status().isNoContent());
-		await().atMost(Duration.ofSeconds(10))
-			.untilAsserted(() -> assertThat(notifications("job.repository_link_changed", ha)).isOne());
-		assertThat(this.jdbc.sql("SELECT status FROM matching.application WHERE id = :id").param("id", bid)
-			.query(String.class).single()).isEqualTo("SUBMITTED");
-		this.mvc.perform(get("/api/v1/mentor/job-posts/" + open).with(as(ha, Role.MENTOR)))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.repository").doesNotExist());
+		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+			assertThat(notifications("job.repository_link_changed", ha)).as("the selected Mentor").isOne();
+			assertThat(notifications("job.repository_link_changed", khoa)).as("a bidder still held").isOne();
+		});
+		assertThat(this.jdbc.sql("SELECT status FROM matching.application WHERE job_id = :job ORDER BY price_vnd")
+			.param("job", open).query(String.class).list()).doesNotContain("CLOSED", "WITHDRAWN");
+		assertThat(this.jdbc.sql("SELECT repository_languages IS NULL FROM product.product WHERE id = :id").param("id", product)
+			.query(Boolean.class).single()).as("the languages go with the link").isTrue();
 	}
 
 	@Test
