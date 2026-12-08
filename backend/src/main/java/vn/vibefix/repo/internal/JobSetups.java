@@ -387,8 +387,13 @@ class JobSetups {
 		if (refused != null) {
 			throw refused;
 		}
-		// The new attempt keeps the Customer's "Xem mã trên GitHub" as it stands (R84).
-		return start(job, latest.customerRead());
+		// The new attempt keeps the Customer's "Xem mã trên GitHub" as it stands (R84), read under the attempt's lock so
+		// that a change committed in between is not lost; the command's lock then moves on to the new attempt.
+		boolean customerRead = this.jdbc.sql("SELECT customer_read FROM repo.job_setup WHERE id = :id FOR UPDATE")
+			.param("id", latest.id())
+			.query(Boolean.class)
+			.single();
+		return start(job, customerRead);
 	}
 
 	/**

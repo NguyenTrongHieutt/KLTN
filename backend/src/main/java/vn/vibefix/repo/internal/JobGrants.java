@@ -659,13 +659,16 @@ class JobGrants {
 	 */
 	@Transactional
 	void lapse(Grant grant, String action) {
+		IntermediaryReads reads = this.reads.getObject();
+		// Story 26.6: the switch's row before the Customer's grant row, the order the command takes them in.
+		reads.lockFor(grant.jobId());
 		int updated = this.jdbc.sql("""
 				UPDATE repo.job_grant SET status = 'LAPSED' WHERE id = :id AND role = 'CUSTOMER' AND status IN ('INVITED', 'ACCEPTED')
 				""").param("id", grant.id()).update();
 		if (updated == 1) {
 			audit(action, grant);
 			this.todos.close(grant.acceptTodo(), grant.accountId(), grant.id());
-			this.reads.getObject().systemOff(grant.jobId(), "repo.read_switch_off_lapsed");
+			reads.systemOff(grant.jobId(), "repo.read_switch_off_lapsed");
 		}
 	}
 
@@ -689,6 +692,11 @@ class JobGrants {
 	 */
 	@Transactional
 	void productDeleted(UUID productId) {
+		// Story 26.6: the Product's attempt rows before its Customer grant rows, the order the switch command takes them in.
+		this.jdbc.sql("SELECT id FROM repo.job_setup WHERE product_id = :product ORDER BY id FOR UPDATE")
+			.param("product", productId)
+			.query(UUID.class)
+			.list();
 		ended(this.jdbc.sql("SELECT " + COLUMNS + " FROM repo.job_grant WHERE product_id = :product"
 				+ " AND role = 'CUSTOMER' AND status NOT IN ('REVOKED', 'LAPSED') ORDER BY created_at, id")
 			.param("product", productId)

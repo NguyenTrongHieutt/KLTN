@@ -217,18 +217,15 @@ class Revocations {
 		if (!this.processedEvents.markProcessed("repo.Revocations.onAccountLocked", event.eventId())) {
 			return;
 		}
+		// The switches first: their rows are locked before any Customer grant row, as the command locks them.
+		this.reads.getObject().locked(event.accountId());
 		this.jdbc.sql("""
 				SELECT id FROM repo.job_grant WHERE account_id = :account AND status NOT IN ('REVOKING', 'REVOKED', 'LAPSED')
 				""")
 			.param("account", event.accountId())
 			.query(UUID.class)
 			.list()
-			.forEach(grantId -> this.grants.find(grantId).ifPresent(grant -> {
-				revoke(grant);
-				if (grant.customer()) {
-					this.reads.getObject().systemOff(grant.jobId(), "repo.read_switch_off_locked");
-				}
-			}));
+			.forEach(grantId -> this.grants.find(grantId).ifPresent(this::revoke));
 	}
 
 	/**
@@ -352,6 +349,10 @@ class Revocations {
 	 */
 	@Transactional
 	void revoked(Grant grant) {
+		if (grant.customer()) {
+			// Story 26.6: the switch's row before the Customer's grant row, the order the command takes them in.
+			this.reads.getObject().lockFor(grant.jobId());
+		}
 		int updated = this.jdbc.sql("""
 				UPDATE repo.job_grant SET status = 'REVOKED', revoked_at = :now WHERE id = :id AND status = 'REVOKING'
 				""").param("now", Timestamp.from(this.clock.instant())).param("id", grant.id()).update();

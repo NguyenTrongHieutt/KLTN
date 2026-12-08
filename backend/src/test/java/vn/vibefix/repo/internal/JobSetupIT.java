@@ -1383,6 +1383,98 @@ class JobSetupIT extends IntegrationTest {
 		awaitListeners();
 	}
 
+	/**
+	 * Story 26.6 (R84, R78, FR-80): while the switch is on, unlinking GitHub is refused {@code GITHUB_LINK_IN_USE} with
+	 * the Job as its blocker; once it is off, the unlink goes through.
+	 */
+	@Test
+	void theReadSwitchKeepsTheGitHubLinkUntilItIsTurnedOff() throws Exception {
+		active();
+		// Only the switch keeps the link here: the Product's own link is out of the way, and the account has another way in.
+		this.jdbc.sql("UPDATE product.product SET deleted_at = :now WHERE id = :id")
+			.param("now", Timestamp.from(this.clock.instant())).param("id", this.product).update();
+		this.jdbc.sql("UPDATE identity.account SET google_sub = coalesce(google_sub, 'google-' || id::text) WHERE id = :id")
+			.param("id", this.customer).update();
+		this.mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/identity/github")
+			.with(as(this.customer, Role.CUSTOMER)).with(csrf()))
+			.andExpect(status().is(422))
+			.andExpect(jsonPath("$.reason").value("GITHUB_LINK_IN_USE"))
+			.andExpect(jsonPath("$.blockers[0].module").value("repo"))
+			.andExpect(jsonPath("$.blockers[0].reason").value(IntermediaryReads.BLOCKER))
+			.andExpect(jsonPath("$.blockers[0].subjectId").value(this.job.toString()));
+
+		readSwitch(this.customer, Role.CUSTOMER, false).andExpect(status().isOk());
+
+		this.mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/identity/github")
+			.with(as(this.customer, Role.CUSTOMER)).with(csrf()))
+			.andExpect(status().is2xxSuccessful());
+		awaitListeners();
+	}
+
+	/**
+	 * Story 26.6 (R84, FR-85, AD-47): the Customer who mentors a Self-mentored Job turns the switch off and on; it moves
+	 * their read of the Intermediary Repository alone, and nothing of theirs lands on the Working Repository.
+	 */
+	@Test
+	void theCustomerWhoMentorsSwitchesOnlyTheirReadOfTheIntermediary() throws Exception {
+		selfMentored();
+		setUpTheRepositories();
+		this.worker.runDue(Lane.GITHUB_SHORT);
+		assertThat(customerGrant().status()).isEqualTo("INVITED");
+
+		readSwitch(this.customer, Role.CUSTOMER, false).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_SHORT);
+		this.clock.advance(Duration.ofSeconds(1));
+		readSwitch(this.customer, Role.CUSTOMER, true).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_SHORT);
+
+		String intermediary = GitHubStub.ORGANIZATION + "/" + JobSetups.intermediaryName(this.job);
+		List<JobGrants.Grant> theirs = this.grants.ofJob(this.job).stream()
+			.filter(grant -> grant.accountId().equals(this.customer)).toList();
+		assertThat(theirs).allSatisfy(grant -> {
+			assertThat(grant.role()).isEqualTo("CUSTOMER");
+			assertThat(grant.repositoryName()).isEqualTo(intermediary);
+		});
+		assertThat(theirs).extracting(JobGrants.Grant::status).containsExactly("REVOKED", "INVITED");
+		awaitListeners();
+	}
+
+	/** Story 26.6: a read GitHub granted at once ({@code MEMBER_DRIFT}) is access all the same, so "off" revokes it. */
+	@Test
+	void turningTheSwitchOffRevokesAReadGitHubGrantedAtOnce() throws Exception {
+		active();
+		this.jdbc.sql("UPDATE repo.job_grant SET status = 'MEMBER_DRIFT', invitation_id = NULL, expires_at = NULL WHERE id = :id")
+			.param("id", customerGrant().id()).update();
+
+		readSwitch(this.customer, Role.CUSTOMER, false).andExpect(status().isOk());
+		assertThat(customerGrant().status()).isEqualTo("REVOKING");
+		this.worker.runDue(Lane.GITHUB_SHORT);
+
+		assertThat(customerGrant().status()).isEqualTo("REVOKED");
+		awaitListeners();
+	}
+
+	/**
+	 * Story 26.6 (AD-19): a lock turns the switch off even while the read it had is still being revoked, so the read-back
+	 * grants nothing anew and unlocking restores nothing.
+	 */
+	@Test
+	void aLockTurnsTheSwitchOffWhileAReadIsStillBeingRevoked() throws Exception {
+		active();
+		readSwitch(this.customer, Role.CUSTOMER, false).andExpect(status().isOk());
+		this.clock.advance(Duration.ofSeconds(1));
+		readSwitch(this.customer, Role.CUSTOMER, true).andExpect(status().isOk());
+		assertThat(customerGrants()).extracting(JobGrants.Grant::status).containsExactly("REVOKING");
+
+		this.revocations.locked(new AccountLocked(UUID.randomUUID(), this.customer, this.clock.instant()));
+		assertThat(switchOn()).isFalse();
+		this.worker.runDue(Lane.GITHUB_SHORT);
+		this.worker.runDue(Lane.GITHUB_SHORT);
+
+		assertThat(customerGrants()).extracting(JobGrants.Grant::status).containsExactly("REVOKED");
+		awaitListeners();
+	}
+
 	/** Story 26.6: the Customer's "Xem mã trên GitHub" through its endpoint. */
 	private ResultActions readSwitch(UUID account, Role role, boolean on) throws Exception {
 		return this.mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders

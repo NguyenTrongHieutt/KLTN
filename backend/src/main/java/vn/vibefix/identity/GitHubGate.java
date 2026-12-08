@@ -22,4 +22,13 @@ public interface GitHubGate {
 	 */
 	void requireGitHubLinked(UUID accountId);
 
+	/**
+	 * As {@link #requireGitHubLinked}, and the account's row stays share-locked until the caller's transaction ends
+	 * (Story 26.6). Unlinking locks that row for update before it reads what keeps the link, so a command that is about to
+	 * keep the link, such as turning "Xem mã trên GitHub" on, and an unlink run one after the other: the unlink then sees
+	 * the command's blocker, or the command sees the link gone. Call it inside the caller's transaction.
+	 * @throws vn.vibefix.shared.ApiException as {@link #requireGitHubLinked}
+	 */
+	void requireGitHubLinkedHeld(UUID accountId);
+
 }

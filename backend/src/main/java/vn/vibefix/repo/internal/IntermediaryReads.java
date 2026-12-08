@@ -34,9 +34,13 @@ import vn.vibefix.shared.ErrorCode;
  * it.</li>
  * <li>Off: the Customer's live read is revoked and read back (FR-21).</li>
  * </ul>
- * A read that ends without the Customer's command (declined, left, renewals out, an account lock, no linked account
- * when Setup grants) turns the switch off with it, so it never reads on with no read behind it. While the switch is on
- * and available, the Customer cannot unlink GitHub ({@code INTERMEDIARY_READ}, R78, FR-80).
+ * A read that ends without the Customer's command (declined, left, renewals out, an account lock, nobody to invite
+ * when the read is granted) turns the switch off with it, so it never reads on with no read behind it. While the switch
+ * is on and available, the Customer cannot unlink GitHub ({@code INTERMEDIARY_READ}, R78, FR-80).
+ * <p>
+ * One lock order holds everywhere: the Job's latest attempt row ({@link #lockFor}) before any of the Customer's grant
+ * rows. The command takes it first; so do Setup's resolving transaction, which updates that row, the revocation's
+ * read-back, a lapse, a lock, and a Product's deletion before they write a Customer grant.
  */
 @Component
 class IntermediaryReads implements GitHubLinkParticipant {
@@ -91,17 +95,18 @@ class IntermediaryReads implements GitHubLinkParticipant {
 	/**
 	 * The Customer's command. The latest attempt's row is locked first, so a change and Setup's resolving transaction run
 	 * one after the other; the same value again changes nothing, but an "on" that finds no live read on a done attempt
-	 * invites again.
-	 * @throws ApiException {@code CONFLICT READ_SWITCH_UNAVAILABLE} outside the window; {@code FORBIDDEN
+	 * invites again. "On" holds the Customer's account row until the end, so an unlink waits for it and then sees the
+	 * switch, or this sees the link gone.
+	 * @throws ApiException {@code CONFLICT READ_SWITCH_UNAVAILABLE} outside the window, checked first; {@code FORBIDDEN
 	 * GITHUB_NOT_LINKED} (or {@code ACCOUNT_LOCKED}) for "on" without a linked GitHub account
 	 */
 	@Transactional
 	void change(BusyJob job, UUID customerId, boolean on) {
-		if (on) {
-			this.gitHub.requireGitHubLinked(customerId);
-		}
 		Latest latest = latest(job.jobId(), true).filter(found -> available(job, found))
 			.orElseThrow(() -> new ApiException(ErrorCode.CONFLICT, RepoReason.READ_SWITCH_UNAVAILABLE));
+		if (on) {
+			this.gitHub.requireGitHubLinkedHeld(customerId);
+		}
 		if (latest.on() != on) {
 			this.jdbc.sql("UPDATE repo.job_setup SET customer_read = :on WHERE id = :id")
 				.param("on", on)
@@ -119,8 +124,30 @@ class IntermediaryReads implements GitHubLinkParticipant {
 	}
 
 	/**
+	 * The Job's latest attempt row, locked for the rest of the caller's transaction: what a System path takes before it
+	 * writes a Customer grant, in the order the command takes them.
+	 */
+	@Transactional
+	void lockFor(UUID jobId) {
+		latest(jobId, true);
+	}
+
+	/**
+	 * An account lock (AD-19): the switch goes off on every Job the account is the Customer of, whatever its read, so
+	 * that unlocking restores nothing -- neither a read still being revoked nor one Setup has yet to grant.
+	 */
+	@Transactional
+	void locked(UUID accountId) {
+		this.jdbc.sql("SELECT id FROM job.job WHERE customer_account_id = :account ORDER BY id")
+			.param("account", accountId)
+			.query(UUID.class)
+			.list()
+			.forEach(jobId -> systemOff(jobId, "repo.read_switch_off_locked"));
+	}
+
+	/**
 	 * The System turns the switch off because the read ended without the Customer's command, audited by {@code action}:
-	 * a read that lapsed, an account lock, or no linked account when Setup granted. Nothing else moves.
+	 * a read that lapsed, an account lock, or nobody to invite when the read is granted. Nothing else moves.
 	 */
 	@Transactional
 	void systemOff(UUID jobId, String action) {
@@ -186,7 +213,13 @@ class IntermediaryReads implements GitHubLinkParticipant {
 			return;
 		}
 		JobGrants grants = this.grants.getObject();
-		grants.customer(job).ifPresent(person -> grants.grant(job, person, intermediary, false, setup.assessment()));
+		Optional<JobGrants.Person> customer = grants.customer(job);
+		if (customer.isEmpty()) {
+			// No linked GitHub account, or an account locked or erased meanwhile: the switch does not stay on for nobody.
+			systemOff(job.jobId(), "repo.read_switch_off_customer_unavailable");
+			return;
+		}
+		grants.grant(job, customer.get(), intermediary, false, setup.assessment());
 	}
 
 	/** From J6's first attempt while the Job is Starting, then while the attempt is done, until the deletion. */
@@ -194,12 +227,31 @@ class IntermediaryReads implements GitHubLinkParticipant {
 		return !latest.deleted() && ("STARTING".equals(job.state()) || "DONE".equals(latest.status()));
 	}
 
-	/** The Customer's read that is still live: neither being revoked nor ended. */
+	/**
+	 * The Customer's read that is still live: neither being revoked nor ended. A read GitHub granted at once
+	 * ({@code MEMBER_DRIFT}) holds access too, so it is revoked like the others.
+	 */
 	private static boolean live(Grant grant) {
-		return grant.customer() && List.of("INVITING", "INVITED", "ACCEPTED").contains(grant.status());
+		return grant.customer() && !List.of("REVOKING", "REVOKED", "LAPSED").contains(grant.status());
 	}
 
+	/**
+	 * The Job's latest attempt, locked when asked. A lock that waited on an attempt "Thử lại" has just replaced reads the
+	 * latest again and locks that one, so no change is written to an attempt that is no longer the Job's.
+	 */
 	private Optional<Latest> latest(UUID jobId, boolean lock) {
+		Optional<Latest> found = read(jobId, lock);
+		while (lock && found.isPresent()) {
+			Optional<Latest> now = read(jobId, false);
+			if (now.isEmpty() || now.get().setupId().equals(found.get().setupId())) {
+				return found;
+			}
+			found = read(jobId, true);
+		}
+		return found;
+	}
+
+	private Optional<Latest> read(UUID jobId, boolean lock) {
 		return this.jdbc.sql("SELECT id, status, customer_read, deleted_at IS NOT NULL AS deleted FROM repo.job_setup"
 				+ " WHERE job_id = :job ORDER BY started_at DESC, id DESC LIMIT 1" + (lock ? " FOR UPDATE" : ""))
 			.param("job", jobId)
