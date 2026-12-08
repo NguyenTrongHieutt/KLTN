@@ -272,20 +272,20 @@ class ProductRegistrationIT extends IntegrationTest {
 		assertThat(binding("lan-nguyen/shop-gom")).isEqualTo("PENDING:-:-");
 
 		// The earlier link's state no longer counts; the newer one counts once.
-		setup(this.lan, state, "1", "install").andExpect(header().string("Location", "/san-pham/moi"));
-		setup(this.lan, again, "1", "install").andExpect(header().string("Location", "/san-pham/moi?ung-dung=da-cai"));
-		setup(this.lan, again, "1", "install").andExpect(header().string("Location", "/san-pham/moi"));
+		setup(this.lan, state, "1", "install").andExpect(header().string("Location", "/lien-ket-repo"));
+		setup(this.lan, again, "1", "install").andExpect(header().string("Location", "/lien-ket-repo?ung-dung=da-cai"));
+		setup(this.lan, again, "1", "install").andExpect(header().string("Location", "/lien-ket-repo"));
 		assertThat(binding("lan-nguyen/shop-gom")).as("the return binds nothing").isEqualTo("PENDING:-:-");
 
 		UUID other = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
 		String request = state(installLink("https://github.com/lan-nguyen/shop-gom"));
-		setup(other, request, null, "request").andExpect(header().string("Location", "/san-pham/moi"));
-		setup(this.lan, request, null, "request").andExpect(header().string("Location", "/san-pham/moi?ung-dung=cho-duyet"));
+		setup(other, request, null, "request").andExpect(header().string("Location", "/lien-ket-repo"));
+		setup(this.lan, request, null, "request").andExpect(header().string("Location", "/lien-ket-repo?ung-dung=cho-duyet"));
 		String nothing = state(installLink("https://github.com/lan-nguyen/shop-gom"));
-		setup(this.lan, nothing, null, null).andExpect(header().string("Location", "/san-pham/moi?ung-dung=chua-thay"));
+		setup(this.lan, nothing, null, null).andExpect(header().string("Location", "/lien-ket-repo?ung-dung=chua-thay"));
 		String expired = state(installLink("https://github.com/lan-nguyen/shop-gom"));
 		this.clock.advance(Duration.ofMinutes(61));
-		setup(this.lan, expired, "1", "install").andExpect(header().string("Location", "/san-pham/moi"));
+		setup(this.lan, expired, "1", "install").andExpect(header().string("Location", "/lien-ket-repo"));
 
 		// An organization owner approves the install later: the next "Kiểm tra" binds it, with no state.
 		long installation = GITHUB.installSource("lan-nguyen", "shop-gom", 4001, this.lanGithubId);
@@ -1018,8 +1018,8 @@ class ProductRegistrationIT extends IntegrationTest {
 			.param("setup_action", "install"))
 			.andExpect(status().isSeeOther())
 			.andExpect(header().string("Location", "/san-pham"));
-		setup(this.lan, "", "21", "install").andExpect(header().string("Location", "/san-pham/moi"));
-		setup(this.lan, "not-a-state", "21", "install").andExpect(header().string("Location", "/san-pham/moi"));
+		setup(this.lan, "", "21", "install").andExpect(header().string("Location", "/lien-ket-repo"));
+		setup(this.lan, "not-a-state", "21", "install").andExpect(header().string("Location", "/lien-ket-repo"));
 	}
 
 	/**
