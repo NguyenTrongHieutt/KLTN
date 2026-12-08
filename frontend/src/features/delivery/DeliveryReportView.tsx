@@ -2,6 +2,7 @@ import { CircleCheck, CircleX } from 'lucide-react'
 import { Link } from 'react-router'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { t, type MessageKey } from '@/i18n/t'
+import { customerReadAccepted, readSettled, useSetup } from '@/features/job/setupApi'
 import { formatDate, formatDayMonth, formatDayMonthTime } from '@/lib/dates'
 import { cardSurface } from '@/components/ui/card-surface'
 import { cn } from '@/lib/utils'
@@ -340,17 +341,7 @@ function CodeSections({ report, code }: { report: DeliveryReport; code: Code }) 
                   warning={false}
                 />
               )}
-              {customer && (
-                <p className="flex flex-col gap-0.5 text-caption text-muted-foreground">
-                  <span>{t('screen.handover.code.linksCustomer')}</span>
-                  <Link
-                    to={`/cong-viec/${report.jobId}/kho-trung-gian`}
-                    className="w-fit text-primary underline-offset-4 hover:underline"
-                  >
-                    {t('screen.handover.code.openInvitation')}
-                  </Link>
-                </p>
-              )}
+              {customer && <GitHubAccessNote jobId={report.jobId} />}
             </div>
           )}
           <p className="text-caption text-muted-foreground">{t('screen.handover.code.pull', { n: code.pullNumber })}</p>
@@ -361,5 +352,32 @@ function CodeSections({ report, code }: { report: DeliveryReport; code: Code }) 
         </div>
       </details>
     </>
+  )
+}
+
+/**
+ * The Customer's note under the two GitHub links (Story 26.6, R84, frames `JOB-5-KH-bao-cao-ma-khong-xem-github` and
+ * `JOB-5-KH-bao-cao-ma-cho-github`), by what their read of the Intermediary Repository is: with "Xem mã trên GitHub"
+ * off the links need it turned on, and the Job's page is where; with the invitation still pending, or no Setup to read
+ * (the report as it was before the switch), the note says the links open after they accept it, and leads to the
+ * invitation; once accepted the links just open, so there is no note. The report itself is enough in every case.
+ */
+function GitHubAccessNote({ jobId }: { jobId: string }) {
+  const setup = useSetup(jobId, readSettled)
+  // Until the Setup is read the note would say the wrong thing to a Customer whose switch is off or who accepted.
+  if (setup.isPending || (setup.data && customerReadAccepted(setup.data))) {
+    return null
+  }
+  const off = setup.data?.intermediaryRead?.on === false
+  return (
+    <p className="flex flex-col gap-0.5 text-caption text-muted-foreground">
+      <span>{t(off ? 'screen.handover.code.linksSwitchOff' : 'screen.handover.code.linksCustomer')}</span>
+      <Link
+        to={off ? `/cong-viec/${jobId}` : `/cong-viec/${jobId}/kho-trung-gian`}
+        className="w-fit text-primary underline-offset-4 hover:underline"
+      >
+        {t(off ? 'screen.handover.code.openJob' : 'screen.handover.code.openInvitation')}
+      </Link>
+    </p>
   )
 }

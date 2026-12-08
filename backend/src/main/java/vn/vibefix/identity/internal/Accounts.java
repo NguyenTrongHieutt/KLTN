@@ -62,6 +62,19 @@ class Accounts {
 			.optional();
 	}
 
+	/**
+	 * As {@link #standing}, holding the account's row {@code FOR SHARE} until the transaction ends, so an unlink, which
+	 * takes it {@code FOR UPDATE}, waits (Story 26.6).
+	 */
+	Optional<Standing> standingForShare(UUID id) {
+		return this.jdbc.sql("SELECT a.kind, (" + ACTIVE + ") AS active, (" + GITHUB_LINKED + ") AS linked,"
+				+ " (a.locked_at IS NOT NULL) AS locked FROM identity.account a WHERE a.id = :id FOR SHARE OF a")
+			.param("id", id)
+			.query((rs, n) -> new Standing(Kind.valueOf(rs.getString("kind")), rs.getBoolean("active"),
+					rs.getBoolean("linked"), rs.getBoolean("locked")))
+			.optional();
+	}
+
 	/** {@code identity.lockedAmong} (AD-41): the locked accounts among {@code ids}, each with its {@code locked_at}. */
 	Map<UUID, Instant> lockedAmong(Collection<UUID> ids) {
 		Map<UUID, Instant> locked = new HashMap<>();

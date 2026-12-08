@@ -18,6 +18,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
@@ -67,9 +68,10 @@ import vn.vibefix.timers.Deadlines;
  * granted the same way and raised on acceptance without a state change. Every step is audited per person
  * and repository.
  * <p>
- * The Customer (R5, AD-11, Story 23.7) is granted read on the Intermediary Repository in the same transaction, with a
- * to-do and a notification of their own; their grant is never counted toward Verify, never raised, and settles at
- * {@code ACCEPTED}. It is renewed in any Job state until the repositories are deleted, which ends it.
+ * The Customer (R5, AD-11, Story 23.7) is granted read on the Intermediary Repository in the same transaction while
+ * "Xem mã trên GitHub" is on (R84, Story 26.6), with a to-do and a notification of their own; their grant is never
+ * counted toward Verify, never raised, and settles at {@code ACCEPTED}. It is renewed in any Job state until the
+ * repositories are deleted, which ends it, or the switch goes off ({@link IntermediaryReads}).
  * <p>
  * An Assessment Job (R6, Story 23.11b) has no Working Repository: its Setup grants the Mentor, every active Crew
  * member and the Customer read on its one Intermediary Repository, through the same invitation operation, and J7 does
@@ -238,9 +240,14 @@ class JobGrants {
 
 	private final Clock clock;
 
+	/** Looked up on use: "Xem mã trên GitHub" decides the Customer's read (R84, Story 26.6), and reads the grants. */
+	private final ObjectProvider<IntermediaryReads> reads;
+
 	JobGrants(JdbcClient jdbc, JobBusy busy, JobActivation activation, Crews crews, MentorDirectory mentors,
 			ActiveAccount gate, PersonDirectory people, ExternalOperations operations, Notifications notifications,
-			Todos todos, Deadlines deadlines, Administrators administrators, AuditLog auditLog, IdGenerator ids, Clock clock) {
+			Todos todos, Deadlines deadlines, Administrators administrators, AuditLog auditLog, IdGenerator ids, Clock clock,
+			ObjectProvider<IntermediaryReads> reads) {
+		this.reads = reads;
 		this.jdbc = jdbc;
 		this.busy = busy;
 		this.activation = activation;
@@ -260,7 +267,8 @@ class JobGrants {
 
 	/**
 	 * Setup's resolving transaction: everyone the Job counts is granted on the Working Repository, and the Customer, with
-	 * read, on the Intermediary Repository (R5), through the same invitation operation; theirs never holds the start.
+	 * read, on the Intermediary Repository (R5) while "Xem mã trên GitHub" is on (R84, Story 26.6), through the same
+	 * invitation operation; theirs never holds the start.
 	 */
 	void grantAll(Setup setup, PlatformRepository working) {
 		BusyJob job = this.busy.job(setup.jobId()).orElseThrow();
@@ -271,8 +279,27 @@ class JobGrants {
 		if (intermediary != null) {
 			// The Customer's read is kept out of WRITE by its role (Story 23.7), as every such row from before this story
 			// is: read_only marks the grants of an Assessment Job's copy, whose role alone would not say so.
-			customer(job).ifPresent(person -> grant(job, person, intermediary, false, false));
+			grantCustomer(job, setup, intermediary, false);
 		}
+	}
+
+	/**
+	 * The Customer's read at Setup's resolving transaction, only while the switch is on (R84). The switch is read again
+	 * here, under the row lock the resolving transaction holds, because the Customer may have changed it since the attempt
+	 * was read. A switch that is on with nobody to invite -- no linked GitHub account, or an account locked or erased --
+	 * goes off, so it never reads on with no read behind it.
+	 */
+	private void grantCustomer(BusyJob job, Setup setup, PlatformRepository intermediary, boolean readOnly) {
+		IntermediaryReads reads = this.reads.getObject();
+		if (!reads.on(setup.id())) {
+			return;
+		}
+		Optional<Person> customer = customer(job);
+		if (customer.isEmpty()) {
+			reads.systemOff(job.jobId(), "repo.read_switch_off_customer_unavailable");
+			return;
+		}
+		grant(job, customer.get(), intermediary, false, readOnly);
 	}
 
 	/**
@@ -290,7 +317,7 @@ class JobGrants {
 		for (Person person : counted(job)) {
 			grant(job, person, intermediary, false, true);
 		}
-		customer(job).ifPresent(person -> grant(job, person, intermediary, false, true));
+		grantCustomer(job, setup, intermediary, true);
 	}
 
 	/**
@@ -310,13 +337,17 @@ class JobGrants {
 			return;
 		}
 		UUID id = this.ids.newId();
+		// R84 (Story 26.6): a Customer's key holds among live reads only, so each switch-on writes a row of its own; the
+		// team's key is the repository's for good. A read still REVOKING is live: the next one waits for its read-back.
+		String key = CUSTOMER.equals(person.role())
+				? "ON CONFLICT (job_id, account_id, repository_github_id) WHERE role = 'CUSTOMER' AND status NOT IN ('REVOKED', 'LAPSED')"
+				: "ON CONFLICT (job_id, account_id, repository_github_id) WHERE role <> 'CUSTOMER'";
 		int inserted = this.jdbc.sql("""
 				INSERT INTO repo.job_grant (id, job_id, product_id, account_id, role, github_login, github_user_id,
 				    repository_github_id, repository_name, crew_change, read_only, status, created_at)
 				VALUES (:id, :job, :product, :account, :role, :login, :githubUserId, :repository, :name, :change, :readOnly,
 				        'INVITING', :now)
-				ON CONFLICT (job_id, account_id, repository_github_id) DO NOTHING
-				""")
+				""" + key + " DO NOTHING")
 			.param("id", id).param("job", job.jobId()).param("product", job.productId()).param("account", person.accountId())
 			.param("role", person.role()).param("login", person.login()).param("githubUserId", person.githubUserId())
 			.param("repository", repository.id())
@@ -624,16 +655,20 @@ class JobGrants {
 	 * The Customer's read ended without a revocation (R5): they declined it, left the repository, or the renewals ran
 	 * out. The grant settles as {@code LAPSED}: never renewed, read back, or expected on GitHub again. The move is audited
 	 * by its {@code action} and the to-do closes; nobody is told, since the read is optional and reviewing on vibefix
-	 * works without it.
+	 * works without it. "Xem mã trên GitHub" goes off with it (R84, Story 26.6): turning it on again invites anew.
 	 */
 	@Transactional
 	void lapse(Grant grant, String action) {
+		IntermediaryReads reads = this.reads.getObject();
+		// Story 26.6: the switch's row before the Customer's grant row, the order the command takes them in.
+		reads.lockFor(grant.jobId());
 		int updated = this.jdbc.sql("""
 				UPDATE repo.job_grant SET status = 'LAPSED' WHERE id = :id AND role = 'CUSTOMER' AND status IN ('INVITED', 'ACCEPTED')
 				""").param("id", grant.id()).update();
 		if (updated == 1) {
 			audit(action, grant);
 			this.todos.close(grant.acceptTodo(), grant.accountId(), grant.id());
+			reads.systemOff(grant.jobId(), "repo.read_switch_off_lapsed");
 		}
 	}
 
@@ -657,6 +692,11 @@ class JobGrants {
 	 */
 	@Transactional
 	void productDeleted(UUID productId) {
+		// Story 26.6: the Product's attempt rows before its Customer grant rows, the order the switch command takes them in.
+		this.jdbc.sql("SELECT id FROM repo.job_setup WHERE product_id = :product ORDER BY id FOR UPDATE")
+			.param("product", productId)
+			.query(UUID.class)
+			.list();
 		ended(this.jdbc.sql("SELECT " + COLUMNS + " FROM repo.job_grant WHERE product_id = :product"
 				+ " AND role = 'CUSTOMER' AND status NOT IN ('REVOKED', 'LAPSED') ORDER BY created_at, id")
 			.param("product", productId)

@@ -1,5 +1,6 @@
 package vn.vibefix.identity.internal;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
@@ -32,13 +33,25 @@ class AccountGates implements GitHubGate, ActiveAccount {
 	}
 
 	@Override
+	public void requireGitHubLinkedHeld(UUID accountId) {
+		if (!check(this.accounts.standingForShare(accountId)).gitHubLinked()) {
+			throw new ApiException(ErrorCode.FORBIDDEN, IdentityReason.GITHUB_NOT_LINKED);
+		}
+	}
+
+	@Override
 	public void requireActiveAccount(UUID accountId) {
 		activeUser(accountId);
 	}
 
 	/** A person's account that is unlocked and not erased. */
 	private Accounts.Standing activeUser(UUID accountId) {
-		Accounts.Standing standing = this.accounts.standing(accountId)
+		return check(this.accounts.standing(accountId));
+	}
+
+	/** The standing of a person's account that is unlocked and not erased. */
+	private static Accounts.Standing check(Optional<Accounts.Standing> found) {
+		Accounts.Standing standing = found
 			.orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, IdentityReason.ACCOUNT_LOCKED));
 		if (standing.kind() != Kind.USER) {
 			throw new ApiException(ErrorCode.FORBIDDEN);

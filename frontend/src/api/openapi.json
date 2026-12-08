@@ -5240,6 +5240,43 @@
         "tags" : [ "payment-controller" ]
       }
     },
+    "/api/v1/jobs/{jobId}/intermediary-read" : {
+      "put" : {
+        "operationId" : "intermediaryRead",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "jobId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/IntermediaryReadRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SetupView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "job-setup-controller" ]
+      }
+    },
     "/api/v1/jobs/{jobId}/invitations" : {
       "get" : {
         "operationId" : "invitations",
@@ -14249,6 +14286,27 @@
         },
         "required" : [ "githubLogin", "identifier" ]
       },
+      "IntermediaryReadRequest" : {
+        "type" : "object",
+        "properties" : {
+          "on" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "on" ]
+      },
+      "IntermediaryReadView" : {
+        "type" : "object",
+        "properties" : {
+          "canChange" : {
+            "type" : "boolean"
+          },
+          "on" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "canChange", "on" ]
+      },
       "InvitationsView" : {
         "type" : "object",
         "properties" : {
@@ -17966,6 +18024,9 @@
           },
           "head" : {
             "$ref" : "#/components/schemas/SetupHeadView"
+          },
+          "intermediaryRead" : {
+            "$ref" : "#/components/schemas/IntermediaryReadView"
           },
           "jobId" : {
             "type" : "string",

@@ -436,8 +436,9 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
       'https://github.com/vibefix-dev/job-1-intermediary/tree/handover/h1',
     )
     expect(screen.getAllByText('(github.com)')).toHaveLength(2)
+    // The Customer's note waits for the Setup (a Job here has none, so it keeps the invitation's words).
     expect(
-      screen.getByText('Hai liên kết trên chỉ mở được sau khi bạn chấp nhận lời mời đọc repo trung gian trên GitHub.'),
+      await screen.findByText('Hai liên kết trên chỉ mở được sau khi bạn chấp nhận lời mời đọc repo trung gian trên GitHub.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Mở lời mời đọc repo trung gian' })).toHaveAttribute(
       'href',
@@ -447,6 +448,91 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
       expect(screen.getAllByText(payload, { exact: false }).length).toBeGreaterThan(0)
     }
     expect(document.querySelector('img[src="x"], script, svg[onload]')).toBeNull()
+  })
+
+  describe("the Customer's note under the GitHub links follows the read switch (Story 26.6, R84)", () => {
+    const codeReport = () =>
+      report({
+        assessment: false,
+        code: {
+          handoverCommit: '9c41a02' + '0'.repeat(33),
+          pullNumber: 101,
+          commits: [],
+          unattributed: 0,
+          truncated: false,
+          sensitiveChanges: [],
+          diff: { url: 'https://github.com/vibefix-dev/job-1-intermediary/pull/101/files', domain: 'github.com', checkedAt: null },
+          branch: { url: 'https://github.com/vibefix-dev/job-1-intermediary/tree/handover/h1', domain: 'github.com', checkedAt: null },
+          teamCodeConfirmedAt: '2026-10-20T02:55:00Z',
+        },
+      })
+
+    const read = (intermediaryRead: unknown, people: unknown[] = []) => ({
+      jobId: 'j1',
+      jobState: 'ACTIVE',
+      viewer: 'CUSTOMER',
+      assessment: false,
+      productId: 'pr1',
+      status: 'DONE',
+      steps: [],
+      canRetry: false,
+      people,
+      intermediaryRead,
+    })
+
+    async function openReport(setup: unknown) {
+      const user = userEvent.setup()
+      const seen = fakeBackend(signedInUser, {
+        ...inEveryJob('CUSTOMER'),
+        'GET /api/v1/jobs/j1': () => json({ ...customerJob, title: 'Sửa lỗi đặt bàn', jobTypes: ['BUG_FIX'] }),
+        'GET /api/v1/boards/j1/handovers': () => json(list({ audience: 'CUSTOMER', assessment: false })),
+        'GET /api/v1/handovers/h1': () => json(codeReport()),
+        'GET /api/v1/jobs/j1/setup': () => json(setup),
+      })
+      renderAt('/cong-viec/j1/ban-giao/h1')
+      await user.click(await screen.findByText('Chi tiết kỹ thuật'))
+      expect(screen.getByRole('link', { name: /Xem thay đổi trên GitHub/ })).toBeInTheDocument()
+      // The note waits for the Setup: a test that expects none has to see the Setup answered first.
+      await waitFor(() => expect(seen.some((request) => request.url.endsWith('/api/v1/jobs/j1/setup'))).toBe(true))
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+
+    it('says the links need the switch on when it is off, and leads to the Job page (JOB-5-KH-bao-cao-ma-khong-xem-github)', { timeout: 20_000 }, async () => {
+      await openReport(read({ on: false, canChange: true }))
+
+      expect(
+        await screen.findByText(
+          'Hai liên kết trên chỉ mở được khi “Xem mã trên GitHub” đang bật. Báo cáo này đã đủ để bạn kiểm tra và nghiệm thu ngay trên vibefix.',
+        ),
+      ).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Mở công việc để bật “Xem mã trên GitHub”' })).toHaveAttribute('href', '/cong-viec/j1')
+      expect(screen.queryByRole('link', { name: 'Mở lời mời đọc repo trung gian' })).not.toBeInTheDocument()
+    })
+
+    it('keeps the invitation note while the invitation is pending (JOB-5-KH-bao-cao-ma-cho-github)', { timeout: 20_000 }, async () => {
+      await openReport(
+        read({ on: true, canChange: true }, [
+          { role: 'CUSTOMER', name: 'lan-dev', state: 'INVITED', githubUrl: 'https://github.com/vibefix-dev/job-1-intermediary/invitations' },
+        ]),
+      )
+
+      expect(
+        await screen.findByText('Hai liên kết trên chỉ mở được sau khi bạn chấp nhận lời mời đọc repo trung gian trên GitHub.'),
+      ).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Mở lời mời đọc repo trung gian' })).toHaveAttribute('href', '/cong-viec/j1/kho-trung-gian')
+    })
+
+    it('has no note once the read is accepted', { timeout: 20_000 }, async () => {
+      await openReport(
+        read({ on: true, canChange: true }, [
+          { role: 'CUSTOMER', name: 'lan-dev', state: 'ACCEPTED', githubUrl: 'https://github.com/vibefix-dev/job-1-intermediary' },
+        ]),
+      )
+
+      expect(screen.queryByText(/Hai liên kết trên chỉ mở được/)).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Mở lời mời đọc repo trung gian' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: /Mở công việc để bật/ })).not.toBeInTheDocument()
+    })
   })
 
   it('shows the preview and every link with its kind, domain and N-11, and the screenshots (AD-35, UX-DR30)', { timeout: 20_000 }, async () => {

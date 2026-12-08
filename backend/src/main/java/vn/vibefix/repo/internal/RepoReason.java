@@ -78,6 +78,12 @@ enum RepoReason {
 	 * The accepted code changes a file under {@code .github/workflows/}, which a run's own token can never push, so
 	 * the Final Merge cannot run (FR-37, AD-11, R1, deferred-work 626).
 	 */
-	WORKFLOW_FILES_CHANGED
+	WORKFLOW_FILES_CHANGED,
+
+	/**
+	 * "Xem mã trên GitHub" cannot change now (R84, Story 26.6): the Job has no Setup, no platform repositories, left
+	 * Starting before they were made, or they are deleted.
+	 */
+	READ_SWITCH_UNAVAILABLE
 
 }
