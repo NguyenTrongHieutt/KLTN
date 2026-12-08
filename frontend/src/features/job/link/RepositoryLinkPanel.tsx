@@ -20,6 +20,7 @@ import type { Job, JobType } from '../jobApi'
 import { inLinkWindow, linkAdvised, useUnlinkRepository } from './linkApi'
 import { RETURNED_PARAM, clearLinkStart, readLinkStart, rememberLinkStart, returnedMarker, type Returned } from './linkReturn'
 import { LinkStep } from './LinkStep'
+import { repositoryOf } from './linkText'
 
 /**
  * "Liên kết kho GitHub (không bắt buộc)", the Customer's repository link as a part of the Job (EXPERIENCE.md "Job
@@ -81,7 +82,7 @@ export function RepositoryLinkPanel({
           stepOpen={stepOpen}
           onStep={setStepOpen}
           url={typed ?? offered(job, product.data) ?? ''}
-          offered={typed === undefined ? offered(job, product.data) : undefined}
+          offered={offered(job, product.data)}
           onUrl={setTyped}
           returned={returned}
           autoCheck={autoCheck}
@@ -96,7 +97,8 @@ export function RepositoryLinkPanel({
 
 /**
  * The earlier Job's repository, offered in the URL field of a Draft that continues it and whose Product has no link yet
- * (Story 26.9, R81). It is only a starting value: nothing checks or links it until the Customer does.
+ * (Story 26.9, R81). It is only a starting value: nothing checks or links it until the Customer does. The step says so
+ * while the field still holds this address.
  */
 function offered(job: Job, product: Product): string | undefined {
   return isLinked(product) ? undefined : job.continuesFrom?.repositoryUrl
@@ -169,7 +171,7 @@ function OpenLink({
   stepOpen: boolean
   onStep: (open: boolean) => void
   url: string
-  /** The earlier Job's repository, while the field still holds it untouched. */
+  /** The earlier Job's repository, offered as the field's starting value; the step names it while the field holds it. */
   offered?: string
   onUrl: (url: string) => void
   returned?: Returned
@@ -189,6 +191,12 @@ function OpenLink({
   const bidders = !agreement
   const shared = job.agreementShared
   const headingId = `${ids}-heading`
+  // Said inside the open step, beside the field, while the field holds the offered address (also after a GitHub round trip).
+  const offeredRepo = offered === undefined ? undefined : repositoryOf(offered)
+  const offeredHint =
+    stepOpen && offered !== undefined && url.trim() === offered.trim()
+      ? t('screen.job.link.continuesHint', { repo: offeredRepo ? `${offeredRepo.owner}/${offeredRepo.name}` : offered })
+      : undefined
   // The step replaces the buttons while it is open; when it closes, the focus goes back to the first of them.
   const actions = useRef<HTMLDivElement>(null)
   const wasOpen = useRef(stepOpen)
@@ -232,7 +240,6 @@ function OpenLink({
       {!linked && advised && (
         <p className="text-body-sm font-semibold">{t('screen.job.link.advice')}</p>
       )}
-      {offered !== undefined && <p className="text-caption text-muted-foreground">{t('screen.job.link.continuesHint')}</p>}
       {/* The Agreement names the link: the warning stands before any action, as the frame shows. */}
       {agreement && (
         <Alert tone="warning" title={t(linked ? 'screen.job.link.agreementWarnTitle' : 'screen.job.link.agreementWarnTitleNew')}>
@@ -286,6 +293,7 @@ function OpenLink({
               job={job}
               returnTo={returnTo}
               url={url}
+              urlHint={offeredHint}
               onUrl={onUrl}
               returned={returned}
               autoCheck={autoCheck}

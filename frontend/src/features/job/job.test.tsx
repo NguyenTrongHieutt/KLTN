@@ -527,6 +527,9 @@ describe('CUS-6, drafting a Job and its Product (FR-9, changed 2026-12-02)', () 
     expect(screen.getByLabelText('Mô tả ngắn')).toHaveValue('Đặt bàn cho quán.')
     expect(screen.getByRole('checkbox', { name: 'Cursor' })).toBeChecked()
     expect(screen.getByText(/Công việc này tiếp nối công việc “Sửa lỗi đặt bàn trùng giờ” của sản phẩm Sổ đặt bàn Quán Mây/)).toBeInTheDocument()
+    // One note only: the Product step's "copied" note would say the same thing again.
+    expect(screen.getAllByRole('note').filter((note) => /sao chép|chép thông tin|tiếp nối công việc/.test(note.textContent ?? ''))).toHaveLength(1)
+    expect(screen.queryByText(/Đã chép thông tin từ sản phẩm/)).toBeNull()
     expect(screen.getByLabelText('Tên công việc')).toHaveValue('')
 
     await user.type(screen.getByLabelText('Tên công việc'), 'Thêm thanh toán online')
@@ -555,11 +558,28 @@ describe('CUS-6, drafting a Job and its Product (FR-9, changed 2026-12-02)', () 
     expect(screen.queryByLabelText('Tên sản phẩm')).toBeNull()
   })
 
-  it('says a Job that is not Closed cannot be continued, and says why on a 409 JOB_NOT_CLOSED (Story 26.9)', { timeout: 20_000 }, async () => {
+  it('shows no form for a Job that is not Closed: it says why, and links back to the Product of that Job (Story 26.9)', { timeout: 20_000 }, async () => {
+    const seen = fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json({ ...draft, state: 'ACTIVE', continuedBy: [] }),
+      'GET /api/v1/products/p1': () => json(product()),
+      'GET /api/v1/catalog': catalog,
+    })
+    renderAt('/cong-viec/moi?tiep-noi=j1')
+
+    expect(await screen.findByText(/chưa kết thúc, nên chưa có công việc tiếp nối cho nó/)).toBeInTheDocument()
+    expect(screen.getByText(/Công việc “Thêm thanh toán online khi đặt bàn” chưa kết thúc/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Về trang sản phẩm Sổ đặt bàn Quán Mây' })).toHaveAttribute('href', '/san-pham/p1')
+    expect(screen.queryByLabelText('Tên sản phẩm')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Lưu nháp' })).toBeNull()
+    expect(seen.some((request) => request.method === 'POST')).toBe(false)
+  })
+
+  it('still shows the 409 JOB_NOT_CLOSED when the earlier Job ended up not Closed after it was read (Story 26.9)', { timeout: 20_000 }, async () => {
     const user = userEvent.setup()
     fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),
-      'GET /api/v1/jobs/j1': () => json({ ...draft, state: 'ACTIVE', continuedBy: [] }),
+      'GET /api/v1/jobs/j1': () => json({ ...draft, state: 'CLOSED', continuedBy: [] }),
       'GET /api/v1/products/p1': () => json(product()),
       'GET /api/v1/catalog': catalog,
       'POST /api/v1/jobs': () => json({ status: 409, code: 'CONFLICT', reason: 'JOB_NOT_CLOSED' }, 409),
@@ -570,6 +590,37 @@ describe('CUS-6, drafting a Job and its Product (FR-9, changed 2026-12-02)', () 
     await user.click(screen.getByRole('button', { name: 'Lưu nháp' }))
 
     expect(await screen.findAllByText(/Chỉ đăng được công việc tiếp nối khi công việc trước đã kết thúc\./)).not.toHaveLength(0)
+  })
+
+  it('names the earlier Job in a note on a saved follow-up Draft too, with no second "copied" note', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () =>
+        json({
+          ...draft,
+          continuedBy: [],
+          continuesFrom: { jobId: 'j0', title: 'Việc trước', state: 'CLOSED', productId: 'p0', productName: 'Cũ' },
+        }),
+      'GET /api/v1/products/p1': () => json(product()),
+      'GET /api/v1/catalog': catalog,
+    })
+    renderAt('/cong-viec/j1/sua')
+
+    expect(await screen.findByText(/Công việc này tiếp nối công việc “Việc trước” của sản phẩm Cũ/)).toBeInTheDocument()
+    expect(screen.queryByText(/Đã chép thông tin từ sản phẩm/)).toBeNull()
+  })
+
+  it('shows no follow-up note on a saved Draft that continues nothing', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json({ ...draft, continuedBy: [] }),
+      'GET /api/v1/products/p1': () => json(product()),
+      'GET /api/v1/catalog': catalog,
+    })
+    renderAt('/cong-viec/j1/sua')
+
+    await screen.findByLabelText('Tên công việc')
+    expect(screen.queryByText(/Công việc này tiếp nối công việc/)).toBeNull()
   })
 
   it('sends no continuesFromJobId when a saved Draft is saved again (Story 26.9)', { timeout: 20_000 }, async () => {

@@ -53,6 +53,7 @@ type WorkflowOutcome = { kind: 'MATCHES' } | { kind: 'REFUSED'; reason: string; 
  *
  * The address lives in the parent, so it survives the GitHub gate and the trip to GitHub; the install keeps the page
  * and the address in `sessionStorage` before the browser leaves (`/lien-ket-repo` returns to them).
+ * @param urlHint a line about the address in the field, tied to it with `aria-describedby`
  * @param returned what GitHub did on the return, from the Setup URL's marker
  * @param autoCheck the step came back from GitHub with this address: "Kiểm tra" runs again at once
  * @param beforeLeave what the page does before the install takes the browser away, such as saving the Draft
@@ -62,6 +63,7 @@ export function LinkStep({
   job,
   returnTo,
   url,
+  urlHint,
   onUrl,
   returned,
   autoCheck,
@@ -73,6 +75,8 @@ export function LinkStep({
   job: Job
   returnTo: string
   url: string
+  /** A line about the address that stands with the field and describes it, such as the earlier Job's repository offered there. */
+  urlHint?: string
   onUrl: (url: string) => void
   returned?: Returned
   autoCheck: boolean
@@ -283,14 +287,17 @@ export function LinkStep({
   const showInstall = !passed && (refused === undefined || appRefused) && marker !== 'cho-duyet' && url.trim() !== ''
   const message = t('screen.job.link.message', { repo, org })
   const urlId = `${ids}-url`
+  const urlHintId = `${urlId}-offered`
   // A refusal about the Source App is not the address's fault: the install section says it, and the field stays valid.
   const fieldError = refused && !appRefused ? refused.message : undefined
+  const urlProps = fieldProps(urlId, fieldError, t('screen.job.link.urlHelper'))
   return (
     <div className="flex flex-col gap-5" aria-busy={busy}>
       <FormField id={urlId} label={t('screen.job.link.urlLabel')} helper={t('screen.job.link.urlHelper')} error={fieldError}>
         <div className="flex flex-wrap gap-2">
           <input
-            {...fieldProps(urlId, fieldError, t('screen.job.link.urlHelper'))}
+            {...urlProps}
+            aria-describedby={[urlHint ? urlHintId : undefined, urlProps['aria-describedby']].filter(Boolean).join(' ') || undefined}
             ref={field}
             type="url"
             inputMode="url"
@@ -312,6 +319,11 @@ export function LinkStep({
             {repoCheck.isPending || workflowCheck.isPending ? t('screen.job.link.checking') : t('screen.job.link.check')}
           </Button>
         </div>
+        {urlHint && (
+          <p id={urlHintId} className="text-caption text-muted-foreground break-all">
+            {urlHint}
+          </p>
+        )}
       </FormField>
       {/* What the check found, said once to a screen reader; the same words stand beside the field and in the list. */}
       <p role="status" className="sr-only">

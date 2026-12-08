@@ -1,12 +1,13 @@
-import { ExternalLink } from 'lucide-react'
 import { Link } from 'react-router'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { Card } from '@/components/ui/card'
 import { HandoverFileList } from '@/features/delivery/HandoverFileList'
 import { HandoverLinkList } from '@/features/delivery/HandoverLinkList'
+import { OutsideLink } from '@/features/delivery/OutsideLink'
 import { useHandover, useHandovers, type HandoverList } from '@/features/delivery/deliveryApi'
 import { useFinalMerge } from '@/features/job/closure/finalMergeApi'
+import type { JobState } from '@/features/job/jobApi'
 import { milestoneStateText, milestoneTone } from '@/features/job/jobStateText'
 import { useJobProgress, type MilestoneProgress } from '@/features/job/progress/progressApi'
 import { t } from '@/i18n/t'
@@ -24,7 +25,7 @@ function latestByNumber(handovers: HandoverSummary[]): Map<number, HandoverSumma
     if (
       current === undefined ||
       handover.round > current.round ||
-      (handover.round === current.round && handover.createdAt > current.createdAt)
+      (handover.round === current.round && Date.parse(handover.createdAt) > Date.parse(current.createdAt))
     ) {
       latest.set(handover.number, handover)
     }
@@ -38,7 +39,7 @@ function latestByNumber(handovers: HandoverSummary[]): Map<number, HandoverSumma
  * went. A Milestone that is not accepted shows its state and no objects. The Milestones, the handovers and each
  * report are separate reads with their own loading and error states, so one failed read leaves the rest.
  */
-export function ProductDelivered({ jobId }: { jobId: string }) {
+export function ProductDelivered({ jobId, jobState }: { jobId: string; jobState: JobState }) {
   const progress = useJobProgress(jobId)
   const handovers = useHandovers(jobId)
   return (
@@ -58,6 +59,7 @@ export function ProductDelivered({ jobId }: { jobId: string }) {
             </RegionState>
             <MilestoneList
               jobId={jobId}
+              jobState={jobState}
               milestones={[...progress.data.milestones].sort((a, b) => a.number - b.number)}
               latest={latestByNumber(handovers.data?.handovers ?? [])}
               reading={handovers.isPending}
@@ -71,11 +73,13 @@ export function ProductDelivered({ jobId }: { jobId: string }) {
 
 function MilestoneList({
   jobId,
+  jobState,
   milestones,
   latest,
   reading,
 }: {
   jobId: string
+  jobState: JobState
   milestones: MilestoneProgress[]
   latest: Map<number, HandoverSummary>
   reading: boolean
@@ -92,6 +96,7 @@ function MilestoneList({
           <MilestoneEntry
             key={milestone.milestoneId}
             jobId={jobId}
+            jobState={jobState}
             milestone={milestone}
             nextToFund={milestone.milestoneId === nextToFund}
             // Only an Accepted Milestone has anything to wait for.
@@ -106,12 +111,14 @@ function MilestoneList({
 
 function MilestoneEntry({
   jobId,
+  jobState,
   milestone,
   nextToFund,
   handover,
   reading,
 }: {
   jobId: string
+  jobState: JobState
   milestone: MilestoneProgress
   nextToFund: boolean
   handover?: HandoverSummary
@@ -138,7 +145,7 @@ function MilestoneEntry({
         </span>
       </div>
       {reading && <Skeleton className="h-10 w-full" />}
-      {handover && <AcceptedObjects jobId={jobId} milestone={milestone} handover={handover} />}
+      {handover && <AcceptedObjects jobId={jobId} jobState={jobState} milestone={milestone} handover={handover} />}
     </Card>
   )
 }
@@ -146,10 +153,12 @@ function MilestoneEntry({
 /** What an accepted Milestone delivered: read from its Delivery Report, so each Milestone has its own region. */
 function AcceptedObjects({
   jobId,
+  jobState,
   milestone,
   handover,
 }: {
   jobId: string
+  jobState: JobState
   milestone: MilestoneProgress
   handover: HandoverSummary
 }) {
@@ -173,7 +182,7 @@ function AcceptedObjects({
               <HandoverLinkList links={deliverables} />
             </div>
           )}
-          {milestone.objects.includes('CODE') && <CodeDestination jobId={jobId} />}
+          {milestone.objects.includes('CODE') && <CodeDestination jobId={jobId} jobState={jobState} />}
           <Link
             to={`/cong-viec/${jobId}/ban-giao/${handover.id}`}
             aria-label={t('screen.product.detail.deliveredReportLabel', { n: milestone.number })}
@@ -188,22 +197,41 @@ function AcceptedObjects({
 }
 
 /**
- * Where the Job's code went, which is per Job (Story 26.9): the Final Merge's branch in its repository, or the day
- * the Customer confirmed receiving the code, or "Chưa xác nhận" (also while no closing choice or receipt exists, which
- * the read answers with 404).
+ * Where the Job's code went, which is per Job (Story 26.9). The code is handed over when the Job ends, so while it is
+ * Active this says so, and while it is Closing it points to the Job's page, where the Customer chooses how to receive
+ * it. Neither reads the Final Merge: that read, made by the Customer while the closing choice is open, restarts a
+ * failed check on the server. Once the Job has ended (Closed, or Cancelled) it says where the code went.
  */
-function CodeDestination({ jobId }: { jobId: string }) {
-  const merge = useFinalMerge(jobId)
-  // 404: no closing choice and no receipt yet, which reads as "not confirmed", not as a failed read.
-  const notFound = merge.isError && isNotFound(merge.error)
-  const region = { isPending: merge.isPending, isError: merge.isError && !notFound, error: merge.error, refetch: merge.refetch }
+function CodeDestination({ jobId, jobState }: { jobId: string; jobState: JobState }) {
   return (
     <div className="flex flex-col gap-1">
       <p className="text-caption font-semibold text-muted-foreground">{t('screen.product.detail.codeHeading')}</p>
-      <RegionState query={region} skeleton={<Skeleton className="h-6 w-2/3" />}>
-        <CodeLine merge={merge.data} />
-      </RegionState>
+      {jobState === 'ACTIVE' ? (
+        <p className="text-body-sm text-muted-foreground">{t('screen.product.detail.codePending')}</p>
+      ) : jobState === 'CLOSING' ? (
+        <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-body-sm">
+          <span className="text-muted-foreground">{t('screen.product.detail.codeClosing')}</span>
+          <Link to={`/cong-viec/${jobId}`} className="text-primary underline-offset-4 hover:underline">
+            {t('screen.product.detail.codeClosingLink')}
+          </Link>
+        </p>
+      ) : (
+        <EndedCodeLine jobId={jobId} />
+      )}
     </div>
+  )
+}
+
+/** The code of a Job that has ended: the Final Merge's branch, or the Customer's receipt, or "Chưa xác nhận". */
+function EndedCodeLine({ jobId }: { jobId: string }) {
+  const merge = useFinalMerge(jobId)
+  // 404: no closing choice and no receipt, which reads as "not confirmed", not as a failed read.
+  const notFound = merge.isError && isNotFound(merge.error)
+  const region = { isPending: merge.isPending, isError: merge.isError && !notFound, error: merge.error, refetch: merge.refetch }
+  return (
+    <RegionState query={region} skeleton={<Skeleton className="h-6 w-2/3" />}>
+      <CodeLine merge={merge.data} />
+    </RegionState>
   )
 }
 
@@ -218,16 +246,8 @@ function CodeLine({ merge }: { merge?: NonNullable<ReturnType<typeof useFinalMer
             : t('screen.product.detail.codeMergedNoBranch', { repository: merge.repository })}
         </span>
         {merge.merge?.branchUrl && (
-          <a
-            href={merge.merge.branchUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
-          >
-            {t('screen.product.detail.codeBranch')}
-            <ExternalLink aria-hidden="true" className="size-3.5" />
-            <span className="sr-only">{t('screen.product.newTab')}</span>
-          </a>
+          // The domain stands beside the link, as on the Delivery Report; vibefix built it, so no N-11 line.
+          <OutsideLink url={merge.merge.branchUrl} domain="github.com" label={t('screen.product.detail.codeBranch')} warning={false} />
         )}
       </p>
     )

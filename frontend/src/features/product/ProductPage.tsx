@@ -1,4 +1,5 @@
 import { BriefcaseBusiness, ExternalLink } from 'lucide-react'
+import { useId } from 'react'
 import { Link, useParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
@@ -82,7 +83,7 @@ function ProductJob({ product }: { product: Product }) {
           )}
         </RegionState>
       </section>
-      {job && DELIVERED_STATES.includes(job.state) && <ProductDelivered jobId={job.id} />}
+      {job && DELIVERED_STATES.includes(job.state) && <ProductDelivered jobId={job.id} jobState={job.state} />}
     </>
   )
 }
@@ -90,6 +91,7 @@ function ProductJob({ product }: { product: Product }) {
 /** What only the Job's own read says: its Mentor and the Jobs around it. The follow-up button needs only the state. */
 function JobRecord({ jobId, closed }: { jobId: string; closed: boolean }) {
   const job = useJob(jobId)
+  const hintId = useId()
   return (
     <>
       <RegionState query={job} skeleton={<Skeleton className="h-10 w-full" />}>
@@ -97,10 +99,12 @@ function JobRecord({ jobId, closed }: { jobId: string; closed: boolean }) {
       </RegionState>
       {closed && (
         <div className="flex flex-col items-start gap-1">
-          <Link to={continueJobPath(jobId)} className={buttonVariants({ variant: 'secondary' })}>
+          <Link to={continueJobPath(jobId)} aria-describedby={hintId} className={buttonVariants({ variant: 'secondary' })}>
             {t('screen.product.detail.followUp')}
           </Link>
-          <p className="text-caption text-muted-foreground">{t('screen.product.detail.followUpHint')}</p>
+          <p id={hintId} className="text-caption text-muted-foreground">
+            {t('screen.product.detail.followUpHint')}
+          </p>
         </div>
       )}
     </>
@@ -109,11 +113,13 @@ function JobRecord({ jobId, closed }: { jobId: string; closed: boolean }) {
 
 /** The Mentor, "Tiếp nối từ" and "Được tiếp nối bởi"; nothing before a Mentor is chosen and when nothing is linked. */
 function JobRelations({ job }: { job: Job }) {
-  const mentor = job.mentor
-    ? t('screen.product.detail.mentor', { name: job.mentor.displayName })
-    : job.selfMentored && job.state !== 'DRAFT'
+  // A Self-mentored Job stores the Customer as its Mentor, so that is checked first: `mentor` may be the Customer's own name.
+  const mentor =
+    job.selfMentored && job.state !== 'DRAFT'
       ? t('screen.product.detail.mentorSelf')
-      : undefined
+      : job.mentor
+        ? t('screen.product.detail.mentor', { name: job.mentor.displayName })
+        : undefined
   if (mentor === undefined && !job.continuesFrom && job.continuedBy.length === 0) {
     return null
   }

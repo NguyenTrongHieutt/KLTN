@@ -191,6 +191,12 @@ function EditForm({ job }: { job: Job }) {
             ...job.skills,
             ...suggested.map((skill) => ({ id: skill.id, name: skill.name, active: true })),
           ]}
+          // Display only: `continuesFromJobId` is sent by the first save alone.
+          continues={
+            job.continuesFrom
+              ? { jobId: job.continuesFrom.jobId, title: job.continuesFrom.title, productName: job.continuesFrom.productName }
+              : undefined
+          }
         />
       )}
     </RegionState>
@@ -202,7 +208,8 @@ function EditForm({ job }: { job: Job }) {
  * Product step starts as a copy of that Product (a follow-up); the Draft still gets a new Product of its own. With
  * `?tiep-noi={jobId}` (Story 26.9, "Đăng công việc tiếp nối") the Draft continues that earlier Job: the Product step
  * starts as a copy of the earlier Job's Product, a note names the Job, and the first save sends `continuesFromJobId`.
- * An earlier Job that cannot be read shows its error, never a silent blank form.
+ * An earlier Job that cannot be read shows its error, never a silent blank form; one that is not Closed shows why it
+ * cannot be continued yet, with the way back to its Product, and no form.
  */
 function NewForm() {
   const [params] = useSearchParams()
@@ -220,6 +227,9 @@ function NewForm() {
           {null}
         </RegionState>
       )
+    }
+    if (earlier.data.state !== 'CLOSED') {
+      return <ContinueNotClosed job={earlier.data} />
     }
     if (!source.data) {
       return (
@@ -243,9 +253,25 @@ function NewForm() {
     <JobForm
       initial={mergeCode ? mergingCode(start) : start}
       known={[]}
-      copiedFrom={copy?.name}
+      // One note: the follow-up's own note already says the Product was copied.
+      copiedFrom={continuing !== undefined ? undefined : copy?.name}
       continues={earlier.data ? { jobId: earlier.data.id, title: earlier.data.title, productName: earlier.data.productName } : undefined}
     />
+  )
+}
+
+/** A Job that is not Closed cannot be continued yet (`reason.job.JOB_NOT_CLOSED`): no form, and the way back to its Product. */
+function ContinueNotClosed({ job }: { job: Job }) {
+  return (
+    <>
+      <PageHeading>{t('screen.job.form.newTitle')}</PageHeading>
+      <Alert tone="warning">
+        <p className="break-words">{t('screen.job.form.continueNotClosed', { title: job.title })}</p>
+        <Link to={`/san-pham/${job.productId}`} className="w-fit font-semibold break-words text-primary underline-offset-4 hover:underline">
+          {t('screen.job.form.continueBack', { product: job.productName })}
+        </Link>
+      </Alert>
+    </>
   )
 }
 
@@ -319,7 +345,10 @@ function JobForm({
   known: { id: string; name: string; active: boolean }[]
   /** The name of the Product the Product step was copied from (a follow-up), shown as a note. */
   copiedFrom?: string
-  /** The earlier Job a new Draft continues (`?tiep-noi=`): named in a note, and sent as `continuesFromJobId` on the first save. */
+  /**
+   * The earlier Job the Draft continues, named in a note: from `?tiep-noi=` on a new Draft, where it is also sent as
+   * `continuesFromJobId` on the first save, and from the saved Draft's own `continuesFrom`, where it is display only.
+   */
   continues?: { jobId: string; title: string; productName: string }
 }) {
   const [values, setValues] = useState(initial)

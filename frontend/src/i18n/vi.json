@@ -1420,10 +1420,10 @@
         "jobsEmpty": "Sản phẩm này chưa có công việc nào.",
         "mentor": "Người hướng dẫn: {name}",
         "mentorSelf": "Bạn tự hướng dẫn công việc này.",
-        "continuesFrom": "Tiếp nối từ",
-        "continuedBy": "Được tiếp nối bởi",
+        "continuesFrom": "Tiếp nối từ:",
+        "continuedBy": "Được tiếp nối bởi:",
         "followUp": "Đăng công việc tiếp nối",
-        "followUpHint": "Mở biểu mẫu đăng công việc với thông tin sản phẩm này chép sẵn sang một sản phẩm mới.",
+        "followUpHint": "Mở biểu mẫu đăng công việc với thông tin sản phẩm này chép sẵn sang một sản phẩm mới. Nếu sản phẩm này có repo GitHub, repo đó được gợi ý để bạn liên kết cho công việc mới.",
         "deliveredHeading": "Đã bàn giao",
         "deliveredLead": "Những gì từng giai đoạn của công việc đã giao cho bạn.",
         "deliveredEmpty": "Công việc này chưa có giai đoạn nào.",
@@ -1438,7 +1438,10 @@
         "codeBranch": "Xem nhánh",
         "codeDownloaded": "Bạn đã xác nhận tải mã về ngày {date}.",
         "codeUnconfirmed": "Chưa xác nhận",
-        "codeUnconfirmedHint": "Bạn chưa xác nhận đã nhận mã của công việc này."
+        "codeUnconfirmedHint": "Công việc đã kết thúc mà chưa có xác nhận bạn đã nhận mã.",
+        "codePending": "Mã được bàn giao khi công việc kết thúc.",
+        "codeClosing": "Công việc đang kết thúc. Bạn chọn cách nhận mã ngay trên trang của công việc.",
+        "codeClosingLink": "Mở trang công việc"
       },
       "status": {
         "prefix": "App vibefix và file workflow: ",
@@ -1648,6 +1651,8 @@
         "lead": "Trả lời vài câu hỏi bằng lời của bạn. Người hướng dẫn đã xác minh tài khoản GitHub sẽ đọc tin này để chào giá.",
         "breadcrumbJobs": "Công việc",
         "continues": "Công việc này tiếp nối công việc “{title}” của sản phẩm {product}. Thông tin sản phẩm đã được chép sang, bạn sửa được ở bước đầu.",
+        "continueNotClosed": "Công việc “{title}” chưa kết thúc, nên chưa có công việc tiếp nối cho nó. Khi nó kết thúc, trang sản phẩm sẽ có nút đăng công việc tiếp nối.",
+        "continueBack": "Về trang sản phẩm {product}",
         "product": {
           "heading": "Sản phẩm của bạn",
           "lead": "Ứng dụng bạn đã làm bằng công cụ AI. Người hướng dẫn đọc phần này trong tin công việc. Bạn chưa cần liên kết GitHub hay repo nào.",
@@ -1745,7 +1750,7 @@
         "lead": "Chỉ ra repo GitHub chứa mã của sản phẩm để nhóm làm việc từ mã của bạn. Bạn bỏ qua bước này cũng được, và làm được cho đến khi thỏa thuận hoàn tất.",
         "advice": "Nhóm có thể làm nhanh hơn và an toàn hơn khi có repo GitHub.",
         "choose": "Liên kết kho GitHub",
-        "continuesHint": "Đây là repo của công việc trước. Repo chỉ được liên kết khi bạn kiểm tra rồi liên kết.",
+        "continuesHint": "Repo của công việc trước: {repo}. Repo chỉ được liên kết khi bạn kiểm tra rồi liên kết.",
         "saveFirst": "Hãy bấm “Lưu nháp” trước, rồi liên kết kho GitHub ngay tại đây.",
         "linkedHeading": "Kho GitHub của công việc",
         "linkedBadge": "Đã liên kết",
