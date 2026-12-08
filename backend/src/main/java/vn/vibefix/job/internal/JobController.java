@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -40,6 +41,7 @@ import vn.vibefix.identity.MentorDirectory;
 import vn.vibefix.job.HandoverObject;
 import vn.vibefix.job.JobSelection;
 import vn.vibefix.job.internal.JobLifecycle.Actor;
+import vn.vibefix.job.internal.Jobs.Continuation;
 import vn.vibefix.job.internal.Jobs.Draft;
 import vn.vibefix.job.internal.Jobs.Job;
 import vn.vibefix.job.internal.Jobs.Screenshot;
@@ -85,13 +87,15 @@ class JobController {
 	 * @param product the first step, which a new Draft creates its Product from (AD-49)
 	 * @param selfMentored "Tôi tự hướng dẫn" (FR-85); absent means a normal Job
 	 * @param wantedObjects the answer to "Bạn muốn nhận gì?" (R90), a hint; absent means no answer
+	 * @param continuesFromJobId on a new Draft only, "Đăng công việc tiếp nối" (R75): the Customer's Closed Job it
+	 * continues from; ignored when a Draft is saved again
 	 */
 	record JobDraftRequest(@NotNull @Valid JobProductRequest product, @NotBlank @Size(max = 120) String title,
 			@Nullable @Size(max = 2000) String problem, @Nullable @Size(max = 2000) String expected,
 			@Nullable @Size(max = 1000) String appUsers, @Nullable @Size(max = 1000) String doneCheck,
 			@NotNull Set<@NotNull JobType> jobTypes, @NotNull List<@NotNull UUID> skillIds, @Nullable Budget budget,
 			@Nullable LocalDate deadline, @Nullable Boolean selfMentored,
-			@Nullable Set<@NotNull HandoverObject> wantedObjects) {
+			@Nullable Set<@NotNull HandoverObject> wantedObjects, @Nullable UUID continuesFromJobId) {
 
 		Draft draft() {
 			return new Draft(this.title, this.problem, this.expected, this.appUsers, this.doneCheck, this.jobTypes,
@@ -138,10 +142,22 @@ class JobController {
 	}
 
 	/**
+	 * A Job this one continues from or is continued by (R75, R99), with its Product, for CUS-4's "Tiếp nối từ" and
+	 * "Được tiếp nối bởi".
+	 * @param repositoryUrl on {@code continuesFrom} only, the earlier Product's linked repository, which CUS-6's link
+	 * step offers pre-filled and never links by itself (R75)
+	 */
+	record JobContinuationView(UUID jobId, String title, JobState state, UUID productId, String productName,
+			@Nullable String repositoryUrl) {
+	}
+
+	/**
 	 * One Job as CUS-6 edits it and JOB-1 shows it; an Open Job Post has its opening and lapse times,
 	 * and from J3 on the Job has its Mentor and the NDA's due time (FR-15). A Self-mentored Job ({@code selfMentored},
 	 * FR-85) names no Mentor apart from its Customer and has no NDA. Whether CUS-6 offers the mode is in the session.
 	 * @param wantedObjects the Customer's hint of what they want to receive (R90); empty when they answered nothing
+	 * @param continuesFrom the Job this one continues from (R75), while its Product is live
+	 * @param continuedBy the Jobs that continue this one, oldest first, whose Products are live
 	 */
 	record JobView(UUID id, UUID productId, String productName, JobState state, String title, @Nullable String problem,
 			@Nullable String expected, @Nullable String appUsers, @Nullable String doneCheck, List<JobType> jobTypes,
@@ -149,7 +165,8 @@ class JobController {
 			Instant createdAt, Instant updatedAt, long version, @Nullable Instant openedAt, @Nullable Instant lapsesAt,
 			@Nullable JobMentorView mentor, @Nullable Instant selectedAt, @Nullable Instant ndaDueAt,
 			boolean canCancelSelection, boolean agreementShared, boolean agreementConfirmed, boolean selfMentored,
-			List<HandoverObject> wantedObjects) {
+			List<HandoverObject> wantedObjects, @Nullable JobContinuationView continuesFrom,
+			List<JobContinuationView> continuedBy) {
 	}
 
 	/** A decision at the Job version the screen loaded (AD-23). */
@@ -212,12 +229,17 @@ class JobController {
 
 	/**
 	 * CUS-6 "Lưu nháp" on a new Job: the Draft and its Product, created together (AD-49, R73). No GitHub account is
-	 * needed (D1), and at most 5 Drafts a day are created ({@code RATE_LIMITED PRODUCT_LIMIT}, R80).
+	 * needed (D1), and at most 5 Drafts a day are created ({@code RATE_LIMITED PRODUCT_LIMIT}, R80). With
+	 * {@code continuesFromJobId} it is "Đăng công việc tiếp nối" (AD-20 "Post a follow-up Job", R75): only the
+	 * Customer of that Job, which must be Closed; anyone else finds nothing.
+	 * @throws ApiException {@code CONFLICT JOB_NOT_CLOSED}; as
+	 * {@link Jobs#create(UUID, ProductDrafts.Details, Draft, UUID)}
 	 */
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	JobCreatedView create(@Valid @RequestBody JobDraftRequest body) {
-		return new JobCreatedView(this.jobs.create(customer(), body.product().details(), body.draft()));
+		return new JobCreatedView(
+				this.jobs.create(customer(), body.product().details(), body.draft(), body.continuesFromJobId()));
 	}
 
 	@GetMapping("/{jobId}")
@@ -348,7 +370,16 @@ class JobController {
 				job.state() == JobState.SELECTING && job.selectedAt() != null
 						&& !this.clock.instant().isBefore(job.selectedAt().plus(JobSelection.NDA_PERIOD)),
 				this.agreements.shared(job.id()), job.agreementVersionNo() != null, job.selfMentored(),
-				job.wantedObjects());
+				job.wantedObjects(),
+				this.jobs.continuesFrom(job.id()).flatMap(earlier -> continuation(earlier, true)).orElse(null),
+				this.jobs.continuedBy(job.id()).stream().flatMap(later -> continuation(later, false).stream()).toList());
+	}
+
+	/** A Job of the continuation with its Product's name, while that Product is live; its link only when asked. */
+	private Optional<JobContinuationView> continuation(Continuation job, boolean withRepository) {
+		return this.products.find(job.productId())
+			.map(product -> new JobContinuationView(job.jobId(), job.title(), job.state(), product.id(), product.name(),
+					withRepository && product.linked() ? "https://github.com/" + product.repositoryFullName() : null));
 	}
 
 	private @Nullable JobMentorView mentor(Job job) {

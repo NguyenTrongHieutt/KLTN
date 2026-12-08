@@ -270,6 +270,8 @@ class FollowUpIT extends IntegrationTest {
 			.isEqualTo("Sổ đặt bàn|Đặt bàn.|LOVABLE|true|true|true|" + this.lan);
 		assertThat(this.jdbc.sql("SELECT repository_full_name FROM product.product WHERE id = :id").param("id", source)
 			.query(String.class).single()).as("the source Product keeps its repository").isEqualTo("lan/so-dat-ban");
+		assertThat(this.jdbc.sql("SELECT continues_from_job_id FROM job.job WHERE id = :id").param("id", draftJob)
+			.query(UUID.class).single()).as("the Draft records the Assessment it continues from (R75)").isEqualTo(sourceJob);
 	}
 
 	private void people() {

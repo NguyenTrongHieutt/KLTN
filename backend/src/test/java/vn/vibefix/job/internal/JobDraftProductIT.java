@@ -29,11 +29,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+import vn.vibefix.authz.JobContent;
 import vn.vibefix.identity.internal.IdentityTestSupport;
 import vn.vibefix.identity.internal.Role;
 import vn.vibefix.product.AiTool;
 import vn.vibefix.product.ProductDrafts;
 import vn.vibefix.support.IntegrationTest;
+import vn.vibefix.support.TestPeople;
 
 /**
  * AD-49, R73, R74, R78, R80, R90 (Story 26.1): a Job Draft creates its one Product, with no repository and no GitHub
@@ -259,6 +261,103 @@ class JobDraftProductIT extends IntegrationTest {
 	}
 
 	@Test
+	void aFollowUpOfAClosedJobRecordsItAndOffersItsRepositoryWithoutLinkingIt() throws Exception {
+		UUID hung = TestPeople.mentor(this.jdbc, "Đỗ Mạnh Hùng", List.of(TestPeople.REACT), "React");
+		UUID earlierProduct = JobContent.product(this.jdbc, this.lan, "Sổ đặt bàn");
+		UUID earlier = JobContent.job(this.jdbc, earlierProduct, this.lan, hung, "Sửa lỗi đặt trùng bàn", JobContent.SIGNED,
+				"CLOSED");
+
+		UUID job = jobId(create(followUp(earlier)).andExpect(status().isCreated()));
+
+		UUID product = productOf(job);
+		assertThat(product).as("a new Product of its own").isNotEqualTo(earlierProduct);
+		assertThat(this.jdbc.sql("SELECT continues_from_job_id FROM job.job WHERE id = :id").param("id", job)
+			.query(UUID.class).single()).isEqualTo(earlier);
+		assertThat(this.jdbc.sql("SELECT repository_full_name FROM product.product WHERE id = :id").param("id", product)
+			.query(String.class).optional()).as("the repository is never copied (R75)").isEmpty();
+		assertThat(this.jdbc.sql("SELECT created FROM product.daily_creation WHERE customer_account_id = :lan")
+			.param("lan", this.lan).query(Integer.class).single()).as("the Customer's own Draft counts (R80)").isOne();
+
+		this.mvc.perform(get("/api/v1/jobs/{id}", job).with(as(this.lan)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.continuesFrom.jobId").value(earlier.toString()))
+			.andExpect(jsonPath("$.continuesFrom.title").value("Sửa lỗi đặt trùng bàn"))
+			.andExpect(jsonPath("$.continuesFrom.state").value("CLOSED"))
+			.andExpect(jsonPath("$.continuesFrom.productId").value(earlierProduct.toString()))
+			.andExpect(jsonPath("$.continuesFrom.productName").value("Sổ đặt bàn"))
+			.andExpect(jsonPath("$.continuesFrom.repositoryUrl").value("https://github.com/matrix/san-pham"))
+			.andExpect(jsonPath("$.continuedBy.length()").value(0));
+		this.mvc.perform(get("/api/v1/jobs/{id}", earlier).with(as(this.lan)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.continuesFrom").doesNotExist())
+			.andExpect(jsonPath("$.continuedBy.length()").value(1))
+			.andExpect(jsonPath("$.continuedBy[0].jobId").value(job.toString()))
+			.andExpect(jsonPath("$.continuedBy[0].title").value("Thêm thanh toán online"))
+			.andExpect(jsonPath("$.continuedBy[0].state").value("DRAFT"))
+			.andExpect(jsonPath("$.continuedBy[0].productId").value(product.toString()))
+			.andExpect(jsonPath("$.continuedBy[0].productName").value("Sổ đặt bàn tiếp"))
+			.andExpect(jsonPath("$.continuedBy[0].repositoryUrl").doesNotExist());
+
+		// Saving the Draft again keeps the continuation whatever the form sends.
+		this.mvc.perform(put("/api/v1/jobs/{id}", job).with(as(this.lan)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(draft("Sổ đặt bàn tiếp", "[\"BUG_FIX\"]", null)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.continuesFrom.jobId").value(earlier.toString()));
+	}
+
+	@Test
+	void onlyTheCustomersOwnClosedJobIsContinued() throws Exception {
+		UUID hung = TestPeople.mentor(this.jdbc, "Đỗ Mạnh Hùng", List.of(TestPeople.REACT), "React");
+		UUID draft = jobId(create(draft("Sổ đặt bàn", "[\"BUG_FIX\"]", null)).andExpect(status().isCreated()));
+		UUID active = JobContent.job(this.jdbc, JobContent.product(this.jdbc, this.lan, "Ứng dụng đang chạy"), this.lan, hung,
+				"Việc đang chạy", JobContent.SIGNED, "ACTIVE");
+		UUID cancelled = JobContent.job(this.jdbc, JobContent.product(this.jdbc, this.lan, "Ứng dụng đã hủy"), this.lan,
+				hung, "Việc đã hủy", JobContent.SIGNED, "CANCELLED");
+		UUID other = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
+		UUID othersClosed = JobContent.job(this.jdbc, JobContent.product(this.jdbc, other, "Ứng dụng của người khác"), other,
+				hung, "Việc của người khác", JobContent.SIGNED, "CLOSED");
+		long products = products();
+
+		for (UUID notClosed : List.of(draft, active, cancelled)) {
+			create(followUp(notClosed)).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.reason").value("JOB_NOT_CLOSED"));
+		}
+		create(followUp(othersClosed)).andExpect(status().isNotFound());
+		create(followUp(UUID.randomUUID())).andExpect(status().isNotFound());
+
+		assertThat(products()).as("a refused follow-up creates nothing").isEqualTo(products);
+		assertThat(this.jdbc.sql("SELECT created FROM product.daily_creation WHERE customer_account_id = :lan")
+			.param("lan", this.lan).query(Integer.class).single()).as("and counts nothing").isOne();
+	}
+
+	@Test
+	void deletingEitherProductTakesItsJobOutOfTheContinuation() throws Exception {
+		UUID hung = TestPeople.mentor(this.jdbc, "Đỗ Mạnh Hùng", List.of(TestPeople.REACT), "React");
+		UUID earlierProduct = JobContent.draftProduct(this.jdbc, this.lan, "Sổ đặt bàn");
+		UUID earlier = JobContent.job(this.jdbc, earlierProduct, this.lan, hung, "Sửa lỗi đặt trùng bàn", JobContent.SIGNED,
+				"CLOSED");
+		UUID first = jobId(create(followUp(earlier)).andExpect(status().isCreated()));
+		UUID second = jobId(create(followUp(earlier)).andExpect(status().isCreated()));
+
+		this.mvc.perform(get("/api/v1/jobs/{id}", first).with(as(this.lan)))
+			.andExpect(jsonPath("$.continuesFrom.repositoryUrl").doesNotExist());
+		this.mvc.perform(delete("/api/v1/products/{id}", productOf(first)).with(as(this.lan)).with(csrf()))
+			.andExpect(status().isNoContent());
+		this.mvc.perform(get("/api/v1/jobs/{id}", earlier).with(as(this.lan)))
+			.andExpect(jsonPath("$.continuedBy.length()").value(1))
+			.andExpect(jsonPath("$.continuedBy[0].jobId").value(second.toString()));
+
+		this.mvc.perform(delete("/api/v1/products/{id}", earlierProduct).with(as(this.lan)).with(csrf()))
+			.andExpect(status().isNoContent());
+		assertThat(this.jdbc.sql("SELECT continues_from_job_id FROM job.job WHERE id = :id").param("id", second)
+			.query(UUID.class).optional()).as("NFR-10: the deleted Job is no longer named").isEmpty();
+		this.mvc.perform(get("/api/v1/jobs/{id}", second).with(as(this.lan)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.continuesFrom").doesNotExist());
+	}
+
+	@Test
 	void aNormalJobIsPublishedWithNoGitHubAccount() throws Exception {
 		UUID job = jobId(create(draft("Sổ đặt bàn", "[\"BUG_FIX\"]", "[\"CODE\"]")).andExpect(status().isCreated()));
 
@@ -289,6 +388,12 @@ class JobDraftProductIT extends IntegrationTest {
 				 "expected":"Khách trả tiền cọc khi đặt bàn.","appUsers":"Khách đặt bàn trên điện thoại.",
 				 "jobTypes":%s,"skillIds":[],"budget":"FROM_2M_TO_5M","deadline":"2026-11-15"%s}
 				""".formatted(productName, types, wanted == null ? "" : ",\"wantedObjects\":" + wanted);
+	}
+
+	/** "Đăng công việc tiếp nối": a Draft that continues {@code earlier}, with its own Product's answers. */
+	private static String followUp(UUID earlier) {
+		String body = draft("Sổ đặt bàn tiếp", "[\"BUG_FIX\"]", null).strip();
+		return body.substring(0, body.length() - 1) + ",\"continuesFromJobId\":\"" + earlier + "\"}";
 	}
 
 	private UUID productOf(UUID job) {

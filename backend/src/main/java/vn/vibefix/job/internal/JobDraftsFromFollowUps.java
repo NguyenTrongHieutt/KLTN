@@ -14,7 +14,7 @@ import vn.vibefix.shared.ErrorCode;
 
 /**
  * {@link JobDrafts} through {@link Jobs#createFollowUp}, with every rule CUS-6's save has: the Draft gets a Product
- * of its own, copied from the Product it follows (AD-49).
+ * of its own, copied from the assessed Job's Product (AD-49), and records the assessed Job (R75).
  */
 @Component
 class JobDraftsFromFollowUps implements JobDrafts {
@@ -26,7 +26,7 @@ class JobDraftsFromFollowUps implements JobDrafts {
 	}
 
 	@Override
-	public UUID createDraft(UUID customerId, UUID productId, String title, @Nullable String problem,
+	public UUID createDraft(UUID customerId, UUID assessedJobId, String title, @Nullable String problem,
 			@Nullable String expected, List<String> jobTypes, List<UUID> skillIds) {
 		Set<JobType> types = new LinkedHashSet<>();
 		for (String type : jobTypes) {
@@ -37,7 +37,7 @@ class JobDraftsFromFollowUps implements JobDrafts {
 				throw new ApiException(ErrorCode.VALIDATION);
 			}
 		}
-		return this.jobs.createFollowUp(customerId, productId,
+		return this.jobs.createFollowUp(customerId, assessedJobId,
 				// A follow-up is drafted as a normal Job; its Customer may choose the mode on the Draft (FR-85).
 				new Jobs.Draft(title, problem, expected, null, null, types, List.copyOf(skillIds), null, null, false,
 						Set.of()));

@@ -229,10 +229,10 @@ class FollowUps {
 
 	/**
 	 * The Draft Job Post a follow-up becomes, in the viewer's name, on a new Product that takes the assessed Job's
-	 * Product's answers and no repository (AD-49).
+	 * Product's answers and no repository (AD-49), continuing the assessed Job (R75).
 	 */
 	private UUID draftOf(Viewer viewer, FollowUp followUp) {
-		return this.drafts.createDraft(viewer.accountId(), viewer.job().productId(), followUp.title(), followUp.scope(),
+		return this.drafts.createDraft(viewer.accountId(), viewer.job().jobId(), followUp.title(), followUp.scope(),
 				String.join("\n", followUp.criteria().stream().map(line -> "- " + line).toList()), followUp.jobTypes(),
 				followUp.skillIds());
 	}

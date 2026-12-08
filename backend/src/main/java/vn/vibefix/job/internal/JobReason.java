@@ -9,6 +9,9 @@ enum JobReason {
 	/** Only a Draft is edited here. */
 	JOB_NOT_DRAFT,
 
+	/** A follow-up Job continues only a Closed Job (R75, AD-20 "Post a follow-up Job", Story 26.9). */
+	JOB_NOT_CLOSED,
+
 	/** The Self-mentored mode is switched off on this platform ({@code features.selfMentoredJobs}, FR-85). */
 	SELF_MENTORED_OFF,
 

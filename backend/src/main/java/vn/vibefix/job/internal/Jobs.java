@@ -160,37 +160,104 @@ class Jobs {
 	 */
 	@Transactional
 	UUID create(UUID customerId, ProductDrafts.Details product, Draft draft) {
-		check(draft, List.of());
-		return insert(customerId, this.products.create(customerId, product), draft);
+		return create(customerId, product, draft, null);
 	}
 
 	/**
-	 * Drafts a follow-up Job (FR-11) with a Product of its own, which takes the first-step answers of the Product it
-	 * follows and no repository (AD-49), in one transaction.
-	 * @throws ApiException {@code NOT_FOUND} for a source Product that is not the Customer's; as {@link #check}
+	 * As {@link #create(UUID, ProductDrafts.Details, Draft)}, for a follow-up posted from a Closed Job's Product page
+	 * (R75, AD-20 "Post a follow-up Job") when {@code continuesFrom} names that Job: the Draft records it, and its new
+	 * Product takes the answers CUS-6 sends and no repository. The earlier Job is checked after the Draft and before the
+	 * day's limit counts anything.
+	 * @throws ApiException {@code NOT_FOUND} for a Job that is not the Customer's or whose Product is gone;
+	 * {@code CONFLICT JOB_NOT_CLOSED}; as {@link #check}
 	 */
 	@Transactional
-	UUID createFollowUp(UUID customerId, UUID sourceProductId, Draft draft) {
+	UUID create(UUID customerId, ProductDrafts.Details product, Draft draft, @Nullable UUID continuesFrom) {
 		check(draft, List.of());
-		return insert(customerId, this.products.createFrom(customerId, sourceProductId), draft);
+		if (continuesFrom != null && earlier(customerId, continuesFrom).state() != JobState.CLOSED) {
+			throw new ApiException(ErrorCode.CONFLICT, JobReason.JOB_NOT_CLOSED);
+		}
+		return insert(customerId, this.products.create(customerId, product), draft, continuesFrom);
 	}
 
-	private UUID insert(UUID customerId, UUID productId, Draft draft) {
+	/**
+	 * Drafts a follow-up Job of an Assessment (FR-11) with a Product of its own, which takes the first-step answers of
+	 * the assessed Job's Product and no repository (AD-49), in one transaction; the Draft records the assessed Job it
+	 * continues from (R75).
+	 * @throws ApiException {@code NOT_FOUND} for an assessed Job that is not the Customer's or whose Product is gone;
+	 * as {@link #check}
+	 */
+	@Transactional
+	UUID createFollowUp(UUID customerId, UUID assessedJobId, Draft draft) {
+		check(draft, List.of());
+		Earlier assessed = earlier(customerId, assessedJobId);
+		return insert(customerId, this.products.createFrom(customerId, assessed.productId()), draft, assessedJobId);
+	}
+
+	/** The Job a follow-up continues from, with its live Product. */
+	private record Earlier(UUID productId, JobState state) {
+	}
+
+	/**
+	 * The Customer's own Job whose Product is live, held {@code FOR KEY SHARE} until the Draft is written, so that its
+	 * Product's deletion waits for the Draft or has already removed it.
+	 */
+	private Earlier earlier(UUID customerId, UUID jobId) {
+		return this.jdbc.sql("""
+				SELECT product_id, state FROM job.job
+				WHERE id = :id AND customer_account_id = :customer AND """ + LIVE + """
+				FOR KEY SHARE
+				""")
+			.param("id", jobId)
+			.param("customer", customerId)
+			.query((rs, n) -> new Earlier(rs.getObject("product_id", UUID.class), JobState.valueOf(rs.getString("state"))))
+			.optional()
+			.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+	}
+
+	/** A Job another Job continues from or is continued by (R75, R99), whose Product is live. */
+	record Continuation(UUID jobId, UUID productId, String title, JobState state) {
+	}
+
+	/** The Job this one continues from, while its Product is live. */
+	Optional<Continuation> continuesFrom(UUID jobId) {
+		return this.jdbc.sql("""
+				SELECT e.id, e.product_id, e.title, e.state FROM job.job j JOIN job.job e ON e.id = j.continues_from_job_id
+				WHERE j.id = :id AND e.product_deleted_at IS NULL
+				""").param("id", jobId).query(Jobs::continuation).optional();
+	}
+
+	/** The Jobs that continue this one, oldest first, whose Products are live. */
+	List<Continuation> continuedBy(UUID jobId) {
+		return this.jdbc.sql("""
+				SELECT id, product_id, title, state FROM job.job
+				WHERE continues_from_job_id = :id AND """ + LIVE + """
+				ORDER BY created_at, id
+				""").param("id", jobId).query(Jobs::continuation).list();
+	}
+
+	private static Continuation continuation(ResultSet rs, int n) throws SQLException {
+		return new Continuation(rs.getObject("id", UUID.class), rs.getObject("product_id", UUID.class),
+				rs.getString("title"), JobState.valueOf(rs.getString("state")));
+	}
+
+	private UUID insert(UUID customerId, UUID productId, Draft draft, @Nullable UUID continuesFrom) {
 		UUID id = this.ids.newId();
 		Instant now = this.clock.instant();
 		List<Skill> skills = this.catalog.byIds(draft.skillIds());
 		this.jdbc.sql("""
 				INSERT INTO job.job (id, product_id, customer_account_id, state, title, problem, expected, app_users,
 				    done_check, job_types, skill_ids, skill_names, budget, deadline, self_mentored, wanted_objects,
-				    created_at, updated_at)
+				    continues_from_job_id, created_at, updated_at)
 				VALUES (:id, :product, :customer, 'DRAFT', :title, :problem, :expected, :appUsers, :doneCheck,
 				    CAST(:types AS TEXT[]), CAST(:skillIds AS UUID[]), CAST(:skillNames AS TEXT[]), :budget, :deadline,
-				    :selfMentored, CAST(:wanted AS TEXT[]), :now, :now)
+				    :selfMentored, CAST(:wanted AS TEXT[]), :continuesFrom, :now, :now)
 				""")
 			.param("id", id)
 			.param("product", productId)
 			.param("customer", customerId)
 			.params(fields(draft, skills))
+			.param("continuesFrom", continuesFrom)
 			.param("now", Timestamp.from(now))
 			.update();
 		this.auditLog.record(AuditEntry.of(AuditActor.user(customerId), "job.drafted", AuditObject.of("job.job", id)));
