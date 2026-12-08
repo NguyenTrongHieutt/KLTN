@@ -96,8 +96,17 @@ enum JobReason {
 	 */
 	JOB_HAS_NO_REPOSITORIES,
 
-	/** Another Code Job of the Product is in Starting, Active, or Closing (AD-4). */
-	PRODUCT_HAS_RUNNING_JOB,
+	/**
+	 * Another Job that is no Assessment, of a Product linked to the same GitHub repository, is in Starting, Active or
+	 * Closing (AD-49, R76; it replaced {@code PRODUCT_HAS_RUNNING_JOB}).
+	 */
+	REPOSITORY_HAS_RUNNING_JOB,
+
+	/**
+	 * The Job's repository link is fixed: its Agreement is complete, or the Job left the link window (AD-49, R82). The
+	 * last time to link is the closing choice.
+	 */
+	REPOSITORY_LINK_FIXED,
 
 	/** Another Milestone of the Job is Held (FR-41). */
 	MILESTONE_HELD,

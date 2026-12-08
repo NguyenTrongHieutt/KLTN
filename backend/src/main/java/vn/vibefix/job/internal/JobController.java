@@ -181,9 +181,12 @@ class JobController {
 
 	private final ActiveAccount active;
 
+	private final RepositoryLinks repositoryLinks;
+
 	JobController(Jobs jobs, JobLifecycle lifecycle, ProductDirectory products, MentorDirectory mentors,
 			Agreements agreements, CurrentCaller callers, Clock clock, GitHubGate gitHub, JobRoleReader roles,
-			ActiveAccount active) {
+			ActiveAccount active, RepositoryLinks repositoryLinks) {
+		this.repositoryLinks = repositoryLinks;
 		this.gitHub = gitHub;
 		this.active = active;
 		this.roles = roles;
@@ -231,22 +234,34 @@ class JobController {
 	}
 
 	/**
-	 * CUS-6's link step (AD-49, R76): a GitHub repository of the Customer's becomes the Source Repository of the
-	 * Draft's Product, with the three statements. The Job's Customer only; anyone else finds nothing. Then GitHub
-	 * must be linked (FR-80) and the Job must be a Draft, before anything is counted or read; the link, its "Kiểm
-	 * tra" limit and its order are {@link ProductLinks#link}'s. Under the Draft's lock the Draft and the GitHub link,
-	 * with the account's standing, are checked again. Story 26.5 widens the window.
-	 * @throws ApiException {@code FORBIDDEN GITHUB_NOT_LINKED}; {@code CONFLICT JOB_NOT_DRAFT}; as
+	 * The link step of the posting form and the Job page (AD-49, R76, R82): a GitHub repository of the Customer's
+	 * becomes the Source Repository of the Job's Product, with the three statements, in place of the one it had. The
+	 * Job's Customer only, the combined role included; anyone else finds nothing. Then GitHub must be linked (FR-80)
+	 * and the Job must be in the link window (a Draft, Open, Selecting, or in Agreement with no confirmed version),
+	 * before anything is counted or read; the link, its "Kiểm tra" limit and its order are {@link ProductLinks#link}'s.
+	 * Under the Job's lock the window and the GitHub link, with the account's standing, are checked again.
+	 * @throws ApiException {@code FORBIDDEN GITHUB_NOT_LINKED}; {@code GUARD_FAILED REPOSITORY_LINK_FIXED}; as
 	 * {@link ProductLinks#link}
 	 */
 	@PutMapping("/{jobId}/repository")
 	JobRepositoryView linkRepository(@PathVariable UUID jobId, @Valid @RequestBody JobRepositoryRequest body) {
 		UUID customer = customerOf(jobId);
 		this.gitHub.requireGitHubLinked(customer);
-		ProductLinks.Linked linked = this.jobs.linkRepository(customer, jobId, new ProductLinks.Link(body.repositoryUrl(),
+		ProductLinks.Linked linked = this.repositoryLinks.link(customer, jobId, new ProductLinks.Link(body.repositoryUrl(),
 				body.publicNoticeVersion(), body.copyPermissionVersion(), body.detectionNoticeVersion()),
 				() -> this.gitHub.requireGitHubLinked(customer));
 		return new JobRepositoryView(linked.productId(), linked.repositoryFullName());
+	}
+
+	/**
+	 * Removes the Job's repository link in the same window (AD-49, R82); the Job's Customer only. A Job with no link
+	 * answers the same and nothing changes. No GitHub gate: an account with a linked repository cannot unlink GitHub.
+	 * @throws ApiException {@code GUARD_FAILED REPOSITORY_LINK_FIXED} outside the window
+	 */
+	@DeleteMapping("/{jobId}/repository")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void unlinkRepository(@PathVariable UUID jobId) {
+		this.repositoryLinks.unlink(customerOf(jobId), jobId);
 	}
 
 	/**

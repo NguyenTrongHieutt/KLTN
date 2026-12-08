@@ -5504,6 +5504,24 @@
       }
     },
     "/api/v1/jobs/{jobId}/repository" : {
+      "delete" : {
+        "operationId" : "unlinkRepository",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "jobId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "job-controller" ]
+      },
       "put" : {
         "operationId" : "linkRepository",
         "parameters" : [ {
@@ -11271,6 +11289,9 @@
             "type" : "integer",
             "format" : "int64"
           },
+          "repository" : {
+            "$ref" : "#/components/schemas/Repository"
+          },
           "scope" : {
             "type" : "string"
           },
@@ -14536,6 +14557,9 @@
           "recruitment" : {
             "$ref" : "#/components/schemas/PostRecruitmentView"
           },
+          "repository" : {
+            "$ref" : "#/components/schemas/PostRepositoryView"
+          },
           "selfMentored" : {
             "type" : "boolean"
           },
@@ -14622,6 +14646,9 @@
           },
           "recruitment" : {
             "$ref" : "#/components/schemas/PostRecruitmentView"
+          },
+          "repository" : {
+            "$ref" : "#/components/schemas/PostRepositoryView"
           },
           "screenshots" : {
             "type" : "array",
@@ -16472,6 +16499,18 @@
         },
         "required" : [ "openSlots", "skills" ]
       },
+      "PostRepositoryView" : {
+        "type" : "object",
+        "properties" : {
+          "languages" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "languages" ]
+      },
       "PreviewCheckRequest" : {
         "type" : "object",
         "properties" : {
@@ -17242,6 +17281,19 @@
           }
         },
         "required" : [ "available", "cap", "crew", "crewVersion", "maxSlots", "openSlots", "recruiting", "signedMember", "skills", "state" ]
+      },
+      "Repository" : {
+        "type" : "object",
+        "properties" : {
+          "fullName" : {
+            "type" : "string"
+          },
+          "githubId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "fullName", "githubId" ]
       },
       "RepositoryCheckRequest" : {
         "type" : "object",

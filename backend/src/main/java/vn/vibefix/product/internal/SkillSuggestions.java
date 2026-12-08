@@ -68,7 +68,8 @@ class SkillSuggestions {
 		return this.catalog.suggest(languages, tools);
 	}
 
-	private List<String> languages(Product product) {
+	/** The linked repository's languages through the Source App (SG-8); none without a link or a binding. */
+	List<String> languages(Product product) {
 		if (!product.linked()) {
 			// AD-49, R82: with no linked repository the Skills come from the AI tools only.
 			return List.of();

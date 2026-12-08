@@ -102,6 +102,7 @@ class MatrixFilesTest {
 			"POST /api/v1/jobs/{jobId}/screenshots", "adds a screenshot to the Draft",
 			"DELETE /api/v1/jobs/{jobId}/screenshots/{screenshotId}", "removes the Draft's screenshot",
 			"PUT /api/v1/jobs/{jobId}/repository", "links a repository to the Draft's Product (AD-49)",
+			"DELETE /api/v1/jobs/{jobId}/repository", "removes the Draft's Product's link (AD-49, R82)",
 			"POST /api/v1/jobs/{jobId}/publish", "publishes the Draft (J1)",
 			"POST /api/v1/jobs/{jobId}/withdraw", "returns an Open Job Post to Draft (J2)",
 			"POST /api/v1/jobs/{jobId}/selection/cancel", "cancels the post's selection before the NDA",

@@ -60,6 +60,9 @@ class Applications {
 
 	static final String POST_HIDDEN = "job.job_post_hidden";
 
+	/** AD-49, R82: the repository link of the Job changed. */
+	static final String REPOSITORY_LINK_CHANGED = "job.repository_link_changed";
+
 	/**
 	 * N-5's version, recorded with the Application: 2.0 since 2026-11-12, when the team's code moved to the
 	 * private Working Repository that the Customer reads part by part.
@@ -343,6 +346,24 @@ class Applications {
 			this.notifications.send(new NotificationRequest(POST_HIDDEN, application,
 					List.of(new Recipient(rs.getObject("mentor_account_id", UUID.class), Audience.SUBJECT)),
 					Map.of("job", title), "/cong-viec?vai-tro=huong-dan", null, application));
+			return null;
+		}).list();
+	}
+
+	/**
+	 * AD-49, R82: the Job's repository link changed; each bidder with a submitted or held Application is told, and
+	 * the Application stays open (FR-13).
+	 */
+	void repositoryLinkChanged(UUID jobId, UUID eventId) {
+		String title = this.posts.post(jobId).map(JobPostState::title).orElse("");
+		this.jdbc.sql("""
+				SELECT id, mentor_account_id FROM matching.application WHERE job_id = :job AND status IN ('SUBMITTED', 'ON_HOLD')
+				""").param("job", jobId).query((rs, n) -> {
+			UUID application = rs.getObject("id", UUID.class);
+			this.notifications.send(new NotificationRequest(REPOSITORY_LINK_CHANGED,
+					UUID.nameUUIDFromBytes((eventId + ":" + application).getBytes()),
+					List.of(new Recipient(rs.getObject("mentor_account_id", UUID.class), Audience.SUBJECT)),
+					Map.of("job", title), "/tim-viec/" + jobId, null, application));
 			return null;
 		}).list();
 	}

@@ -224,7 +224,8 @@ class AgreementReviews {
 	 * "Duyệt thỏa thuận" (FR-17): a Code Job needs N-6; the live-system choices are recorded; the Mentor
 	 * is asked to confirm.
 	 * @throws ApiException {@code STALE}; {@code GUARD_FAILED AGREEMENT_APPROVED} or
-	 * {@code CHANGES_REQUESTED}; {@code VALIDATION FREEZE_COMMITMENT_REQUIRED}, or for an ID that is
+	 * {@code CHANGES_REQUESTED}, or {@code DRAFT_CHANGED} when the version names another repository link than the
+	 * Product's (R82); {@code VALIDATION FREEZE_COMMITMENT_REQUIRED}, or for an ID that is
 	 * not one of the version's External Access entries
 	 */
 	@Transactional
@@ -237,6 +238,10 @@ class AgreementReviews {
 		}
 		if (openChangeRequest(jobId).filter(request -> request.versionNo() == versionNo).isPresent()) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.CHANGES_REQUESTED);
+		}
+		// R82: the version names the repository link; one changed since it was shared clears it, as an edit would.
+		if (!Objects.equals(latest.content().repository(), this.agreements.repository(job))) {
+			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.DRAFT_CHANGED);
 		}
 		if (this.agreements.sourceToFreeze(job) && !freezeCommitment) {
 			throw new ApiException(ErrorCode.VALIDATION, JobReason.FREEZE_COMMITMENT_REQUIRED);
@@ -492,7 +497,8 @@ class AgreementReviews {
 			return live.scope().equals(shared.scope()) && Objects.equals(live.priceVnd(), shared.priceVnd())
 					&& live.skills().stream().map(Agreements.SkillName::id).toList()
 						.equals(shared.skills().stream().map(Agreements.SkillName::id).toList())
-					&& live.milestones().equals(shared.milestones()) && live.externalAccess().equals(shared.externalAccess());
+					&& live.milestones().equals(shared.milestones()) && live.externalAccess().equals(shared.externalAccess())
+					&& Objects.equals(live.repository(), shared.repository());
 		}).orElse(false);
 	}
 

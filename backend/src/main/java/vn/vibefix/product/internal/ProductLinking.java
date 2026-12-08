@@ -26,19 +26,22 @@ class ProductLinking implements ProductLinks {
 
 	private final SourceStatuses statuses;
 
+	private final SkillSuggestions suggestions;
+
 	private final TransactionTemplate transactions;
 
 	ProductLinking(Products products, RepositoryChecks checks, CheckWindow window, SourceStatuses statuses,
-			PlatformTransactionManager transactionManager) {
+			SkillSuggestions suggestions, PlatformTransactionManager transactionManager) {
 		this.products = products;
 		this.checks = checks;
 		this.window = window;
 		this.statuses = statuses;
+		this.suggestions = suggestions;
 		this.transactions = new TransactionTemplate(transactionManager);
 	}
 
 	@Override
-	public Linked link(UUID customerId, UUID productId, Link link, Runnable lockJob) {
+	public Linked link(UUID customerId, UUID productId, Link link, Window jobWindow) {
 		if (TransactionSynchronizationManager.isActualTransactionActive()) {
 			throw new IllegalStateException("The link step reads GitHub and must not run inside a transaction (AD-6)");
 		}
@@ -47,9 +50,22 @@ class ProductLinking implements ProductLinks {
 		this.window.draft(customerId, address.owner() + "/" + address.name());
 		Passed passed = this.checks.check(customerId, link.repositoryUrl(), true);
 		Linked linked = this.transactions.execute(status -> {
-			lockJob.run();
-			return this.products.recordLink(customerId, productId, passed);
+			jobWindow.lock().run();
+			Linked recorded = this.products.recordLink(customerId, productId, passed);
+			if (recorded.changed()) {
+				jobWindow.changed().run();
+			}
+			return recorded;
 		});
+		try {
+			// R85: the Job Post shows the repository's languages, read once at the link.
+			this.products.find(productId)
+				.ifPresent(product -> this.products.recordLanguages(productId, passed.repository().id(),
+						this.suggestions.languages(product)));
+		}
+		catch (RuntimeException failed) {
+			log.warn("The languages of the repository linked to Product {} were not read", productId, failed);
+		}
 		try {
 			this.statuses.followEndDate(productId);
 		}
@@ -58,6 +74,11 @@ class ProductLinking implements ProductLinks {
 			log.warn("The workflow end date of Product {} was not followed at its link", productId, failed);
 		}
 		return linked;
+	}
+
+	@Override
+	public boolean unlink(UUID customerId, UUID productId) {
+		return this.products.unlink(customerId, productId);
 	}
 
 }

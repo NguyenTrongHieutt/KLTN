@@ -582,7 +582,7 @@ PUT /api/v1/jobs/{jobId}/repository,USER_UNVERIFIED,job=crew,job-repository.json
 PUT /api/v1/jobs/{jobId}/repository,USER,job=crew,job-repository.json,404 NOT_FOUND
 PUT /api/v1/jobs/{jobId}/repository,LOCKED,job=crew,job-repository.json,401
 PUT /api/v1/jobs/{jobId}/repository,CUSTOMER,,job-repository.json,422 GUARD_FAILED GITHUB_UNAVAILABLE
-PUT /api/v1/jobs/{jobId}/repository,CUSTOMER,job=crew,job-repository.json,409 CONFLICT JOB_NOT_DRAFT
+PUT /api/v1/jobs/{jobId}/repository,CUSTOMER,job=crew,job-repository.json,422 GUARD_FAILED REPOSITORY_LINK_FIXED
 PUT /api/v1/jobs/{jobId}/repository,MENTOR,job=crew,job-repository.json,404 NOT_FOUND
 PUT /api/v1/jobs/{jobId}/repository,BIDDER,job=crew,job-repository.json,404 NOT_FOUND
 PUT /api/v1/jobs/{jobId}/repository,CREW_ASSIGNED,job=crew,job-repository.json,404 NOT_FOUND
@@ -590,6 +590,21 @@ PUT /api/v1/jobs/{jobId}/repository,CREW_ACTIVE,job=crew,job-repository.json,404
 PUT /api/v1/jobs/{jobId}/repository,CREW_FORMER,job=crew,job-repository.json,404 NOT_FOUND
 PUT /api/v1/jobs/{jobId}/repository,CROSS_ROLE,job=crew,job-repository.json,404 NOT_FOUND
 PUT /api/v1/jobs/{jobId}/repository,ADMINISTRATOR,job=crew,job-repository.json,404 NOT_FOUND
+# Story 26.5 (AD-49, R82): the link is removed in the same window, by the Job's Customer only; the Draft's Product has
+# no link, so the Customer's row there changes nothing, and the crew Job's link is fixed.
+DELETE /api/v1/jobs/{jobId}/repository,ANONYMOUS,,,401
+DELETE /api/v1/jobs/{jobId}/repository,USER_UNVERIFIED,job=crew,,404 NOT_FOUND
+DELETE /api/v1/jobs/{jobId}/repository,USER,job=crew,,404 NOT_FOUND
+DELETE /api/v1/jobs/{jobId}/repository,LOCKED,job=crew,,401
+DELETE /api/v1/jobs/{jobId}/repository,CUSTOMER,,,204
+DELETE /api/v1/jobs/{jobId}/repository,CUSTOMER,job=crew,,422 GUARD_FAILED REPOSITORY_LINK_FIXED
+DELETE /api/v1/jobs/{jobId}/repository,MENTOR,job=crew,,404 NOT_FOUND
+DELETE /api/v1/jobs/{jobId}/repository,BIDDER,job=crew,,404 NOT_FOUND
+DELETE /api/v1/jobs/{jobId}/repository,CREW_ASSIGNED,job=crew,,404 NOT_FOUND
+DELETE /api/v1/jobs/{jobId}/repository,CREW_ACTIVE,job=crew,,404 NOT_FOUND
+DELETE /api/v1/jobs/{jobId}/repository,CREW_FORMER,job=crew,,404 NOT_FOUND
+DELETE /api/v1/jobs/{jobId}/repository,CROSS_ROLE,job=crew,,404 NOT_FOUND
+DELETE /api/v1/jobs/{jobId}/repository,ADMINISTRATOR,job=crew,,404 NOT_FOUND
 POST /api/v1/jobs/{jobId}/screenshots,ANONYMOUS,,upload.png,401
 POST /api/v1/jobs/{jobId}/screenshots,USER_UNVERIFIED,job=crew,upload.png,404 NOT_FOUND
 POST /api/v1/jobs/{jobId}/screenshots,USER,job=crew,upload.png,404 NOT_FOUND
@@ -3456,7 +3471,8 @@ GET /api/v1/files/{fileId},CUSTOMER_MENTOR,job=self;file=proof-upload,,404 NOT_F
 GET /api/v1/jobs/{jobId}/role,CUSTOMER_MENTOR,job=self,,200
 GET /api/v1/jobs/{jobId},CUSTOMER_MENTOR,job=self,,200
 PUT /api/v1/jobs/{jobId},CUSTOMER_MENTOR,job=self,job-draft.json,409 CONFLICT JOB_NOT_DRAFT
-PUT /api/v1/jobs/{jobId}/repository,CUSTOMER_MENTOR,job=self,job-repository.json,409 CONFLICT JOB_NOT_DRAFT
+PUT /api/v1/jobs/{jobId}/repository,CUSTOMER_MENTOR,job=self,job-repository.json,422 GUARD_FAILED REPOSITORY_LINK_FIXED
+DELETE /api/v1/jobs/{jobId}/repository,CUSTOMER_MENTOR,job=self,,422 GUARD_FAILED REPOSITORY_LINK_FIXED
 POST /api/v1/jobs/{jobId}/screenshots,CUSTOMER_MENTOR,job=self,upload.png,409 CONFLICT JOB_NOT_DRAFT
 DELETE /api/v1/jobs/{jobId}/screenshots/{screenshotId},CUSTOMER_MENTOR,job=self,,409 CONFLICT JOB_NOT_DRAFT
 POST /api/v1/jobs/{jobId}/publish,CUSTOMER_MENTOR,job=self,,409 STALE STATE_CHANGED

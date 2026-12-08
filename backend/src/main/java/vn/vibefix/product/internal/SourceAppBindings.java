@@ -315,11 +315,13 @@ class SourceAppBindings {
 	}
 
 	/**
-	 * The link step's binding becomes the Product's, in the transaction that records the link; the Customer's other
-	 * drafts of the same repository end.
+	 * The link step's binding becomes the Product's, in the transaction that records the link; the Product's former
+	 * binding, of the repository it replaces or of the same one, ends (R82), and so do the Customer's other drafts of the
+	 * same repository.
 	 */
 	void attach(UUID bindingId, UUID productId, UUID customerId, long repositoryId) {
 		lock(customerId);
+		endOf(productId, bindingId);
 		this.jdbc.sql("""
 				UPDATE product.source_app_binding SET status = 'ENDED', ended_at = :now, state_hash = NULL, state_expires_at = NULL
 				WHERE customer_account_id = :customer AND product_id IS NULL AND status <> 'ENDED' AND id <> :id
@@ -330,6 +332,19 @@ class SourceAppBindings {
 				UPDATE product.source_app_binding SET product_id = :product, state_hash = NULL, state_expires_at = NULL
 				WHERE id = :id AND status = 'BOUND'
 				""").param("product", productId).param("id", bindingId).update();
+	}
+
+	/** The Product's binding ends with its link (R82), in the transaction that removes the link. */
+	void end(UUID customerId, UUID productId) {
+		lock(customerId);
+		endOf(productId, null);
+	}
+
+	private void endOf(UUID productId, @Nullable UUID kept) {
+		this.jdbc.sql("""
+				UPDATE product.source_app_binding SET status = 'ENDED', ended_at = :now, state_hash = NULL, state_expires_at = NULL
+				WHERE product_id = :product AND status <> 'ENDED' AND id IS DISTINCT FROM CAST(:kept AS UUID)
+				""").param("now", now()).param("product", productId).param("kept", kept).update();
 	}
 
 	/** The Product's binding with how many other live Products use its installation; none before it is bound. */

@@ -3,6 +3,7 @@ package vn.vibefix.job.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -142,6 +143,90 @@ class AgreementReviewIT extends IntegrationTest {
 		share(1).andExpect(status().isOk());
 	}
 
+	/**
+	 * AD-49, R82 (Story 26.5): the Agreement names the repository link, so removing it while the Agreement is open
+	 * clears the signatures as an edit does; once the Agreement is complete the link is fixed.
+	 */
+	@Test
+	void aLinkRemovedInAgreementClearsTheSignaturesAndIsFixedOnceConfirmed() throws Exception {
+		this.mvc.perform(get("/api/v1/mentor/jobs/" + this.job + "/agreement").with(as(this.hung, Role.MENTOR)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.content.repository.fullName").value("lan/so-dat-ban"));
+		approve(jobVersion(), 1, true, List.of(ACCESS)).andExpect(status().isNoContent());
+		assertThat(openTodos("job.confirm_agreement_mentor", this.hung)).isOne();
+		long version = jobVersion();
+
+		this.mvc.perform(delete("/api/v1/jobs/" + this.job + "/repository").with(as(this.hung, Role.MENTOR)).with(csrf()))
+			.andExpect(status().isNotFound());
+		this.mvc.perform(delete("/api/v1/jobs/" + this.job + "/repository").with(as(this.lan, Role.CUSTOMER)).with(csrf()))
+			.andExpect(status().isNoContent());
+		assertThat(jobVersion()).isEqualTo(version + 1);
+		assertThat(this.jdbc.sql("SELECT repository_github_id IS NULL FROM product.product p JOIN job.job j ON j.product_id = p.id "
+				+ "WHERE j.id = :id").param("id", this.job).query(Boolean.class).single()).isTrue();
+		assertThat(notifications("job.agreement_repository_changed", this.hung)).isOne();
+		assertThat(openTodos("job.confirm_agreement_mentor", this.hung)).isZero();
+		assertThat(openTodos("job.revise_agreement", this.hung)).isOne();
+		confirm(jobVersion(), crewVersion()).andExpect(status().is(422)).andExpect(jsonPath("$.reason").value("DRAFT_CHANGED"));
+		save(1, "Sửa lỗi hai khách đặt trùng bàn.").andExpect(status().isConflict());
+		// The Milestone named code, which a Job with no linked repository cannot have (Story 26.2).
+		share(2).andExpect(status().isBadRequest()).andExpect(jsonPath("$.reason").value("AGREEMENT_INCOMPLETE"));
+		saveObjects(2, "FILE").andExpect(status().isOk());
+		share(3).andExpect(status().isOk());
+		approve(jobVersion(), 2, false, List.of()).andExpect(status().isNoContent());
+		// A second removal changes nothing and clears nothing.
+		this.mvc.perform(delete("/api/v1/jobs/" + this.job + "/repository").with(as(this.lan, Role.CUSTOMER)).with(csrf()))
+			.andExpect(status().isNoContent());
+		assertThat(notifications("job.agreement_repository_changed", this.hung)).isOne();
+		confirm(jobVersion(), crewVersion()).andExpect(status().isOk());
+
+		this.mvc.perform(delete("/api/v1/jobs/" + this.job + "/repository").with(as(this.lan, Role.CUSTOMER)).with(csrf()))
+			.andExpect(status().is(422)).andExpect(jsonPath("$.reason").value("REPOSITORY_LINK_FIXED"));
+	}
+
+	/**
+	 * AD-49, R82, R85 (Story 26.5): a bidder on an Open post is told when its repository link changes, and the bid stays
+	 * open; the Job Post says whether a repository is linked.
+	 */
+	@Test
+	void theBiddersOfAnOpenPostAreToldWhenItsLinkChanges() throws Exception {
+		UUID product = product(this.lan);
+		this.jdbc.sql("UPDATE product.product SET repository_languages = ARRAY['TypeScript', 'CSS'] WHERE id = :id")
+			.param("id", product).update();
+		UUID open = UUID.randomUUID();
+		Instant now = this.clock.instant();
+		this.jdbc.sql("""
+				INSERT INTO job.job (id, product_id, customer_account_id, state, title, problem, expected, app_users,
+				    job_types, budget, deadline, rules, selection_days, opened_at, lapses_at, version, created_at, updated_at)
+				VALUES (:id, :product, :owner, 'OPEN', 'Thêm nhắc lịch', 'Lỗi', 'Đúng', 'Khách', ARRAY['BUG_FIX'],
+				    'UNDER_2M', DATE '2026-12-01', '{"REVISION_ROUNDS":2}'::jsonb, 14, :now, :lapses, 1, :now, :now)
+				""")
+			.param("id", open).param("product", product).param("owner", this.lan)
+			.param("now", Timestamp.from(now)).param("lapses", Timestamp.from(now.plus(Duration.ofDays(14)))).update();
+		UUID ha = TestPeople.mentor(this.jdbc, "Phạm Thu Hà", List.of(TestPeople.REACT), "React");
+		UUID bid = UUID.randomUUID();
+		this.jdbc.sql("""
+				INSERT INTO matching.application (id, job_id, product_id, customer_account_id, mentor_account_id, status,
+				    price_vnd, timeline_days, approach, public_code_notice_version, submitted_at)
+				VALUES (:id, :job, :product, :lan, :ha, 'SUBMITTED', 800000, 7, 'Cách làm', '1.0', :now)
+				""")
+			.param("id", bid).param("job", open).param("product", product).param("lan", this.lan)
+			.param("ha", ha).param("now", Timestamp.from(now)).update();
+		this.mvc.perform(get("/api/v1/mentor/job-posts/" + open).with(as(ha, Role.MENTOR)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.repository.languages[0]").value("TypeScript"))
+			.andExpect(jsonPath("$.repository.fullName").doesNotExist());
+
+		this.mvc.perform(delete("/api/v1/jobs/" + open + "/repository").with(as(this.lan, Role.CUSTOMER)).with(csrf()))
+			.andExpect(status().isNoContent());
+		await().atMost(Duration.ofSeconds(10))
+			.untilAsserted(() -> assertThat(notifications("job.repository_link_changed", ha)).isOne());
+		assertThat(this.jdbc.sql("SELECT status FROM matching.application WHERE id = :id").param("id", bid)
+			.query(String.class).single()).isEqualTo("SUBMITTED");
+		this.mvc.perform(get("/api/v1/mentor/job-posts/" + open).with(as(ha, Role.MENTOR)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.repository").doesNotExist());
+	}
+
 	@Test
 	void theCustomerReviewsAndTheMentorConfirmsWithNoCrewConditionListingOnlyTheMembersWhoSigned() throws Exception {
 		confirm(jobVersion(), 0).andExpect(status().is(422)).andExpect(jsonPath("$.reason").value("AGREEMENT_NOT_APPROVED"));
@@ -237,8 +322,10 @@ class AgreementReviewIT extends IntegrationTest {
 
 	/**
 	 * Story 26.4 (AD-50 fact 2), until Story 26.7: J6 gives a Job repositories from its Product's link, so an Agreement
-	 * that names code is never confirmed without one, whenever its version was shared. (A Job with no link whose
-	 * Agreement names files and links confirms and starts with no repositories: JobWithoutRepositoriesIT.)
+	 * that names code is never confirmed without one, whenever its version was shared. Since Story 26.5 the version
+	 * names the link, so the draft no longer matches it ({@code DRAFT_CHANGED}); {@code CODE_NEEDS_REPOSITORY} stays for a
+	 * version shared before that story, which names none. (A Job with no link whose Agreement names files and links
+	 * confirms and starts with no repositories: JobWithoutRepositoriesIT.)
 	 */
 	@Test
 	void anAgreementThatNamesCodeIsNotConfirmedWhileTheProductHasNoRepository() throws Exception {
@@ -246,7 +333,7 @@ class AgreementReviewIT extends IntegrationTest {
 		TestProducts.unlink(this.jdbc, TestProducts.of(this.jdbc, this.job));
 
 		confirm(jobVersion(), crewVersion()).andExpect(status().isUnprocessableEntity())
-			.andExpect(jsonPath("$.reason").value("CODE_NEEDS_REPOSITORY"));
+			.andExpect(jsonPath("$.reason").value("DRAFT_CHANGED"));
 
 		assertThat(this.jdbc.sql("SELECT count(*) FROM job.job WHERE id = :job AND agreement_version_no IS NULL")
 			.param("job", this.job).query(Long.class).single()).as("the Agreement is not confirmed").isOne();
@@ -784,6 +871,18 @@ class AgreementReviewIT extends IntegrationTest {
 					 "externalAccess":[{"id":"%s","system":"Supabase","purpose":"Đọc bảng đặt bàn","environment":"NON_PRODUCTION",
 					   "accessLevel":"READ"}]}
 					""".formatted(revision, scope, MILESTONE, CRITERION, ACCESS)));
+	}
+
+	private ResultActions saveObjects(int revision, String object) throws Exception {
+		return this.mvc.perform(put("/api/v1/mentor/jobs/" + this.job + "/agreement").with(as(this.hung, Role.MENTOR)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"revision":%d,"scope":"Sửa lỗi hai khách đặt trùng bàn.","priceVnd":800000,"skillIds":[],
+					 "milestones":[{"id":"%s","title":"Sửa lỗi trùng giờ","priceVnd":800000,"dueOn":"2026-11-20","revisionRounds":2,
+					   "criteria":[{"id":"%s","statement":"Hai khách không đặt trùng bàn","checkSteps":"1. Mở. 2. Đặt."}],
+					   "objects":["%s"]}],
+					 "externalAccess":[]}
+					""".formatted(revision, MILESTONE, CRITERION, object)));
 	}
 
 	private ResultActions share(int revision) throws Exception {

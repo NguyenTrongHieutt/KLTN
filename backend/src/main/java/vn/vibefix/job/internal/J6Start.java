@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -52,7 +53,7 @@ class J6Start implements JobLifecycle.Step {
 
 	/**
 	 * @throws ApiException {@code GUARD_FAILED AGREEMENT_NOT_CONFIRMED}, {@code NO_SIGNED_CREW}, or
-	 * {@code PRODUCT_HAS_RUNNING_JOB}
+	 * {@code REPOSITORY_HAS_RUNNING_JOB} (AD-49, R76)
 	 */
 	@Override
 	public void check(Applying applying) {
@@ -63,19 +64,24 @@ class J6Start implements JobLifecycle.Step {
 		if (this.crews.countedActive(job.id()).isEmpty()) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.NO_SIGNED_CREW);
 		}
-		if (!job.assessment()) {
+		// AD-49, R76: at most one Job that is no Assessment runs per linked repository; an unlinked Job never collides.
+		// The link is fixed once the Agreement is complete (R82), so the Product's link read here is the one J6 decides on.
+		Long repository = job.assessment() ? null
+				: this.products.find(job.productId()).map(ProductDirectory.ProductInfo::repositoryId).orElse(null);
+		if (repository != null) {
 			if (!applying.dryRun()) {
-				this.jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:product, 6))")
-					.param("product", job.productId().toString())
+				this.jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:repository, 6))")
+					.param("repository", "job.running_repository:" + repository)
 					.query(Object.class)
 					.single();
 			}
-			Boolean running = this.jdbc.sql("""
-					SELECT EXISTS (SELECT 1 FROM job.job WHERE product_id = :product AND id <> :id
+			List<UUID> linked = this.products.linkedTo(repository);
+			Boolean running = linked.isEmpty() ? Boolean.FALSE : this.jdbc.sql("""
+					SELECT EXISTS (SELECT 1 FROM job.job WHERE product_id IN (:products) AND id <> :id
 					    AND state IN ('STARTING', 'ACTIVE', 'CLOSING') AND job_types <> ARRAY['ASSESSMENT']::TEXT[])
-					""").param("product", job.productId()).param("id", job.id()).query(Boolean.class).single();
+					""").param("products", linked).param("id", job.id()).query(Boolean.class).single();
 			if (running) {
-				throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.PRODUCT_HAS_RUNNING_JOB);
+				throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.REPOSITORY_HAS_RUNNING_JOB);
 			}
 		}
 	}

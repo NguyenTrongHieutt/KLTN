@@ -67,6 +67,9 @@ class Agreements {
 
 	static final String REVISE_TODO = "job.revise_agreement";
 
+	/** The Customer changed the repository link the Agreement names (R82): the Mentor. */
+	static final String REPOSITORY_CHANGED = "job.agreement_repository_changed";
+
 	static final int MAX_MILESTONES = 20;
 
 	static final int MAX_CRITERIA = 30;
@@ -122,9 +125,13 @@ class Agreements {
 	 * The live draft, or a version's content: what an Agreement says, never who is paid what. A version stored before
 	 * Story 26.2 names no objects: each of its Milestones delivered code, an Assessment's its report link, and it is
 	 * read so (AD-50).
+	 * @param codeJob whether the Customer commits to freeze the Source (FR-8): a Job that is no Assessment, whose
+	 * Product links a repository
+	 * @param repository the GitHub repository the Job's Product links, which the Agreement names (AD-49, R82); none with
+	 * no link, and none in a version shared before Story 26.5
 	 */
 	record Content(String scope, @Nullable Long priceVnd, boolean codeJob, boolean assessment, List<SkillName> skills,
-			List<Milestone> milestones, List<ExternalAccess> externalAccess) {
+			List<Milestone> milestones, List<ExternalAccess> externalAccess, @Nullable Repository repository) {
 
 		Content {
 			boolean report = assessment;
@@ -134,6 +141,10 @@ class Agreements {
 				.toList();
 		}
 
+	}
+
+	/** A linked GitHub repository as an Agreement names it: its permanent ID and its full name at the time (R82). */
+	record Repository(long githubId, String fullName) {
 	}
 
 	record Draft(UUID jobId, int revision, Content content) {
@@ -246,7 +257,8 @@ class Agreements {
 			.param("job", job.id())
 			.query((rs, n) -> new Draft(job.id(), rs.getInt("revision"),
 					new Content(rs.getString("scope"), nullableLong(rs, "price_vnd"), sourceToFreeze(job), assessment(job),
-							skills(uuids(rs.getArray("skill_ids"))), milestones(job.id()), externalAccess(job.id()))))
+							skills(uuids(rs.getArray("skill_ids"))), milestones(job.id()), externalAccess(job.id()),
+							repository(job))))
 			.optional();
 	}
 
@@ -471,6 +483,61 @@ class Agreements {
 	 */
 	boolean codeAllowed(Job job) {
 		return this.products.find(job.productId()).map(ProductDirectory.ProductInfo::linked).orElse(false);
+	}
+
+	/** The repository the Job's Product links now, as an Agreement names it (R82); none without a link. */
+	@Nullable Repository repository(Job job) {
+		return this.products.find(job.productId())
+			.filter(ProductDirectory.ProductInfo::linked)
+			.map(product -> new Repository(Objects.requireNonNull(product.repositoryId()),
+					Objects.requireNonNull(product.repositoryFullName())))
+			.orElse(null);
+	}
+
+	/**
+	 * AD-49, R82: the Customer changed the Job's repository link while it is in Agreement, in the link's transaction
+	 * under the Job's lock. The Agreement names the link, so the change clears the signatures as an edit of the draft
+	 * does: the draft's revision moves on, so an editor open on the former one is told {@code STALE}; a shared version
+	 * no longer matches the draft, so it can be neither approved nor confirmed ({@code DRAFT_CHANGED}). The Customer's
+	 * review and the Mentor's confirmation to-dos close, and once a version was shared the Mentor's revision to-do
+	 * opens; the Mentor is told. In a Self-mentored Job the Customer is the Mentor, and the draft's Crew readers are
+	 * told as for any draft change (R67).
+	 */
+	void repositoryChanged(Job locked) {
+		Instant now = this.clock.instant();
+		Integer revision = this.jdbc.sql("""
+				UPDATE job.agreement_draft SET revision = revision + 1, saved_at = :now WHERE job_id = :job RETURNING revision
+				""")
+			.param("job", locked.id())
+			.param("now", Timestamp.from(now))
+			.query(Integer.class)
+			.optional()
+			.orElse(null);
+		if (revision == null) {
+			return;
+		}
+		if (locked.selfMentored()) {
+			this.reads.draftChanged(locked.id(), locked.title(), revision);
+			return;
+		}
+		this.todos.closeAll(REVIEW_TODO, locked.id());
+		this.todos.closeAll(AgreementReviews.CONFIRM_TODO, locked.id());
+		UUID mentor = Objects.requireNonNull(locked.mentorId());
+		if (shared(locked.id())) {
+			Instant due = this.jdbc.sql("SELECT agreement_due_at FROM job.job WHERE id = :id")
+				.param("id", locked.id())
+				.query(Timestamp.class)
+				.optional()
+				.map(Timestamp::toInstant)
+				.orElse(null);
+			this.todos.closeAll(REVISE_TODO, locked.id());
+			this.todos.open(new TodoRequest(REVISE_TODO, mentor, Audience.MENTOR, locked.id(), Map.of("job", locked.title()),
+					agreementLink(locked.id()), due, locked.id()));
+		}
+		this.notifications.send(new NotificationRequest(REPOSITORY_CHANGED,
+				UUID.nameUUIDFromBytes((locked.id() + ":repository:" + revision).getBytes()),
+				List.of(new Recipient(mentor, Audience.MENTOR)), Map.of("job", locked.title()), agreementLink(locked.id()),
+				locked.id(), null));
 	}
 
 	/**

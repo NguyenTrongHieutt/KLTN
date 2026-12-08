@@ -14,6 +14,7 @@ import vn.vibefix.job.CrewRecruitment.ClosedBy;
 import vn.vibefix.job.CrewRecruitmentClosed;
 import vn.vibefix.job.CrewRecruitmentOpened;
 import vn.vibefix.job.JobPostHidden;
+import vn.vibefix.job.JobRepositoryLinkChanged;
 import vn.vibefix.job.JobTransitioned;
 import vn.vibefix.matching.internal.Applications.EndReason;
 import vn.vibefix.shared.ProcessedEvents;
@@ -117,6 +118,16 @@ class MatchingListeners {
 		this.invitations.lapseForJob(event.jobId());
 		this.applications.postHidden(event.jobId());
 		this.crewApplications.postHidden(event.jobId());
+	}
+
+	/** AD-49, R82: the Job's repository link changed; its open applicants are told and their Applications stay open. */
+	@ApplicationModuleListener
+	void onRepositoryLinkChanged(JobRepositoryLinkChanged event) {
+		if (!this.processedEvents.markProcessed("matching.MatchingListeners.onRepositoryLinkChanged", event.eventId())) {
+			return;
+		}
+		this.applications.repositoryLinkChanged(event.jobId(), event.eventId());
+		this.crewApplications.repositoryLinkChanged(event.jobId(), event.eventId());
 	}
 
 	@ApplicationModuleListener

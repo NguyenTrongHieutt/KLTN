@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -80,7 +81,20 @@ class JobPostController {
 	record JobPostSummaryView(UUID id, String title, String productName, List<JobType> jobTypes, List<String> skills,
 			@Nullable Budget budget, @Nullable LocalDate deadline, Instant openedAt, @Nullable JobPhase phase,
 			JobNeed need, @Nullable String customerKind, @Nullable Instant customerJoinedAt,
-			@Nullable PostMentorView mentor, @Nullable PostRecruitmentView recruitment, boolean selfMentored) {
+			@Nullable PostMentorView mentor, @Nullable PostRecruitmentView recruitment, boolean selfMentored,
+			@Nullable PostRepositoryView repository) {
+	}
+
+	/**
+	 * "Có kho GitHub" (R85): the Job's Product links a GitHub repository, with its languages as GitHub gave them at the
+	 * link; never its name. None without a link.
+	 */
+	record PostRepositoryView(List<String> languages) {
+
+		static @Nullable PostRepositoryView of(@Nullable ProductInfo product) {
+			return product == null || !product.linked() ? null : new PostRepositoryView(product.repositoryLanguages());
+		}
+
 	}
 
 	/**
@@ -113,7 +127,8 @@ class JobPostController {
 			@Nullable String appUsers, @Nullable String doneCheck, List<JobType> jobTypes, List<JobPostSkillView> skills,
 			@Nullable Budget budget, @Nullable LocalDate deadline, Instant openedAt, @Nullable Instant lapsesAt,
 			List<ScreenshotView> screenshots, @Nullable JobPhase phase, JobNeed need, @Nullable PostMentorView mentor,
-			@Nullable PostRecruitmentView recruitment, boolean selfMentored, List<HandoverObject> wantedObjects) {
+			@Nullable PostRecruitmentView recruitment, boolean selfMentored, List<HandoverObject> wantedObjects,
+			@Nullable PostRepositoryView repository) {
 	}
 
 	/** The user's FR-13 position as Mentor, and why they cannot bid now: only the Mentor Job limit (Story 21.2). */
@@ -191,15 +206,16 @@ class JobPostController {
 		Map<UUID, CustomerSince> since = this.customers
 			.sinces(found.items().stream().map(post -> post.job().customerId()).toList());
 		Map<UUID, PostMentorView> mentorOf = mentors(found.items());
-		Map<UUID, String> names = new HashMap<>();
+		Map<UUID, Optional<ProductInfo>> products = new HashMap<>();
 		List<JobPostSummaryView> items = found.items().stream().map(post -> {
 			Job job = post.job();
 			CustomerSince customer = since.get(job.customerId());
-			return new JobPostSummaryView(job.id(), job.title(), productName(names, job.productId()), job.jobTypes(),
+			ProductInfo product = products.computeIfAbsent(job.productId(), this.products::find).orElse(null);
+			return new JobPostSummaryView(job.id(), job.title(), product == null ? "" : product.name(), job.jobTypes(),
 					job.skillNames(), job.budget(), job.deadline(), post.openedAt(), phaseOf.get(job.id()), post.need(),
 					customer == null ? null : customer.kind(), customer == null ? null : customer.joinedAt(),
 					job.mentorId() == null ? null : mentorOf.get(job.mentorId()), recruitment(post.recruitment()),
-					job.selfMentored());
+					job.selfMentored(), PostRepositoryView.of(product));
 		}).toList();
 		return new PageResponse<>(items, found.page(), JobPostQueries.PAGE_SIZE, found.total());
 	}
@@ -231,7 +247,7 @@ class JobPostController {
 				this.jobs.screenshots(job.id()).stream().map(ScreenshotView::of).toList(),
 				this.posts.phases(List.of(post)).get(job.id()), post.need(),
 				job.mentorId() == null ? null : mentors(List.of(post)).get(job.mentorId()),
-				recruitment(post.recruitment()), job.selfMentored(), job.wantedObjects());
+				recruitment(post.recruitment()), job.selfMentored(), job.wantedObjects(), PostRepositoryView.of(product));
 	}
 
 	/**
@@ -289,10 +305,6 @@ class JobPostController {
 			}
 		}
 		return ids;
-	}
-
-	private String productName(Map<UUID, String> names, UUID productId) {
-		return names.computeIfAbsent(productId, id -> this.products.find(id).map(ProductInfo::name).orElse(""));
 	}
 
 	private static <T> List<T> orEmpty(@Nullable List<T> values) {
