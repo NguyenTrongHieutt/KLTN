@@ -49,23 +49,38 @@ final class EvidenceReports {
 	 * a Self-mentored Job's Dispute (AD-31, AD-47, R15); else {@code null}
 	 * @param returned the Customer of a Self-mentored Job returned it (FR-86)
 	 * @param returnReason the Customer's reason for the return
+	 * @param files the handover's files, the object "Tệp" (AD-50, R92, Story 26.4), downloaded through
+	 * {@code /api/v1/files/{fileId}}, whose policy asks the Dispute: a Dispute's package lists them, a Split
+	 * Resolution's lists none (AD-20's row "Download a handover file")
 	 */
 	record EvidenceReport(UUID handoverId, int milestoneNumber, String milestoneTitle, int round, String status,
 			Instant submittedAt, @Nullable Instant decidedAt, boolean auto, @Nullable String handoverCommit,
 			List<EvidenceReportCriterion> criteria, @Nullable EvidencePreview preview, @Nullable String noPreviewReason,
 			List<EvidenceImage> images, List<EvidenceLink> links, @Nullable Integer daysLate,
-			@Nullable String handedOverByName, boolean returned, @Nullable String returnReason) {
+			@Nullable String handedOverByName, boolean returned, @Nullable String returnReason,
+			List<EvidenceFile> files) {
+	}
+
+	/** One file of a handover, its object "Tệp", downloaded through {@code /api/v1/files/{fileId}}. */
+	record EvidenceFile(UUID fileId, String fileName, long size) {
 	}
 
 	private EvidenceReports() {
 	}
 
-	/** The view of {@code report}, naming nobody. */
+	/** The view of {@code report} in a Split Evidence Package: naming nobody, and listing no file (Story 26.4). */
 	static EvidenceReport of(Report report) {
-		return of(report, Map.of());
+		EvidenceReport view = of(report, Map.of());
+		return new EvidenceReport(view.handoverId(), view.milestoneNumber(), view.milestoneTitle(), view.round(),
+				view.status(), view.submittedAt(), view.decidedAt(), view.auto(), view.handoverCommit(), view.criteria(),
+				view.preview(), view.noPreviewReason(), view.images(), view.links(), view.daysLate(),
+				view.handedOverByName(), view.returned(), view.returnReason(), List.of());
 	}
 
-	/** The view of {@code report}, with who handed it over where {@code names} holds their account. */
+	/**
+	 * The view of {@code report} in a Dispute's Evidence Package, with who handed it over where {@code names} holds
+	 * their account, and the handover's files.
+	 */
 	static EvidenceReport of(Report report, Map<UUID, String> names) {
 		return new EvidenceReport(report.handoverId(), report.milestoneNumber(), report.milestoneTitle(), report.round(),
 				report.status(), report.submittedAt(), report.decidedAt(), report.auto(), report.handoverCommit(),
@@ -85,7 +100,8 @@ final class EvidenceReports {
 					.map(link -> new EvidenceLink(link.kind(), link.label(), link.url(), link.domain()))
 					.toList(),
 				report.daysLate(), report.handedOverBy() == null ? null : names.get(report.handedOverBy()), report.returned(),
-				report.returnReason());
+				report.returnReason(),
+				report.files().stream().map(file -> new EvidenceFile(file.fileId(), file.fileName(), file.size())).toList());
 	}
 
 	private static @Nullable EvidencePreview preview(Report report) {

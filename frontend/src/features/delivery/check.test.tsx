@@ -51,6 +51,9 @@ const criterion = (id: string, number: number, statement: string) => ({
   note: `Ghi chú ${number} của người hướng dẫn.`,
 })
 
+/** What a handover of an Assessment (its report is a "Sản phẩm bàn giao" link) or of code hands over (AD-50). */
+const objectsOf = (overrides: object) => ((overrides as { assessment?: boolean }).assessment === false ? ['CODE'] : ['LINK'])
+
 const report = (overrides: object = {}) => ({
   id: 'h1',
   jobId: 'j1',
@@ -67,7 +70,8 @@ const report = (overrides: object = {}) => ({
   criteria: [criterion('c1', 1, 'Báo cáo nêu đủ chín mục'), criterion('c2', 2, 'Có giải thích thuật ngữ')],
   version: 13,
   roundsLeft: 2,
-  objects: ['CODE'],
+  objects: objectsOf(overrides),
+  files: [],
   decision: { releaseVnd: 1000001, revisionAllowed: true, reworkDueOn: '2026-11-27' },
   checks: [],
   preview: {},
@@ -242,11 +246,60 @@ describe('JOB-5 guided check (FR-33, FR-34, UX-DR33)', () => {
       within(dialog).getByText(/vibefix không quét mã của nhóm\. Người hướng dẫn Đỗ Mạnh Hùng đã xác nhận/),
     ).toBeInTheDocument()
     expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument()
+    // R93: only a Milestone with code says the code goes into the Intermediary's main branch.
+    expect(within(dialog).getByText(/nhánh chính của repo trung gian/)).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Xác nhận' }))
 
     const lines = await screen.findAllByText('Đang merge bàn giao Giai đoạn 1. Tiền được chuyển ngay khi merge xong.')
     expect(lines.length).toBeGreaterThan(0)
     expect(screen.queryByRole('link', { name: 'Kiểm tra từng tiêu chí' })).toBeNull()
+  })
+
+  it('accepts a Milestone without code with no merge text and no N-33, and shows it accepted at once (R93, M5)', { timeout: 25_000 }, async () => {
+    const user = userEvent.setup()
+    window.sessionStorage.setItem('vibefix.check.h1', JSON.stringify({ step: 1, marks: { c1: { met: true, comment: '' } } }))
+    const files = [
+      { fileId: 'f1', fileName: 'bao-cao.pdf', size: 2048, available: true },
+      { fileId: 'f2', fileName: 'cu.zip', size: 1024, available: false },
+    ]
+    const links = [{ kind: 'DELIVERABLE', label: 'Tài liệu hướng dẫn', url: 'https://docs.google.com/document/d/hd', domain: 'docs.google.com' }]
+    const open = report({ objects: ['FILE', 'LINK'], files, links })
+    const accepted = report({ objects: ['FILE', 'LINK'], files, links, status: 'ACCEPTED', decision: null })
+    let done = false
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/handovers/h1': () => json(done ? accepted : open),
+      'POST /api/v1/handovers/h1/accept': () => {
+        done = true
+        return json(accepted)
+      },
+      'GET /api/v1/jobs/j1': () => json(customerJob),
+      'GET /api/v1/boards/j1/handovers': () => json(list),
+    })
+    renderAt('/cong-viec/j1/ban-giao/h1/kiem-tra')
+
+    expect(await screen.findByText('Tiêu chí 2/2')).toBeInTheDocument()
+    // The files and the deliverable link sit beside the check steps, the files as downloads.
+    const download = screen.getByRole('link', { name: 'bao-cao.pdf' })
+    expect(download).toHaveAttribute('href', '/api/v1/files/f1')
+    expect(download).toHaveAttribute('download', 'bao-cao.pdf')
+    expect(screen.getByText('vibefix không quét các tệp bàn giao.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Tài liệu hướng dẫn' })).toHaveAttribute('href', 'https://docs.google.com/document/d/hd')
+    expect(screen.getByText('Sản phẩm bàn giao')).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'Đạt' }))
+    await user.click(screen.getByRole('button', { name: 'Tiếp' }))
+    await user.click(await screen.findByRole('button', { name: 'Nghiệm thu giai đoạn' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Nghiệm thu Giai đoạn 1?' })
+    expect(within(dialog).getByText(/được chuyển cho người hướng dẫn và nhóm thực hiện/)).toBeInTheDocument()
+    expect(dialog).not.toHaveTextContent(/merge|nhánh chính|vibefix không quét mã/i)
+    await user.click(within(dialog).getByRole('button', { name: 'Xác nhận' }))
+
+    // Accepted at once: the report opens with its status, and nothing waits for a merge.
+    expect(await screen.findByRole('heading', { level: 2, name: 'Báo cáo bàn giao · Giai đoạn 1 · Báo cáo' })).toBeInTheDocument()
+    expect(screen.queryByText(/Đang merge/)).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Kiểm tra từng tiêu chí' })).toBeNull()
+    // M5 at once: the report's status badge reads accepted (the toast of the focused route goes with its layout).
+    expect(await screen.findByText('Đã nghiệm thu')).toBeInTheDocument()
   })
 
   it('links the preview and every link with N-11 next to each step and its check steps (UX-DR33)', { timeout: 25_000 }, async () => {

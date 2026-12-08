@@ -99,10 +99,31 @@ enum DeliveryReason {
 	TOO_MANY_LINKS,
 
 	/**
-	 * An Assessment Job's handover carries at least one "Tài liệu" link: the platform stores no documents, so that link
-	 * is how its report reaches the Customer (FR-10, Story 24.3).
+	 * The handover lacks an object its Milestone names in the Agreement in force (AD-50, R91, Story 26.4): "Tệp" needs at
+	 * least one file, "Liên kết" at least one "Sản phẩm bàn giao" link, which for an Assessment is its report. The
+	 * Problem Details name it as {@code object}, {@code FILE} or {@code LINK}. (An Assessment's "Tài liệu" link, which
+	 * {@code REPORT_LINK_MISSING} asked for until then, became this link.)
 	 */
-	REPORT_LINK_MISSING,
+	HANDOVER_OBJECT_MISSING,
+
+	/**
+	 * The handover carries an object its Milestone does not name, files or a "Sản phẩm bàn giao" link: a handover
+	 * carries exactly the objects of the Agreement in force (AD-50, R94, Story 26.4). Images and the "Bản ghi / video"
+	 * and "Tài liệu" links go on every handover. The Problem Details name it as {@code object}.
+	 */
+	HANDOVER_OBJECT_NOT_NAMED,
+
+	/** More files than a handover takes (5), or than may wait for one (R92, Story 26.4). */
+	TOO_MANY_FILES,
+
+	/** A file that is not the uploader's upload waiting on this Job, or one named twice (Story 26.4). */
+	FILE_UNKNOWN,
+
+	/**
+	 * An archive that is no ZIP, such as 7z or RAR: a handover's files take only ZIP and the Office and OpenDocument
+	 * formats built on one (R92, Story 26.4). Every other type {@code files} refuses by the same name.
+	 */
+	FILE_TYPE_NOT_ALLOWED,
 
 	/** The preview link did not respond to the outbound check (FR-32, AD-32, UX-DR27). */
 	PREVIEW_UNREACHABLE,

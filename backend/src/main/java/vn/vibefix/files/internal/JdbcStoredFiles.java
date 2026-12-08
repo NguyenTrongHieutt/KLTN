@@ -13,6 +13,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -89,7 +90,7 @@ class JdbcStoredFiles implements StoredFiles {
 			.filter(type -> upload.allowed().contains(type.kind()))
 			.orElseThrow(() -> new ApiException(ErrorCode.VALIDATION, FilesReason.FILE_TYPE_NOT_ALLOWED));
 		String mediaType = detected.mediaType();
-		String extension = detected.extension();
+		String extension = keptExtension(upload, detected);
 		if (detected.kind() == FileKind.IMAGE && detected.imageFormat() != null) {
 			JsonNode output = reencode(content, detected.imageFormat());
 			content = Base64.getDecoder().decode(output.path("content").asString());
@@ -184,6 +185,22 @@ class JdbcStoredFiles implements StoredFiles {
 				SELECT id, purpose, account_id, file_name, media_type, kind, size_bytes, stored_at FROM files.stored_file
 				WHERE account_id = :account ORDER BY stored_at DESC
 				""").param("account", accountId).query((rs, n) -> storedFile(rs)).list();
+	}
+
+	/**
+	 * The extension the stored name ends in (Story 26.4): the uploaded name's own, when the upload lists it and the
+	 * detected content may carry it, so a Markdown file stays {@code .md} and a Word file {@code .docx}; else the
+	 * detected type's. The content decides what the file is either way: the name never makes it something else.
+	 */
+	static String keptExtension(FileUpload upload, FileTypes.Detected detected) {
+		String name = upload.fileName();
+		int dot = name.lastIndexOf('.');
+		if (dot < 0 || dot == name.length() - 1) {
+			return detected.extension();
+		}
+		String given = name.substring(dot + 1).toLowerCase(Locale.ROOT);
+		return upload.keptExtensions().contains(given) && detected.keepable().contains(given) ? given
+				: detected.extension();
 	}
 
 	/** @throws ApiException {@code VALIDATION} with {@code FILE_TOO_LARGE} above {@code maxBytes} */

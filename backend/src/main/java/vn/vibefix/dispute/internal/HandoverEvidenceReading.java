@@ -80,6 +80,31 @@ class HandoverEvidenceReading implements HandoverEvidenceReaders {
 		return false;
 	}
 
+	/**
+	 * A handover's file (AD-20's row "Download a handover file", AD-50, R92, Story 26.4): the assignee of a Dispute of
+	 * the Job whose Evidence Package they may read now, and nobody else. A Split Resolution's package lists no file, so
+	 * its assignee is outside that scope. Each yes is audited {@code dispute.evidence_viewed.handover_file}, naming the
+	 * Dispute and the stored file.
+	 */
+	@Override
+	@Transactional
+	public boolean mayReadFile(UUID jobId, UUID milestoneId, UUID fileId, Caller caller) {
+		if (!caller.isAdministrator()) {
+			return false;
+		}
+		UUID administrator = caller.requireAccountId();
+		List<UUID> disputes = this.jdbc.sql("""
+				SELECT id FROM dispute.dispute WHERE job_id = :job AND assigned_admin_id = :admin ORDER BY opened_at, id
+				""").param("job", jobId).param("admin", administrator).query(UUID.class).list();
+		for (UUID dispute : disputes) {
+			if (this.disputes.evidenceReadable(dispute, administrator)) {
+				read(administrator, "dispute.evidence_viewed.handover_file", "dispute.dispute", dispute, fileId, jobId);
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** The read, as the case's view of the image: the case first, then the stored file, so each image is its own entry. */
 	private void read(UUID administrator, String action, String objectType, UUID caseId, UUID fileId, UUID jobId) {
 		this.auditLog.record(AuditEntry

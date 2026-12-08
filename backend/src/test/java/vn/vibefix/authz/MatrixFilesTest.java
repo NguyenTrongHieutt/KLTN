@@ -218,7 +218,7 @@ class MatrixFilesTest {
 	 */
 	static final Map<String, String> FILE_POLICIES = Map.of("JobScreenshotFiles", "", "ChatAttachmentFiles",
 			"file=chat", "HandoverScreenshotFiles", "file=screenshot", "BidProofFiles", "file=proof",
-			"CrewApplicationProofFiles", "file=crew-proof");
+			"CrewApplicationProofFiles", "file=crew-proof", "HandoverFileReadPolicy", "file=handover");
 
 	/**
 	 * The file read policies no fixture world can reach, each with why. Empty since Story 23.10d retired the final
@@ -408,12 +408,13 @@ class MatrixFilesTest {
 			allowed.addAll(MatrixRow.CONSTANTS);
 			assertThat(allowed).as("%s names the mode world's objects only", row).containsAll(row.placeholders());
 		});
-		// R63: handing over refuses the Customer who mentors from Story 25.2a on, so those rows never wait for a story.
+		// R63: handing over refuses the Customer who mentors from Story 25.2a on, so those rows never wait for a story; Story
+		// 26.4 added the handover's files, uploaded and removed as its images are.
 		assertThat(MatrixRow.loadMatrix())
 			.filteredOn(row -> row.caller() == MatrixCaller.CUSTOMER_MENTOR
 					&& row.path().startsWith("/api/v1/boards/{boardId}/handovers/")
 					|| row.caller() == MatrixCaller.CUSTOMER_MENTOR && row.endpoint().equals("POST /api/v1/boards/{boardId}/handovers"))
-			.hasSize(6)
+			.hasSize(8)
 			.allSatisfy(row -> {
 				assertThat(row.pending()).as("%s does not wait", row).isNull();
 				assertThat(row.expect().reason()).as("%s", row).isEqualTo("TEAM_ONLY");

@@ -62,7 +62,27 @@ class CodeHandovers {
 		this.ids = ids;
 	}
 
-	/** The checks of the next handover of the Job, on its head as GitHub shows it now. */
+	/**
+	 * The checks of a handover that carries no code (AD-50 fact 3, Story 26.4): nothing on GitHub, only whether another
+	 * handover of the Job is being copied. Its M2 would move the Job's version under the copy's, whose own M2 would then
+	 * be refused once the runner is done, so it waits for that copy to end.
+	 */
+	Check withoutCode(UUID jobId) {
+		return new Check(null, null, null, List.of(),
+				this.submissions.copying(jobId) ? List.of(DeliveryReason.HANDOVER_COPYING.name()) : List.of());
+	}
+
+	/**
+	 * "Gửi bàn giao" of a handover that carries no code checks that no other handover of the Job is being copied.
+	 * @throws ApiException {@code GUARD_FAILED HANDOVER_COPYING}
+	 */
+	void requireNotCopying(UUID jobId) {
+		if (this.submissions.copying(jobId)) {
+			throw new ApiException(ErrorCode.GUARD_FAILED, DeliveryReason.HANDOVER_COPYING);
+		}
+	}
+
+	/** The checks of the next handover of code of the Job, on its head as GitHub shows it now. */
 	Check check(UUID jobId) {
 		List<String> problems = new ArrayList<>();
 		if (this.submissions.copying(jobId)) {

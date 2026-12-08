@@ -43,8 +43,9 @@ import vn.vibefix.support.TestPeople;
  * FR-10, FR-32, AD-4, AD-23, AD-33: the Mentor hands a Funded Assessment Milestone over once each criterion is
  * marked with a note and the report is linked; M2 makes it Submitted on the loaded version, tells the Customer, and
  * moves the to-dos. An Assessment Job's deliverable is the Milestone itself, whose criteria are the Assessment
- * Report's sections (Story 24.1), and the report reaches the Customer as a "Tài liệu" link of the handover, since the
- * platform stores no documents (Story 24.3). A handover carries at most ten links, each {@code https} with a short
+ * Report's sections (Story 24.1), and the report reaches the Customer as the handover's "Sản phẩm bàn giao" link, the
+ * object "Liên kết" every Assessment Milestone names, since the platform stores no documents (Stories 24.3 and 26.4).
+ * A handover carries at most ten links, each {@code https} with a short
  * label, read whole by the Customer, the Mentor and the Crew; only the Mentor hands over.
  */
 class HandoverIT extends IntegrationTest {
@@ -98,7 +99,7 @@ class HandoverIT extends IntegrationTest {
 	private String legacySensitive;
 
 	/** An Assessment Job's report, which the Mentor keeps in a tool of their own (FR-10, Story 24.3). */
-	private static final String REPORT = link("DOCUMENT", "https://docs.google.com/document/d/bao-cao-danh-gia",
+	private static final String REPORT = link("DELIVERABLE", "https://docs.google.com/document/d/bao-cao-danh-gia",
 			"Báo cáo đánh giá sổ đặt bàn");
 
 	@Test
@@ -126,15 +127,17 @@ class HandoverIT extends IntegrationTest {
 		handOver(this.vy, Role.STUDENT, 5, "Đạt.").andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.reason").value("MENTOR_ONLY"));
 		handOver(this.lan, Role.CUSTOMER, 5, "Đạt.").andExpect(status().isForbidden());
-		// Story 24.3 (FR-10): the report reaches the Customer as a "Tài liệu" link, so a handover without one is refused,
-		// and a recording is not a report.
+		// Stories 24.3 and 26.4 (FR-10, AD-50): the report reaches the Customer as a "Sản phẩm bàn giao" link, the object
+		// "Liên kết" of the Milestone, so a handover without one is refused; a recording or a document is no report.
 		this.links = null;
 		handOver(this.hung, Role.MENTOR, 5, "Đạt, đã kiểm tra.").andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.reason").value("REPORT_LINK_MISSING"));
-		this.links = "[" + link("VIDEO", "https://www.loom.com/share/bao-cao", "Video trình bày") + "]";
+			.andExpect(jsonPath("$.reason").value("HANDOVER_OBJECT_MISSING"))
+			.andExpect(jsonPath("$.object").value("LINK"));
+		this.links = "[" + link("VIDEO", "https://www.loom.com/share/bao-cao", "Video trình bày") + ","
+				+ link("DOCUMENT", "https://docs.google.com/document/d/ghi-chu", "Ghi chú") + "]";
 		handOver(this.hung, Role.MENTOR, 5, "Đạt, đã kiểm tra.").andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.reason").value("REPORT_LINK_MISSING"));
+			.andExpect(jsonPath("$.reason").value("HANDOVER_OBJECT_MISSING"));
 		assertThat(count("SELECT count(*) FROM delivery.handover")).isZero();
 		assertThat(count("SELECT count(*) FROM delivery.handover_link")).isZero();
 
@@ -183,7 +186,9 @@ class HandoverIT extends IntegrationTest {
 			.andExpect(jsonPath("$.itemNotes").doesNotExist())
 			.andExpect(jsonPath("$.mentorName").value("Đỗ Mạnh Hùng"))
 			.andExpect(jsonPath("$.code").doesNotExist())
-			.andExpect(jsonPath("$.links[0].kind").value("DOCUMENT"))
+			.andExpect(jsonPath("$.links[0].kind").value("DELIVERABLE"))
+			.andExpect(jsonPath("$.objects").value(Matchers.contains("LINK")))
+			.andExpect(jsonPath("$.files").isEmpty())
 			.andExpect(jsonPath("$.links[0].label").value("Báo cáo đánh giá sổ đặt bàn"))
 			.andExpect(jsonPath("$.links[0].url").value("https://docs.google.com/document/d/bao-cao-danh-gia"))
 			.andExpect(jsonPath("$.links[0].domain").value("docs.google.com"))
@@ -214,7 +219,7 @@ class HandoverIT extends IntegrationTest {
 		world("ASSESSMENT");
 		List<String> eleven = new ArrayList<>();
 		for (int number = 1; number <= 11; number++) {
-			eleven.add(link(number == 1 ? "DOCUMENT" : "VIDEO", "https://docs.example.test/lien-ket-" + number,
+			eleven.add(link(number == 1 ? "DELIVERABLE" : "VIDEO", "https://docs.example.test/lien-ket-" + number,
 					"Liên kết " + number));
 		}
 		this.links = "[" + String.join(",", eleven) + "]";

@@ -806,6 +806,23 @@ public class SelfMentoredFixture implements MatrixFixture {
 				""").param("file", upload).param("job", job).param("product", product).param("member", this.active)
 			.param("at", Timestamp.from(WRITTEN)).update();
 		put(world, "handoverUploadId", upload);
+		// Story 26.4: the handover's file (file=handover) and the active member's file waiting for the next handover
+		// (file=handover-upload).
+		UUID handoverFile = storedFile("delivery.handover_file", this.active, "ban-giao.pdf");
+		this.jdbc.sql("""
+				INSERT INTO delivery.handover_file (file_id, job_id, product_id, account_id, file_name, size_bytes,
+				    handover_id, position, uploaded_at)
+				VALUES (:file, :job, :product, :member, 'ban-giao.pdf', 2048, :handover, 0, :at)
+				""").param("file", handoverFile).param("job", job).param("product", product).param("member", this.active)
+			.param("handover", handover).param("at", Timestamp.from(WRITTEN)).update();
+		put(world, "handoverFileId", handoverFile);
+		UUID fileUpload = storedFile("delivery.handover_file", this.active, "ban-giao-tiep.pdf");
+		this.jdbc.sql("""
+				INSERT INTO delivery.handover_file (file_id, job_id, product_id, account_id, file_name, size_bytes, uploaded_at)
+				VALUES (:file, :job, :product, :member, 'ban-giao-tiep.pdf', 2048, :at)
+				""").param("file", fileUpload).param("job", job).param("product", product).param("member", this.active)
+			.param("at", Timestamp.from(WRITTEN)).update();
+		put(world, "handoverFileUploadId", fileUpload);
 		return held;
 	}
 
@@ -837,15 +854,24 @@ public class SelfMentoredFixture implements MatrixFixture {
 		put(world, "returnedHandoverId", returned);
 	}
 
-	/** A Milestone Handover the active member made, whom the column that still says "mentor" names (Story 25.5). */
+	/**
+	 * A Milestone Handover the active member made, whom the column that still says "mentor" names (Story 25.5). The one
+	 * waiting for a decision recorded its Handover Commit, as the runner's copy leaves every handover of a Milestone that
+	 * names code (AD-50 fact 3), so its acceptance merges first (Story 26.4).
+	 */
 	private void handover(UUID id, UUID job, UUID product, UUID milestone, int number, int round, String title, String status,
 			int jobVersion, Instant at, Instant decided) {
+		boolean waiting = "SUBMITTED".equals(status);
 		this.jdbc.sql("""
 				INSERT INTO delivery.handover (id, job_id, product_id, milestone_id, milestone_number, milestone_title, round,
-				    mentor_account_id, status, job_version, transition_id, check_by, created_at, decided_at, decided_by)
+				    mentor_account_id, status, job_version, transition_id, check_by, created_at, decided_at, decided_by,
+				    handover_commit, range_start, pull_number)
 				VALUES (:id, :job, :product, :milestone, :number, :title, :round, :member, :status, :version, :transition, :at,
-				    :at, :decided, :decider)
+				    :at, :decided, :decider, :commit, :start, :pull)
 				""")
+			.param("commit", waiting ? "2e".repeat(20) : null)
+			.param("start", waiting ? "1f".repeat(20) : null)
+			.param("pull", waiting ? 7 : null)
 			.param("id", id)
 			.param("round", round)
 			.param("job", job)

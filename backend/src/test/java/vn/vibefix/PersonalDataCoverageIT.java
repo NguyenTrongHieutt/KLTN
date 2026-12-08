@@ -604,6 +604,32 @@ class PersonalDataCoverageIT extends IntegrationTest {
 	}
 
 	/**
+	 * Story 26.4 (AD-24, R92): a handover's files are their uploader's, as its images are. Erasing the Mentor deletes the
+	 * file no handover took, row and bytes, and keeps the attached file's row without the person; {@code files} deletes
+	 * the bytes of every upload of an erased account, so the report names it as no longer available.
+	 */
+	@Test
+	void anErasureTakesTheMentorsWaitingFileAndKeepsTheAttachedOneWithoutThePerson() {
+		HeldCrewJob world = closedJob();
+		Evidence evidence = evidence(world);
+		UUID waiting = storedFile(world.hung(), "ban-nhap.pdf");
+		this.jdbc.sql("""
+				INSERT INTO delivery.handover_file (file_id, job_id, product_id, account_id, file_name, size_bytes, uploaded_at)
+				VALUES (:file, :job, :product, :account, 'ban-nhap.pdf', 2048, :at)
+				""").param("file", waiting).param("job", world.job()).param("product", world.product())
+			.param("account", world.hung()).param("at", Timestamp.from(this.clock.instant())).update();
+
+		assertThat(erase(world.hung())).isInstanceOf(ErasureOutcome.Erased.class);
+
+		assertThat(count("SELECT count(*) FROM delivery.handover_file WHERE handover_id IS NULL")).as("the waiting one goes")
+			.isZero();
+		assertThat(text("SELECT (account_id IS NULL) || ' ' || file_name FROM delivery.handover_file"))
+			.as("the attached one stays, without the person").isEqualTo("true huong-dan.pdf");
+		assertThat(count("SELECT count(*) FROM files.stored_file WHERE id IN ('" + waiting + "', '" + evidence.handoverFile()
+				+ "') AND deleted_at IS NULL")).as("the bytes of both go with the account's uploads").isZero();
+	}
+
+	/**
 	 * FR-25, R28 (Story 23.8b): a Code handover keeps the Mentor's N-33 duty confirmation. The Mentor exports it,
 	 * and their erasure clears who ticked it while the version and the time stay, as the handover's own record of
 	 * what was confirmed.
@@ -661,7 +687,9 @@ class PersonalDataCoverageIT extends IntegrationTest {
 			.toString();
 		assertThat(section).contains("links=[{kind=DOCUMENT, label=Báo cáo đánh giá, url=" + LINK + "}]")
 			.contains("noPreviewReason=" + REASON)
-			.contains("previewUrl=" + PREVIEW);
+			.contains("previewUrl=" + PREVIEW)
+			// Story 26.4: and the files each handover carried, by name and size.
+			.contains("files=[{fileName=huong-dan.pdf, size=2048}]");
 		assertThat(this.transactions.execute(status -> this.personalData.export(world.lan()))
 			.stream()
 			.filter(found -> "delivery".equals(found.module()))
@@ -686,6 +714,7 @@ class PersonalDataCoverageIT extends IntegrationTest {
 		assertThat(count("SELECT count(*) FROM delivery.handover_criterion")).as("the handover's criteria go").isZero();
 		assertThat(count("SELECT count(*) FROM delivery.handover_link")).as("its links go").isZero();
 		assertThat(count("SELECT count(*) FROM delivery.handover_screenshot")).as("its images go").isZero();
+		assertThat(count("SELECT count(*) FROM delivery.handover_file")).as("its files go (Story 26.4)").isZero();
 		assertThat(count("""
 				SELECT count(*) FROM delivery.handover
 				WHERE preview_url IS NOT NULL OR preview_checked_at IS NOT NULL OR no_preview_reason IS NOT NULL
@@ -700,6 +729,7 @@ class PersonalDataCoverageIT extends IntegrationTest {
 		assertThat(count("SELECT count(*) FROM delivery.handover_criterion")).as("the criteria wait").isOne();
 		assertThat(count("SELECT count(*) FROM delivery.handover_link")).as("the link waits").isOne();
 		assertThat(count("SELECT count(*) FROM delivery.handover_screenshot")).as("the image waits").isOne();
+		assertThat(count("SELECT count(*) FROM delivery.handover_file")).as("the file waits (Story 26.4)").isOne();
 		assertThat(text("SELECT no_preview_reason FROM delivery.handover")).as("and the reason").isEqualTo(REASON);
 	}
 
@@ -725,7 +755,7 @@ class PersonalDataCoverageIT extends IntegrationTest {
 	}
 
 	/** What a split's evidence hangs from, and the stored files of what waits and of what does not. */
-	private record Evidence(UUID handover, UUID crewChatFile, UUID jobChatFile, UUID screenshotFile) {
+	private record Evidence(UUID handover, UUID crewChatFile, UUID jobChatFile, UUID screenshotFile, UUID handoverFile) {
 	}
 
 	/** What the Customer and the Mentor wrote on the Job, for its bare row to lose. */
@@ -764,10 +794,12 @@ class PersonalDataCoverageIT extends IntegrationTest {
 		assertThat(fileDeleted(evidence.crewChatFile())).as("the Crew Chat's file waits").isFalse();
 		assertThat(fileDeleted(evidence.jobChatFile())).as("the Job Chat's file goes at once").isTrue();
 		assertThat(fileDeleted(evidence.screenshotFile())).as("the handover's image waits too (Story 24.3b)").isFalse();
+		assertThat(fileDeleted(evidence.handoverFile())).as("and so does its file (Story 26.4)").isFalse();
 	}
 
 	private void assertFilesFinished(Evidence evidence) {
-		for (UUID file : List.of(evidence.crewChatFile(), evidence.jobChatFile(), evidence.screenshotFile())) {
+		for (UUID file : List.of(evidence.crewChatFile(), evidence.jobChatFile(), evidence.screenshotFile(),
+				evidence.handoverFile())) {
 			assertThat(fileDeleted(file)).isTrue();
 		}
 	}
@@ -843,7 +875,15 @@ class PersonalDataCoverageIT extends IntegrationTest {
 				VALUES (:file, :job, :product, :account, 'man-hinh.png', 2048, :handover, 0, :at)
 				""").param("file", screenshotFile).param("job", world.job()).param("product", world.product())
 			.param("account", world.hung()).param("handover", handover).param("at", Timestamp.from(at)).update();
-		return new Evidence(handover, crewChatFile, jobChatFile, screenshotFile);
+		// Story 26.4 (R92): a file the handover carries as its object "Tệp", which goes with what the handover said.
+		UUID handoverFile = storedFile(world.hung(), "huong-dan.pdf");
+		this.jdbc.sql("""
+				INSERT INTO delivery.handover_file (file_id, job_id, product_id, account_id, file_name, size_bytes, handover_id,
+				    position, uploaded_at)
+				VALUES (:file, :job, :product, :account, 'huong-dan.pdf', 2048, :handover, 0, :at)
+				""").param("file", handoverFile).param("job", world.job()).param("product", world.product())
+			.param("account", world.hung()).param("handover", handover).param("at", Timestamp.from(at)).update();
+		return new Evidence(handover, crewChatFile, jobChatFile, screenshotFile, handoverFile);
 	}
 
 	private void assertDeferred(HeldCrewJob world, String waiting) {

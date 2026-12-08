@@ -1,5 +1,6 @@
 import { Undo2 } from 'lucide-react'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { HandoverFileList } from '@/features/delivery/HandoverFileList'
 import { HandoverLinkList } from '@/features/delivery/HandoverLinkList'
 import { OutsideLink } from '@/features/delivery/OutsideLink'
 import { t, type MessageKey } from '@/i18n/t'
@@ -19,7 +20,8 @@ function mark(met: boolean | null | undefined) {
  * says when it was sent and, once decided, when; a round the System accepted when the check period ran out says so, as
  * its criteria then carry no mark of the Customer's. Its criteria come first, the Mentor's mark and note beside the Customer's; then what the handover carried, as the
  * Customer's Delivery Report shows it: the preview with its domain and N-11, or the Mentor's reason there is none; every
- * link with its kind, label and domain, opening in a new tab without the opener (AD-35); and the images as thumbnails
+ * link with its kind ("Sản phẩm bàn giao" among them), label and domain, opening in a new tab without the opener
+ * (AD-35); the files as downloads, never opened inline, with the line that vibefix scans none (R92, Story 26.4); and the images as thumbnails
  * opening `/api/v1/files/{fileId}`, each read audited by the server. Nothing a link names is ever fetched (AD-32). In a
  * Self-mentored Job's Dispute a handover names the member who handed it over ("Người bàn giao"), and one the Customer
  * returned carries the words "Khách hàng đã trả lại" with the Customer's reason, so the mark is a text, not a colour.
@@ -105,8 +107,8 @@ export function EvidenceReportItem({ report }: { report: EvidenceReport }) {
 
 /** What the handover carried beside its criteria; nothing when it carried nothing. */
 function ReportEvidence({ report }: { report: EvidenceReport }) {
-  const { preview, noPreviewReason, links, images } = report
-  if (!preview && !noPreviewReason && links.length === 0 && images.length === 0) {
+  const { preview, noPreviewReason, links, images, files } = report
+  if (!preview && !noPreviewReason && links.length === 0 && images.length === 0 && files.length === 0) {
     return null
   }
   return (
@@ -134,6 +136,14 @@ function ReportEvidence({ report }: { report: EvidenceReport }) {
             {t('screen.admin.disputes.evidence.links')}
           </span>
           <HandoverLinkList links={links} />
+        </div>
+      )}
+      {files.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <span className="text-caption font-semibold text-muted-foreground">
+            {t('screen.admin.disputes.evidence.files')}
+          </span>
+          <HandoverFileList files={files} />
         </div>
       )}
       {images.length > 0 && (

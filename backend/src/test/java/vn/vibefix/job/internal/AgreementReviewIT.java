@@ -236,17 +236,17 @@ class AgreementReviewIT extends IntegrationTest {
 	}
 
 	/**
-	 * Story 26.1, until Stories 26.3 and 26.7 give such a Job its start: a Job whose Product has no linked repository
-	 * (AD-49) cannot complete its Agreement, so none reaches J6.
+	 * Story 26.4 (AD-50 fact 2), until Story 26.7: J6 gives a Job repositories from its Product's link, so an Agreement
+	 * that names code is never confirmed without one, whenever its version was shared. (A Job with no link whose
+	 * Agreement names files and links confirms and starts with no repositories: JobWithoutRepositoriesIT.)
 	 */
 	@Test
-	void aJobThatIsNoAssessmentIsNotConfirmedWhileItsProductHasNoRepository() throws Exception {
-		// Stories 26.1 and 26.3, until Story 26.4 (files and links) and Story 26.7 (code with no link).
+	void anAgreementThatNamesCodeIsNotConfirmedWhileTheProductHasNoRepository() throws Exception {
 		approve(jobVersion(), 1, true, List.of()).andExpect(status().isNoContent());
 		TestProducts.unlink(this.jdbc, TestProducts.of(this.jdbc, this.job));
 
 		confirm(jobVersion(), crewVersion()).andExpect(status().isUnprocessableEntity())
-			.andExpect(jsonPath("$.reason").value("REPOSITORY_NOT_LINKED"));
+			.andExpect(jsonPath("$.reason").value("CODE_NEEDS_REPOSITORY"));
 
 		assertThat(this.jdbc.sql("SELECT count(*) FROM job.job WHERE id = :job AND agreement_version_no IS NULL")
 			.param("job", this.job).query(Long.class).single()).as("the Agreement is not confirmed").isOne();

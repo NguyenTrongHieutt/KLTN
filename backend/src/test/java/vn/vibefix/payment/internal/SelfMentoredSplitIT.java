@@ -1016,7 +1016,7 @@ class SelfMentoredSplitIT extends IntegrationTest {
 			.query(Boolean.class).single();
 		String json = "{\"milestoneId\":\"" + this.milestone + "\",\"version\":" + version + ",\"criteria\":[{\"criterionId\":\"" + this.criterion
 				+ "\",\"met\":true,\"note\":\"Đã rà đủ chín mục.\"}]"
-				+ ",\"links\":[{\"kind\":\"DOCUMENT\",\"url\":\"https://docs.google.com/document/d/bao-cao\",\"label\":\"Báo cáo\"}]}";
+				+ ",\"links\":[{\"kind\":\"DELIVERABLE\",\"url\":\"https://docs.google.com/document/d/bao-cao\",\"label\":\"Báo cáo\"}]}";
 		String handover = JsonPath.read(this.mvc
 			.perform(post("/api/v1/boards/" + this.job + "/handovers").with(as(selfMentored ? this.vy : this.hung)).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON).content(json))

@@ -62,7 +62,7 @@ class DeliveryPersonalData implements PersonalDataParticipant {
 		return Set.of("delivery.handover", "delivery.handover_criterion",
 				"delivery.handover_check", "delivery.follow_up", "delivery.handover_commit", "delivery.handover_sensitive_change",
 				"delivery.handover_screenshot", "delivery.handover_link", "delivery.handover_acceptance",
-				"delivery.handover_submission");
+				"delivery.handover_submission", "delivery.handover_file");
 	}
 
 	@Override
@@ -102,6 +102,15 @@ class DeliveryPersonalData implements PersonalDataParticipant {
 				link.put("label", row.getString("label"));
 				link.put("url", row.getString("url"));
 				return link;
+			}).list());
+			// Story 26.4: the files the handover carried as its object "Tệp", by name and size; files lists the uploads.
+			handover.put("files", this.jdbc.sql("""
+					SELECT file_name, size_bytes FROM delivery.handover_file WHERE handover_id = :id ORDER BY position
+					""").param("id", id).query((row, m) -> {
+				Map<String, Object> file = new LinkedHashMap<>();
+				file.put("fileName", row.getString("file_name"));
+				file.put("size", row.getLong("size_bytes"));
+				return file;
 			}).list());
 			return handover;
 		}).list();
@@ -173,6 +182,19 @@ class DeliveryPersonalData implements PersonalDataParticipant {
 		this.jdbc.sql("UPDATE delivery.handover_screenshot SET account_id = NULL WHERE account_id = :id")
 			.param("id", accountId)
 			.update();
+		// Story 26.4: a handover's files are the uploader's as its images are; files deletes the bytes of every upload of
+		// an erased account, and the attached rows stay with what the handover said, without the person.
+		this.jdbc.sql("SELECT file_id FROM delivery.handover_file WHERE account_id = :id AND handover_id IS NULL")
+			.param("id", accountId)
+			.query(UUID.class)
+			.list()
+			.forEach(this.files::delete);
+		this.jdbc.sql("DELETE FROM delivery.handover_file WHERE account_id = :id AND handover_id IS NULL")
+			.param("id", accountId)
+			.update();
+		this.jdbc.sql("UPDATE delivery.handover_file SET account_id = NULL WHERE account_id = :id")
+			.param("id", accountId)
+			.update();
 		this.jdbc.sql("UPDATE delivery.handover SET mentor_account_id = NULL WHERE mentor_account_id = :id")
 			.param("id", accountId)
 			.update();
@@ -232,6 +254,14 @@ class DeliveryPersonalData implements PersonalDataParticipant {
 		this.jdbc.sql("DELETE FROM delivery.handover_screenshot WHERE product_id = :id AND handover_id IS NULL")
 			.param("id", productId)
 			.update();
+		this.jdbc.sql("SELECT file_id FROM delivery.handover_file WHERE product_id = :id AND handover_id IS NULL")
+			.param("id", productId)
+			.query(UUID.class)
+			.list()
+			.forEach(this.files::delete);
+		this.jdbc.sql("DELETE FROM delivery.handover_file WHERE product_id = :id AND handover_id IS NULL")
+			.param("id", productId)
+			.update();
 		this.jdbc.sql("SELECT DISTINCT job_id FROM delivery.handover WHERE product_id = :id")
 			.param("id", productId)
 			.query(UUID.class)
@@ -268,6 +298,13 @@ class DeliveryPersonalData implements PersonalDataParticipant {
 			.list()
 			.forEach(this.files::delete);
 		this.jdbc.sql("DELETE FROM delivery.handover_screenshot WHERE job_id = :job").param("job", jobId).update();
+		// Story 26.4 (R92, NFR-10): the handovers' files go with what each handover said, as the images do.
+		this.jdbc.sql("SELECT file_id FROM delivery.handover_file WHERE job_id = :job")
+			.param("job", jobId)
+			.query(UUID.class)
+			.list()
+			.forEach(this.files::delete);
+		this.jdbc.sql("DELETE FROM delivery.handover_file WHERE job_id = :job").param("job", jobId).update();
 		String handovers = "SELECT id FROM delivery.handover WHERE job_id = :job";
 		for (String table : List.of("delivery.handover_criterion", "delivery.handover_check", "delivery.handover_link",
 				"delivery.handover_sensitive_change", "delivery.handover_acceptance", "delivery.handover_commit")) {

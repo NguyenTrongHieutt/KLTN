@@ -44,6 +44,8 @@ import vn.vibefix.identity.MentorDirectory;
 import vn.vibefix.identity.MentorDirectory.MentorCard;
 import vn.vibefix.identity.PersonDirectory;
 import vn.vibefix.identity.PersonDirectory.PersonCard;
+import vn.vibefix.job.AgreementCriteria.MilestoneInForce;
+import vn.vibefix.job.HandoverObject;
 import vn.vibefix.job.MilestoneHandovers;
 import vn.vibefix.job.MilestoneHandovers.Rounds;
 import vn.vibefix.files.PreparedFile;
@@ -103,20 +105,33 @@ class HandoverController {
 	 * The "Tạo bàn giao" form.
 	 * @param version the Job's version, which the handover carries (AD-23)
 	 * @param problems what would refuse the handover now, as reason codes
-	 * @param sensitiveChanges a Code Job's Sensitive Changes in the commits it would hand over (UX-DR54)
-	 * @param commitCount how many commits a Code Job would hand over
-	 * @param previewRequired the Job Types change the running Product: a preview, or a reason and a "Bản ghi / video"
-	 * link
+	 * @param sensitiveChanges the Sensitive Changes in the commits a handover of code would hand over (UX-DR54)
+	 * @param commitCount how many commits a handover of code would hand over
+	 * @param previewRequired the Job Types change the running Product: a handover of code needs a preview, or a reason
+	 * and a "Bản ghi / video" link; a handover without code asks none (readiness J3)
 	 * @param screenshots the Mentor's uploads waiting for this handover
+	 * @param objects what the Milestone delivers in the version in force (AD-50): the form asks for each, and only for
+	 * them
+	 * @param files the uploader's files waiting for this handover, its object "Tệp" (Story 26.4)
 	 */
 	record HandoverPreflightView(HandoverMilestoneView milestone, String state, long version, boolean assessment,
 			List<HandoverCriterionInputView> criteria, List<String> problems,
 			List<SensitiveChangeView> sensitiveChanges, int commitCount, boolean previewRequired,
-			List<HandoverScreenshotView> screenshots) {
+			List<HandoverScreenshotView> screenshots, List<HandoverObject> objects, List<HandoverFileView> files) {
 	}
 
 	/** One screenshot: read through {@code /api/v1/files/{fileId}}. */
 	record HandoverScreenshotView(UUID fileId, String fileName, long size) {
+	}
+
+	/**
+	 * One file of a handover, its object "Tệp" (AD-50, R92, Story 26.4): downloaded through {@code /api/v1/files/{fileId}}
+	 * as an attachment, never opened, rendered or run in the browser, and never scanned by the platform.
+	 * @param fileName the stored name, with the uploaded extension kept when it is a listed one
+	 * @param available whether its bytes are still kept: an erasure of its uploader's account deletes them, and the
+	 * report still names the file
+	 */
+	record HandoverFileView(UUID fileId, String fileName, long size, boolean available) {
 	}
 
 	/**
@@ -133,7 +148,8 @@ class HandoverController {
 	/**
 	 * One link the Mentor put on the handover (D3, FR-10, FR-32, Story 24.3), with its domain for N-11 (AD-35). The
 	 * domain is read from the URL's text: vibefix never requests the link (AD-32).
-	 * @param kind {@code VIDEO} ("Bản ghi / video") or {@code DOCUMENT} ("Tài liệu")
+	 * @param kind {@code VIDEO} ("Bản ghi / video"), {@code DOCUMENT} ("Tài liệu"), or {@code DELIVERABLE} ("Sản phẩm
+	 * bàn giao"), the object "Liên kết" (AD-50, Story 26.4)
 	 */
 	record HandoverEvidenceLinkView(Handovers.Link.Kind kind, String label, String url, String domain) {
 	}
@@ -209,8 +225,11 @@ class HandoverController {
 	 * the request's outer limit, so the eleventh is refused {@code TOO_MANY_LINKS} by the rule that names it
 	 * @param screenshotIds the uploads the handover carries, at most {@value HandoverScreenshots#MAX}; bounded here by
 	 * how many may wait, so the sixth is refused {@code TOO_MANY_SCREENSHOTS}
-	 * @param teamCodeNoticeVersion the version of N-33's Mentor checkbox the form showed, which a Code Job's
-	 * handover must name and records (FR-25, R28); an Assessment Job hands over no code and sends none
+	 * @param teamCodeNoticeVersion the version of N-33's Mentor checkbox the form showed, which a handover of code must
+	 * name and records (FR-25, R28); a handover without code confirms nothing and sends none (Story 26.4)
+	 * @param fileIds the uploads the handover carries as its object "Tệp", at most {@value HandoverFiles#MAX}; the size
+	 * bound here is only the request's outer limit, so the sixth is refused {@code TOO_MANY_FILES} by the rule that
+	 * names it
 	 */
 	record HandoverRequest(@NotNull UUID milestoneId, @NotNull Long version,
 			@NotNull @Size(max = 100) List<@Valid HandoverCriterionMarkRequest> criteria,
@@ -218,7 +237,8 @@ class HandoverController {
 			@Nullable @Size(max = 500) String noPreviewReason,
 			@Nullable @Size(max = 100) List<@Valid @NotNull HandoverEvidenceLinkRequest> links,
 			@Nullable @Size(max = HandoverScreenshots.MAX_PENDING) List<@NotNull UUID> screenshotIds,
-			@Nullable @Pattern(regexp = Handovers.NOTICE_VERSION_PATTERN) String teamCodeNoticeVersion) {
+			@Nullable @Pattern(regexp = Handovers.NOTICE_VERSION_PATTERN) String teamCodeNoticeVersion,
+			@Nullable @Size(max = 20) List<@NotNull UUID> fileIds) {
 	}
 
 	/** One criterion as the Mentor marked it: their own statement, never a criterion done (AD-33). */
@@ -290,6 +310,9 @@ class HandoverController {
 	 * @param byMember a Self-mentored Job's handover, which a Crew member made (UX-DR126): the report says "Bàn giao
 	 * bởi" and "Thành viên tự nhận xét"
 	 * @param returned for a handover the Customer returned, when and why; every reader of the report sees it
+	 * @param objects what the Milestone delivers in the version in force (AD-50, Story 26.4): the report shows each
+	 * object's part, the code part only with "Mã nguồn", and an acceptance without it merges nothing
+	 * @param files the handover's files, its object "Tệp", downloads only; the report says the platform scans none
 	 */
 	record DeliveryReportView(UUID id, UUID jobId, String jobTitle, int number, String milestoneTitle, int round,
 			String status, String mentorName, Instant createdAt, Instant checkBy, boolean assessment, String audience,
@@ -297,7 +320,8 @@ class HandoverController {
 			@Nullable HandoverDecisionView decision, @Nullable Instant decidedAt, List<HandoverCheckView> checks,
 			boolean auto, @Nullable HandoverCodeView code, HandoverPreviewView preview,
 			List<HandoverScreenshotView> screenshots, List<HandoverEvidenceLinkView> links, @Nullable String acceptance,
-			@Nullable Integer daysLate, boolean byMember, @Nullable HandoverReturnView returned) {
+			@Nullable Integer daysLate, boolean byMember, @Nullable HandoverReturnView returned,
+			List<HandoverObject> objects, List<HandoverFileView> files) {
 	}
 
 	private final DeliveryAccess access;
@@ -332,10 +356,13 @@ class HandoverController {
 
 	private final PersonDirectory people;
 
+	private final HandoverFiles files;
+
 	HandoverController(DeliveryAccess access, Handovers handovers, Decisions decisions, MilestoneHandovers jobs, Ledger ledger,
 			MentorDirectory mentors, CurrentCaller callers, CodeHandovers code, HandoverSubmissions submissions,
 			IdGenerator ids, PreviewChecks previews, HandoverScreenshots screenshots, AcceptanceMerges merges,
-			HandoverBranches branches, Clock clock, PersonDirectory people) {
+			HandoverBranches branches, Clock clock, PersonDirectory people, HandoverFiles files) {
+		this.files = files;
 		this.people = people;
 		this.branches = branches;
 		this.clock = clock;
@@ -385,8 +412,10 @@ class HandoverController {
 					.or(() -> this.handovers.milestones(jobId).stream().findFirst())
 					.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND))
 					.milestoneId();
-		// A Code Job's checks read GitHub, so they run here, outside the preflight's transaction.
-		CodeHandovers.Check code = mentor.job().assessment() ? null : this.code.check(jobId);
+		// AD-50 fact 3 (Story 26.4): a handover of code reads GitHub, here, outside the preflight's transaction; any other
+		// only waits for a copy in progress.
+		CodeHandovers.Check code = Handovers.carriesCode(mentor, this.handovers.milestone(jobId, target))
+				? this.code.check(jobId) : this.code.withoutCode(jobId);
 		Preflight preflight = this.handovers.preflight(mentor, target, code);
 		return new HandoverPreflightView(
 				new HandoverMilestoneView(preflight.milestone().milestoneId(), preflight.milestone().number(),
@@ -399,7 +428,9 @@ class HandoverController {
 				preflight.problems(),
 				preflight.sensitive().stream().map(change -> new SensitiveChangeView(change.path(), change.kind())).toList(),
 				preflight.commitCount(), mentor.job().previewRequired(),
-				this.screenshots.pending(jobId, mentor.accountId()).stream().map(HandoverController::screenshotView).toList());
+				this.screenshots.pending(jobId, mentor.accountId()).stream().map(HandoverController::screenshotView).toList(),
+				preflight.milestone().objects(),
+				this.files.pending(jobId, mentor.accountId()).stream().map(this::fileView).toList());
 	}
 
 	/** "Kiểm tra đường dẫn": the preview check before sending (UX-DR27); "Gửi bàn giao" checks again. */
@@ -439,20 +470,54 @@ class HandoverController {
 	}
 
 	/**
-	 * "Gửi bàn giao" (FR-32, AD-11, AD-46, Story 23.8a). An Assessment Job's handover is recorded at once, with M2.
-	 * A Code Job's is kept pending: the runner copies the Handover Commit into {@code handover/{id}} of the
-	 * Intermediary, and M2 follows when it has, so the answer is the submission and its state.
-	 * @throws ApiException {@code VALIDATION NOTICE_REQUIRED} when a Code Job's request names another version of
-	 * N-33 than the one in force, so the Mentor reads the current text and ticks it again (FR-25, R28)
+	 * A file for the next handover's object "Tệp" (AD-50, R92, Story 26.4): at most 10 MB, a PDF, an image, plain text
+	 * or an archive by its content, the uploaded extension kept when it is a listed one; nothing opens or scans it.
+	 */
+	@PostMapping(path = "/api/v1/boards/{boardId}/handovers/files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	@ResponseStatus(HttpStatus.CREATED)
+	HandoverFileView addFile(@PathVariable("boardId") UUID jobId, @RequestPart("file") MultipartFile file) {
+		Viewer maker = this.access.maker(jobId, this.callers.get());
+		byte[] content;
+		try {
+			content = file.getBytes();
+		}
+		catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
+		PreparedFile prepared = this.files.prepare(maker.accountId(),
+				file.getOriginalFilename() == null ? "" : file.getOriginalFilename(), content);
+		return fileView(this.files.add(maker, prepared));
+	}
+
+	/** Removes a file that no handover carries yet. */
+	@DeleteMapping("/api/v1/boards/{boardId}/handovers/files/{fileId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void removeFile(@PathVariable("boardId") UUID jobId, @PathVariable UUID fileId) {
+		this.files.remove(this.access.maker(jobId, this.callers.get()), fileId);
+	}
+
+	private HandoverFileView fileView(HandoverFiles.HandoverFile file) {
+		return new HandoverFileView(file.fileId(), file.fileName(), file.size(), this.files.available(file.fileId()));
+	}
+
+	/**
+	 * "Gửi bàn giao" (FR-32, AD-11, AD-46, AD-50, Stories 23.8a and 26.4). A handover of code is kept pending: the
+	 * runner copies the Handover Commit into {@code handover/{id}} of the Intermediary, and M2 follows when it has, so
+	 * the answer is the submission and its state. Any other handover, an Assessment's and one of files or links, is
+	 * recorded at once with M2, once no other handover of the Job is being copied.
+	 * @throws ApiException {@code VALIDATION NOTICE_REQUIRED} when a handover of code names another version of N-33 than
+	 * the one in force, so the Mentor reads the current text and ticks it again (FR-25, R28); {@code GUARD_FAILED
+	 * HANDOVER_COPYING} for a handover without code while another is being copied
 	 */
 	@PostMapping("/api/v1/boards/{boardId}/handovers")
 	@ResponseStatus(HttpStatus.ACCEPTED)
 	HandoverSubmissionView handOver(@PathVariable("boardId") UUID jobId, @Valid @RequestBody HandoverRequest body) {
 		Viewer mentor = this.access.maker(jobId, this.callers.get());
-		// N-33 (FR-25, FR-32, R28): vibefix scans no team code, so a Code Job's handover carries the Mentor's duty
-		// confirmation at the version in force. An Assessment Job hands over no code and confirms nothing.
+		boolean code = Handovers.carriesCode(mentor, this.handovers.milestone(jobId, body.milestoneId()));
+		// N-33 (FR-25, FR-32, R28): vibefix scans no team code, so a handover of code carries the Mentor's duty
+		// confirmation at the version in force. A handover without code confirms nothing (AD-50 fact 3, Story 26.4).
 		Handovers.TeamCodeConfirmation teamCode = null;
-		if (!mentor.job().assessment()) {
+		if (code) {
 			if (!this.handovers.noticeVersion().equals(body.teamCodeNoticeVersion())) {
 				throw new ApiException(ErrorCode.VALIDATION, DeliveryReason.NOTICE_REQUIRED);
 			}
@@ -464,7 +529,8 @@ class HandoverController {
 				new Evidence(body.previewUrl(), body.noPreviewReason(),
 						body.links() == null ? List.of()
 								: body.links().stream().map(link -> new Link(link.kind(), link.url(), link.label())).toList(),
-						body.screenshotIds() == null ? List.of() : body.screenshotIds()));
+						body.screenshotIds() == null ? List.of() : body.screenshotIds(),
+						body.fileIds() == null ? List.of() : body.fileIds()));
 		// AD-32: the preview responds now, or nothing is written and nothing is copied.
 		if (draft.previewUrl() != null) {
 			PreviewChecks.Result result = this.previews.check(draft.previewUrl());
@@ -473,7 +539,9 @@ class HandoverController {
 						java.util.Map.of("domain", result.domain()));
 			}
 		}
-		if (mentor.job().assessment()) {
+		if (!code) {
+			// Its M2 would move the Job's version under a copy in progress, which would then be refused.
+			this.code.requireNotCopying(jobId);
 			Handover handover = this.handovers.record(Pending.of(mentor, draft, body.version(), this.ids.newId(), null), null, null);
 			return new HandoverSubmissionView(handover.id(), jobId, handover.milestoneId(), handover.number(), "DONE", null,
 					null, handover.id(), null, null);
@@ -591,7 +659,14 @@ class HandoverController {
 				this.handovers.links(handover.id()).stream().map(HandoverController::linkView).toList(), acceptance,
 				handover.daysLate(), byMember,
 				handover.returned() && handover.voidedAt() != null
-						? new HandoverReturnView(handover.voidedAt(), handover.returnReason()) : null);
+						? new HandoverReturnView(handover.voidedAt(), handover.returnReason()) : null,
+				this.handovers.milestones(handover.jobId())
+					.stream()
+					.filter(milestone -> milestone.milestoneId().equals(handover.milestoneId()))
+					.findFirst()
+					.map(MilestoneInForce::objects)
+					.orElse(List.of()),
+				this.files.of(handover.id()).stream().map(this::fileView).toList());
 	}
 
 	/** N-11 needs the domain beside each link; the check's time is for the Mentor and the Crew. */

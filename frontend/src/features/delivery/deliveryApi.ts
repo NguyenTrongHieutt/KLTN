@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components, paths } from '@/api/schema'
 import { busyKey } from '@/features/job/jobBusy'
 import { NOTIFICATION_QUERY_KEY } from '@/features/notification/api'
@@ -10,6 +10,7 @@ export type HandoverPreflight = components['schemas']['HandoverPreflightView']
 export type HandoverRequest = components['schemas']['HandoverRequest']
 export type DeliveryReport = components['schemas']['DeliveryReportView']
 export type HandoverScreenshot = components['schemas']['HandoverScreenshotView']
+export type HandoverFile = components['schemas']['HandoverFileView']
 export type PreviewCheck = components['schemas']['PreviewCheckView']
 export type HandoverSubmission = components['schemas']['HandoverSubmissionView']
 
@@ -45,8 +46,9 @@ export function useHandoverPreflight(jobId: string | undefined) {
 }
 
 /**
- * "Gửi bàn giao" on the loaded Job version (AD-23). It answers 202 with the submission: an Assessment Job's
- * is done at once, and a Code Job's waits while the runner copies the Handover Commit (Story 23.8a). It
+ * "Gửi bàn giao" on the loaded Job version (AD-23). It answers 202 with the submission: a handover without code (an
+ * Assessment's, or files and links only) is done at once, and one with code waits while the runner copies the
+ * Handover Commit (Story 23.8a, Story 26.4). It
  * refreshes the list, JOB-1, the to-dos, and the busy marker the copy sets.
  */
 export function useHandOver(jobId: string) {
@@ -205,6 +207,54 @@ export function useRemoveHandoverScreenshot(jobId: string) {
     mutationFn: (fileId: string) =>
       unwrap(
         apiClient.DELETE('/api/v1/boards/{boardId}/handovers/screenshots/{fileId}', {
+          params: { path: { boardId: jobId, fileId } },
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['handovers', jobId, 'preflight'] }),
+  })
+}
+
+/** One file to upload for the next handover (R91): the picked file, what reports its progress and what cancels it. */
+export type HandoverFileUpload = HandoverScreenshotUpload
+
+/** The files upload's route, checked against the generated client. */
+const FILES_PATH = '/api/v1/boards/{boardId}/handovers/files' satisfies keyof paths
+
+/** What the route answers with its 201, as the generated client types it. */
+type AddedFile = paths[typeof FILES_PATH]['post']['responses'][201]['content']['application/json']
+
+/**
+ * A file for the next handover, sent with its progress (Story 26.4); the preflight lists the ones waiting. As for an
+ * image, a cancelled upload rejects with an `AbortError`, and the list is read again however the upload ends.
+ */
+export function useAddHandoverFile(jobId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: ['handovers', jobId, 'file-upload'],
+    mutationFn: ({ file, onProgress, signal }: HandoverFileUpload) => {
+      const form = new FormData()
+      form.append('file', file)
+      return uploadWithProgress<AddedFile>(FILES_PATH.replace('{boardId}', encodeURIComponent(jobId)), form, {
+        onProgress,
+        signal,
+      })
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['handovers', jobId, 'preflight'] }),
+  })
+}
+
+/** Whether a file of this Job's next handover is still being uploaded, so the form does not send without it. */
+export function useUploadingHandoverFile(jobId: string): boolean {
+  return useIsMutating({ mutationKey: ['handovers', jobId, 'file-upload'] }) > 0
+}
+
+/** Removes a waiting file that no handover carries yet. */
+export function useRemoveHandoverFile(jobId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (fileId: string) =>
+      unwrap(
+        apiClient.DELETE('/api/v1/boards/{boardId}/handovers/files/{fileId}', {
           params: { path: { boardId: jobId, fileId } },
         }),
       ),

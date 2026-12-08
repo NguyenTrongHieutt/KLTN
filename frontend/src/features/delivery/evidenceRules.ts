@@ -1,5 +1,29 @@
-/** A link's kind (D3, FR-32): "Bản ghi / video" or "Tài liệu". */
-export type LinkKind = 'VIDEO' | 'DOCUMENT'
+/** A link's kind (D3, FR-32, R91): "Bản ghi / video", "Tài liệu", or the delivered "Sản phẩm bàn giao". */
+export type LinkKind = 'VIDEO' | 'DOCUMENT' | 'DELIVERABLE'
+
+/** What a Milestone hands over (AD-50, R90): "Mã nguồn", "Tệp" or "Liên kết". */
+export type HandoverObject = 'CODE' | 'FILE' | 'LINK'
+
+/**
+ * The parts the handover form shows and the server requires, from the Milestone's objects: "Mã nguồn" only where the
+ * Milestone names code and the Job is not an Assessment, which hands over no code (Story 26.4).
+ */
+export interface Parts {
+  code: boolean
+  file: boolean
+  link: boolean
+}
+
+export function partsOf(objects: readonly HandoverObject[], assessment: boolean): Parts {
+  return { code: objects.includes('CODE') && !assessment, file: objects.includes('FILE'), link: objects.includes('LINK') }
+}
+
+/** One file waiting for the handover, or attached to it: what the form lists with "Xóa". */
+export interface EvidenceFile {
+  fileId: string
+  fileName: string
+  size: number
+}
 
 /**
  * One row of the Handover evidence list's links (Story 24.3): a recording or a document the Mentor's own tools
@@ -19,6 +43,8 @@ export interface Evidence {
   reason: string
   links: EvidenceLink[]
   screenshotIds: string[]
+  /** The Milestone's "Tệp": the Mentor's waiting uploads, in the order they go. */
+  files: EvidenceFile[]
 }
 
 /**
@@ -27,9 +53,16 @@ export interface Evidence {
  */
 export type EvidenceUpdate = (prev: Evidence) => Evidence
 
-export const NO_EVIDENCE: Evidence = { preview: '', noPreview: false, reason: '', links: [], screenshotIds: [] }
+export const NO_EVIDENCE: Evidence = { preview: '', noPreview: false, reason: '', links: [], screenshotIds: [], files: [] }
 
 export const MAX_SCREENSHOTS = 5
+
+/** At most five files a handover, each at most 10 MB (R91, R92). */
+export const MAX_FILES = 5
+
+/** The file types a handover takes (R91), as the picker's `accept` and the limits line say. */
+export const FILE_ACCEPT =
+  '.pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.zip,.png,.jpg,.jpeg,.gif,.bmp,.txt,.md,.csv'
 
 export const MAX_LINKS = 10
 
@@ -92,19 +125,28 @@ export function linkReady(link: EvidenceLink): boolean {
 }
 
 /**
- * Whether the evidence lets the handover go (FR-10, FR-32): every link row complete and at most ten of them; an
- * Assessment Job's report as a "Tài liệu" link; otherwise a preview, or a reason with a "Bản ghi / video" link,
- * where required.
+ * Whether the evidence lets the handover go (FR-10, FR-32, R91), mirroring the server: every link row complete and at
+ * most ten of them; "Tệp" needs at least one file (at most five) and no file where the Milestone does not name it;
+ * "Liên kết" needs at least one "Sản phẩm bàn giao" link and none where it is not named; for "Mã nguồn" in a Job
+ * whose Type changes the running Product, a preview, or a reason with a "Bản ghi / video" link. A handover of files
+ * or links asks no preview.
  */
-export function evidenceReady(evidence: Evidence, required: boolean, assessment: boolean): boolean {
+export function evidenceReady(evidence: Evidence, required: boolean, parts: Parts): boolean {
   if (evidence.screenshotIds.length > MAX_SCREENSHOTS || evidence.links.length > MAX_LINKS) {
     return false
   }
   if (!evidence.links.every(linkReady)) {
     return false
   }
-  if (assessment) {
-    return evidence.links.some((link) => link.kind === 'DOCUMENT')
+  if (parts.file ? evidence.files.length < 1 || evidence.files.length > MAX_FILES : evidence.files.length > 0) {
+    return false
+  }
+  const deliverables = evidence.links.some((link) => link.kind === 'DELIVERABLE')
+  if (parts.link ? !deliverables : deliverables) {
+    return false
+  }
+  if (!parts.code) {
+    return true
   }
   if (evidence.noPreview) {
     return evidence.reason.trim() !== '' && evidence.links.some((link) => link.kind === 'VIDEO')
@@ -112,13 +154,45 @@ export function evidenceReady(evidence: Evidence, required: boolean, assessment:
   return required ? isHttps(evidence.preview) : evidence.preview.trim() === '' || isHttps(evidence.preview)
 }
 
-/** The request fields for {@link Evidence}: an Assessment Job's form has no preview part, so it sends none. */
-export function evidenceBody(evidence: Evidence, assessment: boolean) {
+/**
+ * Which of "Tệp" and "Liên kết" is the only thing still missing (R91): the one the Milestone names that holds no file,
+ * or no complete "Sản phẩm bàn giao" link, while everything else the evidence needs is there. Neither when anything else
+ * is missing too, so the form says what is missing beside its field only once nothing else keeps "Gửi bàn giao" off.
+ */
+export function missingObjects(evidence: Evidence, required: boolean, parts: Parts): { file: boolean; link: boolean } {
+  const file = parts.file && evidence.files.length === 0
+  const link = parts.link && !evidence.links.some((row) => row.kind === 'DELIVERABLE' && linkReady(row))
+  if (!file && !link) {
+    return { file: false, link: false }
+  }
+  const filled: Evidence = {
+    ...evidence,
+    files: file ? [{ fileId: 'missing', fileName: 'missing', size: 0 }] : evidence.files,
+    links: link
+      ? [
+          ...evidence.links.filter((row) => row.kind !== 'DELIVERABLE'),
+          { id: 'missing', kind: 'DELIVERABLE', label: 'missing', url: 'https://missing.example' },
+        ]
+      : evidence.links,
+  }
+  return evidenceReady(filled, required, parts) ? { file, link } : { file: false, link: false }
+}
+
+/**
+ * The request fields for {@link Evidence}: a handover without code has no preview part, so it sends none; the files
+ * go as their IDs in the order listed, and only where the Milestone names "Tệp".
+ */
+export function evidenceBody(evidence: Evidence, parts: Parts) {
   const links = evidence.links.map((link) => ({ kind: link.kind, label: link.label.trim(), url: link.url.trim() }))
-  if (assessment) {
-    return { links, screenshotIds: evidence.screenshotIds }
+  const common = {
+    links,
+    screenshotIds: evidence.screenshotIds,
+    ...(parts.file ? { fileIds: evidence.files.map((file) => file.fileId) } : {}),
+  }
+  if (!parts.code) {
+    return common
   }
   return evidence.noPreview
-    ? { noPreviewReason: evidence.reason.trim(), links, screenshotIds: evidence.screenshotIds }
-    : { previewUrl: evidence.preview.trim() || undefined, links, screenshotIds: evidence.screenshotIds }
+    ? { noPreviewReason: evidence.reason.trim(), ...common }
+    : { previewUrl: evidence.preview.trim() || undefined, ...common }
 }

@@ -17,11 +17,12 @@ import {
   useHandOver,
   useHandoverPreflight,
   useHandoverSubmission,
+  useUploadingHandoverFile,
   type HandoverPreflight,
   type HandoverSubmission,
 } from './deliveryApi'
 import { EvidenceFields } from './HandoverEvidence'
-import { MAX_SCREENSHOTS, NO_EVIDENCE, evidenceBody, evidenceReady, newLink, type Evidence } from './evidenceRules'
+import { MAX_SCREENSHOTS, NO_EVIDENCE, evidenceBody, evidenceReady, missingObjects, newLink, partsOf, type Evidence, type Parts } from './evidenceRules'
 import { SensitiveChangeList } from './SensitiveChangeList'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
@@ -43,16 +44,18 @@ function refusal(submission: HandoverSubmission): string {
 }
 
 /**
- * "Tạo bàn giao" (FR-10, FR-32, AD-23, UX-DR54), a focused route for the Mentor: the preflight of the
+ * "Tạo bàn giao" (FR-10, FR-32, AD-23, AD-50, UX-DR54, R90 to R93), a focused route for the Mentor: the preflight of the
  * Milestone waiting for its handover: every Acceptance Criterion "Đạt" or "Chưa đạt" with a note, next to "Cách kiểm tra" -- on an Assessment
- * Job those criteria are the Assessment Report's own sections (Story 24.1) and the report itself a "Tài liệu" link
- * (Story 24.3); for a Code Job, its new commits and the Sensitive change preview, and the preview link, or a reason
- * with a "Bản ghi / video" link (Story 8.3). Then the Handover evidence list: up to ten links, each with its kind,
- * label and domain and never opened by vibefix, and up to five images (Story 24.3). A Code Job also needs
- * N-33's Mentor checkbox, the duty to keep credentials and real data out of the handover's commits, since vibefix
- * scans no team code (FR-25, R28, Story 23.8b); the request names the version of that text, and a reworded one
- * answers `NOTICE_REQUIRED` and offers a reload. "Gửi bàn giao" enables only when all of it passes, and sends the
- * Job version the form loaded. While the runner copies, the Actions run status row says where the run stands.
+ * Job those criteria are the Assessment Report's own sections (Story 24.1). The form then asks for exactly the objects
+ * the Milestone names (Story 26.4): "Mã nguồn" (its new commits and the Sensitive change preview, the preview link or a
+ * reason with a "Bản ghi / video" link, and N-33's Mentor checkbox, the duty to keep credentials and real data out of
+ * the handover's commits, since vibefix scans no team code: FR-25, R28, Story 23.8b; the request names the version of
+ * that text, and a reworded one answers `NOTICE_REQUIRED` and offers a reload), "Tệp" (uploads with their limits) and
+ * "Liên kết" (at least one "Sản phẩm bàn giao" link). A handover without code asks for none of the code parts and sends
+ * no N-33 version. Every handover may carry up to ten links in all, each with its kind, label and domain and never
+ * opened by vibefix, and up to five images (Story 24.3). "Gửi bàn giao" enables only when all of it passes, and sends
+ * the Job version the form loaded; a refusal that names files or links reads beside them. While the runner copies a
+ * handover of code, the Actions run status row says where the run stands; a handover without code is done at once.
  */
 export function HandoverFormPage() {
   const { jobId } = useParams()
@@ -70,13 +73,38 @@ export function HandoverFormPage() {
   )
 }
 
+/**
+ * A refusal of "Gửi bàn giao" that belongs beside the file field or the "Sản phẩm bàn giao" rows (R91, R92): a missing
+ * or unnamed object (the answer's `object`), too many files, or a file that is no longer waiting. `undefined` when the
+ * form has no such part to put it beside, or the refusal is another one, which reads under the form.
+ */
+function besideField(failure: unknown, parts: Parts): { object: 'FILE' | 'LINK'; text: string } | undefined {
+  if (!(failure instanceof ApiError)) {
+    return undefined
+  }
+  const { reason, object } = failure.problem
+  const named = reason === 'HANDOVER_OBJECT_MISSING' || reason === 'HANDOVER_OBJECT_NOT_NAMED'
+  const target = named ? object : reason === 'TOO_MANY_FILES' || reason === 'FILE_UNKNOWN' ? 'FILE' : undefined
+  if ((target !== 'FILE' || !parts.file) && (target !== 'LINK' || !parts.link)) {
+    return undefined
+  }
+  const text = reason ? reasonMessage('delivery', reason) : undefined
+  return text ? { object: target, text } : undefined
+}
+
 function Form({ jobId, preflight, onStale }: { jobId: string; preflight: HandoverPreflight; onStale: () => void }) {
   const ids = useId()
   const toasts = useToasts()
   const navigate = useNavigate()
   const handOver = useHandOver(jobId)
+  // Story 26.4: the parts the Milestone's objects name; a handover without code asks for none of the code parts.
+  const parts = partsOf(preflight.objects, preflight.assessment)
   const [marks, setMarks] = useState<Record<string, Mark>>({})
   const [error, setError] = useState<string>()
+  // A refusal of "Gửi bàn giao" that names files or the "Sản phẩm bàn giao" links reads beside them (R91, R92).
+  // Each stands only while the files, or the links, are the ones it was said of: a change takes it away.
+  const [fileRefusal, setFileRefusal] = useState<{ text: string; of: Evidence['files'] }>()
+  const [linkRefusal, setLinkRefusal] = useState<{ text: string; of: Evidence['links'] }>()
   // N-33 (FR-25, R28, Story 23.8b): the Mentor's duty, which a Code Job's handover cannot go without.
   const [teamCode, setTeamCode] = useState(false)
   const [noticeChanged, setNoticeChanged] = useState(false)
@@ -85,24 +113,53 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
   const submission = useHandoverSubmission(jobId, copying !== undefined)
   // Only this send's own submission decides: an earlier one the cache still holds is not it.
   const copied = copying !== undefined && submission.data?.id === copying ? submission.data : undefined
-  // An Assessment Job's report goes in as a "Tài liệu" link, so its form starts with that row (FR-10, Story 24.3).
+  // A Milestone that names "Liên kết" (an Assessment's always does, its report being the link) starts with that row
+  // (FR-10, R91); the files and images already waiting for this handover come with it.
   const [evidence, setEvidence] = useState<Evidence>(() => ({
     ...NO_EVIDENCE,
-    links: preflight.assessment ? [newLink('DOCUMENT')] : [],
+    links: parts.link ? [newLink('DELIVERABLE')] : [],
     screenshotIds: preflight.screenshots.slice(0, MAX_SCREENSHOTS).map((upload) => upload.fileId),
+    files: parts.file ? preflight.files.map(({ fileId, fileName, size }) => ({ fileId, fileName, size })) : [],
   }))
+  // The waiting files follow the preflight, as the images do: an upload whose answer was lost still shows, and a
+  // removed one goes, once the list is read again after either (adjusted during render, not in an effect).
+  const [seenFiles, setSeenFiles] = useState(preflight.files)
+  if (seenFiles !== preflight.files) {
+    setSeenFiles(preflight.files)
+    if (parts.file) {
+      setEvidence((prev) => ({
+        ...prev,
+        files: preflight.files.map(({ fileId, fileName, size }) => ({ fileId, fileName, size })),
+      }))
+    }
+  }
+  const uploadingFile = useUploadingHandoverFile(jobId)
   // Story 24.2: every criterion marked with a note is the whole of FR-32's enforcement.
   const criteriaReady = preflight.criteria.every((criterion) => {
     const mark = marks[criterion.criterionId]
     return mark?.met !== undefined && mark.note.trim() !== ''
   })
-  // An Assessment Job hands over no code, so N-33 is neither shown nor needed there.
-  const teamCodeReady = preflight.assessment || teamCode
+  // A handover without code (an Assessment's, or files and links only) has nothing for N-33 to say.
+  const teamCodeReady = !parts.code || teamCode
   const ready =
     preflight.problems.length === 0 &&
     criteriaReady &&
     teamCodeReady &&
-    evidenceReady(evidence, preflight.previewRequired, preflight.assessment)
+    evidenceReady(evidence, preflight.previewRequired, parts)
+  // R91: once the criteria are answered and nothing else holds "Gửi bàn giao" off, a missing file or deliverable
+  // link is said beside its field.
+  const missing =
+    preflight.problems.length === 0 && criteriaReady && teamCodeReady
+      ? missingObjects(evidence, preflight.previewRequired, parts)
+      : { file: false, link: false }
+  const fileError =
+    fileRefusal?.of === evidence.files ? fileRefusal.text : missing.file ? t('screen.handover.files.missing') : undefined
+  const linkError =
+    linkRefusal?.of === evidence.links ? linkRefusal.text : missing.link ? t('screen.handover.deliverable.missing') : undefined
+
+  const objectNames = preflight.objects
+    .filter((object) => object !== 'CODE' || !preflight.assessment)
+    .map((object) => t(`screen.handover.object.${object}`))
 
   // The copy is over when this send's submission is no longer pending; a refusal names its reason inline.
   const waiting = copying !== undefined && !submission.isError && (copied === undefined || copied.state === 'PENDING')
@@ -123,6 +180,8 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
   // D5 (Story 24.4b): the notes and the reason go as typed, and nothing checks or masks them.
   const send = () => {
     setError(undefined)
+    setFileRefusal(undefined)
+    setLinkRefusal(undefined)
     setNoticeChanged(false)
     setCopying(undefined)
     handOver.mutate(
@@ -134,8 +193,8 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
           met: marks[criterion.criterionId]?.met ?? false,
           note: marks[criterion.criterionId]?.note.trim() ?? '',
         })),
-        teamCodeNoticeVersion: preflight.assessment ? undefined : TEAM_CODE_NOTICE_VERSION,
-        ...evidenceBody(evidence, preflight.assessment),
+        teamCodeNoticeVersion: parts.code ? TEAM_CODE_NOTICE_VERSION : undefined,
+        ...evidenceBody(evidence, parts),
       },
       {
         onSuccess: (sent) => {
@@ -158,6 +217,15 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
             setNoticeChanged(true)
             return
           }
+          const beside = besideField(failure, parts)
+          if (beside) {
+            if (beside.object === 'FILE') {
+              setFileRefusal({ text: beside.text, of: evidence.files })
+            } else {
+              setLinkRefusal({ text: beside.text, of: evidence.links })
+            }
+            return
+          }
           setError(problemMessage(failure, { module: 'delivery' }).text)
         },
       },
@@ -171,6 +239,9 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
           {t('screen.handover.form.heading', { n: preflight.milestone.number, title: preflight.milestone.title })}
         </h1>
         <p className="text-body-sm text-muted-foreground">{t('screen.handover.form.lead')}</p>
+        {objectNames.length > 0 && (
+          <p className="text-body-sm">{t('screen.handover.form.objects', { objects: objectNames.join(', ') })}</p>
+        )}
       </header>
       {preflight.problems.length > 0 && (
         <ul className="flex flex-col gap-2">
@@ -182,7 +253,7 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
           ))}
         </ul>
       )}
-      {!preflight.assessment && preflight.commitCount > 0 && (
+      {parts.code && preflight.commitCount > 0 && (
         <div className="flex flex-col gap-2">
           <p className="text-body-sm">{t('screen.handover.code.formCommits', { n: preflight.commitCount })}</p>
           {preflight.sensitiveChanges.length > 0 && (
@@ -251,12 +322,16 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
       <EvidenceFields
         jobId={jobId}
         required={preflight.previewRequired}
+        parts={parts}
         assessment={preflight.assessment}
         uploads={preflight.screenshots}
         value={evidence}
         onChange={setEvidence}
+        fileError={fileError}
+        linkError={linkError}
+        disabled={waiting || handOver.isPending}
       />
-      {!preflight.assessment && (
+      {parts.code && (
         <section
           aria-labelledby={`${ids}-team-code`}
           className="flex flex-col gap-2 rounded-lg border border-primary-border bg-background p-4"
@@ -307,7 +382,7 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
             {t('screen.handover.form.copying', { n: preflight.milestone.number })}
           </p>
         )}
-        <Button type="button" disabled={!ready || waiting || handOver.isPending} onClick={send}>
+        <Button type="button" disabled={!ready || waiting || handOver.isPending || uploadingFile} onClick={send}>
           {t('screen.handover.form.send')}
         </Button>
       </div>

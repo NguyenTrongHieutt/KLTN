@@ -2801,6 +2801,77 @@
         "tags" : [ "handover-controller" ]
       }
     },
+    "/api/v1/boards/{boardId}/handovers/files" : {
+      "post" : {
+        "operationId" : "addFile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "boardId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "type" : "object",
+                "properties" : {
+                  "file" : {
+                    "type" : "string",
+                    "format" : "binary"
+                  }
+                },
+                "required" : [ "file" ]
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HandoverFileView"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "handover-controller" ]
+      }
+    },
+    "/api/v1/boards/{boardId}/handovers/files/{fileId}" : {
+      "delete" : {
+        "operationId" : "removeFile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "boardId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "fileId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "handover-controller" ]
+      }
+    },
     "/api/v1/boards/{boardId}/handovers/preflight" : {
       "get" : {
         "operationId" : "preflight",
@@ -12022,6 +12093,12 @@
           "decision" : {
             "$ref" : "#/components/schemas/HandoverDecisionView"
           },
+          "files" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/HandoverFileView"
+            }
+          },
           "id" : {
             "type" : "string",
             "format" : "uuid"
@@ -12048,6 +12125,13 @@
           "number" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "objects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            }
           },
           "preview" : {
             "$ref" : "#/components/schemas/HandoverPreviewView"
@@ -12077,7 +12161,7 @@
             "format" : "int64"
           }
         },
-        "required" : [ "assessment", "audience", "auto", "byMember", "checkBy", "checks", "createdAt", "criteria", "id", "jobId", "jobTitle", "links", "mentorName", "milestoneTitle", "number", "preview", "round", "roundsLeft", "screenshots", "status", "version" ]
+        "required" : [ "assessment", "audience", "auto", "byMember", "checkBy", "checks", "createdAt", "criteria", "files", "id", "jobId", "jobTitle", "links", "mentorName", "milestoneTitle", "number", "objects", "preview", "round", "roundsLeft", "screenshots", "status", "version" ]
       },
       "DisputeDecisionRequest" : {
         "type" : "object",
@@ -12472,6 +12556,23 @@
         },
         "required" : [ "commits", "detectedAt", "id", "kind" ]
       },
+      "EvidenceFile" : {
+        "type" : "object",
+        "properties" : {
+          "fileId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "fileName" : {
+            "type" : "string"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "fileId", "fileName", "size" ]
+      },
       "EvidenceImage" : {
         "type" : "object",
         "properties" : {
@@ -12497,7 +12598,7 @@
           },
           "kind" : {
             "type" : "string",
-            "enum" : [ "VIDEO", "DOCUMENT" ]
+            "enum" : [ "VIDEO", "DOCUMENT", "DELIVERABLE" ]
           },
           "label" : {
             "type" : "string"
@@ -12663,6 +12764,12 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "files" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EvidenceFile"
+            }
+          },
           "handedOverByName" : {
             "type" : "string"
           },
@@ -12716,7 +12823,7 @@
             "format" : "date-time"
           }
         },
-        "required" : [ "auto", "criteria", "handoverId", "images", "links", "milestoneNumber", "milestoneTitle", "returned", "round", "status", "submittedAt" ]
+        "required" : [ "auto", "criteria", "files", "handoverId", "images", "links", "milestoneNumber", "milestoneTitle", "returned", "round", "status", "submittedAt" ]
       },
       "EvidenceReportCriterion" : {
         "type" : "object",
@@ -13580,7 +13687,7 @@
         "properties" : {
           "kind" : {
             "type" : "string",
-            "enum" : [ "VIDEO", "DOCUMENT" ]
+            "enum" : [ "VIDEO", "DOCUMENT", "DELIVERABLE" ]
           },
           "label" : {
             "type" : "string",
@@ -13604,7 +13711,7 @@
           },
           "kind" : {
             "type" : "string",
-            "enum" : [ "VIDEO", "DOCUMENT" ]
+            "enum" : [ "VIDEO", "DOCUMENT", "DELIVERABLE" ]
           },
           "label" : {
             "type" : "string"
@@ -13614,6 +13721,26 @@
           }
         },
         "required" : [ "domain", "kind", "label", "url" ]
+      },
+      "HandoverFileView" : {
+        "type" : "object",
+        "properties" : {
+          "available" : {
+            "type" : "boolean"
+          },
+          "fileId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "fileName" : {
+            "type" : "string"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "available", "fileId", "fileName", "size" ]
       },
       "HandoverLinkView" : {
         "type" : "object",
@@ -13698,8 +13825,21 @@
               "$ref" : "#/components/schemas/HandoverCriterionInputView"
             }
           },
+          "files" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/HandoverFileView"
+            }
+          },
           "milestone" : {
             "$ref" : "#/components/schemas/HandoverMilestoneView"
+          },
+          "objects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CODE", "FILE", "LINK" ]
+            }
           },
           "previewRequired" : {
             "type" : "boolean"
@@ -13730,7 +13870,7 @@
             "format" : "int64"
           }
         },
-        "required" : [ "assessment", "commitCount", "criteria", "milestone", "previewRequired", "problems", "screenshots", "sensitiveChanges", "state", "version" ]
+        "required" : [ "assessment", "commitCount", "criteria", "files", "milestone", "objects", "previewRequired", "problems", "screenshots", "sensitiveChanges", "state", "version" ]
       },
       "HandoverPreviewView" : {
         "type" : "object",
@@ -13752,6 +13892,15 @@
               "$ref" : "#/components/schemas/HandoverCriterionMarkRequest"
             },
             "maxItems" : 100,
+            "minItems" : 0
+          },
+          "fileIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            },
+            "maxItems" : 20,
             "minItems" : 0
           },
           "links" : {
