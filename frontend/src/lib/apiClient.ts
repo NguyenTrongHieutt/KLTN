@@ -61,6 +61,8 @@ export interface Problem {
   repository?: string
   /** `WORKFLOW_MISMATCH`: the file holds a carriage return, so the copy warns about line endings (AD-45). */
   lineEndings?: boolean
+  /** `HANDOVER_OBJECT_MISSING` and `HANDOVER_OBJECT_NOT_NAMED`: the handover object (`FILE` or `LINK`) the refusal is about. */
+  object?: string
   /** `STALE` of a J7 self-confirmation: the Source Repository's head read now, which moved since the page showed it. */
   head?: string
 }

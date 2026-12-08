@@ -234,6 +234,10 @@ describe('ADM-4 Dispute decisions (FR-54, UX-DR58)', () => {
             auto: false,
             criteria: [criterion],
             preview: { url: 'https://so-dat-ban.vercel.app/dat-ban', domain: 'so-dat-ban.vercel.app' },
+            files: [
+              { fileId: 'd1', fileName: 'ban-giao.zip', size: 4096 },
+              { fileId: 'd2', fileName: 'anh-sản-phẩm.png', size: 1024 },
+            ],
             images: [
               { fileId: 'f1', fileName: 'man-hinh-dat-ban.png', size: 2048 },
               { fileId: 'f2', fileName: 'man-hinh-lich.png', size: 4096 },
@@ -246,6 +250,12 @@ describe('ADM-4 Dispute decisions (FR-54, UX-DR58)', () => {
                 domain: 'docs.google.com',
               },
               { kind: 'VIDEO', label: 'Video thao tác', url: 'https://www.loom.com/share/dat-ban', domain: 'www.loom.com' },
+              {
+                kind: 'DELIVERABLE',
+                label: 'Bản thiết kế',
+                url: 'https://www.figma.com/file/thiet-ke',
+                domain: 'www.figma.com',
+              },
             ],
           },
           {
@@ -259,6 +269,7 @@ describe('ADM-4 Dispute decisions (FR-54, UX-DR58)', () => {
             criteria: [{ ...criterion, customerMet: undefined, customerComment: undefined }],
             noPreviewReason: 'Ứng dụng chỉ chạy trên máy của quán',
             images: [],
+            files: [],
             links: [{ kind: 'VIDEO', label: 'Video quay màn hình', url: 'https://youtu.be/quay', domain: 'youtu.be' }],
           },
           {
@@ -272,6 +283,7 @@ describe('ADM-4 Dispute decisions (FR-54, UX-DR58)', () => {
             auto: true,
             criteria: [{ ...criterion, customerMet: undefined, customerComment: undefined }],
             images: [],
+            files: [],
             links: [],
           },
         ]),
@@ -301,12 +313,22 @@ describe('ADM-4 Dispute decisions (FR-54, UX-DR58)', () => {
     expect(within(first).getByText('Bản ghi / video')).toBeInTheDocument()
     expect(within(first).getByText('(docs.google.com)')).toBeInTheDocument()
     expect(within(first).getByText('(www.loom.com)')).toBeInTheDocument()
-    expect(within(first).getAllByText(/Trang này nằm ngoài vibefix/)).toHaveLength(3)
+    expect(within(first).getAllByText(/Trang này nằm ngoài vibefix/)).toHaveLength(4)
     const image = within(first).getByRole('img', { name: 'man-hinh-dat-ban.png' })
     expect(image).toHaveAttribute('src', '/api/v1/files/f1')
     expect(image.closest('a')).toHaveAttribute('href', '/api/v1/files/f1')
     expect(image.closest('a')).toHaveAttribute('rel', 'noopener noreferrer')
     expect(within(first).getAllByRole('img')).toHaveLength(2)
+    // Story 26.4: a deliverable link carries its kind, and the handover's files are downloads, never images.
+    expect(within(first).getByText('Sản phẩm bàn giao')).toBeInTheDocument()
+    expect(within(first).getByRole('link', { name: 'Bản thiết kế' })).toHaveAttribute('href', 'https://www.figma.com/file/thiet-ke')
+    const zip = within(first).getByRole('link', { name: 'ban-giao.zip' })
+    expect(zip).toHaveAttribute('href', '/api/v1/files/d1')
+    expect(zip).toHaveAttribute('download', 'ban-giao.zip')
+    expect(zip).not.toHaveAttribute('target')
+    expect(within(first).getByRole('link', { name: 'anh-sản-phẩm.png' })).toHaveAttribute('href', '/api/v1/files/d2')
+    expect(within(first).getByText('vibefix không quét các tệp bàn giao.')).toBeInTheDocument()
+    expect(within(second).queryByText('Tệp bàn giao')).toBeNull()
 
     expect(within(second).getByText('Ứng dụng chỉ chạy trên máy của quán')).toBeInTheDocument()
     expect(within(second).queryByRole('link', { name: 'Mở preview' })).toBeNull()
@@ -647,6 +669,7 @@ describe('ADM-4 Disputes of a Self-mentored Job (Story 25.7c)', () => {
       auto: false,
       criteria: [criterion],
       images: [],
+      files: [],
       links: [],
       returned: false,
       ...overrides,

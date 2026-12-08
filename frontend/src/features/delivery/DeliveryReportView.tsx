@@ -6,6 +6,7 @@ import { formatDate, formatDayMonth, formatDayMonthTime } from '@/lib/dates'
 import { cardSurface } from '@/components/ui/card-surface'
 import { cn } from '@/lib/utils'
 import type { DeliveryReport } from './deliveryApi'
+import { HandoverFileList } from './HandoverFileList'
 import { HandoverLinkList } from './HandoverLinkList'
 import { OutsideLink } from './OutsideLink'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -19,7 +20,9 @@ import { Alert } from '@/components/ui/alert'
  * "Người hướng dẫn tự nhận xét: Đạt / Chưa đạt", never counted as a criterion done, their note, and
  * "Cách kiểm tra". Beside them, what the handover carries: the preview or why there is none, the Mentor's links
  * with their kind, label and domain, and the images (Story 24.3). An Assessment Job's criteria are the Assessment
- * Report's sections, and the report itself is its "Tài liệu" link (Stories 24.1, 24.3). A Code Job's report adds the
+ * Report's sections, and the report itself is its "Sản phẩm bàn giao" link (Stories 24.1, 26.4). A handover names
+ * each object it delivers: "Tệp" as downloads and "Liên kết" as its "Sản phẩm bàn giao" links (Story 26.4); only a
+ * handover of code has the code part and a merge. A report of code adds the
  * Sensitive change list and the collapsed "Chi tiết kỹ thuật"
  * with the commits, all rendered as text (NFR-3). While it waits for the Customer, they get "Kiểm tra
  * từng tiêu chí" and the Revision Rounds left; once decided, everyone sees the Customer's marks. A Code
@@ -67,7 +70,8 @@ export function DeliveryReportView({ report }: { report: DeliveryReport }) {
                 : t(`screen.handover.status.${report.status}` as MessageKey)}
         </StatusBadge>
       </header>
-      {report.acceptance === 'MERGING' && (
+      {/* R93: only a handover with code merges; a Milestone without it is accepted at once. */}
+      {report.acceptance === 'MERGING' && report.objects.includes('CODE') && (
         <p role="status" className="rounded-md border-l-4 border-info bg-info-soft p-4 text-body-sm">
           {t('screen.handover.acceptance.merging', { n: report.number })}
         </p>
@@ -138,6 +142,7 @@ export function DeliveryReportView({ report }: { report: DeliveryReport }) {
           </Link>
         </section>
       )}
+      <ObjectSections report={report} />
       <EvidenceSection report={report} />
       <section aria-labelledby="delivery-criteria" className="flex flex-col gap-3">
         <h3 id="delivery-criteria" className="text-h3">
@@ -192,12 +197,53 @@ export function DeliveryReportView({ report }: { report: DeliveryReport }) {
 type Code = NonNullable<DeliveryReport['code']>
 
 /**
+ * The parts of the objects the Milestone names besides code (R90 to R93, Story 26.4): "Tệp" lists the files as
+ * downloads with the line that vibefix scans none of them, and "Liên kết" the "Sản phẩm bàn giao" links with their
+ * label and domain. A part shows where the Milestone names it, or where the handover holds something of it.
+ */
+function ObjectSections({ report }: { report: DeliveryReport }) {
+  const deliverables = report.links.filter((link) => link.kind === 'DELIVERABLE')
+  const files = report.objects.includes('FILE') || report.files.length > 0
+  const links = report.objects.includes('LINK') || deliverables.length > 0
+  return (
+    <>
+      {files && (
+        <Card as="section" aria-labelledby="delivery-files" className="flex flex-col gap-3 text-body-sm">
+          <h3 id="delivery-files" className="text-h3">
+            {t('screen.handover.object.FILE')}
+          </h3>
+          {report.files.length === 0 ? (
+            <p className="text-muted-foreground">{t('screen.handover.files.none')}</p>
+          ) : (
+            <HandoverFileList files={report.files} />
+          )}
+        </Card>
+      )}
+      {links && (
+        <Card as="section" aria-labelledby="delivery-deliverables" className="flex flex-col gap-3 text-body-sm">
+          <h3 id="delivery-deliverables" className="text-h3">
+            {t('screen.handover.object.LINK')}
+          </h3>
+          {deliverables.length === 0 ? (
+            <p className="text-muted-foreground">{t('screen.handover.deliverable.none')}</p>
+          ) : (
+            <HandoverLinkList links={deliverables} />
+          )}
+        </Card>
+      )}
+    </>
+  )
+}
+
+/**
  * What the handover carries beside its criteria (FR-10, FR-32, AD-35, UX-DR30, Story 24.3): the preview with N-11,
- * or why a preview is impossible; every link the Mentor added, with its kind, label and domain; and the images.
+ * or why a preview is impossible; every link the Mentor added besides the "Sản phẩm bàn giao" ones, with its kind,
+ * label and domain; and the images.
  */
 function EvidenceSection({ report }: { report: DeliveryReport }) {
   const { preview, noPreviewReason } = report.preview
-  if (!preview && !noPreviewReason && report.links.length === 0 && report.screenshots.length === 0) {
+  const links = report.links.filter((link) => link.kind !== 'DELIVERABLE')
+  if (!preview && !noPreviewReason && links.length === 0 && report.screenshots.length === 0) {
     return null
   }
   return (
@@ -226,10 +272,10 @@ function EvidenceSection({ report }: { report: DeliveryReport }) {
           )}
         </div>
       )}
-      {report.links.length > 0 && (
+      {links.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <h4 className="text-label">{t('term.handoverLink.label')}</h4>
-          <HandoverLinkList links={report.links} />
+          <HandoverLinkList links={links} />
         </div>
       )}
       {report.screenshots.length > 0 && (

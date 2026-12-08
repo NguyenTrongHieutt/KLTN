@@ -1,4 +1,4 @@
-import { ImagePlus, Plus, X } from 'lucide-react'
+import { CircleAlert, ImagePlus, Plus, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { FormField } from '@/components/FormField'
 import { fieldProps, inputClass } from '@/components/formField-props'
@@ -6,7 +6,7 @@ import { TermHint } from '@/components/TermHint'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
 import { MAX_UPLOAD_BYTES, uploadMessage } from '@/features/files/uploadRules'
-import { t } from '@/i18n/t'
+import { t, type MessageKey } from '@/i18n/t'
 import { formatSize } from '@/lib/fileSize'
 import { problemMessage } from '@/lib/problemMessage'
 import {
@@ -28,60 +28,78 @@ import {
   type EvidenceLink,
   type EvidenceUpdate,
   type LinkKind,
+  type Parts,
 } from './evidenceRules'
+import { FileFields } from './HandoverFiles'
 import { Card } from '@/components/ui/card'
 
 /**
- * "Tạo bàn giao"'s evidence (FR-10, FR-32, UX-DR27, UX-DR54, Story 24.3). A Code Job's preview part: the `https`
- * preview link with "Kiểm tra đường dẫn", or "Không thể làm bản xem thử" with a reason, whose recording then goes
- * in as a "Bản ghi / video" link (never an upload). An Assessment Job changes no running Product, so it has no
- * preview part; its report goes in as a "Tài liệu" link. Then the Handover evidence list: up to ten links, each
- * with its kind, a short label and the domain read from its URL -- vibefix never opens them -- and up to five
- * images from the Mentor's uploads. Every change is an update of the evidence as it is when it lands, so an upload
- * that answers after the Mentor typed elsewhere keeps what they typed.
+ * "Tạo bàn giao"'s evidence (FR-10, FR-32, UX-DR27, UX-DR54, R90 to R93, Stories 24.3 and 26.4): the parts the
+ * Milestone's objects name, then what every handover may carry.
+ *
+ * - "Mã nguồn" (code, and the Job's Type changes the running Product): the preview part: the `https` preview link with
+ *   "Kiểm tra đường dẫn", or "Không thể làm bản xem thử" with a reason, whose recording then goes in as a "Bản ghi /
+ *   video" link (never an upload). A handover of files or links asks no preview, and an Assessment Job changes no
+ *   running Product.
+ * - "Tệp": the upload field with its limits ({@link FileFields}).
+ * - "Liên kết": the "Sản phẩm bàn giao" link rows, at least one; an Assessment's report goes in as one.
+ * - "Kèm theo bàn giao", on every handover: up to ten links in all, each with its kind ("Bản ghi / video" or "Tài
+ *   liệu" here), a short label and the domain read from its URL -- vibefix never opens them -- and up to five images
+ *   from the Mentor's uploads.
+ *
+ * Every change is an update of the evidence as it is when it lands, so an upload that answers after the Mentor typed
+ * elsewhere keeps what they typed.
+ * @param parts the objects the Milestone names, as the form shows them
+ * @param fileError the refusal of "Gửi bàn giao" beside the file field, when it names files
+ * @param linkError the refusal of "Gửi bàn giao" beside the "Sản phẩm bàn giao" rows
  */
 export function EvidenceFields({
   jobId,
   required,
+  parts,
   assessment,
   uploads,
   value,
   onChange,
+  fileError,
+  linkError,
 }: {
   jobId: string
   required: boolean
+  parts: Parts
   assessment: boolean
   uploads: HandoverScreenshot[]
   value: Evidence
   onChange: (update: EvidenceUpdate) => void
+  fileError?: string
+  linkError?: string
 }) {
   const ids = useId()
-  const add = useRef<HTMLButtonElement>(null)
-  // Where focus goes once the rows change: the new row's first field, or "Thêm liên kết" after a removal.
-  const [focusRow, setFocusRow] = useState<string>()
-  const focusAdd = useRef(false)
-  useEffect(() => {
-    if (focusAdd.current) {
-      focusAdd.current = false
-      add.current?.focus()
-    }
-  }, [value.links.length])
-  const setLink = (id: string, next: Partial<EvidenceLink>) =>
-    onChange((prev) => ({ ...prev, links: prev.links.map((link) => (link.id === id ? { ...link, ...next } : link)) }))
-  const removeLink = (id: string) => {
-    focusAdd.current = true
-    onChange((prev) => ({ ...prev, links: prev.links.filter((link) => link.id !== id) }))
-  }
-  const addLink = () => {
-    const link = newLink(assessment ? 'DOCUMENT' : 'VIDEO')
-    setFocusRow(link.id)
-    onChange((prev) => ({ ...prev, links: [...prev.links, link] }))
-  }
-  const full = value.links.length >= MAX_LINKS
-
   return (
     <>
-      {!assessment && <PreviewFields jobId={jobId} required={required} value={value} onChange={onChange} />}
+      {parts.code && <PreviewFields jobId={jobId} required={required} value={value} onChange={onChange} />}
+      {parts.file && <FileFields jobId={jobId} value={value} onChange={onChange} error={fileError} />}
+      {parts.link && (
+        <Card as="section" aria-labelledby={`${ids}-deliverables`} className="flex flex-col gap-3">
+          <h2 id={`${ids}-deliverables`} className="text-h3">
+            {t('screen.handover.deliverable.title')}
+          </h2>
+          <p className="text-body-sm text-muted-foreground">{t('screen.handover.deliverable.required')}</p>
+          <p className="text-caption text-muted-foreground">
+            {t(assessment ? 'screen.handover.links.assessmentHelper' : 'screen.handover.deliverable.helper')}
+          </p>
+          <LinkGroup
+            value={value}
+            onChange={onChange}
+            kinds={['DELIVERABLE']}
+            rowKey="screen.handover.deliverable.row"
+            removeKey="screen.handover.deliverable.removeRow"
+            addKey="screen.handover.deliverable.add"
+            noneKey="screen.handover.deliverable.none"
+            error={linkError}
+          />
+        </Card>
+      )}
       <Card as="section" aria-labelledby={`${ids}-evidence`} className="flex flex-col gap-4">
         <h2 id={`${ids}-evidence`} className="text-h3">
           {t('screen.handover.links.title')}
@@ -90,31 +108,16 @@ export function EvidenceFields({
           <h3 className="text-label font-semibold">
             <TermHint term="handoverLink" />
           </h3>
-          <p className="text-caption text-muted-foreground">
-            {t(assessment ? 'screen.handover.links.assessmentHelper' : 'screen.handover.links.helper')}
-          </p>
-          {value.links.length === 0 && <p className="text-body-sm text-muted-foreground">{t('screen.handover.links.none')}</p>}
-          {value.links.length > 0 && (
-            <ol className="flex flex-col gap-2">
-              {value.links.map((link, index) => (
-                <LinkRow
-                  key={link.id}
-                  n={index + 1}
-                  link={link}
-                  focus={link.id === focusRow}
-                  onChange={(next) => setLink(link.id, next)}
-                  onRemove={() => removeLink(link.id)}
-                />
-              ))}
-            </ol>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button ref={add} type="button" variant="secondary" className="w-fit" disabled={full} onClick={addLink}>
-              <Plus aria-hidden="true" className="size-4" />
-              {t('screen.handover.links.add')}
-            </Button>
-            {full && <p className="text-caption text-muted-foreground">{t('screen.handover.links.full')}</p>}
-          </div>
+          <p className="text-caption text-muted-foreground">{t('screen.handover.links.helper')}</p>
+          <LinkGroup
+            value={value}
+            onChange={onChange}
+            kinds={['VIDEO', 'DOCUMENT']}
+            rowKey="screen.handover.links.row"
+            removeKey="screen.handover.links.removeRow"
+            addKey="screen.handover.links.add"
+            noneKey="screen.handover.links.none"
+          />
         </div>
         <ScreenshotFields jobId={jobId} uploads={uploads} value={value} onChange={onChange} />
       </Card>
@@ -123,51 +126,156 @@ export function EvidenceFields({
 }
 
 /**
- * One link row: its kind, its label, its URL with the domain once the URL is one the server takes, or why it is not,
- * and "Xóa".
+ * A list of link rows of the given kinds, with its "add" button: the "Sản phẩm bàn giao" rows or the supporting ones.
+ * Both lists count against the same ten links. Focus goes to a new row's first field, and back to the add button
+ * after a removal.
+ * @param kinds the kinds this list holds; the first is a new row's kind, and one kind alone hides the kind field
+ * @param error a refusal shown beside the rows
+ */
+function LinkGroup({
+  value,
+  onChange,
+  kinds,
+  rowKey,
+  removeKey,
+  addKey,
+  noneKey,
+  error,
+}: {
+  value: Evidence
+  onChange: (update: EvidenceUpdate) => void
+  kinds: LinkKind[]
+  rowKey: MessageKey
+  removeKey: MessageKey
+  addKey: MessageKey
+  noneKey: MessageKey
+  error?: string
+}) {
+  const add = useRef<HTMLButtonElement>(null)
+  // Where focus goes once the rows change: the new row's first field, or the add button after a removal.
+  const [focusRow, setFocusRow] = useState<string>()
+  const focusAdd = useRef(false)
+  const rows = value.links.filter((link) => kinds.includes(link.kind))
+  useEffect(() => {
+    if (focusAdd.current) {
+      focusAdd.current = false
+      add.current?.focus()
+    }
+  }, [rows.length])
+  const setLink = (id: string, next: Partial<EvidenceLink>) =>
+    onChange((prev) => ({ ...prev, links: prev.links.map((link) => (link.id === id ? { ...link, ...next } : link)) }))
+  const removeLink = (id: string) => {
+    focusAdd.current = true
+    onChange((prev) => ({ ...prev, links: prev.links.filter((link) => link.id !== id) }))
+  }
+  const addLink = () => {
+    const link = newLink(kinds[0])
+    setFocusRow(link.id)
+    onChange((prev) => ({ ...prev, links: [...prev.links, link] }))
+  }
+  const full = value.links.length >= MAX_LINKS
+  return (
+    <div className="flex flex-col gap-2">
+      {rows.length === 0 && <p className="text-body-sm text-muted-foreground">{t(noneKey)}</p>}
+      {rows.length > 0 && (
+        <ol className="flex flex-col gap-2">
+          {rows.map((link, index) => (
+            <LinkRow
+              key={link.id}
+              n={index + 1}
+              link={link}
+              kinds={kinds}
+              rowKey={rowKey}
+              removeKey={removeKey}
+              focus={link.id === focusRow}
+              onChange={(next) => setLink(link.id, next)}
+              onRemove={() => removeLink(link.id)}
+            />
+          ))}
+        </ol>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button ref={add} type="button" variant="secondary" className="w-fit" disabled={full} onClick={addLink}>
+          <Plus aria-hidden="true" className="size-4" />
+          {t(addKey)}
+        </Button>
+        {full && <p className="text-caption text-muted-foreground">{t('screen.handover.links.full')}</p>}
+      </div>
+      {error && (
+        <p role="alert" className="flex items-center gap-1 text-caption text-destructive">
+          <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/**
+ * One link row: its kind (a choice where the list holds two kinds), its label, its URL with the domain once the URL
+ * is one the server takes, or why it is not, and "Xóa".
  * @param focus whether the row was just added, so its first field takes focus
  */
 function LinkRow({
   n,
   link,
+  kinds,
+  rowKey,
+  removeKey,
   focus,
   onChange,
   onRemove,
 }: {
   n: number
   link: EvidenceLink
+  kinds: LinkKind[]
+  rowKey: MessageKey
+  removeKey: MessageKey
   focus: boolean
   onChange: (next: Partial<EvidenceLink>) => void
   onRemove: () => void
 }) {
   const ids = useId()
-  const kind = useRef<HTMLSelectElement>(null)
+  const first = useRef<HTMLSelectElement & HTMLInputElement>(null)
   useEffect(() => {
     if (focus) {
-      kind.current?.focus()
+      first.current?.focus()
     }
   }, [focus])
+  const chooses = kinds.length > 1
   const domain = domainOf(link.url)
   const domainLine = domain ? t('screen.handover.links.domain', { domain }) : undefined
   const urlError = link.url.trim() !== '' && !domain ? t('screen.handover.links.urlInvalid') : undefined
   return (
     <li>
-      <fieldset className="grid gap-2 rounded-md border border-border bg-background p-3 md:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,1.4fr)_auto] md:items-start">
-        <legend className="text-label">{t('screen.handover.links.row', { n })}</legend>
-        <FormField id={`${ids}-kind`} label={t('screen.handover.links.kind')}>
-          <select
-            ref={kind}
-            {...fieldProps(`${ids}-kind`)}
-            value={link.kind}
-            onChange={(event) => onChange({ kind: event.target.value as LinkKind })}
-            className={inputClass}
-          >
-            <option value="VIDEO">{t('screen.handover.links.kindVIDEO')}</option>
-            <option value="DOCUMENT">{t('screen.handover.links.kindDOCUMENT')}</option>
-          </select>
-        </FormField>
+      <fieldset
+        className={`grid gap-2 rounded-md border border-border bg-background p-3 md:items-start ${
+          chooses
+            ? 'md:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,1.4fr)_auto]'
+            : 'md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]'
+        }`}
+      >
+        <legend className="text-label">{t(rowKey, { n })}</legend>
+        {chooses && (
+          <FormField id={`${ids}-kind`} label={t('screen.handover.links.kind')}>
+            <select
+              ref={first}
+              {...fieldProps(`${ids}-kind`)}
+              value={link.kind}
+              onChange={(event) => onChange({ kind: event.target.value as LinkKind })}
+              className={inputClass}
+            >
+              {kinds.map((kind) => (
+                <option key={kind} value={kind}>
+                  {t(`screen.handover.links.kind${kind}` as MessageKey)}
+                </option>
+              ))}
+            </select>
+          </FormField>
+        )}
         <FormField id={`${ids}-label`} label={t('screen.handover.links.label')}>
           <input
+            ref={chooses ? undefined : first}
             {...fieldProps(`${ids}-label`)}
             maxLength={MAX_LINK_LABEL}
             value={link.label}
@@ -191,7 +299,7 @@ function LinkRow({
           variant="ghost"
           size="compact"
           className="w-fit md:mt-7"
-          aria-label={t('screen.handover.links.removeRow', { n })}
+          aria-label={t(removeKey, { n })}
           onClick={onRemove}
         >
           {t('screen.handover.links.remove')}
@@ -201,7 +309,7 @@ function LinkRow({
   )
 }
 
-/** A Code Job's preview link with its check, or "Không thể làm bản xem thử" with its reason (FR-32, UX-DR27). */
+/** The preview part of a handover with code: the preview link with its check, or "Không thể làm bản xem thử" with its reason (FR-32, UX-DR27). */
 function PreviewFields({
   jobId,
   required,

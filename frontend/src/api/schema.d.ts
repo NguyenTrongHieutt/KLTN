@@ -1316,6 +1316,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/boards/{boardId}/handovers/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["addFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/boards/{boardId}/handovers/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeFile"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/boards/{boardId}/handovers/preflight": {
         parameters: {
             query?: never;
@@ -5232,6 +5264,7 @@ export interface components {
             /** Format: date-time */
             decidedAt?: string;
             decision?: components["schemas"]["HandoverDecisionView"];
+            files: components["schemas"]["HandoverFileView"][];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -5242,6 +5275,7 @@ export interface components {
             milestoneTitle: string;
             /** Format: int32 */
             number: number;
+            objects: ("CODE" | "FILE" | "LINK")[];
             preview: components["schemas"]["HandoverPreviewView"];
             returned?: components["schemas"]["HandoverReturnView"];
             /** Format: int32 */
@@ -5392,6 +5426,13 @@ export interface components {
             /** Format: date-time */
             reconfirmedAt?: string;
         };
+        EvidenceFile: {
+            /** Format: uuid */
+            fileId: string;
+            fileName: string;
+            /** Format: int64 */
+            size: number;
+        };
         EvidenceImage: {
             /** Format: uuid */
             fileId: string;
@@ -5402,7 +5443,7 @@ export interface components {
         EvidenceLink: {
             domain: string;
             /** @enum {string} */
-            kind: "VIDEO" | "DOCUMENT";
+            kind: "VIDEO" | "DOCUMENT" | "DELIVERABLE";
             label: string;
             url: string;
         };
@@ -5463,6 +5504,7 @@ export interface components {
             daysLate?: number;
             /** Format: date-time */
             decidedAt?: string;
+            files: components["schemas"]["EvidenceFile"][];
             handedOverByName?: string;
             handoverCommit?: string;
             /** Format: uuid */
@@ -5774,16 +5816,24 @@ export interface components {
         };
         HandoverEvidenceLinkRequest: {
             /** @enum {string} */
-            kind: "VIDEO" | "DOCUMENT";
+            kind: "VIDEO" | "DOCUMENT" | "DELIVERABLE";
             label: string;
             url: string;
         };
         HandoverEvidenceLinkView: {
             domain: string;
             /** @enum {string} */
-            kind: "VIDEO" | "DOCUMENT";
+            kind: "VIDEO" | "DOCUMENT" | "DELIVERABLE";
             label: string;
             url: string;
+        };
+        HandoverFileView: {
+            available: boolean;
+            /** Format: uuid */
+            fileId: string;
+            fileName: string;
+            /** Format: int64 */
+            size: number;
         };
         HandoverLinkView: {
             /** Format: date-time */
@@ -5814,7 +5864,9 @@ export interface components {
             /** Format: int32 */
             commitCount: number;
             criteria: components["schemas"]["HandoverCriterionInputView"][];
+            files: components["schemas"]["HandoverFileView"][];
             milestone: components["schemas"]["HandoverMilestoneView"];
+            objects: ("CODE" | "FILE" | "LINK")[];
             previewRequired: boolean;
             problems: string[];
             screenshots: components["schemas"]["HandoverScreenshotView"][];
@@ -5829,6 +5881,7 @@ export interface components {
         };
         HandoverRequest: {
             criteria: components["schemas"]["HandoverCriterionMarkRequest"][];
+            fileIds?: string[];
             links?: components["schemas"]["HandoverEvidenceLinkRequest"][];
             /** Format: uuid */
             milestoneId: string;
@@ -10067,6 +10120,56 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HandoverSubmissionView"];
                 };
+            };
+        };
+    };
+    addFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                boardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoverFileView"];
+                };
+            };
+        };
+    };
+    removeFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                boardId: string;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

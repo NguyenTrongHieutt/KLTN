@@ -18,6 +18,7 @@ import { formatCalendarDayMonth } from '@/lib/dates'
 import { formatVnd } from '@/lib/money'
 import { isNotFound, problemMessage, reasonMessage } from '@/lib/problemMessage'
 import { useDecideHandover, useHandover, useReturnHandover, type DeliveryReport } from './deliveryApi'
+import { HandoverFileList } from './HandoverFileList'
 import { HandoverLinkList } from './HandoverLinkList'
 import { OutsideLink } from './OutsideLink'
 import { Page } from '@/components/ui/page'
@@ -192,7 +193,7 @@ function Check({ jobId, report }: { jobId: string; report: DeliveryReport }) {
           writeDraft(report.id, undefined)
           toasts.success(
             t(
-              decided.acceptance === 'MERGING'
+              decided.acceptance === 'MERGING' && report.objects.includes('CODE')
                 ? 'screen.handover.acceptance.merging'
                 : action === 'accept'
                   ? 'screen.handover.check.accepted'
@@ -247,6 +248,8 @@ function Check({ jobId, report }: { jobId: string; report: DeliveryReport }) {
             </p>
           )}
           <HandoverLinkList links={report.links} />
+          {/* R92: the files to download beside the check, with the line that vibefix scans none of them. */}
+          <HandoverFileList files={report.files} />
         </div>
         <figure className="flex flex-col gap-1 border-l-4 border-border pl-3 text-body-sm">
           <figcaption className="text-caption text-muted-foreground">
@@ -442,6 +445,13 @@ function Check({ jobId, report }: { jobId: string; report: DeliveryReport }) {
                       </span>
                     ),
                   })}
+                  {/*
+                    R93: a merge is described only for "Mã nguồn"; a Milestone without code says what the decision and
+                    the payment are, and is accepted at once.
+                  */}
+                  {report.objects.includes('CODE') && (
+                    <span className="mt-2 block">{t('screen.handover.check.acceptMerge')}</span>
+                  )}
                   {/*
                     N-33 (FR-33, R28, Story 23.8b): shown before the Customer accepts, never acknowledged, and only
                     where the handover really holds the Mentor's confirmation.

@@ -342,6 +342,7 @@ describe('ADM-4 "Phân chia tiền" (FR-84, AD-40, UX-DR107)', () => {
                 },
               ],
               images: [],
+              files: [],
               links: [],
             },
             {
@@ -364,6 +365,7 @@ describe('ADM-4 "Phân chia tiền" (FR-84, AD-40, UX-DR107)', () => {
                 },
               ],
               preview: { url: 'https://so-dat-ban.vercel.app', domain: 'so-dat-ban.vercel.app' },
+              files: [],
               images: [{ fileId: 'f1', fileName: 'man-hinh-dat-ban.png', size: 2048 }],
               links: [
                 {
