@@ -321,6 +321,8 @@ class JobDraftProductIT extends IntegrationTest {
 		UUID other = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
 		UUID othersClosed = JobContent.job(this.jdbc, JobContent.product(this.jdbc, other, "Ứng dụng của người khác"), other,
 				hung, "Việc của người khác", JobContent.SIGNED, "CLOSED");
+		UUID closed = JobContent.job(this.jdbc, JobContent.product(this.jdbc, this.lan, "Ứng dụng đã xong"), this.lan, hung,
+				"Việc đã xong", JobContent.SIGNED, "CLOSED");
 		long products = products();
 
 		for (UUID notClosed : List.of(draft, active, cancelled)) {
@@ -329,8 +331,6 @@ class JobDraftProductIT extends IntegrationTest {
 		}
 		create(followUp(othersClosed)).andExpect(status().isNotFound());
 		create(followUp(UUID.randomUUID())).andExpect(status().isNotFound());
-		UUID closed = JobContent.job(this.jdbc, JobContent.product(this.jdbc, this.lan, "Ứng dụng đã xong"), this.lan, hung,
-				"Việc đã xong", JobContent.SIGNED, "CLOSED");
 		this.mvc.perform(post("/api/v1/jobs").with(IdentityTestSupport.signedIn(this.sessions, hung, Role.MENTOR,
 				this.clock.instant())).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(followUp(closed)))
 			.andExpect(status().isNotFound());
