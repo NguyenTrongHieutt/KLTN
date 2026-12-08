@@ -203,11 +203,8 @@ class Jobs {
 	 * Product's deletion waits for the Draft or has already removed it.
 	 */
 	private Earlier earlier(UUID customerId, UUID jobId) {
-		return this.jdbc.sql("""
-				SELECT product_id, state FROM job.job
-				WHERE id = :id AND customer_account_id = :customer AND """ + LIVE + """
-				FOR KEY SHARE
-				""")
+		return this.jdbc.sql("SELECT product_id, state FROM job.job WHERE id = :id AND customer_account_id = :customer AND "
+				+ LIVE + " FOR KEY SHARE")
 			.param("id", jobId)
 			.param("customer", customerId)
 			.query((rs, n) -> new Earlier(rs.getObject("product_id", UUID.class), JobState.valueOf(rs.getString("state"))))
@@ -229,11 +226,8 @@ class Jobs {
 
 	/** The Jobs that continue this one, oldest first, whose Products are live. */
 	List<Continuation> continuedBy(UUID jobId) {
-		return this.jdbc.sql("""
-				SELECT id, product_id, title, state FROM job.job
-				WHERE continues_from_job_id = :id AND """ + LIVE + """
-				ORDER BY created_at, id
-				""").param("id", jobId).query(Jobs::continuation).list();
+		return this.jdbc.sql("SELECT id, product_id, title, state FROM job.job WHERE continues_from_job_id = :id AND " + LIVE
+				+ " ORDER BY created_at, id").param("id", jobId).query(Jobs::continuation).list();
 	}
 
 	private static Continuation continuation(ResultSet rs, int n) throws SQLException {

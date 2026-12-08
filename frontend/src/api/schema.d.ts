@@ -6056,6 +6056,17 @@ export interface components {
             /** Format: int32 */
             timelineDays: number;
         };
+        JobContinuationView: {
+            /** Format: uuid */
+            jobId: string;
+            /** Format: uuid */
+            productId: string;
+            productName: string;
+            repositoryUrl?: string;
+            /** @enum {string} */
+            state: "DRAFT" | "OPEN" | "SELECTING" | "AGREEMENT" | "STARTING" | "ACTIVE" | "CLOSING" | "CLOSED" | "CANCELLED";
+            title: string;
+        };
         JobCreatedView: {
             /** Format: uuid */
             id: string;
@@ -6074,6 +6085,8 @@ export interface components {
             appUsers?: string;
             /** @enum {string} */
             budget?: "UNDER_2M" | "FROM_2M_TO_5M" | "FROM_5M_TO_10M" | "OVER_10M";
+            /** Format: uuid */
+            continuesFromJobId?: string;
             /** Format: date */
             deadline?: string;
             doneCheck?: string;
@@ -6251,6 +6264,8 @@ export interface components {
             /** @enum {string} */
             budget?: "UNDER_2M" | "FROM_2M_TO_5M" | "FROM_5M_TO_10M" | "OVER_10M";
             canCancelSelection: boolean;
+            continuedBy: components["schemas"]["JobContinuationView"][];
+            continuesFrom?: components["schemas"]["JobContinuationView"];
             /** Format: date-time */
             createdAt: string;
             /** Format: date */
