@@ -12,6 +12,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -47,7 +48,7 @@ import vn.vibefix.shared.Gate;
  * "Thử lại" after a block. Everyone else finds nothing. An Assessment Job reads the same tracker with five steps,
  * ending at the read invitations to its one read-only copy (R6, Stories 23.11a and 23.11b). It is answered in any Job
  * state -- it never had a state gate, since the role is what it checks -- which is how JOB-1's progress finds each
- * viewer's own link to that copy.
+ * viewer's own link to that copy. The Customer also reads and sets "Xem mã trên GitHub" here (R84, Story 26.6).
  */
 @RestController
 @Access(Gate.SIGNED_IN)
@@ -104,6 +105,23 @@ class JobSetupController {
 	}
 
 	/**
+	 * "Xem mã trên GitHub" (R84, Story 26.6), for the Customer alone. Their own read shows as their row under "Mời trên
+	 * GitHub".
+	 * @param on whether the Customer reads the Intermediary Repository, or will once Setup grants it
+	 * @param canChange whether they may change it now: from J6's first attempt while the Job is Starting, then while the
+	 * attempt is done, until the repositories are deleted
+	 */
+	record IntermediaryReadView(boolean on, boolean canChange) {
+	}
+
+	/**
+	 * The Customer's "Xem mã trên GitHub".
+	 * @param on turn it on (the GitHub gate, then the read invitation) or off (the read is revoked)
+	 */
+	record IntermediaryReadRequest(@NotNull Boolean on) {
+	}
+
+	/**
 	 * @param viewer the caller's role in the Job
 	 * @param assessment an Assessment Job (R6): one private read-only copy, so the steps end at "Mời đọc kho trung gian
 	 * trên GitHub", with no "Cấp quyền ghi và kiểm tra", and that step is done only once every team row is accepted with
@@ -123,12 +141,15 @@ class JobSetupController {
 	 * @param run the copy run dispatched last, once there is one
 	 * @param exchangeReason the exchange's refusal: of a block {@code EXCHANGE_REFUSED} (such as {@code blob}), or
 	 * {@code sha} while the Setup waits for a confirmation of the head that moved
+	 * @param intermediaryRead "Xem mã trên GitHub" for the Customer viewer once J6 started the first attempt; none for
+	 * anyone else
 	 */
 	record SetupView(UUID jobId, String jobState, Viewer viewer, boolean assessment, UUID productId,
 			@Nullable String sourceFullName,
 			@Nullable String defaultBranch, @Nullable String sourceUrl, String status, List<SetupStepView> steps,
 			@Nullable String blockedReason, boolean canRetry, List<SetupPersonView> people, @Nullable SetupHeadView head,
-			@Nullable SetupConfirmationView confirmation, @Nullable SetupRunView run, @Nullable String exchangeReason) {
+			@Nullable SetupConfirmationView confirmation, @Nullable SetupRunView run, @Nullable String exchangeReason,
+			@Nullable IntermediaryReadView intermediaryRead) {
 	}
 
 	/**
@@ -160,8 +181,12 @@ class JobSetupController {
 
 	private final CurrentCaller callers;
 
+	private final IntermediaryReads reads;
+
 	JobSetupController(JobSetups setups, JobGrants grants, JobBusy busy, JobRoles roles, MentorDirectory mentors,
-			PersonDirectory people, GitHubLinks links, ProductSources sources, ActionsRuns runs, CurrentCaller callers) {
+			PersonDirectory people, GitHubLinks links, ProductSources sources, ActionsRuns runs, CurrentCaller callers,
+			IntermediaryReads reads) {
+		this.reads = reads;
 		this.setups = setups;
 		this.grants = grants;
 		this.busy = busy;
@@ -245,6 +270,24 @@ class JobSetupController {
 		return view(this.busy.job(jobId).orElseThrow(), caller);
 	}
 
+	/**
+	 * "Xem mã trên GitHub" (R84, AD-20 "Switch Intermediary read on or off", Story 26.6): the Job's Customer, the
+	 * Customer who mentors included, turns their read of the Intermediary Repository on or off.
+	 * @throws ApiException {@code NOT_FOUND} for anyone but the Job's Customer; {@code CONFLICT READ_SWITCH_UNAVAILABLE}
+	 * before J6's first attempt, once the Job left Starting without its repositories, or once they are deleted;
+	 * {@code FORBIDDEN GITHUB_NOT_LINKED} to turn it on without a linked GitHub account
+	 */
+	@PutMapping("/api/v1/jobs/{jobId}/intermediary-read")
+	SetupView intermediaryRead(@PathVariable UUID jobId, @Valid @RequestBody IntermediaryReadRequest body) {
+		Caller caller = this.callers.get();
+		BusyJob job = reader(jobId, caller);
+		if (!customer(job, caller)) {
+			throw new ApiException(ErrorCode.NOT_FOUND);
+		}
+		this.reads.change(job, caller.requireAccountId(), body.on());
+		return view(this.busy.job(jobId).orElseThrow(), caller);
+	}
+
 	/** The Job's Customer, its Mentor, or an active Crew member, by their role in the Job (AD-43). */
 	private BusyJob reader(UUID jobId, Caller caller) {
 		BusyJob job = this.busy.job(jobId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
@@ -286,7 +329,7 @@ class JobSetupController {
 				pending.add(new SetupStepView(step.name(), "PENDING"));
 			}
 			return new SetupView(job.jobId(), job.state(), viewer, assessment, job.productId(), sourceFullName, defaultBranch,
-					sourceUrl, "NONE", pending, null, false, List.of(), null, null, null, null);
+					sourceUrl, "NONE", pending, null, false, List.of(), null, null, null, null, null);
 		}
 		boolean customer = role.isCustomer();
 		// A revoked grant is nobody's access any more (Story 7.7), nor is a lapsed read (Story 23.7): it neither shows nor
@@ -343,7 +386,9 @@ class JobSetupController {
 				: new SetupConfirmationView(setup.approvedSha(), setup.confirmedAt());
 		return new SetupView(job.jobId(), job.state(), viewer, assessment, job.productId(), sourceFullName, defaultBranch,
 				sourceUrl, setup.status(), steps, setup.block() == null ? null : setup.block().name(), canRetry,
-				people(grants, caller, customer), head, confirmation, run(setup, customer), setup.exchangeReason());
+				people(grants, caller, customer), head, confirmation, run(setup, customer), setup.exchangeReason(),
+				customer ? this.reads.of(job).map(read -> new IntermediaryReadView(read.on(), read.available())).orElse(null)
+						: null);
 	}
 
 	/** The copy run dispatched last, as the Setup last read it; its page for the Customer, in whose repository it ran. */

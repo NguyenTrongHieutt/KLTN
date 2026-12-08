@@ -275,6 +275,8 @@ class PlatformGuard {
 		Set<String> invited = new TreeSet<>();
 		// The logins this platform invited to read this Intermediary, whose acceptance there is their own MemberEvent.
 		Set<String> readers = new TreeSet<>();
+		// The logins whose read lapsed: GitHub may still list their expired invitation.
+		Set<String> lapsed = new TreeSet<>();
 		for (Grant grant : this.grants.ofJob(repo.jobId())) {
 			if (grant.repositoryId() != repo.repository().id()) {
 				continue;
@@ -289,8 +291,12 @@ class PlatformGuard {
 			// for as long as the copy itself exists. Dropping it with the grant would make every sweep of a closed
 			// Assessment Job report its own invitations as a change by somebody else.
 			boolean reader = repo.intermediary() && (grant.customer() || grant.readOnly());
-			if (reader && ("INVITED".equals(grant.status()) || "ACCEPTED".equals(grant.status())
-					|| (grant.readOnly() && ("REVOKING".equals(grant.status()) || "REVOKED".equals(grant.status()))))) {
+			// Story 26.6: the Customer turns "Xem mã trên GitHub" off and on (R84), so their reads that were revoked, or
+			// lapsed after an acceptance, answer for their old MemberEvent the same way; only a read never sent has none.
+			boolean answered = grant.customer() ? !"INVITING".equals(grant.status())
+					: "INVITED".equals(grant.status()) || "ACCEPTED".equals(grant.status())
+							|| (grant.readOnly() && ("REVOKING".equals(grant.status()) || "REVOKED".equals(grant.status())));
+			if (reader && answered) {
 				readers.add(login);
 			}
 			switch (grant.status()) {
@@ -316,12 +322,14 @@ class PlatformGuard {
 				}
 				case "LAPSED" -> {
 					// R5: the renewals ran out, and GitHub still lists the expired invitation, which nobody can accept.
-					invitees.remove(login);
+					lapsed.add(login);
 				}
 				default -> {
 				}
 			}
 		}
+		// Story 26.6: a later switch-on invites the same login again, and that invitation is expected whatever the order.
+		lapsed.stream().filter(login -> !invited.contains(login)).forEach(invitees::remove);
 		String where = repo.intermediary() ? " on the Intermediary Repository" : "";
 		if (!collaborators.equals(expected)) {
 			differences.add(name + ": collaborators " + collaborators + where + " instead of " + expected);

@@ -192,6 +192,9 @@ class JobSetupIT extends IntegrationTest {
 	private JobGrants grants;
 
 	@Autowired
+	private IntermediaryReads reads;
+
+	@Autowired
 	private GrantChecks checks;
 
 	@Autowired
@@ -1076,6 +1079,9 @@ class JobSetupIT extends IntegrationTest {
 		this.revocations.locked(new AccountLocked(UUID.randomUUID(), this.customer, this.clock.instant()));
 		assertThat(customerGrant().status()).isEqualTo("REVOKING");
 		assertThat(teamGrants()).extracting(JobGrants.Grant::status).as("the team keeps working").containsOnly("WRITE");
+		// Story 26.6 (R84): "Xem mã trên GitHub" goes off with the read, and unlocking restores nothing.
+		assertThat(switchOn()).isFalse();
+		assertThat(audits("repo.read_switch_off_locked")).isOne();
 		this.worker.runDue(Lane.GITHUB_SHORT);
 
 		assertThat(customerGrant().status()).isEqualTo("REVOKED");
@@ -1230,7 +1236,167 @@ class JobSetupIT extends IntegrationTest {
 		assertThat(this.grants.ofJob(this.job)).extracting(JobGrants.Grant::status).containsOnly("INVITED");
 		assertThat(notices("repo.github_invitation_sent")).isEqualTo(2);
 		assertThat(notices("repo.intermediary_invitation_sent")).isZero();
+		// Story 26.6 (R84): with nobody to invite, "Xem mã trên GitHub" does not stay on.
+		assertThat(switchOn()).isFalse();
+		assertThat(audits("repo.read_switch_off_customer_unavailable")).isOne();
 		awaitListeners();
+	}
+
+	/**
+	 * Story 26.6 (R84, AD-11, FR-21, FR-80, FR-19): with a linked repository "Xem mã trên GitHub" starts on and the
+	 * Customer is invited, as before, and the switch keeps their GitHub link. Turning it off revokes the read, removed on
+	 * GitHub and read back, with nobody told: the step tracker no longer shows it, their old acceptance is no drift, and
+	 * the link is free. The same value again changes nothing; turning it on again invites anew, on a row of its own.
+	 */
+	@Test
+	void theReadSwitchStartsOnAndTurningItOffRevokesTheReadAndOnAgainInvitesAnew() throws Exception {
+		AdministratorTestSupport.create(this.context, "ha.phuong@vibefix.test", "Hà Phương");
+		String customerLogin = TestPeople.login(this.jdbc, this.customer);
+		String intermediary = JobSetups.intermediaryName(this.job);
+		active();
+		assertThat(switchOn()).as("a linked repository starts it on").isTrue();
+		GITHUB.accept(customerLogin);
+		this.checks.check(this.job);
+		assertThat(customerGrant().status()).isEqualTo("ACCEPTED");
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/setup").with(as(this.customer, Role.CUSTOMER)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.intermediaryRead.on").value(true))
+			.andExpect(jsonPath("$.intermediaryRead.canChange").value(true));
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/setup").with(as(this.mentor, Role.MENTOR)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.intermediaryRead").doesNotExist());
+		assertThat(this.reads.githubLinkBlockers(this.customer)).singleElement().satisfies(blocker -> {
+			assertThat(blocker.module()).isEqualTo("repo");
+			assertThat(blocker.reason()).isEqualTo(IntermediaryReads.BLOCKER);
+			assertThat(blocker.subjectId()).isEqualTo(this.job);
+			assertThat(blocker.name()).isEqualTo("Sửa lỗi đặt bàn");
+		});
+
+		readSwitch(this.customer, Role.CUSTOMER, false).andExpect(status().isOk())
+			.andExpect(jsonPath("$.intermediaryRead.on").value(false))
+			.andExpect(jsonPath("$.intermediaryRead.canChange").value(true));
+		assertThat(customerGrant().status()).isEqualTo("REVOKING");
+		this.worker.runDue(Lane.GITHUB_SHORT);
+
+		assertThat(customerGrant().status()).isEqualTo("REVOKED");
+		assertThat(GITHUB.seen).anyMatch(seen -> seen.method().equals("DELETE")
+				&& seen.path().equals("/repos/" + GitHubStub.ORGANIZATION + "/" + intermediary + "/collaborators/" + customerLogin));
+		assertThat(notices("repo.access_revoked")).as("the Customer asked for it").isZero();
+		assertThat(audits("repo.read_switch_off")).isOne();
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/setup").with(as(this.customer, Role.CUSTOMER)))
+			.andExpect(jsonPath("$.people[?(@.role == 'CUSTOMER')]").isEmpty());
+		GITHUB.eventActors.put(intermediary, List.of("vibefix-dev-platform[bot]", "MemberEvent:" + customerLogin));
+		assertThat(sweep()).as("their acceptance from before the revocation").isEmpty();
+		assertThat(this.reads.githubLinkBlockers(this.customer)).isEmpty();
+		readSwitch(this.customer, Role.CUSTOMER, false).andExpect(status().isOk());
+		assertThat(audits("repo.read_switch_off")).as("the same value changes nothing").isOne();
+
+		readSwitch(this.customer, Role.CUSTOMER, true).andExpect(status().isOk())
+			.andExpect(jsonPath("$.intermediaryRead.on").value(true));
+		this.worker.runDue(Lane.GITHUB_SHORT);
+
+		assertThat(customerGrants()).extracting(JobGrants.Grant::status).containsExactly("REVOKED", "INVITED");
+		assertThat(notices("repo.intermediary_invitation_sent")).as("told of the new invitation").isEqualTo(2);
+		assertThat(audits("repo.read_switch_on")).isOne();
+		assertThat(sweep()).isEmpty();
+		awaitListeners();
+	}
+
+	/**
+	 * Story 26.6 (R84, AD-20, FR-80): the switch is the Job's Customer's alone, from J6's first attempt until the
+	 * repositories are deleted, and turning it on needs a linked GitHub account. Turned off before the copy, Setup invites
+	 * the team and not the Customer.
+	 */
+	@Test
+	void theReadSwitchIsTheCustomersFromJ6ToTheDeletionAndOffBeforeTheCopyInvitesOnlyTheTeam() throws Exception {
+		readSwitch(this.customer, Role.CUSTOMER, false).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("CONFLICT"))
+			.andExpect(jsonPath("$.reason").value("READ_SWITCH_UNAVAILABLE"));
+		confirmTheHead();
+		readSwitch(this.mentor, Role.MENTOR, false).andExpect(status().isNotFound());
+		readSwitch(this.crew, Role.STUDENT, false).andExpect(status().isNotFound());
+		readSwitch(this.customer, Role.CUSTOMER, false).andExpect(status().isOk())
+			.andExpect(jsonPath("$.intermediaryRead.on").value(false));
+		run();
+		copyRunSucceeds();
+		this.worker.runDue(Lane.GITHUB_SHORT);
+
+		assertThat(this.grants.ofJob(this.job)).extracting(JobGrants.Grant::role).containsExactly("MENTOR", "CREW");
+		assertThat(notices("repo.intermediary_invitation_sent")).isZero();
+		assertThat(this.reads.githubLinkBlockers(this.customer)).isEmpty();
+
+		this.jdbc.sql("""
+				UPDATE identity.account SET github_user_id = NULL, github_login = NULL, github_linked_at = NULL,
+				    google_sub = :sub WHERE id = :id
+				""").param("sub", "google-" + this.customer).param("id", this.customer).update();
+		readSwitch(this.customer, Role.CUSTOMER, true).andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.reason").value("GITHUB_NOT_LINKED"));
+		assertThat(switchOn()).isFalse();
+
+		this.jdbc.sql("UPDATE repo.job_setup SET deleted_at = now() WHERE job_id = :job").param("job", this.job).update();
+		readSwitch(this.customer, Role.CUSTOMER, false).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.reason").value("READ_SWITCH_UNAVAILABLE"));
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/setup").with(as(this.customer, Role.CUSTOMER)))
+			.andExpect(jsonPath("$.intermediaryRead.canChange").value(false));
+		awaitListeners();
+	}
+
+	/**
+	 * Story 26.6 (R84): turned off and on again before GitHub confirmed the revocation, the read waits for that read-back
+	 * and is then granted anew.
+	 */
+	@Test
+	void theReadSwitchTurnedOnAgainBeforeTheRevocationReadsBackInvitesAfterIt() throws Exception {
+		active();
+		assertThat(customerGrant().status()).isEqualTo("INVITED");
+		readSwitch(this.customer, Role.CUSTOMER, false).andExpect(status().isOk());
+		readSwitch(this.customer, Role.CUSTOMER, true).andExpect(status().isOk());
+		assertThat(customerGrants()).extracting(JobGrants.Grant::status).containsExactly("REVOKING");
+
+		this.worker.runDue(Lane.GITHUB_SHORT);
+		this.worker.runDue(Lane.GITHUB_SHORT);
+
+		assertThat(customerGrants()).extracting(JobGrants.Grant::status).containsExactly("REVOKED", "INVITED");
+		assertThat(switchOn()).isTrue();
+		awaitListeners();
+	}
+
+	/** Story 26.6 (R84, R6): an Assessment Job's Customer is granted read-only on its one copy each time it goes on. */
+	@Test
+	void anAssessmentJobsReadSwitchGrantsItsCustomerReadOnlyAgain() throws Exception {
+		assessmentJob();
+		assessmentSetUpTheRepository();
+		this.worker.runDue(Lane.GITHUB_SHORT);
+		assertThat(customerGrant().readOnly()).isTrue();
+
+		readSwitch(this.customer, Role.CUSTOMER, false).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_SHORT);
+		readSwitch(this.customer, Role.CUSTOMER, true).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_SHORT);
+
+		assertThat(customerGrants()).extracting(JobGrants.Grant::status).containsExactly("REVOKED", "INVITED");
+		assertThat(customerGrants()).extracting(JobGrants.Grant::readOnly).containsOnly(true);
+		awaitListeners();
+	}
+
+	/** Story 26.6: the Customer's "Xem mã trên GitHub" through its endpoint. */
+	private ResultActions readSwitch(UUID account, Role role, boolean on) throws Exception {
+		return this.mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+			.put("/api/v1/jobs/" + this.job + "/intermediary-read")
+			.with(as(account, role))
+			.with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"on\":" + on + "}"));
+	}
+
+	/** Story 26.6: the Job's switch, as its latest attempt holds it. */
+	private boolean switchOn() {
+		return this.setups.latest(this.job).orElseThrow().customerRead();
+	}
+
+	/** Every read of the Customer on the Job, oldest first (Story 26.6 writes one per switch-on). */
+	private List<JobGrants.Grant> customerGrants() {
+		return this.grants.ofJob(this.job).stream().filter(JobGrants.Grant::customer).toList();
 	}
 
 	/**
@@ -3296,6 +3462,9 @@ class JobSetupIT extends IntegrationTest {
 		assertThat(customerGrant().status()).isEqualTo("LAPSED");
 		assertThat(audits("repo.grant_declined")).isOne();
 		assertThat(openCustomerTodos()).isZero();
+		// Story 26.6 (R84): "Xem mã trên GitHub" goes off with it; turning it on again would invite anew.
+		assertThat(switchOn()).isFalse();
+		assertThat(audits("repo.read_switch_off_lapsed")).isOne();
 		assertThat(this.jdbc.sql("SELECT count(*) FROM notification.notification").query(Long.class).single())
 			.as("nobody is told").isEqualTo(told);
 		assertThat(sweep()).isEmpty();

@@ -41,6 +41,7 @@ import vn.vibefix.operations.ExternalOperations;
 import vn.vibefix.operations.OperationCompleted;
 import vn.vibefix.operations.OperationRequest;
 import vn.vibefix.operations.OperationStatus;
+import vn.vibefix.product.ProductSources;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 import vn.vibefix.shared.IdGenerator;
@@ -137,6 +138,8 @@ class JobSetups {
 	 * @param exchangeReason the exchange's refusal: of a block {@code EXCHANGE_REFUSED}, or {@code sha} while waiting
 	 * @param copiedAt when every repository of this attempt read back at {@code approvedSha}: both for a Code Job, the
 	 * Intermediary alone for an Assessment Job
+	 * @param customerRead "Xem mã trên GitHub" (R84, Story 26.6): whether the Customer reads the Intermediary Repository;
+	 * the latest attempt's value is the Job's
 	 */
 	record Setup(UUID id, UUID jobId, UUID productId, String status, boolean assessment, @Nullable Block block,
 			@Nullable String sourceFullName, @Nullable String defaultBranch, @Nullable String headSha,
@@ -145,7 +148,8 @@ class JobSetups {
 			@Nullable Long workingId, @Nullable String workingName, @Nullable Instant checkedAt,
 			@Nullable Instant intermediaryAt, @Nullable Instant workingAt, @Nullable UUID correlationId,
 			@Nullable Instant dispatchedAt, @Nullable String runStatus, @Nullable String runConclusion,
-			@Nullable String exchangeReason, @Nullable Instant copiedAt, Instant startedAt, @Nullable Instant finishedAt) {
+			@Nullable String exchangeReason, @Nullable Instant copiedAt, Instant startedAt, @Nullable Instant finishedAt,
+			boolean customerRead) {
 
 		/** The marker's key: the copy stage's operation, keyed by the confirmation; the waiting stage's before one. */
 		String operationKey() {
@@ -224,7 +228,7 @@ class JobSetups {
 			id, job_id, product_id, status, assessment, blocked_reason, source_full_name, default_branch, head_sha,
 			head_read_at, approved_sha, confirmation_id, confirmed_at, intermediary_github_id, intermediary_name,
 			working_github_id, working_name, checked_at, intermediary_at, working_at, correlation_id, dispatched_at,
-			run_status, run_conclusion, exchange_reason, copied_at, started_at, finished_at
+			run_status, run_conclusion, exchange_reason, copied_at, started_at, finished_at, customer_read
 			""";
 
 	private final JdbcClient jdbc;
@@ -255,6 +259,9 @@ class JobSetups {
 	/** Looked up on use: the grants need the Crew and the directories, which need {@code operations}. */
 	private final ObjectProvider<JobGrants> grants;
 
+	/** Looked up on use: the Product's link, which sets the first attempt's "Xem mã trên GitHub" (R84, Story 26.6). */
+	private final ObjectProvider<ProductSources> sources;
+
 	/** Story 24.5a: each copy run's {@value ActionsRunWakes#KEY}, scheduled with its dispatch. */
 	private final Deadlines deadlines;
 
@@ -262,8 +269,9 @@ class JobSetups {
 			Notifications notifications, Todos todos,
 			AuditLog auditLog, ProcessedEvents processedEvents, IdGenerator ids, Clock clock, JobRules rules,
 			@Value("${vibefix.repo.self-confirmation-notice-version}") String noticeVersion,
-			ObjectProvider<JobGrants> grants, Deadlines deadlines) {
+			ObjectProvider<JobGrants> grants, Deadlines deadlines, ObjectProvider<ProductSources> sources) {
 		this.grants = grants;
+		this.sources = sources;
 		this.deadlines = deadlines;
 		this.jdbc = jdbc;
 		this.busy = busy;
@@ -336,7 +344,8 @@ class JobSetups {
 					event.jobId())).forJob(event.jobId()));
 			return;
 		}
-		start(job);
+		// R84 (Story 26.6): "Xem mã trên GitHub" starts on when the Product links a repository, off otherwise.
+		start(job, this.sources.getObject().registered(job.productId()).isPresent());
 	}
 
 	/**
@@ -378,17 +387,22 @@ class JobSetups {
 		if (refused != null) {
 			throw refused;
 		}
-		return start(job);
+		// The new attempt keeps the Customer's "Xem mã trên GitHub" as it stands (R84).
+		return start(job, latest.customerRead());
 	}
 
-	/** A new attempt waiting for the Customer, with no marker, and the operation that checks and reads the head. */
-	private Setup start(BusyJob job) {
+	/**
+	 * A new attempt waiting for the Customer, with no marker, and the operation that checks and reads the head.
+	 * @param customerRead the Customer's "Xem mã trên GitHub" for this attempt (R84, Story 26.6)
+	 */
+	private Setup start(BusyJob job, boolean customerRead) {
 		UUID id = this.ids.newId();
 		Instant now = this.clock.instant();
 		this.jdbc.sql("""
-				INSERT INTO repo.job_setup (id, job_id, product_id, status, assessment, self_mentored, started_at)
-				VALUES (:id, :job, :product, 'CONFIRMING', :assessment, :selfMentored, :now)
+				INSERT INTO repo.job_setup (id, job_id, product_id, status, assessment, self_mentored, customer_read, started_at)
+				VALUES (:id, :job, :product, 'CONFIRMING', :assessment, :selfMentored, :customerRead, :now)
 				""").param("id", id).param("job", job.jobId()).param("product", job.productId())
+			.param("customerRead", customerRead)
 			.param("assessment", !job.code())
 			// D11 (AD-11, AD-47): the mode comes down with the Job, and the trigger on repo.job_grant reads it from here.
 			.param("selfMentored", job.selfMentored())
@@ -872,7 +886,7 @@ class JobSetups {
 				instant(rs, "intermediary_at"), instant(rs, "working_at"), rs.getObject("correlation_id", UUID.class),
 				instant(rs, "dispatched_at"), rs.getString("run_status"), rs.getString("run_conclusion"),
 				rs.getString("exchange_reason"), instant(rs, "copied_at"), rs.getTimestamp("started_at").toInstant(),
-				instant(rs, "finished_at"));
+				instant(rs, "finished_at"), rs.getBoolean("customer_read"));
 	}
 
 	private static @Nullable Instant instant(ResultSet rs, String column) throws SQLException {

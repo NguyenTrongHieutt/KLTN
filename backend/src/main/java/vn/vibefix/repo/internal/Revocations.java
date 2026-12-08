@@ -122,10 +122,14 @@ class Revocations {
 
 	private final Clock clock;
 
+	/** Looked up on use: "Xem mã trên GitHub" goes off with a lock, and a read-back may grant anew (Story 26.6). */
+	private final ObjectProvider<IntermediaryReads> reads;
+
 	Revocations(JdbcClient jdbc, JobGrants grants, RepositoryDeletions deletions, ObjectProvider<CodeReceipts> receipts,
 			ObjectProvider<FinalMerges> merges, JobBusy busy, ExternalOperations operations, Deadlines deadlines,
 			Notifications notifications, Todos todos, Administrators administrators, AuditLog auditLog,
-			ProcessedEvents processedEvents, Clock clock) {
+			ProcessedEvents processedEvents, Clock clock, ObjectProvider<IntermediaryReads> reads) {
+		this.reads = reads;
 		this.jdbc = jdbc;
 		this.grants = grants;
 		this.deletions = deletions;
@@ -204,7 +208,10 @@ class Revocations {
 		locked(event);
 	}
 
-	/** A locked person's grants end on every Job (AD-19). Replay-safe. */
+	/**
+	 * A locked person's grants end on every Job (AD-19), and a Customer's "Xem mã trên GitHub" goes off with their read
+	 * (R84, Story 26.6): unlocking restores nothing. Replay-safe.
+	 */
 	@Transactional
 	void locked(AccountLocked event) {
 		if (!this.processedEvents.markProcessed("repo.Revocations.onAccountLocked", event.eventId())) {
@@ -216,7 +223,20 @@ class Revocations {
 			.param("account", event.accountId())
 			.query(UUID.class)
 			.list()
-			.forEach(grantId -> this.grants.find(grantId).ifPresent(this::revoke));
+			.forEach(grantId -> this.grants.find(grantId).ifPresent(grant -> {
+				revoke(grant);
+				if (grant.customer()) {
+					this.reads.getObject().systemOff(grant.jobId(), "repo.read_switch_off_locked");
+				}
+			}));
+	}
+
+	/**
+	 * "Xem mã trên GitHub" turned off (R84, Story 26.6): the Customer's live read ends as any revocation does, removed and
+	 * read back, and nobody is told.
+	 */
+	void revokeRead(Grant grant) {
+		revoke(grant);
 	}
 
 	@ApplicationModuleListener
@@ -325,7 +345,8 @@ class Revocations {
 
 	/**
 	 * Read back as gone: {@code REVOKED}, audited per person and repository, and the person hears; the Customer, whose
-	 * read only a lock revokes this way, is not told (no {@value #REVOKED}: that text is about the Working Repository).
+	 * read a lock or their own "Xem mã trên GitHub" revokes this way, is not told (no {@value #REVOKED}: that text is about
+	 * the Working Repository), and is granted anew if the switch is on again by now (Story 26.6).
 	 * A team grant's read-back may be the last one a Closing Job's Final Merge check waits on, which it then queues in
 	 * this same transaction (Story 24.5b).
 	 */
@@ -339,6 +360,8 @@ class Revocations {
 		}
 		audit("repo.grant_revoked", grant);
 		if (grant.customer()) {
+			// Story 26.6: the Customer turned "Xem mã trên GitHub" on again before GitHub confirmed this revocation.
+			this.reads.getObject().revoked(grant.jobId());
 			return;
 		}
 		this.merges.getObject().teamRevoked(grant.jobId());
