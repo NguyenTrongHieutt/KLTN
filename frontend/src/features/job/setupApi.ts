@@ -103,6 +103,40 @@ export function useRetrySetup(jobId: string) {
 }
 
 /**
+ * "Xem mã trên GitHub" turned on or off by the Customer (Story 26.6, R84): the Setup comes back with the switch and the
+ * Customer's own read row as they are now, so the page needs no second read. The same value again is a no-op.
+ */
+export function useSetIntermediaryRead(jobId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (on: boolean) =>
+      unwrap(
+        apiClient.PUT('/api/v1/jobs/{jobId}/intermediary-read', { params: { path: { jobId } }, body: { on } }),
+      ),
+    onSuccess: (setup) => client.setQueryData(setupKey(jobId), setup),
+  })
+}
+
+/** The Customer's own read of the Intermediary Repository: their row of the Setup (a revoked or ended read has none). */
+export function customerRead(setup: Setup): Setup['people'][number] | undefined {
+  return setup.people.find((person) => person.role === 'CUSTOMER')
+}
+
+/** Whether the Customer's read invitation has been accepted (their repository link opens the repository itself). */
+export function customerReadAccepted(setup: Setup): boolean {
+  const read = customerRead(setup)
+  return read !== undefined && ACCEPTED.includes(read.state)
+}
+
+/**
+ * Nothing about the Customer's read can change by itself any more: they have no switch, it is off, or they accepted.
+ * Only a read still being sent, or waiting for them on GitHub, is worth reading again.
+ */
+export function readSettled(setup: Setup): boolean {
+  return !setup.intermediaryRead?.on || customerReadAccepted(setup)
+}
+
+/**
  * The Customer's J7 self-confirmation (N-32, R4): the head the SHA confirmation card showed, with N-32's version. A
  * head that moved in between answers `STALE`, and the Setup then holds the new head.
  */

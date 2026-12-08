@@ -2420,6 +2420,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/{jobId}/intermediary-read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["intermediaryRead"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{jobId}/invitations": {
         parameters: {
             query?: never;
@@ -6001,6 +6017,13 @@ export interface components {
             githubLogin: string;
             identifier: string;
         };
+        IntermediaryReadRequest: {
+            on: boolean;
+        };
+        IntermediaryReadView: {
+            canChange: boolean;
+            on: boolean;
+        };
         InvitationsView: {
             invitations: components["schemas"]["SentInvitationView"][];
             /** Format: int32 */
@@ -7308,6 +7331,7 @@ export interface components {
             defaultBranch?: string;
             exchangeReason?: string;
             head?: components["schemas"]["SetupHeadView"];
+            intermediaryRead?: components["schemas"]["IntermediaryReadView"];
             /** Format: uuid */
             jobId: string;
             jobState: string;
@@ -11962,6 +11986,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobFundingView"];
+                };
+            };
+        };
+    };
+    intermediaryRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntermediaryReadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupView"];
                 };
             };
         };

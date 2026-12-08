@@ -74,7 +74,7 @@
         "verifiedLine": "@{login} · Xác minh qua GitHub · {month}",
         "link": "Liên kết GitHub ↗ (github.com)",
         "unlink": "Bỏ liên kết",
-        "changeBlocked": "Bạn chưa bỏ liên kết GitHub được trong lúc có sản phẩm đã liên kết repo hoặc đơn đang chờ duyệt. Bạn cũng chưa bỏ được khi đang hướng dẫn hay ở trong nhóm của một công việc đang diễn ra. Liên kết lại phải dùng đúng tài khoản GitHub đã liên kết.",
+        "changeBlocked": "Bạn chưa bỏ liên kết GitHub được trong lúc có sản phẩm đã liên kết repo hoặc đơn đang chờ duyệt. Bạn cũng chưa bỏ được khi đang bật “Xem mã trên GitHub”, hay khi đang hướng dẫn hoặc ở trong nhóm của một công việc đang diễn ra. Liên kết lại phải dùng đúng tài khoản GitHub đã liên kết.",
         "blockersHeading": "Đang giữ liên kết:",
         "blocker": {
           "LIVE_PRODUCT": "Sản phẩm {name}",
@@ -82,7 +82,8 @@
           "MILESTONE_PENDING": "Cột mốc bạn đã tham gia chưa thanh toán xong · {name}",
           "SPLIT_PENDING": "Tiền của một cột mốc bạn tham gia chưa chia xong · {name}",
           "OPEN_BID": "Đơn chào giá cho {name}",
-          "OPEN_CREW_APPLICATION": "Đơn xin vào nhóm của {name}"
+          "OPEN_CREW_APPLICATION": "Đơn xin vào nhóm của {name}",
+          "INTERMEDIARY_READ": "“Xem mã trên GitHub” ở công việc {name}"
         },
         "blockerUnnamed": {
           "LIVE_PRODUCT": "Một sản phẩm của bạn",
@@ -90,7 +91,8 @@
           "MILESTONE_PENDING": "Cột mốc bạn đã tham gia chưa thanh toán xong",
           "SPLIT_PENDING": "Tiền của một cột mốc bạn tham gia chưa chia xong",
           "OPEN_BID": "Một đơn chào giá đang mở",
-          "OPEN_CREW_APPLICATION": "Một đơn xin vào nhóm đang mở"
+          "OPEN_CREW_APPLICATION": "Một đơn xin vào nhóm đang mở",
+          "INTERMEDIARY_READ": "“Xem mã trên GitHub” đang bật ở một công việc"
         },
         "unlinkTitle": "Bỏ liên kết GitHub?",
         "unlinkBody": "GitHub username được gỡ khỏi hồ sơ của bạn ngay. Từ nay vibefix không giữ quyền GitHub nào và thu hồi quyền ngay sau khi liên kết, nên lần bỏ liên kết này không phải thu hồi gì. Nếu bạn đã liên kết trước đây, bạn có thể gỡ vibefix trong GitHub, ở mục Settings › Applications. Những việc cần GitHub, như chào giá, xin vào nhóm hay liên kết repo với công việc, sẽ đóng lại cho đến khi bạn liên kết lại. Dấu mã hóa dùng để chống gian lận vẫn được giữ, như thông báo khi liên kết đã nói.",
@@ -227,7 +229,8 @@
         "publicProfile": "có hồ sơ công khai",
         "bid": "chào giá",
         "join": "xin vào nhóm",
-        "linkRepository": "gắn kho GitHub vào công việc"
+        "linkRepository": "gắn kho GitHub vào công việc",
+        "readCode": "bật “Xem mã trên GitHub”"
       }
     },
     "public": {
@@ -1469,7 +1472,27 @@
         "opening": "Đang mở lời mời trên GitHub…",
         "open": "Mở trên GitHub (github.com)",
         "none": "Bạn không có lời mời đọc repo trung gian nào đang mở ở công việc này.",
-        "back": "Về trang công việc"
+        "back": "Về trang công việc",
+        "off": "“Xem mã trên GitHub” đang tắt ở công việc này, nên không có lời mời đọc repo trung gian.",
+        "offBack": "Về trang công việc để bật “Xem mã trên GitHub”"
+      },
+      "readSwitch": {
+        "title": "Xem mã trên GitHub",
+        "help": "Bật để nhận lời mời đọc repo trung gian trên GitHub; tắt thì quyền đọc bị thu hồi. Cần tài khoản GitHub đã liên kết và xác thực hai lớp. Không bật, bạn vẫn xem từng bàn giao ngay trên vibefix.",
+        "on": "Đang bật",
+        "off": "Đang tắt",
+        "turningOn": "Đang bật…",
+        "turningOff": "Đang tắt…",
+        "gateAfter": "Liên kết xong, bạn quay về đúng trang này và lời mời đọc được gửi ngay.",
+        "sending": "Đang gửi lời mời đọc. Lời mời hiện ở đây ngay khi gửi xong.",
+        "pending": "Lời mời đọc đang chờ bạn chấp nhận trên GitHub.",
+        "pendingUntil": "Lời mời đọc đang chờ bạn chấp nhận trên GitHub · hết hạn {date}.",
+        "openInvitation": "Mở lời mời trên GitHub",
+        "twoFactorHint": "Bật xác thực hai lớp trên GitHub trước (nếu chưa bật), rồi chấp nhận lời mời. Khi chưa bật, GitHub làm mờ nút chấp nhận.",
+        "twoFactorLink": "Bật xác thực hai lớp",
+        "optional": "Không bắt buộc: công việc không chờ lời mời này, và bạn vẫn xem bàn giao trên vibefix.",
+        "accepted": "Bạn đã chấp nhận lời mời: bạn đọc và tải được repo trung gian trên GitHub.",
+        "openRepository": "Mở repo trung gian trên GitHub"
       },
       "setup": {
         "title": "Chuẩn bị repo",
@@ -2916,6 +2939,8 @@
         "openBranch": "Xem nhánh bàn giao",
         "linksCustomer": "Hai liên kết trên chỉ mở được sau khi bạn chấp nhận lời mời đọc repo trung gian trên GitHub.",
         "openInvitation": "Mở lời mời đọc repo trung gian",
+        "linksSwitchOff": "Hai liên kết trên chỉ mở được khi “Xem mã trên GitHub” đang bật. Báo cáo này đã đủ để bạn kiểm tra và nghiệm thu ngay trên vibefix.",
+        "openJob": "Mở công việc để bật “Xem mã trên GitHub”",
         "pull": "Yêu cầu merge #{n} trong repo trung gian",
         "unattributed": "{n} commit không gắn với tài khoản GitHub nào.",
         "truncated": "GitHub chỉ liệt kê một phần các commit và tệp đã đổi.",
@@ -4981,7 +5006,7 @@
       "NO_DELETION_REQUEST": "Người dùng chưa gửi yêu cầu xóa tài khoản.",
       "ERASURE_BLOCKED": "Chưa xóa được vì người dùng còn công việc đang chạy, tranh chấp hoặc khiếu nại nội bộ chưa xong.",
       "GITHUB_NOT_LINKED": "Hãy liên kết GitHub trước.",
-      "GITHUB_LINK_IN_USE": "Bạn chưa bỏ liên kết GitHub được khi bạn đang có sản phẩm, có đơn chào giá đang mở, hoặc giữ một vai trong công việc chưa đóng hay chưa hủy. Liên kết lại phải dùng đúng tài khoản GitHub đã liên kết.",
+      "GITHUB_LINK_IN_USE": "Bạn chưa bỏ liên kết GitHub được khi sản phẩm của bạn còn liên kết repo GitHub, khi bạn đang bật “Xem mã trên GitHub”, khi có đơn chào giá đang mở, hoặc khi bạn giữ một vai trong công việc chưa đóng hay chưa hủy. Liên kết lại phải dùng đúng tài khoản GitHub đã liên kết.",
       "GITHUB_NOT_SET_UP": "Môi trường này chưa thiết lập việc liên kết GitHub."
     },
     "files": {
@@ -5173,6 +5198,7 @@
     },
     "repo": {
       "SETUP_NOT_BLOCKED": "Việc chuẩn bị repo không bị dừng, nên không cần thử lại.",
+      "READ_SWITCH_UNAVAILABLE": "Chưa bật hay tắt được “Xem mã trên GitHub”: công việc chưa chuẩn bị xong repo, hoặc repo đã bị xóa.",
       "SELF_CONFIRMATION_MISSING": "Bạn chưa xác nhận repo nguồn đã sạch secret và dữ liệu cá nhân.",
       "SETUP_NOT_CONFIRMING": "Việc chuẩn bị repo không còn chờ bạn xác nhận. Hãy tải lại trang.",
       "NOTICE_REQUIRED": "Hãy đọc và đánh dấu đồng ý với thông báo mới nhất rồi xác nhận lại.",

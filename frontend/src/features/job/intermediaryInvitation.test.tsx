@@ -70,4 +70,29 @@ describe("The Customer's read invitation link (R5, Story 23.7)", () => {
     expect(screen.getByRole('link', { name: 'Về trang công việc' })).toHaveAttribute('href', '/cong-viec/j1')
     expect(redirectTo).not.toHaveBeenCalled()
   })
+
+  it('says the switch is off, and leads to the Job page where it is turned on (R84)', async () => {
+    fakeBackend(signedInUser, {
+      'GET /api/v1/jobs/j1/setup': () => json({ ...setup([{ role: 'MENTOR', name: 'Đỗ Mạnh Hùng', state: 'WRITE' }]), intermediaryRead: { on: false, canChange: true } }),
+    })
+    renderPage()
+
+    expect(
+      await screen.findByText('“Xem mã trên GitHub” đang tắt ở công việc này, nên không có lời mời đọc repo trung gian.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Về trang công việc để bật “Xem mã trên GitHub”' })).toHaveAttribute('href', '/cong-viec/j1')
+    expect(redirectTo).not.toHaveBeenCalled()
+  })
+
+  it('keeps the plain "no invitation" text while the switch is on but no read is live yet', async () => {
+    fakeBackend(signedInUser, {
+      'GET /api/v1/jobs/j1/setup': () => json({ ...setup([]), intermediaryRead: { on: true, canChange: true } }),
+    })
+    renderPage()
+
+    expect(
+      await screen.findByText('Bạn không có lời mời đọc repo trung gian nào đang mở ở công việc này.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Về trang công việc' })).toHaveAttribute('href', '/cong-viec/j1')
+  })
 })

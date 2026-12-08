@@ -13,7 +13,8 @@ import { Card } from '@/components/ui/card'
  * Where the Customer's read invitation to-do and notification lead (R5, UX-DR118, Story 23.7):
  * `/cong-viec/{jobId}/kho-trung-gian`. To-dos and notifications link only inside vibefix, so this page sends the
  * Customer on to their invitation to the Intermediary Repository on GitHub, or to the repository once they accepted,
- * from their own row of the Setup, whose link the server builds. With no live read of theirs it says so.
+ * from their own row of the Setup, whose link the server builds. With no live read of theirs it says so, and with
+ * "Xem mã trên GitHub" off (Story 26.6) that the switch is off, and leads to the Job's page where it is turned on.
  */
 export function IntermediaryInvitationPage() {
   usePageTitle(t('screen.job.intermediary.title'))
@@ -26,6 +27,8 @@ export function IntermediaryInvitationPage() {
     }
   }, [url])
   const settled = setup.isError || (setup.data !== undefined && !url)
+  // R84: with the switch off there is no read to wait for; it is turned on from the Job's page.
+  const switchedOff = settled && setup.data?.intermediaryRead?.on === false
   return (
     <Page width="reading">
       <PageHeading>{t('screen.job.intermediary.title')}</PageHeading>
@@ -45,12 +48,12 @@ export function IntermediaryInvitationPage() {
         )}
         {settled && (
           <>
-            <p className="text-body-sm">{t('screen.job.intermediary.none')}</p>
+            <p className="text-body-sm">{t(switchedOff ? 'screen.job.intermediary.off' : 'screen.job.intermediary.none')}</p>
             <Link
               to={`/cong-viec/${jobId ?? ''}`}
               className="text-body-sm text-primary underline-offset-4 hover:underline"
             >
-              {t('screen.job.intermediary.back')}
+              {t(switchedOff ? 'screen.job.intermediary.offBack' : 'screen.job.intermediary.back')}
             </Link>
           </>
         )}

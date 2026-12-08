@@ -140,6 +140,25 @@ describe('ACC-2, the GitHub row (FR-80, UX-DR91)', () => {
     expect(screen.getByText('Một đơn chào giá đang mở')).toBeInTheDocument()
   })
 
+  it('names the Customer\'s read switch among what keeps the link, with and without the Job\'s name (Story 26.6, R84)', async () => {
+    fakeBackend(linkedLan, {
+      'GET /api/v1/identity/github': () =>
+        json(
+          gitHubLink(linkedLan, {
+            blockers: [
+              { module: 'repo', reason: 'INTERMEDIARY_READ', subjectId: 'j1', name: 'Sửa lỗi đặt bàn' },
+              { module: 'repo', reason: 'INTERMEDIARY_READ', subjectId: 'j2', name: '' },
+            ],
+          }),
+        ),
+    })
+    renderAt('/ho-so/xac-minh')
+
+    expect(await screen.findByRole('button', { name: 'Bỏ liên kết' })).toBeDisabled()
+    expect(screen.getByText('“Xem mã trên GitHub” ở công việc Sửa lỗi đặt bàn')).toBeInTheDocument()
+    expect(screen.getByText('“Xem mã trên GitHub” đang bật ở một công việc')).toBeInTheDocument()
+  })
+
   it('never asks a linked account to link again, since no token is kept (R31)', async () => {
     fakeBackend(linkedLan, {
       'GET /api/v1/identity/github': () =>

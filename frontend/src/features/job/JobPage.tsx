@@ -25,6 +25,7 @@ import { NoCrewAlert, NoCrewBanner } from '@/features/crew/NoCrew'
 import { ByJobRole, JobPhaseBadge, JobRoleLine } from './ByJobRole'
 import { LeaverRevocations } from './closure/RevocationChecklist'
 import { useJob, useWithdrawJob, type Job } from './jobApi'
+import { IntermediaryReadSwitch } from './IntermediaryReadSwitch'
 import { JobTabs } from './JobTabs'
 import { JobStateBadge } from './JobStateBadge'
 import { RepositoryLinkPanel } from './link/RepositoryLinkPanel'
@@ -188,6 +189,8 @@ function Overview({ job }: { job: Job }) {
       ) : hasStarted(job.state) || job.state === 'CANCELLED' ? (
         <>
           <ProgressOverview jobId={job.id} audience="customer" optional={job.state === 'CANCELLED'} />
+          {/* R84: the Customer's switch for reading the Intermediary Repository on GitHub, while its repositories exist. */}
+          <IntermediaryReadSwitch jobId={job.id} />
           {link}
         </>
       ) : (
@@ -198,7 +201,12 @@ function Overview({ job }: { job: Job }) {
           {job.state !== 'AGREEMENT' && job.state !== 'STARTING' && (
             <p className="text-body-sm text-muted-foreground">{t('screen.job.detail.notYet')}</p>
           )}
-          {job.state === 'STARTING' && <SetupTracker jobId={job.id} />}
+          {job.state === 'STARTING' && (
+            <>
+              <SetupTracker jobId={job.id} />
+              <IntermediaryReadSwitch jobId={job.id} />
+            </>
+          )}
           {(job.state === 'AGREEMENT' || job.state === 'STARTING') && (
             <>
               <DisputeSection jobId={job.id} />

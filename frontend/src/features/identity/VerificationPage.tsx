@@ -190,12 +190,19 @@ function Unlink({ blockers }: { blockers: GitHubLinkBlocker[] }) {
 
 /**
  * "Sản phẩm {name}", "Công việc {name}", "Cột mốc bạn đã tham gia chưa thanh toán xong · {name}", "Đơn chào giá cho
- * {name}", or the kind alone without a name.
+ * {name}", "“Xem mã trên GitHub” ở công việc {name}" (the Customer's read switch, Story 26.6), or the kind alone without
+ * a name.
  */
 function blockerText(blocker: GitHubLinkBlocker): string {
-  const reason = ['LIVE_PRODUCT', 'JOB_ROLE', 'MILESTONE_PENDING', 'SPLIT_PENDING', 'OPEN_BID', 'OPEN_CREW_APPLICATION'].includes(
-    blocker.reason,
-  )
+  const reason = [
+    'LIVE_PRODUCT',
+    'JOB_ROLE',
+    'MILESTONE_PENDING',
+    'SPLIT_PENDING',
+    'OPEN_BID',
+    'OPEN_CREW_APPLICATION',
+    'INTERMEDIARY_READ',
+  ].includes(blocker.reason)
     ? blocker.reason
     : 'JOB_ROLE'
   return blocker.name
