@@ -1,5 +1,5 @@
 import { ExternalLink, Link2 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { Button } from '@/components/ui/button'
@@ -27,23 +27,26 @@ export function GitHubGate({
   returnTo: string
   /** Whether the page holds the person's input (a form): false where nothing was typed, such as "Tìm việc". */
   keepsInput?: boolean
-  onLeave: () => void
+  /** Runs once the link has started, before the browser leaves; `false` (or a promise of it) keeps the browser here. */
+  onLeave: () => void | boolean | Promise<void | boolean>
   onBack?: () => void
   children: ReactNode
 }) {
   const link = useGitHubLink()
   const [notice, setNotice] = useState(false)
   const open = link.data !== undefined && link.data.linked
+  // More than one gate may stand on a page (CUS-6's self-mentored gate and the link step's).
+  const headingId = useId()
   return (
     <RegionState query={link} skeleton={<Skeleton className="h-48 w-full" />}>
       {open ? (
         children
       ) : (
-        <section aria-labelledby="github-gate-heading" className="flex flex-col gap-4 rounded-lg border-l-4 border-primary bg-card p-5">
+        <section aria-labelledby={headingId} className="flex flex-col gap-4 rounded-lg border-l-4 border-primary bg-card p-5">
           <div className="flex items-start gap-3">
             <Link2 aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-primary" />
             <div className="flex flex-col gap-2">
-              <h2 id="github-gate-heading" className="text-h3">
+              <h2 id={headingId} className="text-h3">
                 {t('screen.githubGate.heading', { action })}
               </h2>
               <p className="text-body-sm">{t('screen.githubGate.why')}</p>

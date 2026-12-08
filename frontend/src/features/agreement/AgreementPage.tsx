@@ -1,6 +1,6 @@
 import { Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
-import { Navigate, useParams } from 'react-router'
+import { Link, Navigate, useParams } from 'react-router'
 import { usePageTitle } from '@/app/usePageTitle'
 import { inputClass } from '@/components/formField-props'
 import { RegionState } from '@/components/RegionState'
@@ -17,6 +17,7 @@ import { mentorMeta } from '@/features/job/jobMeta'
 import { MentorJobTabs } from '@/features/matching/MentorJobTabs'
 import { useMentorJob } from '@/features/matching/mentorJobApi'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
+import { rich } from '@/i18n/rich'
 import { t, type MessageKey } from '@/i18n/t'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ApiError } from '@/lib/apiClient'
@@ -380,7 +381,17 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
       {/* R82: the Agreement names the repository the Job links; the Customer changes it on the Job's page. */}
       <RepositoryLine
         repository={content.repository}
-        note={t(alone ? 'screen.agreement.repositoryNoteAlone' : 'screen.agreement.repositoryNote')}
+        note={
+          alone
+            ? rich('screen.agreement.repositoryNoteAlone', {
+                job: (
+                  <Link to={`/cong-viec/${jobId}`} className="text-primary underline-offset-4 hover:underline">
+                    {t('screen.agreement.repositoryNoteAloneLink')}
+                  </Link>
+                ),
+              })
+            : t('screen.agreement.repositoryNote')
+        }
       />
 
       <section aria-labelledby={`${ids}-milestones`} className="flex flex-col gap-3">

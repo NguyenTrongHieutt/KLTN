@@ -9,6 +9,7 @@ import { useToasts } from '@/components/toasts'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { cardInteractive, cardSurface } from '@/components/ui/card-surface'
 import {
   useRepositoryCheck,
@@ -54,6 +55,7 @@ type WorkflowOutcome = { kind: 'MATCHES' } | { kind: 'REFUSED'; reason: string; 
  * and the address in `sessionStorage` before the browser leaves (`/lien-ket-repo` returns to them).
  * @param returned what GitHub did on the return, from the Setup URL's marker
  * @param autoCheck the step came back from GitHub with this address: "Kiểm tra" runs again at once
+ * @param beforeLeave what the page does before the install takes the browser away, such as saving the Draft
  * @param onGate the backend said GitHub is not linked: back to the gate (FR-80)
  */
 export function LinkStep({
@@ -63,6 +65,7 @@ export function LinkStep({
   onUrl,
   returned,
   autoCheck,
+  beforeLeave,
   onGate,
   onLinked,
   onClose,
@@ -73,6 +76,8 @@ export function LinkStep({
   onUrl: (url: string) => void
   returned?: Returned
   autoCheck: boolean
+  /** Runs before the browser leaves for the install; `false` keeps it here (the posting form saves its Draft first). */
+  beforeLeave?: () => Promise<boolean>
   onGate: () => void
   onLinked: () => void
   onClose: () => void
@@ -82,7 +87,7 @@ export function LinkStep({
   const repoCheck = useRepositoryCheck()
   const workflowCheck = useWorkflowCheck()
   const install = useSourceAppInstallLink()
-  const link = useLinkRepository(job.id, job.productId)
+  const link = useLinkRepository(job.id)
   const [checked, setChecked] = useState<Checked>()
   const [outcome, setOutcome] = useState<WorkflowOutcome>()
   // Past the "Kiểm tra" limit: when to try again, beside what the last check found, which stands.
@@ -94,6 +99,8 @@ export function LinkStep({
   const [ticked, setTicked] = useState({ public: false, copy: false, detection: false })
   const autoRan = useRef(false)
   const field = useRef<HTMLInputElement>(null)
+  // The address on screen: a check that comes back for another address is no answer to this one and is dropped.
+  const latest = useRef(url.trim())
 
   const busy = repoCheck.isPending || workflowCheck.isPending || link.isPending
 
@@ -101,10 +108,16 @@ export function LinkStep({
   function checkWorkflow(target: string) {
     workflowCheck.mutate(target, {
       onSuccess: () => {
+        if (target !== latest.current) {
+          return
+        }
         setLimited(undefined)
         setOutcome({ kind: 'MATCHES' })
       },
       onError: (failure) => {
+        if (target !== latest.current) {
+          return
+        }
         const reason = reasonOf(failure)
         if (reason === 'CHECK_LIMIT') {
           setLimited(checkProblem(failure))
@@ -135,12 +148,18 @@ export function LinkStep({
     setOutcome(undefined)
     repoCheck.mutate(target, {
       onSuccess: (repository) => {
+        if (target !== latest.current) {
+          return
+        }
         setLimited(undefined)
         setMarker(undefined)
         setChecked({ kind: 'passed', repository })
         checkWorkflow(target)
       },
       onError: (failure) => {
+        if (target !== latest.current) {
+          return
+        }
         const reason = reasonOf(failure)
         if (reason === 'CHECK_LIMIT') {
           // The limit says nothing about the repository: the last result is kept.
@@ -172,6 +191,7 @@ export function LinkStep({
   }, [])
 
   function changeUrl(next: string) {
+    latest.current = next.trim()
     onUrl(next)
     setChecked(undefined)
     setOutcome(undefined)
@@ -186,11 +206,21 @@ export function LinkStep({
     }
     setInstallError(undefined)
     install.mutate(target, {
-      onSuccess: (next) => {
+      onSuccess: async (next) => {
+        // The page saves what was typed before the browser leaves, and stays when it cannot.
+        if ((await beforeLeave?.()) === false) {
+          return
+        }
         rememberLinkStart({ path: returnTo, jobId: job.id, url: target })
         redirectTo(next.url)
       },
-      onError: (failure) => setInstallError(linkProblem(failure)),
+      onError: (failure) => {
+        if (reasonOf(failure) === GATE_REASON) {
+          onGate()
+          return
+        }
+        setInstallError(linkProblem(failure))
+      },
     })
   }
 
@@ -219,7 +249,12 @@ export function LinkStep({
         onError: (failure) => {
           const reason = reasonOf(failure)
           const message = linkProblem(failure)
-          if (reason === 'CHECK_LIMIT') {
+          if (reason === 'REPOSITORY_LINK_FIXED') {
+            // The Job left the window while the step was open: the panel is about to become the fixed link or vanish
+            // with this step, so the refusal is said where it stays.
+            toasts.error(message)
+            setError(message)
+          } else if (reason === 'CHECK_LIMIT') {
             setLimited(message)
           } else if (reason === GATE_REASON) {
             onGate()
@@ -248,12 +283,14 @@ export function LinkStep({
   const showInstall = !passed && (refused === undefined || appRefused) && marker !== 'cho-duyet' && url.trim() !== ''
   const message = t('screen.job.link.message', { repo, org })
   const urlId = `${ids}-url`
+  // A refusal about the Source App is not the address's fault: the install section says it, and the field stays valid.
+  const fieldError = refused && !appRefused ? refused.message : undefined
   return (
     <div className="flex flex-col gap-5" aria-busy={busy}>
-      <FormField id={urlId} label={t('screen.job.link.urlLabel')} helper={t('screen.job.link.urlHelper')} error={refused?.message}>
+      <FormField id={urlId} label={t('screen.job.link.urlLabel')} helper={t('screen.job.link.urlHelper')} error={fieldError}>
         <div className="flex flex-wrap gap-2">
           <input
-            {...fieldProps(urlId, refused?.message, t('screen.job.link.urlHelper'))}
+            {...fieldProps(urlId, fieldError, t('screen.job.link.urlHelper'))}
             ref={field}
             type="url"
             inputMode="url"
@@ -286,10 +323,8 @@ export function LinkStep({
         </p>
       )}
       {marker === 'cho-duyet' && !passed && (
-        <Card as="section" aria-labelledby={`${ids}-waiting`} className="flex flex-col gap-2">
-          <p id={`${ids}-waiting`} className="w-fit rounded-full bg-warning-soft px-2.5 py-0.5 text-caption font-semibold">
-            {t('screen.job.link.waitingBadge')}
-          </p>
+        <Card as="section" aria-label={t('screen.job.link.waitingBadge')} className="flex flex-col gap-2">
+          <StatusBadge tone="waiting">{t('screen.job.link.waitingBadge')}</StatusBadge>
           <p className="text-body-sm">{t('screen.job.link.waiting', { org, repo })}</p>
           <div className="flex flex-col gap-2 rounded-md bg-muted p-3">
             <p className="text-caption font-semibold">{t('screen.job.link.messageTitle')}</p>
@@ -322,9 +357,7 @@ export function LinkStep({
           <h3 id={`${ids}-install`} className="text-h3">
             {rich('screen.job.link.installHeading', { app: <TermHint term="ungDungVibefix" /> })}
           </h3>
-          {refused?.reason === 'SOURCE_APP_MISSING' && (
-            <p className="text-body-sm">{t('screen.product.wizard.appMissing', { repo })}</p>
-          )}
+          {appRefused && <p className="text-body-sm break-words">{refused.message}</p>}
           <p className="text-caption text-muted-foreground">{t('screen.job.link.installHint')}</p>
           {installError && (
             <p role="alert" className="text-body-sm text-destructive">
@@ -428,6 +461,9 @@ function Checklist({ checked }: { checked: Checked }) {
                 <span aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-center text-muted-foreground">
                   ·
                 </span>
+              )}
+              {(done || failed) && (
+                <span className="sr-only">{t(done ? 'screen.job.link.resultPassed' : 'screen.job.link.resultFailed')}: </span>
               )}
               <span className={cn(!done && !failed && 'text-muted-foreground', failed && 'font-semibold')}>
                 {label}

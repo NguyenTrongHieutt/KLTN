@@ -18,7 +18,7 @@ import { t } from '@/i18n/t'
 import { problemMessage } from '@/lib/problemMessage'
 import type { Job, JobType } from '../jobApi'
 import { inLinkWindow, linkAdvised, useUnlinkRepository } from './linkApi'
-import { RETURNED_PARAM, clearLinkStart, readLinkStart, returnedMarker, type Returned } from './linkReturn'
+import { RETURNED_PARAM, clearLinkStart, readLinkStart, rememberLinkStart, returnedMarker, type Returned } from './linkReturn'
 import { LinkStep } from './LinkStep'
 
 /**
@@ -36,12 +36,18 @@ export function RepositoryLinkPanel({
   job,
   returnTo,
   jobTypes = job.jobTypes,
+  beforeLeave,
   onLinked,
 }: {
   job: Job
   returnTo: string
   /** The Job Types the advice follows; the posting form passes the ones on screen, which may not be saved yet. */
   jobTypes?: JobType[]
+  /**
+   * Runs before the browser leaves for GitHub (the gate, the Source App's install) and answers whether it may: the
+   * posting form saves its Draft there, so that nothing typed is lost on the way, and stays when the save fails.
+   */
+  beforeLeave?: () => Promise<boolean>
   onLinked?: (productId: string) => void
 }) {
   const open = inLinkWindow(job)
@@ -59,7 +65,10 @@ export function RepositoryLinkPanel({
   useCleanReturn(start !== undefined, params.has(RETURNED_PARAM))
 
   if (!open) {
-    return product.data && isLinked(product.data) ? <FixedLink product={product.data} /> : null
+    // A cancelled Job has nothing to show of a link that can no longer matter.
+    return product.data && isLinked(product.data) && job.state !== 'CANCELLED' ? (
+      <FixedLink product={product.data} ended={job.state === 'CLOSING' || job.state === 'CLOSED'} />
+    ) : null
   }
   return (
     <RegionState query={product} skeleton={<Skeleton className="h-28 w-full" />}>
@@ -75,6 +84,7 @@ export function RepositoryLinkPanel({
           returned={returned}
           autoCheck={autoCheck}
           advised={linkAdvised(jobTypes)}
+          beforeLeave={beforeLeave}
           onLinked={onLinked}
         />
       )}
@@ -101,8 +111,12 @@ function useCleanReturn(hadStart: boolean, hadMarker: boolean) {
   }, [])
 }
 
-/** The link as it stands once the window is closed: the repository, fixed, with nothing to change it (R82). */
-function FixedLink({ product }: { product: LinkedProduct }) {
+/**
+ * The link as it stands once the window is closed: the repository, fixed, with nothing to change it (R82). From the
+ * Agreement's completion to the Job's end it says the code comes at the end; once the Job is closing or closed it
+ * says only that the link is fixed.
+ */
+function FixedLink({ product, ended }: { product: LinkedProduct; ended: boolean }) {
   const heading = useId()
   return (
     <Card as="section" aria-labelledby={heading} className="flex flex-col gap-2">
@@ -119,7 +133,7 @@ function FixedLink({ product }: { product: LinkedProduct }) {
       <p className="text-body-sm font-semibold break-all">
         <OutLink href={product.repositoryUrl}>{product.repositoryFullName}</OutLink>
       </p>
-      <p className="text-body-sm text-muted-foreground">{t('screen.job.link.fixed')}</p>
+      <p className="text-body-sm text-muted-foreground">{t(ended ? 'screen.job.link.fixedEnded' : 'screen.job.link.fixedAgreement')}</p>
     </Card>
   )
 }
@@ -135,6 +149,7 @@ function OpenLink({
   returned,
   autoCheck,
   advised,
+  beforeLeave,
   onLinked,
 }: {
   job: Job
@@ -147,15 +162,19 @@ function OpenLink({
   returned?: Returned
   autoCheck: boolean
   advised: boolean
+  beforeLeave?: () => Promise<boolean>
   onLinked?: (productId: string) => void
 }) {
   const ids = useId()
   const queryClient = useQueryClient()
-  const unlink = useUnlinkRepository(job.id, job.productId)
+  const unlink = useUnlinkRepository(job.id)
   const toasts = useToasts()
   const [removing, setRemoving] = useState(false)
   const agreement = job.state === 'AGREEMENT'
-  const applicants = job.state === 'OPEN' || job.state === 'SELECTING'
+  // Open and Selecting tell the bidders and the Crew applicants; in Agreement only Crew applicants can still be waiting.
+  const applicants = job.state === 'OPEN' || job.state === 'SELECTING' || agreement
+  const bidders = !agreement
+  const shared = job.agreementShared
   const headingId = `${ids}-heading`
   // The step replaces the buttons while it is open; when it closes, the focus goes back to the first of them.
   const actions = useRef<HTMLDivElement>(null)
@@ -166,6 +185,15 @@ function OpenLink({
     }
     wasOpen.current = stepOpen
   }, [stepOpen])
+
+  /** The gate and the install leave this page: the step is kept to reopen on the way back, after the page saves its input. */
+  async function leaving(url: string): Promise<boolean> {
+    if ((await beforeLeave?.()) === false) {
+      return false
+    }
+    rememberLinkStart({ path: returnTo, jobId: job.id, url, returned: true })
+    return true
+  }
 
   function remove() {
     unlink.mutate(undefined, {
@@ -193,8 +221,8 @@ function OpenLink({
       )}
       {/* The Agreement names the link: the warning stands before any action, as the frame shows. */}
       {agreement && (
-        <Alert tone="warning" title={t('screen.job.link.agreementWarnTitle')}>
-          <p>{t(job.selfMentored ? 'screen.job.link.agreementWarnSelf' : 'screen.job.link.agreementWarn')}</p>
+        <Alert tone="warning" title={t(linked ? 'screen.job.link.agreementWarnTitle' : 'screen.job.link.agreementWarnTitleNew')}>
+          <p>{t(agreementWarning(linked !== undefined, shared, job.selfMentored))}</p>
         </Alert>
       )}
       {linked && (
@@ -210,7 +238,9 @@ function OpenLink({
         </div>
       )}
       {applicants && (stepOpen || linked) && (
-        <p className="text-caption text-muted-foreground">{t('screen.job.link.notifyApplicants')}</p>
+        <p className="text-caption text-muted-foreground">
+          {t(bidders ? 'screen.job.link.notifyApplicants' : 'screen.job.link.notifyCrewApplicants')}
+        </p>
       )}
       {!stepOpen && (
         <div ref={actions} className="flex flex-wrap items-center gap-2">
@@ -236,7 +266,7 @@ function OpenLink({
             action={t('screen.githubGate.action.linkRepository')}
             returnTo={returnTo}
             keepsInput={false}
-            onLeave={() => undefined}
+            onLeave={() => leaving(url)}
           >
             <LinkStep
               job={job}
@@ -245,6 +275,7 @@ function OpenLink({
               onUrl={onUrl}
               returned={returned}
               autoCheck={autoCheck}
+              beforeLeave={beforeLeave}
               onGate={() => void queryClient.invalidateQueries({ queryKey: GITHUB_LINK_QUERY_KEY })}
               onLinked={() => {
                 onStep(false)
@@ -261,8 +292,10 @@ function OpenLink({
         title={t('screen.job.link.removeTitle')}
         body={[
           t('screen.job.link.removeBody'),
-          ...(applicants ? [t('screen.job.link.removeApplicants')] : []),
-          ...(agreement ? [t(job.selfMentored ? 'screen.job.link.removeAgreementSelf' : 'screen.job.link.removeAgreement')] : []),
+          ...(applicants ? [t(bidders ? 'screen.job.link.removeApplicants' : 'screen.job.link.removeCrewApplicants')] : []),
+          ...(agreement
+            ? [t(job.selfMentored ? 'screen.job.link.removeAgreementSelf' : shared ? 'screen.job.link.removeAgreement' : 'screen.job.link.removeAgreementDraft')]
+            : []),
         ].join(' ')}
         confirmLabel={t(unlink.isPending ? 'screen.job.link.removing' : 'screen.job.link.removeConfirm')}
         destructive
@@ -272,4 +305,19 @@ function OpenLink({
       />
     </Card>
   )
+}
+
+/**
+ * What a change of link does to the Agreement, by whether a repository is linked, whether a version was shared and who
+ * drafts it. Signatures exist only once a version was shared; in a Self-mentored Job the window closes at the
+ * Customer's own confirmation, so there is none to clear, and the Crew reading the draft is told.
+ */
+function agreementWarning(linked: boolean, shared: boolean, selfMentored: boolean) {
+  if (selfMentored) {
+    return linked ? 'screen.job.link.agreementWarnSelf' : 'screen.job.link.agreementWarnNewSelf'
+  }
+  if (linked) {
+    return shared ? 'screen.job.link.agreementWarn' : 'screen.job.link.agreementWarnDraft'
+  }
+  return shared ? 'screen.job.link.agreementWarnNew' : 'screen.job.link.agreementWarnNewDraft'
 }

@@ -23,7 +23,7 @@ export function GitHubNoticeDialog({
   onOpenChange: (open: boolean) => void
   returnTo?: string
   /** Runs once the link has started, just before the browser leaves: the gate keeps its draft here. */
-  beforeLeaving?: () => void
+  beforeLeaving?: () => void | boolean | Promise<void | boolean>
 }) {
   const start = useStartGitHubLink()
   const error = start.isError ? problemMessage(start.error, { module: 'identity' }).text : undefined
@@ -72,8 +72,12 @@ export function GitHubNoticeDialog({
                 start.mutate(
                   { returnTo },
                   {
-                    onSuccess: (started) => {
-                      beforeLeaving?.()
+                    onSuccess: async (started) => {
+                      // A page that must save its input first answers `false` when it could not, and the browser stays.
+                      if ((await beforeLeaving?.()) === false) {
+                        start.reset()
+                        return
+                      }
                       leaveForGitHub(started.authorizationUrl)
                     },
                   },

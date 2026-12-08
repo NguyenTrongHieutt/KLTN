@@ -417,6 +417,25 @@ function JobForm({
       notice.current?.focus()
     }
   }
+  // Going to GitHub (the gate, the Source App's install) leaves the page: the Draft is saved first, as "Lưu nháp" does,
+  // so nothing typed or added is lost on the way, and the browser stays when the save is refused.
+  const saveBeforeLeaving = async (): Promise<boolean> => {
+    if (!job || job.state !== 'DRAFT') {
+      return true
+    }
+    if (!checkSaveable()) {
+      toasts.error(t('screen.job.link.saveBlocked'))
+      return false
+    }
+    try {
+      await save.mutateAsync(body())
+      toasts.success(t('screen.job.form.saved'))
+      return true
+    } catch (error) {
+      showSaveProblem(error)
+      return false
+    }
+  }
   // A failed save: the Draft limit and the server's own field errors say what to fix, else the usual sentence.
   const showSaveProblem = (error: unknown) => {
     const fields = serverFieldErrors(error)
@@ -672,6 +691,7 @@ function JobForm({
             job={job}
             returnTo={`/cong-viec/${job.id}/sua`}
             jobTypes={values.jobTypes}
+            beforeLeave={saveBeforeLeaving}
             onLinked={job.state === 'DRAFT' ? addSuggestedSkills : undefined}
           />
         ) : (

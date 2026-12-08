@@ -177,6 +177,22 @@ describe('JOB-6 names the repository link (R82, Story 26.5)', () => {
     expect(within(line).getByText('Khách hàng đổi liên kết thì bạn cần gửi lại thỏa thuận cho khách hàng.')).toBeInTheDocument()
   })
 
+  it("links the Self-mentored Customer's editor to the Job page, where the link changes", { timeout: 25_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER_MENTOR'),
+      'GET /api/v1/mentor/jobs/j1': () => json(mentorJob),
+      'GET /api/v1/mentor/jobs/j1/agreement': () => json({ ...draft(true), selfMentored: true }),
+      'GET /api/v1/mentor/jobs/j1/crew': () => json({ crewVersion: 2, signedMember: false, members: [], waiting: 0 }),
+      'GET /api/v1/jobs/j1/chat': () => json({ chatId: 'c1', unread: false }),
+      'GET /api/v1/catalog': () => json({ categories: [] }),
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const line = await screen.findByRole('region', { name: 'Kho GitHub' })
+    expect(within(line).getByRole('link', { name: 'trang công việc' })).toHaveAttribute('href', '/cong-viec/j1')
+    expect(line).toHaveTextContent('Đổi liên kết ở trang công việc. Bản nháp này nêu repo đang liên kết lúc bạn xác nhận.')
+  })
+
   it('tells the Mentor to send the Agreement again when confirming answers DRAFT_CHANGED', { timeout: 25_000 }, async () => {
     const user = userEvent.setup()
     let asked = false

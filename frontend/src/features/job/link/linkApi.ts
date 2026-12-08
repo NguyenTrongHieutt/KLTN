@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
 import { GITHUB_LINK_QUERY_KEY } from '@/features/identity/githubApi'
+import { NOTIFICATION_QUERY_KEY } from '@/features/notification/api'
 import { PRODUCTS_QUERY_KEY } from '@/features/product/productApi'
 import vi from '@/i18n/vi.json'
 import { apiClient, unwrap } from '@/lib/apiClient'
@@ -44,17 +45,18 @@ export function linkAdvised(jobTypes: JobType[]): boolean {
 }
 
 /**
- * A change of link moves the Product, the Job (its version moves in Agreement) and both Agreement views, and the
- * suggested Skills follow the repository's languages.
+ * A change of link moves the Product (`['product']` covers its suggested Skills too), the Job (its version moves in
+ * Agreement), both Agreement views and the to-dos.
  */
-function refreshAfterChange(queryClient: QueryClient, jobId: string, productId: string) {
+function refreshAfterChange(queryClient: QueryClient, jobId: string) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: PRODUCTS_QUERY_KEY }),
     queryClient.invalidateQueries({ queryKey: [...JOBS_QUERY_KEY, 'detail', jobId] }),
     queryClient.invalidateQueries({ queryKey: [...JOBS_QUERY_KEY, 'list'] }),
     queryClient.invalidateQueries({ queryKey: ['agreement', jobId] }),
     queryClient.invalidateQueries({ queryKey: ['mentor-job'] }),
-    queryClient.invalidateQueries({ queryKey: ['product', 'skill-suggestions', productId] }),
+    // The old link's Source App and workflow to-dos close with it (`product`).
+    queryClient.invalidateQueries({ queryKey: [...NOTIFICATION_QUERY_KEY, 'todos'] }),
   ])
 }
 
@@ -62,7 +64,7 @@ function refreshAfterChange(queryClient: QueryClient, jobId: string, productId: 
  * "Liên kết": links the repository to the Job's Product, or replaces the link it had (`PUT`; no unlink first). The
  * command runs every check again and answers the repository it linked.
  */
-export function useLinkRepository(jobId: string, productId: string) {
+export function useLinkRepository(jobId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body: LinkRepositoryRequest) =>
@@ -70,19 +72,19 @@ export function useLinkRepository(jobId: string, productId: string) {
     // A refusal may mean the window closed or GitHub is no longer linked: those reads are fresh too.
     onSettled: () =>
       Promise.all([
-        refreshAfterChange(queryClient, jobId, productId),
+        refreshAfterChange(queryClient, jobId),
         queryClient.invalidateQueries({ queryKey: GITHUB_LINK_QUERY_KEY }),
       ]),
   })
 }
 
 /** "Bỏ liên kết", after its Confirmation dialog: the Job has no repository (204, also when none was linked). */
-export function useUnlinkRepository(jobId: string, productId: string) {
+export function useUnlinkRepository(jobId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () =>
       unwrap(apiClient.DELETE('/api/v1/jobs/{jobId}/repository', { params: { path: { jobId } } })),
-    onSettled: () => refreshAfterChange(queryClient, jobId, productId),
+    onSettled: () => refreshAfterChange(queryClient, jobId),
   })
 }
 

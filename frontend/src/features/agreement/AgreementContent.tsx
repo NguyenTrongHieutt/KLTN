@@ -44,7 +44,7 @@ type AgreementMilestone = AgreementContent['milestones'][number]
  * of the Customer and of the Mentor carries it, so a change of link is a change of the Agreement, which clears the
  * signatures; the Crew's reading does not name it (the Crew's view carries no repository).
  */
-export function RepositoryLine({ repository, note }: { repository?: AgreementContent['repository']; note?: string }) {
+export function RepositoryLine({ repository, note }: { repository?: AgreementContent['repository']; note?: ReactNode }) {
   return (
     <Card as="section" aria-label={t('screen.agreement.repositoryTitle')} className="flex flex-col gap-1 text-body-sm">
       <p className="break-words">

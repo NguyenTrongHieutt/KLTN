@@ -21,6 +21,16 @@ function renderAt(path: string, state?: unknown) {
   return router
 }
 
+/** As {@link renderAt}, for a test that opens several pages one after the other. */
+function renderUnmountable(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
+  return render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+}
+
 const unlinked = {
   id: 'p1',
   name: 'Sổ đặt bàn Quán Mây',
@@ -193,6 +203,53 @@ describe('"Liên kết kho GitHub (không bắt buộc)" on the Job page (Story 
     await user.click(within(notice).getByRole('button', { name: /Liên kết GitHub ↗/ }))
     await waitFor(() => expect(redirectTo).toHaveBeenCalledWith('https://github.com/login/oauth/authorize?state=s'))
     expect(started).toEqual({ noticeVersion: '1.1', returnTo: '/cong-viec/j1' })
+    // The step reopens where it was once GitHub returns the Customer to the page.
+    expect(JSON.parse(window.sessionStorage.getItem('vibefix.repositoryLink') ?? '{}')).toEqual({
+      path: '/cong-viec/j1',
+      jobId: 'j1',
+      url: '',
+      returned: true,
+    })
+  })
+
+  it('reopens the step, empty and unchecked, when GitHub returns the Customer from the gate', { timeout: 20_000 }, async () => {
+    window.sessionStorage.setItem(
+      'vibefix.repositoryLink',
+      JSON.stringify({ path: '/cong-viec/j1', jobId: 'j1', url: '', returned: true }),
+    )
+    const seen = fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(job),
+      'GET /api/v1/products/p1': () => json(unlinked),
+    })
+    renderAt('/cong-viec/j1')
+
+    expect(await screen.findByLabelText('Đường dẫn repo trên GitHub')).toHaveValue('')
+    expect(screen.queryByRole('button', { name: 'Liên kết kho GitHub' })).toBeNull()
+    expect(calls(seen)).not.toContain('POST /api/v1/products/repository-check')
+  })
+
+  it('goes back to the gate when the install link says GitHub is not linked', { timeout: 25_000 }, async () => {
+    const user = userEvent.setup()
+    let gitHubLinked = true
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(job),
+      'GET /api/v1/products/p1': () => json(unlinked),
+      'GET /api/v1/identity/github': () => json({ linked: gitHubLinked, blockers: [], noticeVersion: '1.1' }),
+      'POST /api/v1/products/source-app/install-link': () => {
+        gitHubLinked = false
+        return refusal(403, { code: 'FORBIDDEN', reason: 'GITHUB_NOT_LINKED' })
+      },
+    })
+    renderAt('/cong-viec/j1')
+
+    await user.click(await screen.findByRole('button', { name: 'Liên kết kho GitHub' }))
+    await user.type(await screen.findByLabelText('Đường dẫn repo trên GitHub'), URL_OF_REPO)
+    await user.click(screen.getByRole('button', { name: /Cài app vibefix trên GitHub/ }))
+
+    expect(await screen.findByRole('heading', { name: 'Liên kết GitHub để gắn kho GitHub vào công việc' })).toBeInTheDocument()
+    expect(redirectTo).not.toHaveBeenCalled()
   })
 
   it('checks the repository and the workflow, asks the three statements, and links (PUT)', { timeout: 30_000 }, async () => {
@@ -247,8 +304,12 @@ describe('"Liên kết kho GitHub (không bắt buộc)" on the Job page (Story 
     expect(link).toBeDisabled()
     await user.click(boxes[2])
     expect(link).toBeEnabled()
+    const todoReads = () => calls(seen).filter((call) => call === 'GET /api/v1/todos').length
+    const todosBefore = todoReads()
     await user.click(link)
 
+    // The old link's Source App and workflow to-dos close with a change of link: the to-do list is read again.
+    await waitFor(() => expect(todoReads()).toBeGreaterThan(todosBefore))
     await waitFor(() =>
       expect(put).toEqual({
         repositoryUrl: URL_OF_REPO,
@@ -293,8 +354,9 @@ describe('"Liên kết kho GitHub (không bắt buộc)" on the Job page (Story 
       await screen.findAllByText('App vibefix chưa được cài trên lan-nguyen/so-dat-ban. Hãy cài ứng dụng trên GitHub rồi quay lại.'),
     ).not.toHaveLength(0)
     expect(field).toHaveValue(URL_OF_REPO)
-    expect(field).toHaveAttribute('aria-invalid', 'true')
-    expect(field.getAttribute('aria-describedby')).toContain('-error')
+    // The Source App is not the address's fault: the install section says it and the address stays valid.
+    expect(field).not.toHaveAttribute('aria-invalid')
+    expect(screen.getAllByText(/Hãy cài ứng dụng trên GitHub rồi quay lại/).length).toBeGreaterThan(0)
     expect(screen.getByRole('button', { name: 'Liên kết' })).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: /Cài app vibefix trên GitHub/ }))
@@ -350,24 +412,79 @@ describe('"Liên kết kho GitHub (không bắt buộc)" on the Job page (Story 
     expect(screen.getByRole('link', { name: /Sửa file workflow/ })).toBeInTheDocument()
   })
 
-  it('says the link is fixed when the command answers REPOSITORY_LINK_FIXED, and the page then shows it fixed', { timeout: 30_000 }, async () => {
+  it('keeps the refusal REPOSITORY_LINK_FIXED when the Job left the window while the step was open', { timeout: 30_000 }, async () => {
     const user = userEvent.setup()
+    let past = false
     fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),
-      'GET /api/v1/jobs/j1': () => json(job),
+      'GET /api/v1/jobs/j1': () =>
+        json(past ? { ...job, state: 'AGREEMENT', agreementShared: true, agreementConfirmed: true } : job),
+      'GET /api/v1/jobs/j1/chat': () => json({ chatId: 'c1', unread: false }),
       'GET /api/v1/products/p1': () => json(unlinked),
       'POST /api/v1/products/repository-check': () => json(checked),
       'POST /api/v1/products/workflow-check': () => json({ fullName: 'lan-nguyen/so-dat-ban', defaultBranch: 'main' }),
-      'PUT /api/v1/jobs/j1/repository': () => guard('REPOSITORY_LINK_FIXED'),
+      'PUT /api/v1/jobs/j1/repository': () => {
+        past = true
+        return guard('REPOSITORY_LINK_FIXED')
+      },
     })
     renderAt('/cong-viec/j1')
 
     await readyToLink(user)
     await user.click(screen.getByRole('button', { name: 'Liên kết' }))
 
+    // The refetched Job is past the window: the step is gone, and the refusal stays as a toast.
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Liên kết kho GitHub (không bắt buộc)' })).toBeNull())
+    expect(screen.queryByLabelText('Đường dẫn repo trên GitHub')).toBeNull()
     expect(
-      await screen.findByText('Liên kết repo GitHub đã chốt khi thỏa thuận hoàn tất, nên không đổi hay bỏ được.'),
-    ).toHaveAttribute('role', 'alert')
+      (await screen.findAllByText('Liên kết repo GitHub không đổi hay bỏ được ở bước này của công việc.')).length,
+    ).toBeGreaterThan(0)
+  })
+
+  it('drops the answer of a check made for an address that is no longer on screen', { timeout: 25_000 }, async () => {
+    const user = userEvent.setup()
+    let release: (response: Response) => void = () => undefined
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(job),
+      'GET /api/v1/products/p1': () => json(unlinked),
+      'POST /api/v1/products/repository-check': () => new Promise<Response>((resolve) => (release = resolve)),
+    })
+    renderAt('/cong-viec/j1')
+
+    await user.click(await screen.findByRole('button', { name: 'Liên kết kho GitHub' }))
+    const field = await screen.findByLabelText('Đường dẫn repo trên GitHub')
+    await user.type(field, URL_OF_REPO)
+    await user.click(screen.getByRole('button', { name: 'Kiểm tra' }))
+    await screen.findByRole('button', { name: 'Đang kiểm tra…' })
+    await user.type(field, '-khac')
+    release(json(checked))
+
+    expect(await screen.findByRole('button', { name: 'Kiểm tra' })).toBeEnabled()
+    expect(screen.queryByText('Kết quả kiểm tra')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Kiểm tra lại' })).toBeNull()
+  })
+
+  it('writes "đạt" or "không đạt" for each item of the checklist, for a screen reader', { timeout: 25_000 }, async () => {
+    const user = userEvent.setup()
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(job),
+      'GET /api/v1/products/p1': () => json(unlinked),
+      'POST /api/v1/products/repository-check': () => guard('NO_ADMIN_PERMISSION', 'lan-nguyen/so-dat-ban'),
+    })
+    renderAt('/cong-viec/j1')
+
+    await user.click(await screen.findByRole('button', { name: 'Liên kết kho GitHub' }))
+    await user.type(await screen.findByLabelText('Đường dẫn repo trên GitHub'), URL_OF_REPO)
+    await user.click(screen.getByRole('button', { name: 'Kiểm tra' }))
+
+    const list = (await screen.findByRole('region', { name: 'Kết quả kiểm tra' })).querySelector('ul') as HTMLElement
+    const items = within(list).getAllByRole('listitem').map((item) => item.textContent)
+    expect(items[0]).toMatch(/^Đạt: App vibefix được cài cho đúng repo này/)
+    expect(items[1]).toMatch(/^Đạt: Tìm thấy repo/)
+    expect(items[2]).toMatch(/^Không đạt: Bạn có quyền admin repo này/)
+    expect(items[3]).toMatch(/chưa kiểm tra$/)
   })
 
   it('names the "Kiểm tra" limit with when to try again, and keeps the last result', { timeout: 20_000 }, async () => {
@@ -504,11 +621,18 @@ describe('changing and removing the link', () => {
     expect(screen.queryByRole('button', { name: 'Đổi repo' })).toBeNull()
   })
 
+  const inAgreement = (extra: object = {}) => ({
+    ...job,
+    state: 'AGREEMENT',
+    mentor: { displayName: 'Đỗ Mạnh Hùng', githubLogin: 'hungdm' },
+    ...extra,
+  })
+
   it('warns, before any action, that a change in Agreement clears the signatures and the Mentor sends it again', { timeout: 25_000 }, async () => {
     const user = userEvent.setup()
     fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),
-      'GET /api/v1/jobs/j1': () => json({ ...job, state: 'AGREEMENT', agreementShared: true, mentor: { displayName: 'Đỗ Mạnh Hùng', githubLogin: 'hungdm' } }),
+      'GET /api/v1/jobs/j1': () => json(inAgreement({ agreementShared: true })),
       'GET /api/v1/jobs/j1/chat': () => json({ chatId: 'c1', unread: false }),
       'GET /api/v1/products/p1': () => json(linked),
     })
@@ -519,26 +643,54 @@ describe('changing and removing the link', () => {
     expect(
       within(panel).getByText('Đổi hoặc bỏ liên kết sẽ xóa các chữ ký đã có. Người hướng dẫn phải gửi lại thỏa thuận, rồi bạn duyệt lại.'),
     ).toBeInTheDocument()
-    // The applicants' line belongs to Open and Selecting only.
-    expect(within(panel).queryByText(/Người đã chào giá hoặc xin vào nhóm sẽ được báo khi/)).toBeNull()
+    // Crew applicants still waiting are told too; the bidders' line belongs to Open and Selecting.
+    expect(within(panel).getByText(/Người đã xin vào nhóm và còn đang chờ sẽ được báo khi bạn đổi hoặc bỏ liên kết/)).toBeInTheDocument()
+    expect(within(panel).queryByText(/Người đã chào giá/)).toBeNull()
 
     await user.click(within(panel).getByRole('button', { name: 'Bỏ liên kết' }))
     const dialog = await screen.findByRole('dialog', { name: 'Bỏ liên kết repo GitHub?' })
+    expect(within(dialog).getByText(/Người xin vào nhóm còn đang chờ sẽ được báo\./)).toBeInTheDocument()
     expect(within(dialog).getByText(/Các chữ ký đã có sẽ bị xóa và người hướng dẫn phải gửi lại thỏa thuận\./)).toBeInTheDocument()
   })
 
-  it('warns the Customer of a Self-mentored Job that they confirm again', { timeout: 25_000 }, async () => {
-    fakeBackend(signedInUser, {
-      ...inEveryJob('CUSTOMER_MENTOR'),
-      'GET /api/v1/jobs/j1': () => json({ ...job, state: 'AGREEMENT', selfMentored: true }),
-      'GET /api/v1/products/p1': () => json(linked),
-    })
-    renderAt('/cong-viec/j1')
+  it('words the Agreement warning by whether a repository is linked and a version was shared', { timeout: 40_000 }, async () => {
+    for (const [linkedNow, shared, title, text] of [
+      [true, false, 'Thỏa thuận nêu rõ repo này', /Người hướng dẫn chưa gửi thỏa thuận cho bạn\. Đổi hoặc bỏ liên kết thì bản nháp sẽ nêu repo mới\./],
+      [false, true, 'Thỏa thuận sẽ nêu repo này', /Liên kết repo lúc này sẽ được ghi vào thỏa thuận và xóa các chữ ký đã có/],
+      [false, false, 'Thỏa thuận sẽ nêu repo này', /Nếu bạn liên kết repo, bản nháp sẽ nêu repo đó\./],
+    ] as const) {
+      fakeBackend(signedInUser, {
+        ...inEveryJob('CUSTOMER'),
+        'GET /api/v1/jobs/j1': () => json(inAgreement({ agreementShared: shared })),
+        'GET /api/v1/jobs/j1/chat': () => json({ chatId: 'c1', unread: false }),
+        'GET /api/v1/products/p1': () => json(linkedNow ? linked : unlinked),
+      })
+      const { unmount } = renderUnmountable('/cong-viec/j1')
+      const panel = await screen.findByRole('region', { name: 'Liên kết kho GitHub (không bắt buộc)' })
+      expect(await within(panel).findByText(title)).toBeInTheDocument()
+      expect(within(panel).getByText(text)).toBeInTheDocument()
+      unmount()
+      vi.unstubAllGlobals()
+    }
+  })
 
-    const panel = await screen.findByRole('region', { name: 'Liên kết kho GitHub (không bắt buộc)' })
-    expect(
-      await within(panel).findByText('Đổi hoặc bỏ liên kết sẽ xóa xác nhận đã có. Sau khi đổi, bạn xác nhận lại thỏa thuận.'),
-    ).toBeInTheDocument()
+  it('tells the Customer of a Self-mentored Job the draft will name it, and promises no signature to clear', { timeout: 40_000 }, async () => {
+    for (const [product, text] of [
+      [linked, 'Đổi hoặc bỏ liên kết thì bản nháp thỏa thuận nêu repo mới, và các thành viên nhóm đang đọc bản nháp được báo.'],
+      [unlinked, 'Nếu bạn liên kết repo, bản nháp thỏa thuận sẽ nêu repo đó, và các thành viên nhóm đang đọc bản nháp được báo.'],
+    ] as const) {
+      fakeBackend(signedInUser, {
+        ...inEveryJob('CUSTOMER_MENTOR'),
+        'GET /api/v1/jobs/j1': () => json(inAgreement({ selfMentored: true })),
+        'GET /api/v1/products/p1': () => json(product),
+      })
+      const { unmount } = renderUnmountable('/cong-viec/j1')
+      const panel = await screen.findByRole('region', { name: 'Liên kết kho GitHub (không bắt buộc)' })
+      expect(await within(panel).findByText(text)).toBeInTheDocument()
+      expect(within(panel).queryByText(/chữ ký|xác nhận đã có/)).toBeNull()
+      unmount()
+      vi.unstubAllGlobals()
+    }
   })
 })
 
@@ -557,11 +709,37 @@ describe('the link past the window (frame JOB-1-KH-repo-da-chot)', () => {
     const panel = await screen.findByRole('region', { name: 'Kho GitHub của công việc' })
     expect(within(panel).getByText('Đã chốt')).toBeInTheDocument()
     expect(within(panel).getByRole('link', { name: /lan-nguyen\/so-dat-ban/ })).toBeInTheDocument()
-    expect(within(panel).getByText(/liên kết repo được chốt, không đổi hay bỏ được nữa/)).toBeInTheDocument()
+    expect(within(panel).getByText(/Liên kết repo được chốt từ khi thỏa thuận hoàn tất, nên không đổi hay bỏ được\. Bạn nhận mã khi công việc kết thúc\./)).toBeInTheDocument()
     expect(within(panel).queryByRole('button')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Đổi repo' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Bỏ liên kết' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Liên kết kho GitHub' })).toBeNull()
+  })
+
+  it('says only that the link is fixed once the Job is closed, with no future tense', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json({ ...confirmed, state: 'CLOSED' }),
+      'GET /api/v1/products/p1': () => json(linked),
+    })
+    renderAt('/cong-viec/j1')
+
+    const panel = await screen.findByRole('region', { name: 'Kho GitHub của công việc' })
+    expect(within(panel).getByText('Liên kết repo đã chốt, không đổi hay bỏ được.')).toBeInTheDocument()
+    expect(within(panel).queryByText(/nhận mã/)).toBeNull()
+  })
+
+  it('shows no link at all on a cancelled Job', { timeout: 20_000 }, async () => {
+    const seen = fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json({ ...confirmed, state: 'CANCELLED' }),
+      'GET /api/v1/products/p1': () => json(linked),
+    })
+    renderAt('/cong-viec/j1')
+
+    expect(await screen.findByRole('heading', { level: 1, name: job.title })).toBeInTheDocument()
+    await waitFor(() => expect(calls(seen)).toContain('GET /api/v1/products/p1'))
+    expect(screen.queryByRole('region', { name: 'Kho GitHub của công việc' })).toBeNull()
   })
 
   it('shows nothing about a repository when none is linked', { timeout: 20_000 }, async () => {
@@ -631,6 +809,75 @@ describe('"Liên kết kho GitHub (không bắt buộc)" on the posting form (CU
     await waitFor(() => expect(checks).toBe(1))
     expect(await screen.findAllByText('Không tìm thấy repo này trên GitHub. Hãy kiểm tra đường dẫn.')).not.toHaveLength(0)
     expect(saved).toBe(false)
+  })
+
+  it('saves the Draft first when the Customer leaves for the GitHub gate, and stays when the save is refused', { timeout: 30_000 }, async () => {
+    const user = userEvent.setup()
+    let saves = 0
+    let refuseSave = true
+    const order: string[] = []
+    fakeBackend(signedInWithGoogle, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(draft),
+      'GET /api/v1/products/p1': () => json(unlinked),
+      'GET /api/v1/catalog': catalog,
+      'PUT /api/v1/jobs/j1': async (request) => {
+        saves += 1
+        order.push('save')
+        const body = (await request.json()) as { title: string }
+        expect(body.title).toBe('Tên mới chưa lưu')
+        return refuseSave ? guard('JOB_NOT_DRAFT') : json(draft)
+      },
+      'POST /api/v1/identity/github/link': () => {
+        order.push('link')
+        return json({ authorizationUrl: 'https://github.com/login/oauth/authorize?state=s' })
+      },
+    })
+    renderAt('/cong-viec/j1/sua')
+
+    const title = await screen.findByLabelText('Tên công việc')
+    await user.clear(title)
+    await user.type(title, 'Tên mới chưa lưu')
+    await user.click(screen.getByRole('button', { name: 'Liên kết kho GitHub' }))
+    await user.click(await screen.findByRole('button', { name: /Liên kết GitHub/ }))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Trước khi liên kết GitHub' })).getByRole('button', { name: /Liên kết GitHub ↗/ }))
+
+    // The save was refused: the browser stays, and the button can be pressed again.
+    await waitFor(() => expect(saves).toBe(1))
+    expect(redirectTo).not.toHaveBeenCalled()
+    refuseSave = false
+    await user.click(await within(screen.getByRole('dialog')).findByRole('button', { name: /Liên kết GitHub ↗/ }))
+
+    await waitFor(() => expect(redirectTo).toHaveBeenCalledWith('https://github.com/login/oauth/authorize?state=s'))
+    expect(saves).toBe(2)
+    expect(order).toEqual(['link', 'save', 'link', 'save'])
+  })
+
+  it('saves the Draft before the Source App install takes the browser away', { timeout: 30_000 }, async () => {
+    const user = userEvent.setup()
+    let saved: Record<string, unknown> | undefined
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(draft),
+      'GET /api/v1/products/p1': () => json(unlinked),
+      'GET /api/v1/catalog': catalog,
+      'PUT /api/v1/jobs/j1': async (request) => {
+        saved = await request.json()
+        return json(draft)
+      },
+      'POST /api/v1/products/source-app/install-link': () => json({ url: 'https://github.com/apps/vibefix-dev-source/installations/new?state=s1' }),
+    })
+    renderAt('/cong-viec/j1/sua')
+
+    const title = await screen.findByLabelText('Tên công việc')
+    await user.clear(title)
+    await user.type(title, 'Tên mới chưa lưu')
+    await user.click(screen.getByRole('button', { name: 'Liên kết kho GitHub' }))
+    await user.type(await screen.findByLabelText('Đường dẫn repo trên GitHub'), URL_OF_REPO)
+    await user.click(screen.getByRole('button', { name: /Cài app vibefix trên GitHub/ }))
+
+    await waitFor(() => expect(redirectTo).toHaveBeenCalled())
+    expect(saved).toMatchObject({ title: 'Tên mới chưa lưu' })
   })
 
   it('adds the Skills the repository suggests to a Draft after a link, and removes none', { timeout: 30_000 }, async () => {

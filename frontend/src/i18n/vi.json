@@ -1700,19 +1700,28 @@
         "linkedHeading": "Kho GitHub của công việc",
         "linkedBadge": "Đã liên kết",
         "fixedBadge": "Đã chốt",
-        "fixed": "Thỏa thuận đã hoàn tất nên liên kết repo được chốt, không đổi hay bỏ được nữa. Đến lúc công việc kết thúc, bạn sẽ chọn cách nhận mã.",
+        "fixedAgreement": "Liên kết repo được chốt từ khi thỏa thuận hoàn tất, nên không đổi hay bỏ được. Bạn nhận mã khi công việc kết thúc.",
+        "fixedEnded": "Liên kết repo đã chốt, không đổi hay bỏ được.",
         "forkOf": "Sao từ {parent}",
         "notifyApplicants": "Người đã chào giá hoặc xin vào nhóm sẽ được báo khi bạn đổi hoặc bỏ liên kết. Đơn của họ vẫn giữ nguyên.",
+        "notifyCrewApplicants": "Người đã xin vào nhóm và còn đang chờ sẽ được báo khi bạn đổi hoặc bỏ liên kết. Đơn của họ vẫn giữ nguyên.",
         "agreementWarnTitle": "Thỏa thuận nêu rõ repo này",
         "agreementWarn": "Đổi hoặc bỏ liên kết sẽ xóa các chữ ký đã có. Người hướng dẫn phải gửi lại thỏa thuận, rồi bạn duyệt lại.",
-        "agreementWarnSelf": "Đổi hoặc bỏ liên kết sẽ xóa xác nhận đã có. Sau khi đổi, bạn xác nhận lại thỏa thuận.",
+        "agreementWarnDraft": "Người hướng dẫn chưa gửi thỏa thuận cho bạn. Đổi hoặc bỏ liên kết thì bản nháp sẽ nêu repo mới.",
+        "agreementWarnTitleNew": "Thỏa thuận sẽ nêu repo này",
+        "agreementWarnNew": "Liên kết repo lúc này sẽ được ghi vào thỏa thuận và xóa các chữ ký đã có. Người hướng dẫn phải gửi lại thỏa thuận, rồi bạn duyệt lại.",
+        "agreementWarnNewDraft": "Người hướng dẫn chưa gửi thỏa thuận cho bạn. Nếu bạn liên kết repo, bản nháp sẽ nêu repo đó.",
+        "agreementWarnSelf": "Đổi hoặc bỏ liên kết thì bản nháp thỏa thuận nêu repo mới, và các thành viên nhóm đang đọc bản nháp được báo.",
+        "agreementWarnNewSelf": "Nếu bạn liên kết repo, bản nháp thỏa thuận sẽ nêu repo đó, và các thành viên nhóm đang đọc bản nháp được báo.",
         "change": "Đổi repo",
         "remove": "Bỏ liên kết",
         "removeTitle": "Bỏ liên kết repo GitHub?",
         "removeBody": "Công việc sẽ không còn repo GitHub. Bạn vẫn liên kết lại được cho đến khi thỏa thuận hoàn tất.",
         "removeApplicants": "Người đã chào giá hoặc xin vào nhóm sẽ được báo.",
+        "removeCrewApplicants": "Người xin vào nhóm còn đang chờ sẽ được báo.",
         "removeAgreement": "Các chữ ký đã có sẽ bị xóa và người hướng dẫn phải gửi lại thỏa thuận.",
-        "removeAgreementSelf": "Xác nhận thỏa thuận đã có sẽ bị xóa và bạn phải xác nhận lại.",
+        "removeAgreementDraft": "Bản nháp thỏa thuận sẽ không nêu repo nữa.",
+        "removeAgreementSelf": "Bản nháp thỏa thuận sẽ không nêu repo nữa, và các thành viên nhóm đang đọc bản nháp được báo.",
         "removing": "Đang bỏ liên kết…",
         "removeConfirm": "Bỏ liên kết",
         "removed": "Đã bỏ liên kết repo GitHub.",
@@ -1756,7 +1765,10 @@
         "submit": "Liên kết",
         "submitting": "Đang liên kết…",
         "cancel": "Đóng",
-        "allPassed": "Mọi mục kiểm tra đều đạt. Hãy đánh dấu các lưu ý rồi liên kết."
+        "allPassed": "Mọi mục kiểm tra đều đạt. Hãy đánh dấu các lưu ý rồi liên kết.",
+        "resultPassed": "Đạt",
+        "resultFailed": "Không đạt",
+        "saveBlocked": "Hãy điền đủ tên sản phẩm và tên công việc để lưu nháp trước khi sang GitHub. Những gì bạn nhập chưa lưu sẽ mất nếu rời trang."
       },
       "detail": {
         "breadcrumb": "Công việc",
@@ -2440,7 +2452,8 @@
       "repositoryTitle": "Kho GitHub",
       "noRepository": "chưa liên kết",
       "repositoryNote": "Khách hàng đổi liên kết thì bạn cần gửi lại thỏa thuận cho khách hàng.",
-      "repositoryNoteAlone": "Đổi liên kết ở trang công việc. Sau khi đổi, bạn xác nhận lại thỏa thuận."
+      "repositoryNoteAlone": "Đổi liên kết ở {job}. Bản nháp này nêu repo đang liên kết lúc bạn xác nhận.",
+      "repositoryNoteAloneLink": "trang công việc"
     },
     "crew": {
       "leave": {
@@ -5079,7 +5092,7 @@
       "SPLIT_FINAL_PAST_DUE": "đã hết hạn xác nhận; phân chia đang được chốt theo bản hiện tại",
       "PARTY_ONLY": "Chỉ thành viên trong phân chia mới xác nhận được.",
       "NO_SPLIT_PARTY": "Không còn thành viên nào được chia tiền của giai đoạn này, nên không nghiệm thu được. Nếu còn lượt, bạn có thể trả lại bàn giao hoặc yêu cầu sửa để thành viên mới làm tiếp; nếu không, hãy hủy giai đoạn đang giữ tiền để nhận hoàn tiền.",
-      "REPOSITORY_LINK_FIXED": "liên kết repo GitHub đã chốt khi thỏa thuận hoàn tất, nên không đổi hay bỏ được"
+      "REPOSITORY_LINK_FIXED": "liên kết repo GitHub không đổi hay bỏ được ở bước này của công việc"
     },
     "matching": {
       "JOB_POST_NOT_OPEN": "công việc không còn nhận chào giá",
