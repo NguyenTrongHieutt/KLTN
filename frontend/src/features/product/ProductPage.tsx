@@ -6,8 +6,9 @@ import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { EmptyState } from '@/components/ui/empty-state'
-import { useJobs } from '@/features/job/jobApi'
+import { useJob, useJobs, type Job, type JobState } from '@/features/job/jobApi'
 import { JobStateBadge } from '@/features/job/JobStateBadge'
+import { continueJobPath } from '@/features/job/newJobRoute'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatDate } from '@/lib/dates'
@@ -16,6 +17,7 @@ import { cn } from '@/lib/utils'
 import { isLinked, useProduct, type Product } from './productApi'
 import { DeleteProduct } from './DeleteProduct'
 import { domainOf } from './productText'
+import { ProductDelivered } from './ProductDelivered'
 import { SourceSetupCard } from './SourceSetupCard'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
@@ -43,31 +45,120 @@ export function ProductPage() {
   )
 }
 
-/** The Product's Job (a Product has one): its title as a link to the Job, and its state. */
+/** The Job states whose Milestones the Customer can read as delivered (the progress read serves exactly these). */
+const DELIVERED_STATES: JobState[] = ['ACTIVE', 'CLOSING', 'CLOSED', 'CANCELLED']
+
+/**
+ * The Product's Job (a Product has one): its title as a link to the Job, its state and Mentor, the Jobs it continues
+ * or is continued by, and, once it is Closed, "Đăng công việc tiếp nối" (Story 26.9). "Đã bàn giao" follows for a Job
+ * that has started. The title and state come from the Customer's list, the rest from the Job's own read, each with its
+ * own loading and error state.
+ */
 function ProductJob({ product }: { product: Product }) {
   const jobs = useJobs()
   const job = (jobs.data ?? []).find((candidate) => candidate.productId === product.id)
   return (
-    <section aria-labelledby="product-jobs-heading" className="flex flex-col gap-3">
-      <h2 id="product-jobs-heading" className="text-h2">
-        {t('screen.product.detail.jobHeading')}
-      </h2>
-      <RegionState query={jobs} skeleton={<Skeleton className="h-20 w-full rounded-lg" />}>
-        {job ? (
-          <Card className="flex flex-wrap items-center justify-between gap-3">
-            <Link
-              to={`/cong-viec/${job.id}`}
-              className="min-w-0 text-label font-semibold break-words text-primary underline-offset-4 hover:underline"
-            >
-              {job.title}
-            </Link>
-            <JobStateBadge state={job.state} />
-          </Card>
-        ) : (
-          <EmptyState compact icon={BriefcaseBusiness} title={t('screen.product.detail.jobsEmpty')} />
-        )}
+    <>
+      <section aria-labelledby="product-jobs-heading" className="flex flex-col gap-3">
+        <h2 id="product-jobs-heading" className="text-h2">
+          {t('screen.product.detail.jobHeading')}
+        </h2>
+        <RegionState query={jobs} skeleton={<Skeleton className="h-20 w-full rounded-lg" />}>
+          {job ? (
+            <Card className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <Link
+                  to={`/cong-viec/${job.id}`}
+                  className="min-w-0 text-label font-semibold break-words text-primary underline-offset-4 hover:underline"
+                >
+                  {job.title}
+                </Link>
+                <JobStateBadge state={job.state} />
+              </div>
+              <JobRecord jobId={job.id} closed={job.state === 'CLOSED'} />
+            </Card>
+          ) : (
+            <EmptyState compact icon={BriefcaseBusiness} title={t('screen.product.detail.jobsEmpty')} />
+          )}
+        </RegionState>
+      </section>
+      {job && DELIVERED_STATES.includes(job.state) && <ProductDelivered jobId={job.id} />}
+    </>
+  )
+}
+
+/** What only the Job's own read says: its Mentor and the Jobs around it. The follow-up button needs only the state. */
+function JobRecord({ jobId, closed }: { jobId: string; closed: boolean }) {
+  const job = useJob(jobId)
+  return (
+    <>
+      <RegionState query={job} skeleton={<Skeleton className="h-10 w-full" />}>
+        {job.data && <JobRelations job={job.data} />}
       </RegionState>
-    </section>
+      {closed && (
+        <div className="flex flex-col items-start gap-1">
+          <Link to={continueJobPath(jobId)} className={buttonVariants({ variant: 'secondary' })}>
+            {t('screen.product.detail.followUp')}
+          </Link>
+          <p className="text-caption text-muted-foreground">{t('screen.product.detail.followUpHint')}</p>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** The Mentor, "Tiếp nối từ" and "Được tiếp nối bởi"; nothing before a Mentor is chosen and when nothing is linked. */
+function JobRelations({ job }: { job: Job }) {
+  const mentor = job.mentor
+    ? t('screen.product.detail.mentor', { name: job.mentor.displayName })
+    : job.selfMentored && job.state !== 'DRAFT'
+      ? t('screen.product.detail.mentorSelf')
+      : undefined
+  if (mentor === undefined && !job.continuesFrom && job.continuedBy.length === 0) {
+    return null
+  }
+  return (
+    <div className="flex flex-col gap-2 text-body-sm">
+      {mentor !== undefined && <p className="break-words">{mentor}</p>}
+      {(job.continuesFrom || job.continuedBy.length > 0) && (
+        <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-[max-content_1fr]">
+          {job.continuesFrom && (
+            <>
+              <dt className="text-muted-foreground">{t('screen.product.detail.continuesFrom')}</dt>
+              <dd>
+                <Continuation job={job.continuesFrom} />
+              </dd>
+            </>
+          )}
+          {job.continuedBy.length > 0 && (
+            <>
+              <dt className="text-muted-foreground">{t('screen.product.detail.continuedBy')}</dt>
+              <dd>
+                <ul className="flex flex-col gap-1">
+                  {job.continuedBy.map((next) => (
+                    <li key={next.jobId}>
+                      <Continuation job={next} />
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </>
+          )}
+        </dl>
+      )}
+    </div>
+  )
+}
+
+/** A Job on the other side of a continuation: its Product's name as the link to that Product, and the Job's title. */
+function Continuation({ job }: { job: NonNullable<Job['continuesFrom']> }) {
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-2 break-words">
+      <Link to={`/san-pham/${job.productId}`} className="font-semibold text-primary underline-offset-4 hover:underline">
+        {job.productName}
+      </Link>
+      <span className="text-muted-foreground">{job.title}</span>
+    </span>
   )
 }
 

@@ -507,6 +507,97 @@ describe('CUS-6, drafting a Job and its Product (FR-9, changed 2026-12-02)', () 
     expect(screen.queryByText(/Đã chép thông tin từ sản phẩm/)).toBeNull()
   })
 
+  it('continues a Closed Job with ?tiep-noi: the Product copied, a note naming the Job, and continuesFromJobId on the first save (Story 26.9)', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let saved: Record<string, unknown> | undefined
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json({ ...draft, state: 'CLOSED', title: 'Sửa lỗi đặt bàn trùng giờ', continuedBy: [] }),
+      'GET /api/v1/products/p1': () => json({ ...product(), tools: ['LOVABLE', 'CURSOR'] }),
+      'GET /api/v1/catalog': catalog,
+      'POST /api/v1/jobs': async (request) => {
+        saved = await request.json()
+        return json({ id: 'j2' }, 201)
+      },
+      'GET /api/v1/jobs/j2': () => json({ ...draft, id: 'j2', continuedBy: [] }),
+    })
+    renderAt('/cong-viec/moi?tiep-noi=j1')
+
+    expect(await screen.findByLabelText('Tên sản phẩm')).toHaveValue('Sổ đặt bàn Quán Mây')
+    expect(screen.getByLabelText('Mô tả ngắn')).toHaveValue('Đặt bàn cho quán.')
+    expect(screen.getByRole('checkbox', { name: 'Cursor' })).toBeChecked()
+    expect(screen.getByText(/Công việc này tiếp nối công việc “Sửa lỗi đặt bàn trùng giờ” của sản phẩm Sổ đặt bàn Quán Mây/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Tên công việc')).toHaveValue('')
+
+    await user.type(screen.getByLabelText('Tên công việc'), 'Thêm thanh toán online')
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }))
+
+    await waitFor(() =>
+      expect(saved).toMatchObject({
+        continuesFromJobId: 'j1',
+        product: { name: 'Sổ đặt bàn Quán Mây', tools: ['LOVABLE', 'CURSOR'] },
+        title: 'Thêm thanh toán online',
+      }),
+    )
+    expect(saved).not.toHaveProperty('tiep-noi')
+  })
+
+  it('shows the error of the earlier Job instead of a blank form when ?tiep-noi names a Job that cannot be read (Story 26.9)', { timeout: 15_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j9': () => json({ status: 404, code: 'NOT_FOUND' }, 404),
+      'GET /api/v1/catalog': catalog,
+    })
+    renderAt('/cong-viec/moi?tiep-noi=j9')
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Tên sản phẩm')).toBeNull()
+  })
+
+  it('says a Job that is not Closed cannot be continued, and says why on a 409 JOB_NOT_CLOSED (Story 26.9)', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json({ ...draft, state: 'ACTIVE', continuedBy: [] }),
+      'GET /api/v1/products/p1': () => json(product()),
+      'GET /api/v1/catalog': catalog,
+      'POST /api/v1/jobs': () => json({ status: 409, code: 'CONFLICT', reason: 'JOB_NOT_CLOSED' }, 409),
+    })
+    renderAt('/cong-viec/moi?tiep-noi=j1')
+
+    await user.type(await screen.findByLabelText('Tên công việc'), 'Tiếp nối')
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }))
+
+    expect(await screen.findAllByText(/Chỉ đăng được công việc tiếp nối khi công việc trước đã kết thúc\./)).not.toHaveLength(0)
+  })
+
+  it('sends no continuesFromJobId when a saved Draft is saved again (Story 26.9)', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let saved: Record<string, unknown> | undefined
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () =>
+        json({
+          ...draft,
+          continuedBy: [],
+          continuesFrom: { jobId: 'j0', title: 'Việc trước', state: 'CLOSED', productId: 'p0', productName: 'Cũ' },
+        }),
+      'GET /api/v1/products/p1': () => json(product()),
+      'GET /api/v1/catalog': catalog,
+      'PUT /api/v1/jobs/j1': async (request) => {
+        saved = await request.json()
+        return json(draft)
+      },
+    })
+    renderAt('/cong-viec/j1/sua')
+
+    await user.click(await screen.findByRole('button', { name: 'Lưu nháp' }))
+
+    await waitFor(() => expect(saved).toBeDefined())
+    expect(saved).not.toHaveProperty('continuesFromJobId')
+  })
+
   it('pre-fills a Job that merges a finished Job’s code (FR-38, Story 23.10c), with the Product copied', { timeout: 15_000 }, async () => {
     fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),

@@ -26,7 +26,7 @@ import { formatSize } from '@/lib/fileSize'
 import { isNotFound, problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { MERGE_CODE_PARAM } from './closure/finalMergeApi'
-import { FOLLOW_UP_PARAM, NEW_JOB_PATH } from './newJobRoute'
+import { CONTINUE_PARAM, FOLLOW_UP_PARAM, NEW_JOB_PATH } from './newJobRoute'
 import {
   BUDGETS,
   JOB_TYPES,
@@ -199,15 +199,36 @@ function EditForm({ job }: { job: Job }) {
 
 /**
  * A new Draft: nothing is saved yet, so there is no Product to suggest Skills from. With `?tu-san-pham={productId}` the
- * Product step starts as a copy of that Product (a follow-up); the Draft still gets a new Product of its own.
+ * Product step starts as a copy of that Product (a follow-up); the Draft still gets a new Product of its own. With
+ * `?tiep-noi={jobId}` (Story 26.9, "Đăng công việc tiếp nối") the Draft continues that earlier Job: the Product step
+ * starts as a copy of the earlier Job's Product, a note names the Job, and the first save sends `continuesFromJobId`.
+ * An earlier Job that cannot be read shows its error, never a silent blank form.
  */
 function NewForm() {
   const [params] = useSearchParams()
-  const from = params.get(FOLLOW_UP_PARAM) ?? undefined
+  const continuing = params.get(CONTINUE_PARAM) ?? undefined
+  const earlier = useJob(continuing)
+  const from = continuing !== undefined ? earlier.data?.productId : (params.get(FOLLOW_UP_PARAM) ?? undefined)
   const source = useProduct(from)
   // FR-38: "Đăng công việc ghép mã" from a failed Final Merge asks a Mentor to merge that code.
   const mergeCode = params.has(MERGE_CODE_PARAM)
-  if (from !== undefined && source.isPending) {
+  if (continuing !== undefined) {
+    // The earlier Job, then its Product: either read failing says so, with a retry.
+    if (!earlier.data) {
+      return (
+        <RegionState query={earlier} skeleton={<Skeleton className="h-96 w-full" />}>
+          {null}
+        </RegionState>
+      )
+    }
+    if (!source.data) {
+      return (
+        <RegionState query={source} skeleton={<Skeleton className="h-96 w-full" />}>
+          {null}
+        </RegionState>
+      )
+    }
+  } else if (from !== undefined && source.isPending) {
     return (
       <RegionState query={source} skeleton={<Skeleton className="h-96 w-full" />}>
         {null}
@@ -218,7 +239,14 @@ function NewForm() {
   const copy = source.data
   const blank = empty()
   const start = copy ? { ...blank, product: productValues(copy) } : blank
-  return <JobForm initial={mergeCode ? mergingCode(start) : start} known={[]} copiedFrom={copy?.name} />
+  return (
+    <JobForm
+      initial={mergeCode ? mergingCode(start) : start}
+      known={[]}
+      copiedFrom={copy?.name}
+      continues={earlier.data ? { jobId: earlier.data.id, title: earlier.data.title, productName: earlier.data.productName } : undefined}
+    />
+  )
 }
 
 function productValues(product: Product): ProductValues {
@@ -284,12 +312,15 @@ function JobForm({
   initial,
   known,
   copiedFrom,
+  continues,
 }: {
   job?: Job
   initial: FormValues
   known: { id: string; name: string; active: boolean }[]
   /** The name of the Product the Product step was copied from (a follow-up), shown as a note. */
   copiedFrom?: string
+  /** The earlier Job a new Draft continues (`?tiep-noi=`): named in a note, and sent as `continuesFromJobId` on the first save. */
+  continues?: { jobId: string; title: string; productName: string }
 }) {
   const [values, setValues] = useState(initial)
   const [titleMissing, setTitleMissing] = useState(false)
@@ -360,6 +391,8 @@ function JobForm({
     // An Assessment delivers a link to its report, so it sends that answer itself (FR-9).
     wantedObjects: assessment ? ['LINK'] : values.wantedObjects,
     selfMentored,
+    // Only the first save records the earlier Job; the server ignores it on a later save.
+    continuesFromJobId: job === undefined ? continues?.jobId : undefined,
   })
   // R82: after a link in a Draft the Skills the repository's languages suggest are added as the first save adds them,
   // unsaved until "Lưu nháp"; none is removed, and a failed read adds nothing.
@@ -511,6 +544,11 @@ function JobForm({
         <PageHeading>{t(job ? 'screen.job.form.editTitle' : 'screen.job.form.newTitle')}</PageHeading>
         <p className="text-body-sm text-muted-foreground">{t('screen.job.form.lead')}</p>
       </div>
+      {continues && (
+        <p role="note" className="rounded-md bg-muted p-3 text-body-sm break-words">
+          {t('screen.job.form.continues', { title: continues.title, product: continues.productName })}
+        </p>
+      )}
       <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
         <ProductStep
           idPrefix={`${ids}-product`}

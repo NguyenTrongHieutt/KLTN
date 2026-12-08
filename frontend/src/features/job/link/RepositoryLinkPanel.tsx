@@ -12,7 +12,7 @@ import { Card, CardHeader } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { GitHubGate } from '@/features/identity/GitHubGate'
 import { GITHUB_LINK_QUERY_KEY } from '@/features/identity/githubApi'
-import { isLinked, useProduct, type LinkedProduct } from '@/features/product/productApi'
+import { isLinked, useProduct, type LinkedProduct, type Product } from '@/features/product/productApi'
 import { OutLink } from '@/features/product/WorkflowSetup'
 import { t } from '@/i18n/t'
 import { problemMessage } from '@/lib/problemMessage'
@@ -60,7 +60,8 @@ export function RepositoryLinkPanel({
   })
   const [returned] = useState(() => (start ? returnedMarker(params.get(RETURNED_PARAM)) : undefined))
   const [stepOpen, setStepOpen] = useState(start !== undefined)
-  const [url, setUrl] = useState(start?.url ?? '')
+  // What the Customer typed; until they type, a Draft that continues a Job offers that Job's repository (Story 26.9).
+  const [typed, setTyped] = useState<string | undefined>(start?.url)
   const [autoCheck] = useState(start !== undefined && start.url.trim() !== '')
   useCleanReturn(start !== undefined, params.has(RETURNED_PARAM))
 
@@ -79,8 +80,9 @@ export function RepositoryLinkPanel({
           linked={isLinked(product.data) ? product.data : undefined}
           stepOpen={stepOpen}
           onStep={setStepOpen}
-          url={url}
-          onUrl={setUrl}
+          url={typed ?? offered(job, product.data) ?? ''}
+          offered={typed === undefined ? offered(job, product.data) : undefined}
+          onUrl={setTyped}
           returned={returned}
           autoCheck={autoCheck}
           advised={linkAdvised(jobTypes)}
@@ -90,6 +92,14 @@ export function RepositoryLinkPanel({
       )}
     </RegionState>
   )
+}
+
+/**
+ * The earlier Job's repository, offered in the URL field of a Draft that continues it and whose Product has no link yet
+ * (Story 26.9, R81). It is only a starting value: nothing checks or links it until the Customer does.
+ */
+function offered(job: Job, product: Product): string | undefined {
+  return isLinked(product) ? undefined : job.continuesFrom?.repositoryUrl
 }
 
 /** Takes the return's marker off the address and forgets the kept start, once the step has read them. */
@@ -145,6 +155,7 @@ function OpenLink({
   stepOpen,
   onStep,
   url,
+  offered,
   onUrl,
   returned,
   autoCheck,
@@ -158,6 +169,8 @@ function OpenLink({
   stepOpen: boolean
   onStep: (open: boolean) => void
   url: string
+  /** The earlier Job's repository, while the field still holds it untouched. */
+  offered?: string
   onUrl: (url: string) => void
   returned?: Returned
   autoCheck: boolean
@@ -219,6 +232,7 @@ function OpenLink({
       {!linked && advised && (
         <p className="text-body-sm font-semibold">{t('screen.job.link.advice')}</p>
       )}
+      {offered !== undefined && <p className="text-caption text-muted-foreground">{t('screen.job.link.continuesHint')}</p>}
       {/* The Agreement names the link: the warning stands before any action, as the frame shows. */}
       {agreement && (
         <Alert tone="warning" title={t(linked ? 'screen.job.link.agreementWarnTitle' : 'screen.job.link.agreementWarnTitleNew')}>
