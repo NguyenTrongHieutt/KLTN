@@ -482,7 +482,7 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
 
     async function openReport(setup: unknown) {
       const user = userEvent.setup()
-      fakeBackend(signedInUser, {
+      const seen = fakeBackend(signedInUser, {
         ...inEveryJob('CUSTOMER'),
         'GET /api/v1/jobs/j1': () => json({ ...customerJob, title: 'Sửa lỗi đặt bàn', jobTypes: ['BUG_FIX'] }),
         'GET /api/v1/boards/j1/handovers': () => json(list({ audience: 'CUSTOMER', assessment: false })),
@@ -492,6 +492,9 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
       renderAt('/cong-viec/j1/ban-giao/h1')
       await user.click(await screen.findByText('Chi tiết kỹ thuật'))
       expect(screen.getByRole('link', { name: /Xem thay đổi trên GitHub/ })).toBeInTheDocument()
+      // The note waits for the Setup: a test that expects none has to see the Setup answered first.
+      await waitFor(() => expect(seen.some((request) => request.url.endsWith('/api/v1/jobs/j1/setup'))).toBe(true))
+      await new Promise((resolve) => setTimeout(resolve, 100))
     }
 
     it('says the links need the switch on when it is off, and leads to the Job page (JOB-5-KH-bao-cao-ma-khong-xem-github)', { timeout: 20_000 }, async () => {
@@ -526,9 +529,7 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
         ]),
       )
 
-      await waitFor(() =>
-        expect(screen.queryByText(/Hai liên kết trên chỉ mở được/)).not.toBeInTheDocument(),
-      )
+      expect(screen.queryByText(/Hai liên kết trên chỉ mở được/)).not.toBeInTheDocument()
       expect(screen.queryByRole('link', { name: 'Mở lời mời đọc repo trung gian' })).not.toBeInTheDocument()
       expect(screen.queryByRole('link', { name: /Mở công việc để bật/ })).not.toBeInTheDocument()
     })

@@ -83,7 +83,7 @@
           "SPLIT_PENDING": "Tiền của một cột mốc bạn tham gia chưa chia xong · {name}",
           "OPEN_BID": "Đơn chào giá cho {name}",
           "OPEN_CREW_APPLICATION": "Đơn xin vào nhóm của {name}",
-          "INTERMEDIARY_READ": "“Xem mã trên GitHub” ở công việc {name}"
+          "INTERMEDIARY_READ": "“Xem mã trên GitHub” đang bật ở công việc {name}"
         },
         "blockerUnnamed": {
           "LIVE_PRODUCT": "Một sản phẩm của bạn",
@@ -1473,6 +1473,7 @@
         "open": "Mở trên GitHub (github.com)",
         "none": "Bạn không có lời mời đọc repo trung gian nào đang mở ở công việc này.",
         "back": "Về trang công việc",
+        "sending": "Lời mời đọc repo trung gian đang được gửi. Hãy quay lại sau ít phút.",
         "off": "“Xem mã trên GitHub” đang tắt ở công việc này, nên không có lời mời đọc repo trung gian.",
         "offBack": "Về trang công việc để bật “Xem mã trên GitHub”"
       },
@@ -1483,8 +1484,11 @@
         "off": "Đang tắt",
         "turningOn": "Đang bật…",
         "turningOff": "Đang tắt…",
-        "gateAfter": "Liên kết xong, bạn quay về đúng trang này và lời mời đọc được gửi ngay.",
-        "sending": "Đang gửi lời mời đọc. Lời mời hiện ở đây ngay khi gửi xong.",
+        "sending": "Đang gửi lời mời đọc. Lời mời sẽ hiện ở đây sau ít phút.",
+        "seeTracker": "Lời mời đọc và cách bật xác thực hai lớp hiện ở bước “{step}” trong phần “Chuẩn bị repo” phía trên.",
+        "statusSending": "Lời mời đọc: đang gửi.",
+        "statusPending": "Lời mời đọc: chờ bạn chấp nhận trên GitHub.",
+        "statusAccepted": "Lời mời đọc: bạn đã chấp nhận.",
         "pending": "Lời mời đọc đang chờ bạn chấp nhận trên GitHub.",
         "pendingUntil": "Lời mời đọc đang chờ bạn chấp nhận trên GitHub · hết hạn {date}.",
         "openInvitation": "Mở lời mời trên GitHub",

@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
+import { GITHUB_LINK_QUERY_KEY } from '@/features/identity/githubApi'
 import vi from '@/i18n/vi.json'
-import { apiClient, unwrap } from '@/lib/apiClient'
+import { ApiError, apiClient, unwrap } from '@/lib/apiClient'
 
 export type Setup = components['schemas']['SetupView']
 
@@ -104,7 +105,10 @@ export function useRetrySetup(jobId: string) {
 
 /**
  * "Xem mã trên GitHub" turned on or off by the Customer (Story 26.6, R84): the Setup comes back with the switch and the
- * Customer's own read row as they are now, so the page needs no second read. The same value again is a no-op.
+ * Customer's own read row as they are now, so the page needs no second read. The same value again is a no-op. A refusal
+ * leaves the page showing what is no longer true, so it is read again: `CONFLICT` (the repositories are not there, or
+ * went away) reads the Setup, whose switch then says `canChange` false, and `GITHUB_NOT_LINKED` reads the GitHub link,
+ * so the GitHub gate stands where the account is not linked.
  */
 export function useSetIntermediaryRead(jobId: string) {
   const client = useQueryClient()
@@ -114,6 +118,13 @@ export function useSetIntermediaryRead(jobId: string) {
         apiClient.PUT('/api/v1/jobs/{jobId}/intermediary-read', { params: { path: { jobId } }, body: { on } }),
       ),
     onSuccess: (setup) => client.setQueryData(setupKey(jobId), setup),
+    onError: (error) => {
+      if (error instanceof ApiError && error.problem.code === 'CONFLICT') {
+        void client.invalidateQueries({ queryKey: setupKey(jobId) })
+      } else if (error instanceof ApiError && error.problem.reason === 'GITHUB_NOT_LINKED') {
+        void client.invalidateQueries({ queryKey: GITHUB_LINK_QUERY_KEY })
+      }
+    },
   })
 }
 

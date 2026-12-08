@@ -84,15 +84,20 @@ describe("The Customer's read invitation link (R5, Story 23.7)", () => {
     expect(redirectTo).not.toHaveBeenCalled()
   })
 
-  it('keeps the plain "no invitation" text while the switch is on but no read is live yet', async () => {
+  it.each([
+    ['no row yet', []],
+    ['an INVITING row', [{ role: 'CUSTOMER', name: 'lan-dev', state: 'INVITING' }]],
+  ])('says the invitation is on its way when the switch is on and the Customer has %s', async (_name, people) => {
     fakeBackend(signedInUser, {
-      'GET /api/v1/jobs/j1/setup': () => json({ ...setup([]), intermediaryRead: { on: true, canChange: true } }),
+      'GET /api/v1/jobs/j1/setup': () => json({ ...setup(people), intermediaryRead: { on: true, canChange: true } }),
     })
     renderPage()
 
     expect(
-      await screen.findByText('Bạn không có lời mời đọc repo trung gian nào đang mở ở công việc này.'),
+      await screen.findByText('Lời mời đọc repo trung gian đang được gửi. Hãy quay lại sau ít phút.'),
     ).toBeInTheDocument()
+    expect(screen.queryByText(/không có lời mời đọc repo trung gian nào đang mở/)).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Về trang công việc' })).toHaveAttribute('href', '/cong-viec/j1')
+    expect(redirectTo).not.toHaveBeenCalled()
   })
 })

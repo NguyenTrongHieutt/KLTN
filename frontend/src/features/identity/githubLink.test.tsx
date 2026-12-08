@@ -155,7 +155,7 @@ describe('ACC-2, the GitHub row (FR-80, UX-DR91)', () => {
     renderAt('/ho-so/xac-minh')
 
     expect(await screen.findByRole('button', { name: 'Bỏ liên kết' })).toBeDisabled()
-    expect(screen.getByText('“Xem mã trên GitHub” ở công việc Sửa lỗi đặt bàn')).toBeInTheDocument()
+    expect(screen.getByText('“Xem mã trên GitHub” đang bật ở công việc Sửa lỗi đặt bàn')).toBeInTheDocument()
     expect(screen.getByText('“Xem mã trên GitHub” đang bật ở một công việc')).toBeInTheDocument()
   })
 

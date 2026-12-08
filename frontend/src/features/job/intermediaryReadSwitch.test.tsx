@@ -7,7 +7,7 @@ import { createQueryClient } from '@/app/queryClient'
 import { redirectTo } from '@/lib/redirect'
 import { fakeBackend, json, signedInUser } from '@/test/fakeBackend'
 import { IntermediaryReadSwitch } from './IntermediaryReadSwitch'
-import { rememberReadSwitch, takeReadSwitch } from './readSwitchReturn'
+import { READ_SWITCH_MARKER_MS, rememberReadSwitch, takeReadSwitch } from './readSwitchReturn'
 
 vi.mock('@/lib/redirect', () => ({ redirectTo: vi.fn() }))
 
@@ -119,10 +119,96 @@ describe('JOB-1 "Xem mã trên GitHub" (Story 26.6, UX-DR147, R84)', () => {
   })
 
   it('says the invitation is being sent while the row is not there yet or is INVITING', async () => {
-    backendWith(setup(on, [mentorRow], { jobState: 'STARTING' }))
+    backendWith(setup(on, [mentorRow]))
     renderSwitch()
     expect(await screen.findByText(/Đang gửi lời mời đọc\./)).toBeInTheDocument()
+    // It does not promise when: an Active Job's Setup is read every 30 s.
+    expect(screen.getByText(/Lời mời sẽ hiện ở đây sau ít phút/)).toBeInTheDocument()
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('while the Job is Starting only points to the step tracker, which shows the invitation (no duplicate)', async () => {
+    backendWith(setup(on, [mentorRow, invited], { jobState: 'STARTING' }))
+    renderSwitch()
+
+    expect(
+      await screen.findByText(
+        'Lời mời đọc và cách bật xác thực hai lớp hiện ở bước “Mời trên GitHub” trong phần “Chuẩn bị repo” phía trên.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Xem mã trên GitHub' })).toBeChecked()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Bật xác thực hai lớp trên GitHub trước/)).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Lời mời đọc: chờ bạn chấp nhận trên GitHub.')
+  })
+
+  it("names an Assessment Job's own step in the Starting pointer", async () => {
+    backendWith(setup(on, [mentorRow], { jobState: 'STARTING', assessment: true }))
+    renderSwitch()
+    expect(await screen.findByText(/hiện ở bước “Mời đọc repo trung gian trên GitHub”/)).toBeInTheDocument()
+  })
+
+  it('keeps the live region to one short sentence, not the block with its links', async () => {
+    backendWith(setup(on, [mentorRow, invited]))
+    renderSwitch()
+
+    await screen.findByText(/hết hạn 24\/12/)
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent('Lời mời đọc: chờ bạn chấp nhận trên GitHub.')
+    expect(within(status).queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('shows "Đang bật…" while the request runs, and keeps the switch focusable but inert', async () => {
+    const user = userEvent.setup()
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const bodies: unknown[] = []
+    fakeBackend(signedInUser, {
+      'GET /api/v1/jobs/j1/setup': () => json(setup(off, [mentorRow])),
+      'PUT /api/v1/jobs/j1/intermediary-read': async (request) => {
+        bodies.push(await request.json())
+        await held
+        return json(setup(on, [mentorRow, invited]))
+      },
+    })
+    renderSwitch()
+
+    const switchControl = await control()
+    await user.click(switchControl)
+
+    expect((await screen.findAllByText('Đang bật…')).length).toBeGreaterThan(0)
+    expect(switchControl).toHaveAttribute('aria-disabled', 'true')
+    expect(switchControl).not.toBeDisabled()
+    switchControl.focus()
+    expect(switchControl).toHaveFocus()
+    // A second change while it runs is ignored.
+    await user.click(switchControl)
+    expect(bodies).toEqual([{ on: true }])
+
+    release()
+    expect(await screen.findByText(/hết hạn 24\/12/)).toBeInTheDocument()
+    expect(screen.queryByText('Đang bật…')).not.toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Xem mã trên GitHub' })).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('shows "Đang tắt…" while turning off', async () => {
+    const user = userEvent.setup()
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    fakeBackend(signedInUser, {
+      'GET /api/v1/jobs/j1/setup': () => json(setup(on, [mentorRow, invited])),
+      'PUT /api/v1/jobs/j1/intermediary-read': async () => {
+        await held
+        return json(setup(off, [mentorRow]))
+      },
+    })
+    renderSwitch()
+
+    await user.click(await control())
+
+    expect((await screen.findAllByText('Đang tắt…')).length).toBeGreaterThan(0)
+    release()
+    await waitFor(() => expect(screen.queryByText('Đang tắt…')).not.toBeInTheDocument())
   })
 
   it('says it is being sent for an INVITING row too', async () => {
@@ -188,9 +274,10 @@ describe('JOB-1 "Xem mã trên GitHub" (Story 26.6, UX-DR147, R84)', () => {
     expect(bodies).toEqual([])
     expect(screen.getByRole('switch', { name: 'Xem mã trên GitHub' })).not.toBeChecked()
 
-    // "Quay lại" closes the gate.
+    // "Quay lại" closes the gate and puts the focus back on the switch.
     await user.click(screen.getByRole('button', { name: 'Quay lại' }))
     expect(screen.queryByRole('heading', { name: /Liên kết GitHub để/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Xem mã trên GitHub' })).toHaveFocus()
   })
 
   it('keeps the Job for the way back when it leaves for GitHub, and sends the invitation once on return', async () => {
@@ -225,12 +312,53 @@ describe('JOB-1 "Xem mã trên GitHub" (Story 26.6, UX-DR147, R84)', () => {
     expect(bodies).toEqual([])
   })
 
-  it('says why in place when the Job\'s repositories are not ready or are gone (READ_SWITCH_UNAVAILABLE)', async () => {
+  it('sends nothing for the marker of another Job, and drops it', async () => {
+    rememberReadSwitch('j2')
+    const bodies = backendWith(setup(off, [mentorRow]))
+    renderSwitch()
+    await control()
+    await waitFor(() => expect(takeReadSwitch('j2')).toBe(false))
+    expect(bodies).toEqual([])
+  })
+
+  it('sends nothing for a marker older than a few minutes, and drops it', async () => {
+    rememberReadSwitch('j1', Date.now() - READ_SWITCH_MARKER_MS - 1000)
+    const bodies = backendWith(setup(off, [mentorRow]))
+    renderSwitch()
+    await control()
+    await waitFor(() => expect(takeReadSwitch('j1')).toBe(false))
+    expect(bodies).toEqual([])
+  })
+
+  it('sends nothing when the marker is found with the switch already on, and drops it', async () => {
+    rememberReadSwitch('j1')
+    const bodies = backendWith(setup(on, [mentorRow, invited]))
+    renderSwitch()
+    await screen.findByText(/hết hạn 24\/12/)
+    await waitFor(() => expect(takeReadSwitch('j1')).toBe(false))
+    expect(bodies).toEqual([])
+  })
+
+  it('sends nothing when the marker is found with canChange false, and says nothing more', async () => {
+    rememberReadSwitch('j1')
+    const bodies = backendWith(setup({ on: false, canChange: false }, [mentorRow]))
+    renderSwitch()
+    expect(await screen.findByText('Đang tắt')).toBeInTheDocument()
+    await waitFor(() => expect(takeReadSwitch('j1')).toBe(false))
+    expect(bodies).toEqual([])
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+  })
+
+  it('says why in place when the Job\'s repositories are not ready or are gone (READ_SWITCH_UNAVAILABLE), and reads the Setup again', async () => {
     const user = userEvent.setup()
-    fakeBackend(signedInUser, {
-      'GET /api/v1/jobs/j1/setup': () => json(setup(off, [mentorRow])),
-      'PUT /api/v1/jobs/j1/intermediary-read': () =>
-        json({ status: 409, code: 'CONFLICT', reason: 'READ_SWITCH_UNAVAILABLE' }, 409),
+    let gone = false
+    const seen = fakeBackend(signedInUser, {
+      'GET /api/v1/jobs/j1/setup': () => json(setup({ on: false, canChange: !gone }, [mentorRow])),
+      'PUT /api/v1/jobs/j1/intermediary-read': () => {
+        gone = true
+        return json({ status: 409, code: 'CONFLICT', reason: 'READ_SWITCH_UNAVAILABLE' }, 409)
+      },
     })
     renderSwitch()
 
@@ -239,22 +367,48 @@ describe('JOB-1 "Xem mã trên GitHub" (Story 26.6, UX-DR147, R84)', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Chưa bật hay tắt được “Xem mã trên GitHub”')
     expect(alert).not.toHaveTextContent('READ_SWITCH_UNAVAILABLE')
-    expect(screen.getByRole('switch', { name: 'Xem mã trên GitHub' })).not.toBeChecked()
-    expect(screen.getByRole('switch', { name: 'Xem mã trên GitHub' })).toBeEnabled()
+    // The Setup is read again: the repositories are gone, so the card shows the state with no control.
+    await waitFor(() => expect(screen.queryByRole('switch')).not.toBeInTheDocument())
+    expect(seen.filter((request) => request.method === 'GET' && request.url.endsWith('/jobs/j1/setup')).length).toBeGreaterThan(1)
+    expect(screen.getByText('Đang tắt')).toBeInTheDocument()
   })
 
-  it('points to ACC-2 when the API refuses a turn-on for a missing GitHub link (GITHUB_NOT_LINKED)', async () => {
+  it('ties another refusal to the switch by its description', async () => {
     const user = userEvent.setup()
     fakeBackend(signedInUser, {
       'GET /api/v1/jobs/j1/setup': () => json(setup(off, [mentorRow])),
-      'PUT /api/v1/jobs/j1/intermediary-read': () =>
-        json({ status: 403, code: 'FORBIDDEN', reason: 'GITHUB_NOT_LINKED' }, 403),
+      'PUT /api/v1/jobs/j1/intermediary-read': () => json({ status: 500, code: 'INTERNAL' }, 500),
+    })
+    renderSwitch()
+
+    const switchControl = await control()
+    await user.click(switchControl)
+
+    const alert = await screen.findByRole('alert')
+    expect(switchControl).toHaveAccessibleDescription(new RegExp(alert.textContent ?? ''))
+    expect(switchControl).toHaveAccessibleDescription(/Bật để nhận lời mời đọc/)
+  })
+
+  it('shows the GitHub gate, not a message, when the API refuses a turn-on for a missing link (GITHUB_NOT_LINKED)', async () => {
+    const user = userEvent.setup()
+    let linked = true
+    const seen = fakeBackend(signedInUser, {
+      'GET /api/v1/jobs/j1/setup': () => json(setup(off, [mentorRow])),
+      'GET /api/v1/identity/github': () => json({ linked, blockers: [], noticeVersion: '1.1' }),
+      'PUT /api/v1/jobs/j1/intermediary-read': () => {
+        // The link was gone while the page still believed it was there.
+        linked = false
+        return json({ status: 403, code: 'FORBIDDEN', reason: 'GITHUB_NOT_LINKED' }, 403)
+      },
     })
     renderSwitch()
 
     await user.click(await control())
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Hãy liên kết GitHub trước.')
-    expect(screen.getByRole('link', { name: /Liên kết GitHub/ })).toHaveAttribute('href', '/ho-so/xac-minh')
+    expect(await screen.findByRole('heading', { name: 'Liên kết GitHub để bật “Xem mã trên GitHub”' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Liên kết GitHub/ })).not.toBeInTheDocument()
+    expect(seen.filter((request) => request.method === 'GET' && request.url.endsWith('/identity/github')).length).toBeGreaterThan(1)
+    expect(screen.getByRole('switch', { name: 'Xem mã trên GitHub' })).not.toBeChecked()
   })
 })

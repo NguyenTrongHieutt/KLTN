@@ -1,5 +1,5 @@
 import { CircleCheck } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Card, CardHeader } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -7,6 +7,7 @@ import { GitHubGate } from '@/features/identity/GitHubGate'
 import { useGitHubLink } from '@/features/identity/githubApi'
 import { OutLink } from '@/features/product/WorkflowSetup'
 import { t } from '@/i18n/t'
+import { ApiError } from '@/lib/apiClient'
 import { formatDayMonth } from '@/lib/dates'
 import { problemMessage } from '@/lib/problemMessage'
 import { rememberReadSwitch, takeReadSwitch } from './readSwitchReturn'
@@ -24,6 +25,11 @@ const TWO_FACTOR_SETTINGS = 'https://github.com/settings/security'
 /** The states of the Customer's read row once they accepted the invitation, as the Setup names them. */
 const ACCEPTED = ['ACCEPTED', 'TWO_FACTOR_MISSING', 'WRITE']
 
+/** The API refused a turn-on because no GitHub account is linked: the gate is what the Customer needs, not a message. */
+function isNotLinked(error: unknown): boolean {
+  return error instanceof ApiError && error.problem.reason === 'GITHUB_NOT_LINKED'
+}
+
 /**
  * "Xem mã trên GitHub" on JOB-1 (Story 26.6, UX-DR147, R84), the Customer's switch for reading the Intermediary
  * Repository on GitHub, in the Job of the Customer and of the Customer who mentors (the switch controls the
@@ -33,23 +39,30 @@ const ACCEPTED = ['ACCEPTED', 'TWO_FACTOR_MISSING', 'WRITE']
  *
  * - Off: the switch and its help text (EXPERIENCE.md, "Read switch"); the Delivery Report on vibefix is enough.
  * - Turning it on without a linked GitHub account shows the GitHub gate first, back to this page; the Customer who
- *   comes back linked has the invitation sent once, as the gate said it would.
+ *   comes back linked has the invitation sent once, as the gate said it would. The API's own refusal for a missing
+ *   link (`GITHUB_NOT_LINKED`) shows the same gate, so a click made before the link was read ends there too.
  * - On: "đang gửi" while the invitation is being sent (no row yet, or `INVITING`); "chờ chấp nhận" with its expiry, the
  *   link to the invitation and the two-factor guidance (JOB-1 `can-2fa-doc`) while `INVITED`; the link to the
  *   repository once `ACCEPTED`. Nothing waits for the Customer's read, so the pending state is never a block (R5, R84).
+ *   While the Job is Starting the step tracker above already shows the Customer's own row, its link and the
+ *   two-factor hint, so the card only says where to look.
  * - Turning it off needs no dialog: turning it on again sends a new invitation. The read is revoked on GitHub.
  * - With `canChange` false (the repositories are going away) the state shows as text, with no control.
+ * - While a request runs the switch stays focusable (`aria-disabled`) and ignores another change; its error is
+ *   tied to it. The polite live region says one short sentence, never the whole block with its links.
  */
 export function IntermediaryReadSwitch({ jobId }: { jobId: string }) {
   const setup = useSetup(jobId, readSettled)
   const link = useGitHubLink()
   const change = useSetIntermediaryRead(jobId)
   const ids = useId()
+  const control = useRef<HTMLInputElement>(null)
   const [gate, setGate] = useState(false)
   const read = setup.data?.intermediaryRead ?? undefined
   const { mutate } = change
 
-  // Back from GitHub with the account linked: the Customer's turn-on, which the gate promised, is sent once.
+  // Back from GitHub with the account linked: the Customer's turn-on, which the gate promised, is sent once. A marker
+  // that is too old, another Job's, or found with the switch on or fixed sends nothing.
   useEffect(() => {
     if (read === undefined || link.data === undefined) {
       return
@@ -64,10 +77,24 @@ export function IntermediaryReadSwitch({ jobId }: { jobId: string }) {
   }
   const titleId = `${ids}-title`
   const helpId = `${ids}-help`
+  const errorId = `${ids}-error`
   const on = read.on
   const stateText = t(on ? 'screen.job.readSwitch.on' : 'screen.job.readSwitch.off')
+  // The gate only once the link, read again, says so too: while it still reads linked the gate would show nothing,
+  // so the refusal stays an alert with its ACC-2 link.
+  const notLinked = change.isError && isNotLinked(change.error) && link.data?.linked !== true
+  const showGate = (gate || notLinked) && !on
+  const problem = change.isError && !notLinked ? problemMessage(change.error, { module: 'repo' }) : undefined
+  const status = change.isPending
+    ? t(change.variables ? 'screen.job.readSwitch.turningOn' : 'screen.job.readSwitch.turningOff')
+    : on
+      ? readStatus(setup.data)
+      : ''
 
   function toggle(next: boolean) {
+    if (change.isPending) {
+      return
+    }
     // The API refuses a turn-on without a linked account too (`GITHUB_NOT_LINKED`), so the gate is never the only guard.
     if (next && link.data?.linked === false) {
       setGate(true)
@@ -77,7 +104,12 @@ export function IntermediaryReadSwitch({ jobId }: { jobId: string }) {
     change.mutate(next)
   }
 
-  const problem = change.isError ? problemMessage(change.error, { module: 'repo' }) : undefined
+  function leaveGate() {
+    setGate(false)
+    change.reset()
+    control.current?.focus()
+  }
+
   return (
     <Card as="section" aria-labelledby={titleId} className="flex flex-col gap-3">
       <CardHeader
@@ -91,22 +123,21 @@ export function IntermediaryReadSwitch({ jobId }: { jobId: string }) {
       {read.canChange && (
         <label className="flex min-h-11 w-fit cursor-pointer items-center gap-3 text-body-sm">
           <input
+            ref={control}
             type="checkbox"
             role="switch"
             checked={on}
-            disabled={change.isPending}
+            aria-disabled={change.isPending || undefined}
             aria-labelledby={titleId}
-            aria-describedby={helpId}
+            aria-describedby={problem ? `${helpId} ${errorId}` : helpId}
             onChange={(event) => toggle(event.target.checked)}
             className="size-5 shrink-0 accent-primary"
           />
-          <span className="text-label">
-            {change.isPending ? t(change.variables ? 'screen.job.readSwitch.turningOn' : 'screen.job.readSwitch.turningOff') : stateText}
-          </span>
+          <span className="text-label">{change.isPending ? status : stateText}</span>
         </label>
       )}
       {problem && (
-        <p role="alert" className="flex flex-wrap items-center gap-x-2 text-body-sm text-destructive">
+        <p id={errorId} role="alert" className="flex flex-wrap items-center gap-x-2 text-body-sm text-destructive">
           <span>{problem.text}</span>
           {problem.link && (
             <Link to={problem.link.href} className="text-primary underline-offset-4 hover:underline">
@@ -115,7 +146,7 @@ export function IntermediaryReadSwitch({ jobId }: { jobId: string }) {
           )}
         </p>
       )}
-      {gate && !on && (
+      {showGate && (
         <GitHubGate
           action={t('screen.githubGate.action.readCode')}
           returnTo={`/cong-viec/${jobId}`}
@@ -124,24 +155,38 @@ export function IntermediaryReadSwitch({ jobId }: { jobId: string }) {
             rememberReadSwitch(jobId)
             return true
           }}
-          onBack={() => setGate(false)}
+          onBack={leaveGate}
         >
           {null}
         </GitHubGate>
       )}
-      {gate && !on && <p className="text-caption text-muted-foreground">{t('screen.job.readSwitch.gateAfter')}</p>}
-      <div aria-live="polite" className="flex flex-col gap-3 empty:sr-only">
-        {on && <ReadState setup={setup.data} />}
-      </div>
+      <p role="status" className="sr-only">
+        {status}
+      </p>
+      {on && <ReadState setup={setup.data} />}
     </Card>
   )
+}
+
+/** The one short sentence the live region says for the Customer's read, as the Setup has it. */
+function readStatus(setup: Setup): string {
+  const row = customerRead(setup)
+  if (row !== undefined && ACCEPTED.includes(row.state)) {
+    return t('screen.job.readSwitch.statusAccepted')
+  }
+  return t(row?.state === 'INVITED' ? 'screen.job.readSwitch.statusPending' : 'screen.job.readSwitch.statusSending')
 }
 
 /**
  * Where the Customer's own read stands while the switch is on. The server gives the link of their own row only: the
  * invitation while `INVITED`, the repository once accepted. A row that is not there yet, or `INVITING`, is being sent.
+ * While the Job is Starting the step tracker's "Mời trên GitHub" step shows all of it, so this says where to look.
  */
 function ReadState({ setup }: { setup: Setup }) {
+  if (setup.jobState === 'STARTING') {
+    const step = t(setup.assessment ? 'screen.job.setup.stepINVITEAssessment' : 'screen.job.setup.stepINVITE')
+    return <p className="text-body-sm text-muted-foreground">{t('screen.job.readSwitch.seeTracker', { step })}</p>
+  }
   const row = customerRead(setup)
   if (row !== undefined && ACCEPTED.includes(row.state)) {
     return (
