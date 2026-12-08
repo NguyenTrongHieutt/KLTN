@@ -69,6 +69,11 @@ export const routes: RouteObject[] = [
         element: <PostJobFromProduct />,
       },
       {
+        // Where the Source App's install returns (AD-49, Story 26.5): back to the Job the link step started from.
+        path: 'lien-ket-repo',
+        lazy: async () => ({ Component: (await import('@/features/job/link/LinkReturnPage')).LinkReturnPage }),
+      },
+      {
         path: 'tim-viec',
         lazy: async () => ({ Component: (await import('@/features/job/JobPostsPage')).JobPostsPage }),
       },

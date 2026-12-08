@@ -26,6 +26,7 @@ import { FindWorkGate } from './FindWorkGate'
 import { roleLabel, useJobRole, useMyJobs, youAreText, type JobRoleView } from './jobRoleApi'
 import { useCustomerRating, useJobPost, type JobPost } from './jobPostApi'
 import { PhaseBadge } from './PhaseBadge'
+import { PostRepository } from './PostRepository'
 import { needText } from './phaseText'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
@@ -294,6 +295,7 @@ function Post({ post, invitation }: { post: JobPost; invitation: MentorInvitatio
               })}
             </p>
             <p className="break-words whitespace-pre-line text-muted-foreground">{post.productDescription}</p>
+            <PostRepository repository={post.repository} />
           </Card>
         </aside>
       </div>

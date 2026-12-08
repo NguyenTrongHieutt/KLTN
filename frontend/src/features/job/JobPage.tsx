@@ -27,6 +27,7 @@ import { LeaverRevocations } from './closure/RevocationChecklist'
 import { useJob, useWithdrawJob, type Job } from './jobApi'
 import { JobTabs } from './JobTabs'
 import { JobStateBadge } from './JobStateBadge'
+import { RepositoryLinkPanel } from './link/RepositoryLinkPanel'
 import { SelfMentorSwitch } from './SelfMentorSwitch'
 import { hasStarted } from '@/features/job/jobState'
 import { DisputeSection } from '@/features/dispute/DisputeSection'
@@ -89,6 +90,9 @@ function Overview({ job }: { job: Job }) {
   const chat = useJobChat(hasChat(job.state) && !job.selfMentored ? job.id : undefined)
   const types = job.jobTypes.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(', ')
   const open = job.state === 'OPEN' && job.lapsesAt != null
+  const selecting = job.state === 'SELECTING' && job.mentor !== undefined && job.ndaDueAt !== undefined
+  // The optional repository link (R81 to R83): offered while the window is open, fixed and read-only after it.
+  const link = <RepositoryLinkPanel job={job} returnTo={`/cong-viec/${job.id}`} />
   return (
     <>
       <div className={jobHeaderCard}>
@@ -173,6 +177,7 @@ function Overview({ job }: { job: Job }) {
           <div className="flex min-w-0 flex-col gap-6">
             <NextSteps lapsesAt={job.lapsesAt} jobId={job.id} applications={applications.length} />
             <JobPost job={job} />
+            {link}
             <div role="note" className="flex gap-3 rounded-md border-l-4 border-warning bg-warning-soft p-4">
               <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
               <p className="text-body-sm">{t('screen.job.detail.publicCode')}</p>
@@ -181,10 +186,14 @@ function Overview({ job }: { job: Job }) {
           <Aside job={job} lapsesAt={job.lapsesAt} />
         </div>
       ) : hasStarted(job.state) || job.state === 'CANCELLED' ? (
-        <ProgressOverview jobId={job.id} audience="customer" optional={job.state === 'CANCELLED'} />
+        <>
+          <ProgressOverview jobId={job.id} audience="customer" optional={job.state === 'CANCELLED'} />
+          {link}
+        </>
       ) : (
         <>
           {job.state === 'AGREEMENT' && <AgreementStep job={job} />}
+          {link}
           {/* While Starting, the step tracker below is the page: it says what is being prepared and who acts next. */}
           {job.state !== 'AGREEMENT' && job.state !== 'STARTING' && (
             <p className="text-body-sm text-muted-foreground">{t('screen.job.detail.notYet')}</p>
@@ -198,6 +207,7 @@ function Overview({ job }: { job: Job }) {
           )}
         </>
       )}
+      {selecting ? link : null}
     </>
   )
 }

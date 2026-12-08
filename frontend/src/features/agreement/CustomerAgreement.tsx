@@ -116,6 +116,7 @@ function Review({ job, agreement }: { job: Job; agreement: AgreementVersion }) {
         quotePrice={agreement.quote?.priceVnd}
         milestones={inOrder(agreement.content.milestones, order)}
         reworkDays={agreement.reworkDays}
+        showRepository
         review={{
           jobId: job.id,
           versionNo: agreement.versionNo,
@@ -313,9 +314,15 @@ export function FreezeCommitment({ checked, onChange }: { checked: boolean; onCh
 }
 
 function decisionFailed(error: unknown): string {
-  return error instanceof ApiError && error.problem.code === 'STALE'
-    ? t('error.STALE')
-    : problemMessage(error, { module: 'job', action: t('screen.agreement.review.decisionAction') }).text
+  if (error instanceof ApiError && error.problem.code === 'STALE') {
+    return t('error.STALE')
+  }
+  // R82: the Agreement names the repository link, and a change of link makes this version out of date until the Mentor
+  // sends the Agreement again (Story 26.5).
+  if (error instanceof ApiError && error.problem.reason === 'DRAFT_CHANGED') {
+    return t('screen.agreement.review.draftChanged')
+  }
+  return problemMessage(error, { module: 'job', action: t('screen.agreement.review.decisionAction') }).text
 }
 
 function ChangesDialog({

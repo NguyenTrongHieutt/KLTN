@@ -39,6 +39,27 @@ export function DueRulesNote({ days }: { days: number }) {
 
 type AgreementMilestone = AgreementContent['milestones'][number]
 
+/**
+ * The repository the Agreement names (R82, Story 26.5): "Kho GitHub: owner/name", or that none is linked. The Agreement
+ * of the Customer and of the Mentor carries it, so a change of link is a change of the Agreement, which clears the
+ * signatures; the Crew's reading does not name it (the Crew's view carries no repository).
+ */
+export function RepositoryLine({ repository, note }: { repository?: AgreementContent['repository']; note?: string }) {
+  return (
+    <Card as="section" aria-label={t('screen.agreement.repositoryTitle')} className="flex flex-col gap-1 text-body-sm">
+      <p className="break-words">
+        <span className="font-semibold">{t('screen.agreement.repositoryTitle')}:</span>{' '}
+        {repository ? (
+          <span className="font-mono break-all">{repository.fullName}</span>
+        ) : (
+          <span className="text-muted-foreground">{t('screen.agreement.noRepository')}</span>
+        )}
+      </p>
+      {note && <p className="text-caption text-muted-foreground">{note}</p>}
+    </Card>
+  )
+}
+
 /** What the Customer may do on the version shown (FR-16): comment, reorder, mark live systems. */
 export interface ReviewControls {
   jobId: string
@@ -65,6 +86,7 @@ export function AgreementContentView({
   milestones = content.milestones,
   review,
   reworkDays,
+  showRepository = false,
 }: {
   content: AgreementContent
   quotePrice?: number
@@ -72,6 +94,8 @@ export function AgreementContentView({
   review?: ReviewControls
   /** The Job's rework days, for the note on due dates (FR-87). */
   reworkDays?: number
+  /** The Customer's and the Mentor's reading name the linked repository; the Crew's does not (R82). */
+  showRepository?: boolean
 }) {
   const total = milestones.reduce((sum, milestone) => sum + (milestone.priceVnd ?? 0), 0)
   return (
@@ -94,6 +118,7 @@ export function AgreementContentView({
           )}
         </Card>
       )}
+      {showRepository && <RepositoryLine repository={content.repository} />}
       <section className="flex flex-col gap-3">
         <h2 className="text-h2">{t('screen.agreement.milestones')}</h2>
         {milestones.map((milestone, m) => (

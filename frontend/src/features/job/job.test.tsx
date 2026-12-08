@@ -270,7 +270,10 @@ describe('CUS-6, drafting a Job and its Product (FR-9, changed 2026-12-02)', () 
     expect(screen.getByText('Lưu nháp để thêm ảnh chụp màn hình.')).toBeInTheDocument()
     // No repository and no Product to suggest Skills from: the form reads nothing of either.
     expect(seen.some((request) => new URL(request.url, 'http://localhost').pathname.includes('skill-suggestions'))).toBe(false)
-    expect(screen.queryByText(/Liên kết kho GitHub/)).toBeNull()
+    // The optional link is offered, and opens once "Lưu nháp" gives the Draft its ID (Story 26.5): no GitHub step before.
+    expect(screen.getByRole('heading', { level: 2, name: 'Liên kết kho GitHub (không bắt buộc)' })).toBeInTheDocument()
+    expect(screen.getByText(/Hãy bấm “Lưu nháp” trước, rồi liên kết kho GitHub ngay tại đây\./)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Đường dẫn repo trên GitHub')).toBeNull()
 
     await user.type(screen.getByLabelText('Tên sản phẩm'), 'Sổ đặt bàn Quán Mây')
     await user.type(screen.getByLabelText('Mô tả ngắn'), 'Đặt bàn cho quán.')

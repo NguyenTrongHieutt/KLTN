@@ -5,10 +5,9 @@ import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
 import type { MentorJob } from '@/features/matching/mentorJobApi'
 import { t, type MessageKey } from '@/i18n/t'
-import { ApiError } from '@/lib/apiClient'
 import { formatDayMonthTime } from '@/lib/dates'
-import { problemMessage } from '@/lib/problemMessage'
 import { AgreementContentView } from './AgreementContent'
+import { confirmFailed } from './confirmText'
 import { useConfirmAgreement, type AgreementContent, type AgreementDraft, type ConfirmedAgreement } from './agreementApi'
 import { inOrder, targetLabel } from './reviewTargets'
 import { Card } from '@/components/ui/card'
@@ -109,11 +108,7 @@ export function ConfirmCard({ job, draft, crewVersion }: { job: MentorJob; draft
         },
         onError: (error) => {
           setAsking(false)
-          toasts.error(
-            error instanceof ApiError && error.problem.code === 'STALE'
-              ? t('error.STALE')
-              : problemMessage(error, { module: 'job', action: t('screen.agreement.review.confirmAction') }).text,
-          )
+          toasts.error(confirmFailed(error))
         },
       },
     )
@@ -195,6 +190,7 @@ export function ConfirmedView({
       <AgreementContentView
         content={confirmed.content}
         reworkDays={reworkDays}
+        showRepository
         review={{
           jobId: '',
           versionNo: confirmed.draftVersionNo,
