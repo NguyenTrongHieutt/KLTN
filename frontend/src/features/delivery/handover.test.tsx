@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -1213,7 +1213,7 @@ describe('JOB-5 handover objects (AD-50, R90 to R93, Story 26.4)', () => {
     expect(screen.getByRole('heading', { name: 'Tệp' })).toBeInTheDocument()
     // The limits stand before anything is picked; archives are ZIP only.
     expect(
-      screen.getByText(/Tối đa 5 tệp, mỗi tệp tối đa 10 MB\. Nhận PDF, tài liệu Office hoặc OpenDocument, ZIP \(không nhận tệp nén khác\)/),
+      screen.getByText(/Tối đa 5 tệp, mỗi tệp tối đa 10 MB\. Nhận PDF, Office \(docx, xlsx, pptx\) hoặc OpenDocument \(odt, ods, odp\), ZIP \(không nhận tệp nén khác\)/),
     ).toBeInTheDocument()
     // A handover of files asks no preview, no N-33 and no code part.
     expect(screen.queryByRole('textbox', { name: 'Đường dẫn preview (https)' })).toBeNull()
@@ -1222,11 +1222,16 @@ describe('JOB-5 handover objects (AD-50, R90 to R93, Story 26.4)', () => {
     // The images stay on every handover.
     expect(screen.getByRole('button', { name: 'Thêm hình ảnh' })).toBeInTheDocument()
     expect(send).toBeDisabled()
+    // Every criterion is answered and only the file is missing: the field says so, in the error style.
+    const missing = screen.getByRole('alert')
+    expect(missing).toHaveTextContent('Hãy thêm ít nhất 1 tệp trước khi gửi bàn giao.')
+    expect(missing.closest('section')).toContainElement(screen.getByRole('button', { name: 'Thêm tệp' }))
 
     await user.upload(fileInput(), new File([new Uint8Array(3 * 1024 * 1024)], 'bao-cao.pdf', { type: 'application/pdf' }))
     expect(await screen.findByRole('button', { name: 'Xóa tệp bao-cao.pdf' })).toBeInTheDocument()
     expect(screen.getByText('3 MB')).toBeInTheDocument()
     expect(send).toBeEnabled()
+    expect(screen.queryByRole('alert')).toBeNull()
 
     // "Xóa" takes the waiting file away, and the handover can no longer go.
     await user.click(screen.getByRole('button', { name: 'Xóa tệp bao-cao.pdf' }))
@@ -1301,17 +1306,21 @@ describe('JOB-5 handover objects (AD-50, R90 to R93, Story 26.4)', () => {
     const big = new File(['x'], 'lon.zip', { type: 'application/zip' })
     Object.defineProperty(big, 'size', { value: 11 * 1024 * 1024 })
     await user.upload(fileInput(), big)
-    expect(await screen.findByRole('alert')).toHaveTextContent('Tệp lớn hơn 10 MB.')
+    const tooBig = await screen.findByRole('alert')
+    expect(tooBig).toHaveTextContent('Tệp lớn hơn 10 MB.')
+    expect(tooBig.closest('section')).toContainElement(screen.getByRole('heading', { name: 'Tệp' }))
     expect(seen.filter((request) => request.method === 'POST')).toHaveLength(0)
 
     for (const text of [
-      'Tệp này không nhận được. Tệp nén chỉ nhận ZIP, không nhận 7z, RAR hay gzip.',
+      'Tệp phải là PDF, Office (docx, xlsx, pptx), OpenDocument, ZIP, ảnh, văn bản thuần, Markdown hoặc CSV.',
       'Mỗi lần bàn giao kèm được nhiều nhất 5 tệp.',
       'Bạn đã tải lên quá nhiều tệp trong một giờ. Hãy thử lại sau.',
       'Tệp của công việc này đã đạt giới hạn 200 MB.',
     ]) {
       await user.upload(fileInput(), new File(['x'], 'a.7z', { type: 'application/x-7z-compressed' }))
       await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(text))
+      // Beside the upload field, in the "Tệp" section.
+      expect(screen.getByRole('alert').closest('section')).toContainElement(screen.getByRole('button', { name: 'Thêm tệp' }))
       await waitFor(() => expect(screen.queryByRole('progressbar')).toBeNull())
     }
   })
@@ -1330,9 +1339,7 @@ describe('JOB-5 handover objects (AD-50, R90 to R93, Story 26.4)', () => {
     expect(await screen.findByRole('button', { name: 'Thêm tệp' })).toBeDisabled()
     expect(screen.getByText('Đã đủ 5 tệp.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Xóa tệp tep-0.pdf' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Một bàn giao khác đang được sao chép sang repo trung gian. Hãy đợi xong rồi gửi tiếp.',
-    )
+    expect(await screen.findByRole('alert')).toHaveTextContent('Tệp này thuộc bàn giao đang được sao chép, nên chưa xóa được.')
     expect(screen.getByText('tep-0.pdf')).toBeInTheDocument()
   })
 
@@ -1527,5 +1534,147 @@ describe('JOB-5 handover objects (AD-50, R90 to R93, Story 26.4)', () => {
     expect(within(links).getByText('Sản phẩm bàn giao')).toBeInTheDocument()
     expect(within(links).getByRole('link', { name: 'Báo cáo đánh giá' })).toHaveAttribute('href', 'https://docs.google.com/document/d/bc')
     expect(screen.queryByRole('heading', { level: 3, name: 'Tệp' })).toBeNull()
+  })
+
+  it('says a missing "Sản phẩm bàn giao" link beside its rows, tied to their fields, once nothing else is missing', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    fakeBackend(signedInUser, {
+      ...inEveryJob('MENTOR'),
+      'GET /api/v1/boards/j1/handovers/preflight': () => json(preflight({ assessment: false, objects: ['LINK'] })),
+    })
+    renderAt('/cong-viec/j1/ban-giao/tao')
+
+    await screen.findByRole('radio', { name: 'Đạt' })
+    // The criterion is not answered yet: the form does not scold.
+    expect(screen.queryByRole('alert')).toBeNull()
+    await answerCriterion(user)
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Hãy thêm ít nhất 1 liên kết loại "Sản phẩm bàn giao" trước khi gửi bàn giao.')
+    const row = screen.getByRole('group', { name: 'Sản phẩm bàn giao 1' })
+    expect(row.closest('section')).toContainElement(alert)
+    const url = within(row).getByRole('textbox', { name: 'Đường dẫn (https)' })
+    expect(url).toHaveAttribute('aria-invalid', 'true')
+    expect(url.getAttribute('aria-describedby')).toContain(alert.id)
+    expect(within(row).getByRole('textbox', { name: 'Tên liên kết' }).getAttribute('aria-describedby')).toBe(alert.id)
+    await user.type(within(row).getByRole('textbox', { name: 'Tên liên kết' }), 'Bản thiết kế')
+    await user.type(url, 'https://www.figma.com/file/thiet-ke')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('keeps "Gửi bàn giao" off while a file uploads, and keeps the files and links still while it is sent', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let answer: (response: Response) => void = () => undefined
+    let held: () => void = () => undefined
+    fakeBackend(signedInUser, {
+      ...inEveryJob('MENTOR'),
+      'GET /api/v1/boards/j1/handovers/preflight': () =>
+        json(
+          preflight({
+            assessment: false,
+            objects: ['FILE', 'LINK'],
+            files: [{ fileId: 'f1', fileName: 'mot.pdf', size: 1024, available: true }],
+          }),
+        ),
+      'POST /api/v1/boards/j1/handovers/files': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve
+        }),
+      'POST /api/v1/boards/j1/handovers': () =>
+        new Promise<Response>((resolve) => {
+          held = () => resolve(done())
+        }),
+    })
+    renderAt('/cong-viec/j1/ban-giao/tao')
+
+    await answerCriterion(user)
+    const row = screen.getByRole('group', { name: 'Sản phẩm bàn giao 1' })
+    await user.type(within(row).getByRole('textbox', { name: 'Tên liên kết' }), 'Bản thiết kế')
+    await user.type(within(row).getByRole('textbox', { name: 'Đường dẫn (https)' }), 'https://www.figma.com/file/thiet-ke')
+    const send = screen.getByRole('button', { name: 'Gửi bàn giao' })
+    expect(send).toBeEnabled()
+
+    fireEvent.change(fileInput(), { target: { files: [new File(['pdf'], 'hai.pdf', { type: 'application/pdf' })] } })
+    await screen.findByRole('progressbar', { name: 'Đang tải hai.pdf' })
+    expect(send).toBeDisabled()
+    answer(json({ fileId: 'f2', fileName: 'hai.pdf', size: 3, available: true }, 201))
+    await screen.findByRole('button', { name: 'Xóa tệp hai.pdf' })
+    await waitFor(() => expect(send).toBeEnabled())
+
+    await user.click(send)
+    // While the handover is sent nothing can be added, changed or removed.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Thêm tệp' })).toBeDisabled())
+    expect(screen.getByRole('button', { name: 'Xóa tệp mot.pdf' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Thêm liên kết' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Thêm sản phẩm bàn giao' })).toBeDisabled()
+    expect(within(row).getByRole('button', { name: 'Xóa sản phẩm bàn giao 1' })).toBeDisabled()
+    expect(within(row).getByRole('textbox', { name: 'Tên liên kết' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Thêm hình ảnh' })).toBeDisabled()
+    held()
+  })
+
+  it('shows a file that was stored though its answer was lost, and lets it be removed', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let waiting: object[] = []
+    fakeBackend(signedInUser, {
+      ...inEveryJob('MENTOR'),
+      'GET /api/v1/boards/j1/handovers/preflight': () => json(preflight({ assessment: false, objects: ['FILE'], files: waiting })),
+      // The server keeps the file, and the answer never reaches the form.
+      'POST /api/v1/boards/j1/handovers/files': () => {
+        waiting = [{ fileId: 'f1', fileName: 'mat-tin.pdf', size: 1024, available: true }]
+        throw new TypeError('Failed to fetch')
+      },
+      'DELETE /api/v1/boards/j1/handovers/files/f1': () => {
+        waiting = []
+        return new Response(null, { status: 204 })
+      },
+    })
+    renderAt('/cong-viec/j1/ban-giao/tao')
+
+    await screen.findByRole('button', { name: 'Thêm tệp' })
+    await user.upload(fileInput(), new File(['pdf'], 'mat-tin.pdf', { type: 'application/pdf' }))
+    await user.click(await screen.findByRole('button', { name: 'Xóa tệp mat-tin.pdf' }))
+    await waitFor(() => expect(screen.queryByText('mat-tin.pdf')).toBeNull())
+  })
+
+  it('takes a refusal beside the files away once the files change', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let waiting: object[] = [{ fileId: 'f1', fileName: 'mot.pdf', size: 1024, available: true }]
+    fakeBackend(signedInUser, {
+      ...inEveryJob('MENTOR'),
+      'GET /api/v1/boards/j1/handovers/preflight': () => json(preflight({ assessment: false, objects: ['FILE'], files: waiting })),
+      'POST /api/v1/boards/j1/handovers': () =>
+        json({ status: 400, code: 'VALIDATION', reason: 'HANDOVER_OBJECT_MISSING', object: 'FILE' }, 400),
+      'DELETE /api/v1/boards/j1/handovers/files/f1': () => {
+        waiting = []
+        return new Response(null, { status: 204 })
+      },
+    })
+    renderAt('/cong-viec/j1/ban-giao/tao')
+
+    await answerCriterion(user)
+    await user.click(screen.getByRole('button', { name: 'Gửi bàn giao' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bàn giao còn thiếu thứ mà giai đoạn này phải giao.')
+    await user.click(screen.getByRole('button', { name: 'Xóa tệp mot.pdf' }))
+    // The refusal was of the old files; what stands now is what the field lacks.
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Hãy thêm ít nhất 1 tệp trước khi gửi bàn giao.'))
+  })
+
+  it('gives a handover of before Story 26.4 no "Liên kết" part: its report is a supporting "Tài liệu" link', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/boards/j1/handovers': () => json(list({ audience: 'CUSTOMER' })),
+      'GET /api/v1/handovers/h1': () =>
+        json(
+          report({
+            links: [{ kind: 'DOCUMENT', label: 'Báo cáo cũ', url: 'https://docs.google.com/document/d/cu', domain: 'docs.google.com' }],
+          }),
+        ),
+      'GET /api/v1/jobs/j1': () => json(customerJob),
+    })
+    renderAt('/cong-viec/j1/ban-giao/h1')
+
+    expect(await screen.findByRole('link', { name: 'Báo cáo cũ' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 3, name: 'Liên kết' })).toBeNull()
+    expect(screen.queryByText('Hãy thêm ít nhất 1 liên kết', { exact: false })).toBeNull()
   })
 })

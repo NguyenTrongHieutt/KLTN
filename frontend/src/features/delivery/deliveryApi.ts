@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components, paths } from '@/api/schema'
 import { busyKey } from '@/features/job/jobBusy'
 import { NOTIFICATION_QUERY_KEY } from '@/features/notification/api'
@@ -230,6 +230,7 @@ type AddedFile = paths[typeof FILES_PATH]['post']['responses'][201]['content']['
 export function useAddHandoverFile(jobId: string) {
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: ['handovers', jobId, 'file-upload'],
     mutationFn: ({ file, onProgress, signal }: HandoverFileUpload) => {
       const form = new FormData()
       form.append('file', file)
@@ -240,6 +241,11 @@ export function useAddHandoverFile(jobId: string) {
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['handovers', jobId, 'preflight'] }),
   })
+}
+
+/** Whether a file of this Job's next handover is still being uploaded, so the form does not send without it. */
+export function useUploadingHandoverFile(jobId: string): boolean {
+  return useIsMutating({ mutationKey: ['handovers', jobId, 'file-upload'] }) > 0
 }
 
 /** Removes a waiting file that no handover carries yet. */

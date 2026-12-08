@@ -298,6 +298,8 @@ describe('JOB-5 guided check (FR-33, FR-34, UX-DR33)', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Báo cáo bàn giao · Giai đoạn 1 · Báo cáo' })).toBeInTheDocument()
     expect(screen.queryByText(/Đang merge/)).toBeNull()
     expect(screen.queryByRole('link', { name: 'Kiểm tra từng tiêu chí' })).toBeNull()
+    // M5 at once: the report's status badge reads accepted (the toast of the focused route goes with its layout).
+    expect(await screen.findByText('Đã nghiệm thu')).toBeInTheDocument()
   })
 
   it('links the preview and every link with N-11 next to each step and its check steps (UX-DR33)', { timeout: 25_000 }, async () => {

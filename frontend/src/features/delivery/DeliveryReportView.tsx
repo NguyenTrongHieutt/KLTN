@@ -199,12 +199,15 @@ type Code = NonNullable<DeliveryReport['code']>
 /**
  * The parts of the objects the Milestone names besides code (R90 to R93, Story 26.4): "Tệp" lists the files as
  * downloads with the line that vibefix scans none of them, and "Liên kết" the "Sản phẩm bàn giao" links with their
- * label and domain. A part shows where the Milestone names it, or where the handover holds something of it.
+ * label and domain. "Tệp" shows where the Milestone names files or the handover holds one; "Liên kết" only where the
+ * handover holds a "Sản phẩm bàn giao" link.
  */
 function ObjectSections({ report }: { report: DeliveryReport }) {
   const deliverables = report.links.filter((link) => link.kind === 'DELIVERABLE')
   const files = report.objects.includes('FILE') || report.files.length > 0
-  const links = report.objects.includes('LINK') || deliverables.length > 0
+  // An Assessment handover from before Story 26.4 holds its report as a "Tài liệu" link, so only a "Sản phẩm bàn giao"
+  // link opens this part; that link still shows with the supporting links.
+  const links = deliverables.length > 0
   return (
     <>
       {files && (
@@ -224,11 +227,7 @@ function ObjectSections({ report }: { report: DeliveryReport }) {
           <h3 id="delivery-deliverables" className="text-h3">
             {t('screen.handover.object.LINK')}
           </h3>
-          {deliverables.length === 0 ? (
-            <p className="text-muted-foreground">{t('screen.handover.deliverable.none')}</p>
-          ) : (
-            <HandoverLinkList links={deliverables} />
-          )}
+          <HandoverLinkList links={deliverables} />
         </Card>
       )}
     </>

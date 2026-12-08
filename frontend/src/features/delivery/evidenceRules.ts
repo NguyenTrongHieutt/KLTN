@@ -62,7 +62,7 @@ export const MAX_FILES = 5
 
 /** The file types a handover takes (R91), as the picker's `accept` and the limits line say. */
 export const FILE_ACCEPT =
-  '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.zip,.png,.jpg,.jpeg,.gif,.webp,.txt,.md,.csv'
+  '.pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.zip,.png,.jpg,.jpeg,.gif,.bmp,.txt,.md,.csv'
 
 export const MAX_LINKS = 10
 
@@ -152,6 +152,30 @@ export function evidenceReady(evidence: Evidence, required: boolean, parts: Part
     return evidence.reason.trim() !== '' && evidence.links.some((link) => link.kind === 'VIDEO')
   }
   return required ? isHttps(evidence.preview) : evidence.preview.trim() === '' || isHttps(evidence.preview)
+}
+
+/**
+ * Which of "Tệp" and "Liên kết" is the only thing still missing (R91): the one the Milestone names that holds no file,
+ * or no complete "Sản phẩm bàn giao" link, while everything else the evidence needs is there. Neither when anything else
+ * is missing too, so the form says what is missing beside its field only once nothing else keeps "Gửi bàn giao" off.
+ */
+export function missingObjects(evidence: Evidence, required: boolean, parts: Parts): { file: boolean; link: boolean } {
+  const file = parts.file && evidence.files.length === 0
+  const link = parts.link && !evidence.links.some((row) => row.kind === 'DELIVERABLE' && linkReady(row))
+  if (!file && !link) {
+    return { file: false, link: false }
+  }
+  const filled: Evidence = {
+    ...evidence,
+    files: file ? [{ fileId: 'missing', fileName: 'missing', size: 0 }] : evidence.files,
+    links: link
+      ? [
+          ...evidence.links.filter((row) => row.kind !== 'DELIVERABLE'),
+          { id: 'missing', kind: 'DELIVERABLE', label: 'missing', url: 'https://missing.example' },
+        ]
+      : evidence.links,
+  }
+  return evidenceReady(filled, required, parts) ? { file, link } : { file: false, link: false }
 }
 
 /**

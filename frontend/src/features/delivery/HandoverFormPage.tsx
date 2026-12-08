@@ -17,11 +17,12 @@ import {
   useHandOver,
   useHandoverPreflight,
   useHandoverSubmission,
+  useUploadingHandoverFile,
   type HandoverPreflight,
   type HandoverSubmission,
 } from './deliveryApi'
 import { EvidenceFields } from './HandoverEvidence'
-import { MAX_SCREENSHOTS, NO_EVIDENCE, evidenceBody, evidenceReady, newLink, partsOf, type Evidence, type Parts } from './evidenceRules'
+import { MAX_SCREENSHOTS, NO_EVIDENCE, evidenceBody, evidenceReady, missingObjects, newLink, partsOf, type Evidence, type Parts } from './evidenceRules'
 import { SensitiveChangeList } from './SensitiveChangeList'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
@@ -101,8 +102,9 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
   const [marks, setMarks] = useState<Record<string, Mark>>({})
   const [error, setError] = useState<string>()
   // A refusal of "Gửi bàn giao" that names files or the "Sản phẩm bàn giao" links reads beside them (R91, R92).
-  const [fileError, setFileError] = useState<string>()
-  const [linkError, setLinkError] = useState<string>()
+  // Each stands only while the files, or the links, are the ones it was said of: a change takes it away.
+  const [fileRefusal, setFileRefusal] = useState<{ text: string; of: Evidence['files'] }>()
+  const [linkRefusal, setLinkRefusal] = useState<{ text: string; of: Evidence['links'] }>()
   // N-33 (FR-25, R28, Story 23.8b): the Mentor's duty, which a Code Job's handover cannot go without.
   const [teamCode, setTeamCode] = useState(false)
   const [noticeChanged, setNoticeChanged] = useState(false)
@@ -119,6 +121,19 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
     screenshotIds: preflight.screenshots.slice(0, MAX_SCREENSHOTS).map((upload) => upload.fileId),
     files: parts.file ? preflight.files.map(({ fileId, fileName, size }) => ({ fileId, fileName, size })) : [],
   }))
+  // The waiting files follow the preflight, as the images do: an upload whose answer was lost still shows, and a
+  // removed one goes, once the list is read again after either (adjusted during render, not in an effect).
+  const [seenFiles, setSeenFiles] = useState(preflight.files)
+  if (seenFiles !== preflight.files) {
+    setSeenFiles(preflight.files)
+    if (parts.file) {
+      setEvidence((prev) => ({
+        ...prev,
+        files: preflight.files.map(({ fileId, fileName, size }) => ({ fileId, fileName, size })),
+      }))
+    }
+  }
+  const uploadingFile = useUploadingHandoverFile(jobId)
   // Story 24.2: every criterion marked with a note is the whole of FR-32's enforcement.
   const criteriaReady = preflight.criteria.every((criterion) => {
     const mark = marks[criterion.criterionId]
@@ -131,6 +146,16 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
     criteriaReady &&
     teamCodeReady &&
     evidenceReady(evidence, preflight.previewRequired, parts)
+  // R91: once the criteria are answered and nothing else holds "Gửi bàn giao" off, a missing file or deliverable
+  // link is said beside its field.
+  const missing =
+    preflight.problems.length === 0 && criteriaReady && teamCodeReady
+      ? missingObjects(evidence, preflight.previewRequired, parts)
+      : { file: false, link: false }
+  const fileError =
+    fileRefusal?.of === evidence.files ? fileRefusal.text : missing.file ? t('screen.handover.files.missing') : undefined
+  const linkError =
+    linkRefusal?.of === evidence.links ? linkRefusal.text : missing.link ? t('screen.handover.deliverable.missing') : undefined
 
   const objectNames = preflight.objects
     .filter((object) => object !== 'CODE' || !preflight.assessment)
@@ -155,8 +180,8 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
   // D5 (Story 24.4b): the notes and the reason go as typed, and nothing checks or masks them.
   const send = () => {
     setError(undefined)
-    setFileError(undefined)
-    setLinkError(undefined)
+    setFileRefusal(undefined)
+    setLinkRefusal(undefined)
     setNoticeChanged(false)
     setCopying(undefined)
     handOver.mutate(
@@ -195,9 +220,9 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
           const beside = besideField(failure, parts)
           if (beside) {
             if (beside.object === 'FILE') {
-              setFileError(beside.text)
+              setFileRefusal({ text: beside.text, of: evidence.files })
             } else {
-              setLinkError(beside.text)
+              setLinkRefusal({ text: beside.text, of: evidence.links })
             }
             return
           }
@@ -304,6 +329,7 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
         onChange={setEvidence}
         fileError={fileError}
         linkError={linkError}
+        disabled={waiting || handOver.isPending}
       />
       {parts.code && (
         <section
@@ -356,7 +382,7 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
             {t('screen.handover.form.copying', { n: preflight.milestone.number })}
           </p>
         )}
-        <Button type="button" disabled={!ready || waiting || handOver.isPending} onClick={send}>
+        <Button type="button" disabled={!ready || waiting || handOver.isPending || uploadingFile} onClick={send}>
           {t('screen.handover.form.send')}
         </Button>
       </div>

@@ -6,7 +6,7 @@ import { MAX_UPLOAD_BYTES, uploadMessage } from '@/features/files/uploadRules'
 import { t } from '@/i18n/t'
 import { formatSize } from '@/lib/fileSize'
 import { ApiError } from '@/lib/apiClient'
-import { problemMessage, reasonMessage } from '@/lib/problemMessage'
+import { problemMessage } from '@/lib/problemMessage'
 import { useAddHandoverFile, useRemoveHandoverFile } from './deliveryApi'
 import { FILE_ACCEPT, MAX_FILES, type Evidence, type EvidenceUpdate } from './evidenceRules'
 
@@ -19,15 +19,13 @@ interface Uploading {
 }
 
 /**
- * Why a file was refused, in the words of this field: a type the handover does not take is `delivery`'s own sentence
- * (an archive that is not a ZIP, among them), whichever module refused it; any other refusal reads as an upload's does.
+ * Why a file was refused, in the words of this field: the problem names no module, so a type the handover does not
+ * take reads as one sentence that is true of every type refused (what is accepted); any other refusal reads as an
+ * upload's does.
  */
 function fileUploadMessage(failure: unknown): string {
   if (failure instanceof ApiError && failure.problem.reason === 'FILE_TYPE_NOT_ALLOWED') {
-    const own = reasonMessage('delivery', 'FILE_TYPE_NOT_ALLOWED')
-    if (own) {
-      return own
-    }
+    return t('reason.delivery.FILE_TYPE_NOT_ALLOWED')
   }
   return uploadMessage(failure, { module: 'delivery' })
 }
@@ -45,11 +43,14 @@ export function FileFields({
   value,
   onChange,
   error,
+  disabled = false,
 }: {
   jobId: string
   value: Evidence
   onChange: (update: EvidenceUpdate) => void
   error?: string
+  /** While the handover is being sent or copied, the files can be neither added nor removed. */
+  disabled?: boolean
 }) {
   const ids = useId()
   const add = useAddHandoverFile(jobId)
@@ -123,13 +124,18 @@ export function FileFields({
                 variant="ghost"
                 size="compact"
                 aria-label={t('screen.handover.files.removeFile', { name: file.fileName })}
-                disabled={remove.isPending}
+                disabled={disabled || remove.isPending}
                 onClick={() => {
                   setRefused(undefined)
                   remove.mutate(file.fileId, {
                     onSuccess: () =>
                       onChange((prev) => ({ ...prev, files: prev.files.filter((existing) => existing.fileId !== file.fileId) })),
-                    onError: (failure) => setRefused(problemMessage(failure, { module: 'delivery' }).text),
+                    onError: (failure) =>
+                      setRefused(
+                        failure instanceof ApiError && failure.problem.reason === 'HANDOVER_COPYING'
+                          ? t('screen.handover.files.removeCopying')
+                          : problemMessage(failure, { module: 'delivery' }).text,
+                      ),
                   })
                 }}
               >
@@ -188,7 +194,7 @@ export function FileFields({
           type="button"
           variant="secondary"
           className="w-fit"
-          disabled={uploading !== undefined || add.isPending || full}
+          disabled={disabled || uploading !== undefined || add.isPending || full}
           aria-describedby={shown ? `${ids}-error ${ids}-limits` : `${ids}-limits`}
           onClick={() => input.current?.click()}
         >

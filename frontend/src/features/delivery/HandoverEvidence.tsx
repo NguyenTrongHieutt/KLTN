@@ -51,7 +51,8 @@ import { Card } from '@/components/ui/card'
  * elsewhere keeps what they typed.
  * @param parts the objects the Milestone names, as the form shows them
  * @param fileError the refusal of "Gửi bàn giao" beside the file field, when it names files
- * @param linkError the refusal of "Gửi bàn giao" beside the "Sản phẩm bàn giao" rows
+ * @param linkError the refusal of "Gửi bàn giao" beside the "Sản phẩm bàn giao" rows, or what they still lack
+ * @param disabled while the handover is being sent or copied: no file, link or image can be added, changed or removed
  */
 export function EvidenceFields({
   jobId,
@@ -63,6 +64,7 @@ export function EvidenceFields({
   onChange,
   fileError,
   linkError,
+  disabled = false,
 }: {
   jobId: string
   required: boolean
@@ -73,12 +75,13 @@ export function EvidenceFields({
   onChange: (update: EvidenceUpdate) => void
   fileError?: string
   linkError?: string
+  disabled?: boolean
 }) {
   const ids = useId()
   return (
     <>
       {parts.code && <PreviewFields jobId={jobId} required={required} value={value} onChange={onChange} />}
-      {parts.file && <FileFields jobId={jobId} value={value} onChange={onChange} error={fileError} />}
+      {parts.file && <FileFields jobId={jobId} value={value} onChange={onChange} error={fileError} disabled={disabled} />}
       {parts.link && (
         <Card as="section" aria-labelledby={`${ids}-deliverables`} className="flex flex-col gap-3">
           <h2 id={`${ids}-deliverables`} className="text-h3">
@@ -97,6 +100,7 @@ export function EvidenceFields({
             addKey="screen.handover.deliverable.add"
             noneKey="screen.handover.deliverable.none"
             error={linkError}
+            disabled={disabled}
           />
         </Card>
       )}
@@ -117,9 +121,10 @@ export function EvidenceFields({
             removeKey="screen.handover.links.removeRow"
             addKey="screen.handover.links.add"
             noneKey="screen.handover.links.none"
+            disabled={disabled}
           />
         </div>
-        <ScreenshotFields jobId={jobId} uploads={uploads} value={value} onChange={onChange} />
+        <ScreenshotFields jobId={jobId} uploads={uploads} value={value} onChange={onChange} disabled={disabled} />
       </Card>
     </>
   )
@@ -130,7 +135,8 @@ export function EvidenceFields({
  * Both lists count against the same ten links. Focus goes to a new row's first field, and back to the add button
  * after a removal.
  * @param kinds the kinds this list holds; the first is a new row's kind, and one kind alone hides the kind field
- * @param error a refusal shown beside the rows
+ * @param error a refusal, or what the list still lacks, shown beside the rows and tied to their fields
+ * @param disabled the rows and the add button are off while the handover is being sent or copied
  */
 function LinkGroup({
   value,
@@ -141,6 +147,7 @@ function LinkGroup({
   addKey,
   noneKey,
   error,
+  disabled = false,
 }: {
   value: Evidence
   onChange: (update: EvidenceUpdate) => void
@@ -150,7 +157,9 @@ function LinkGroup({
   addKey: MessageKey
   noneKey: MessageKey
   error?: string
+  disabled?: boolean
 }) {
+  const errorId = useId()
   const add = useRef<HTMLButtonElement>(null)
   // Where focus goes once the rows change: the new row's first field, or the add button after a removal.
   const [focusRow, setFocusRow] = useState<string>()
@@ -188,6 +197,8 @@ function LinkGroup({
               rowKey={rowKey}
               removeKey={removeKey}
               focus={link.id === focusRow}
+              disabled={disabled}
+              errorId={error ? errorId : undefined}
               onChange={(next) => setLink(link.id, next)}
               onRemove={() => removeLink(link.id)}
             />
@@ -195,14 +206,22 @@ function LinkGroup({
         </ol>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button ref={add} type="button" variant="secondary" className="w-fit" disabled={full} onClick={addLink}>
+        <Button
+          ref={add}
+          type="button"
+          variant="secondary"
+          className="w-fit"
+          disabled={disabled || full}
+          aria-describedby={error ? errorId : undefined}
+          onClick={addLink}
+        >
           <Plus aria-hidden="true" className="size-4" />
           {t(addKey)}
         </Button>
         {full && <p className="text-caption text-muted-foreground">{t('screen.handover.links.full')}</p>}
       </div>
       {error && (
-        <p role="alert" className="flex items-center gap-1 text-caption text-destructive">
+        <p id={errorId} role="alert" className="flex items-center gap-1 text-caption text-destructive">
           <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
           {error}
         </p>
@@ -223,6 +242,8 @@ function LinkRow({
   rowKey,
   removeKey,
   focus,
+  disabled,
+  errorId,
   onChange,
   onRemove,
 }: {
@@ -232,6 +253,9 @@ function LinkRow({
   rowKey: MessageKey
   removeKey: MessageKey
   focus: boolean
+  disabled: boolean
+  /** The list's error beside the rows, which the row's fields are described by. */
+  errorId?: string
   onChange: (next: Partial<EvidenceLink>) => void
   onRemove: () => void
 }) {
@@ -249,6 +273,7 @@ function LinkRow({
   return (
     <li>
       <fieldset
+        disabled={disabled}
         className={`grid gap-2 rounded-md border border-border bg-background p-3 md:items-start ${
           chooses
             ? 'md:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,1.4fr)_auto]'
@@ -277,6 +302,7 @@ function LinkRow({
           <input
             ref={chooses ? undefined : first}
             {...fieldProps(`${ids}-label`)}
+            {...(errorId ? { 'aria-invalid': true, 'aria-describedby': errorId } : {})}
             maxLength={MAX_LINK_LABEL}
             value={link.label}
             onChange={(event) => onChange({ label: event.target.value })}
@@ -286,6 +312,14 @@ function LinkRow({
         <FormField id={`${ids}-url`} label={t('screen.handover.links.url')} helper={domainLine} error={urlError}>
           <input
             {...fieldProps(`${ids}-url`, urlError, domainLine)}
+            {...(errorId
+              ? {
+                  'aria-invalid': true,
+                  'aria-describedby': [domainLine ? `${ids}-url-helper` : '', urlError ? `${ids}-url-error` : '', errorId]
+                    .filter(Boolean)
+                    .join(' '),
+                }
+              : {})}
             type="url"
             inputMode="url"
             maxLength={MAX_LINK_URL}
@@ -420,11 +454,13 @@ function ScreenshotFields({
   uploads,
   value,
   onChange,
+  disabled = false,
 }: {
   jobId: string
   uploads: HandoverScreenshot[]
   value: Evidence
   onChange: (update: EvidenceUpdate) => void
+  disabled?: boolean
 }) {
   const toasts = useToasts()
   const add = useAddHandoverScreenshot(jobId)
@@ -484,7 +520,7 @@ function ScreenshotFields({
                   type="checkbox"
                   aria-label={t('screen.handover.preview.includeScreenshot', { name: upload.fileName })}
                   checked={included}
-                  disabled={!included && value.screenshotIds.length >= MAX_SCREENSHOTS}
+                  disabled={disabled || (!included && value.screenshotIds.length >= MAX_SCREENSHOTS)}
                   onChange={(event) => {
                     const checked = event.target.checked
                     onChange((prev) => ({
@@ -503,7 +539,7 @@ function ScreenshotFields({
                   variant="ghost"
                   size="compact"
                   aria-label={t('screen.handover.preview.removeScreenshot', { name: upload.fileName })}
-                  disabled={remove.isPending}
+                  disabled={disabled || remove.isPending}
                   onClick={() =>
                     remove.mutate(upload.fileId, {
                       onSuccess: () =>
@@ -570,7 +606,7 @@ function ScreenshotFields({
         type="button"
         variant="secondary"
         className="w-fit"
-        disabled={uploading !== undefined || add.isPending}
+        disabled={disabled || uploading !== undefined || add.isPending}
         onClick={() => input.current?.click()}
       >
         <ImagePlus aria-hidden="true" className="size-4" />
