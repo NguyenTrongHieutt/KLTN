@@ -854,15 +854,24 @@ public class SelfMentoredFixture implements MatrixFixture {
 		put(world, "returnedHandoverId", returned);
 	}
 
-	/** A Milestone Handover the active member made, whom the column that still says "mentor" names (Story 25.5). */
+	/**
+	 * A Milestone Handover the active member made, whom the column that still says "mentor" names (Story 25.5). The one
+	 * waiting for a decision recorded its Handover Commit, as the runner's copy leaves every handover of a Milestone that
+	 * names code (AD-50 fact 3), so its acceptance merges first (Story 26.4).
+	 */
 	private void handover(UUID id, UUID job, UUID product, UUID milestone, int number, int round, String title, String status,
 			int jobVersion, Instant at, Instant decided) {
+		boolean waiting = "SUBMITTED".equals(status);
 		this.jdbc.sql("""
 				INSERT INTO delivery.handover (id, job_id, product_id, milestone_id, milestone_number, milestone_title, round,
-				    mentor_account_id, status, job_version, transition_id, check_by, created_at, decided_at, decided_by)
+				    mentor_account_id, status, job_version, transition_id, check_by, created_at, decided_at, decided_by,
+				    handover_commit, range_start, pull_number)
 				VALUES (:id, :job, :product, :milestone, :number, :title, :round, :member, :status, :version, :transition, :at,
-				    :at, :decided, :decider)
+				    :at, :decided, :decider, :commit, :start, :pull)
 				""")
+			.param("commit", waiting ? "2e".repeat(20) : null)
+			.param("start", waiting ? "1f".repeat(20) : null)
+			.param("pull", waiting ? 7 : null)
 			.param("id", id)
 			.param("round", round)
 			.param("job", job)

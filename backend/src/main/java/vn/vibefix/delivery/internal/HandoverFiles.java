@@ -78,13 +78,24 @@ class HandoverFiles {
 	}
 
 	/**
-	 * Checks a file outside any transaction: an image goes through the sandbox (AD-21).
-	 * @throws ApiException {@code VALIDATION} with {@code files}' {@code FILE_TOO_LARGE} or {@code FILE_TYPE_NOT_ALLOWED};
-	 * {@code RATE_LIMITED UPLOAD_QUOTA}
+	 * Checks a file outside any transaction: an image goes through the sandbox (AD-21). The only archive a handover takes
+	 * is a ZIP, the Office and OpenDocument formats built on one among them (R92): {@code files} knows 7z, RAR, gzip,
+	 * tar, bzip2 and xz as archives too, and they are refused here.
+	 * @throws ApiException {@code VALIDATION} with {@code files}' {@code FILE_TOO_LARGE} or {@code FILE_TYPE_NOT_ALLOWED},
+	 * or with {@code delivery}'s {@code FILE_TYPE_NOT_ALLOWED} for an archive that is no ZIP; {@code RATE_LIMITED
+	 * UPLOAD_QUOTA}
 	 */
 	PreparedFile prepare(UUID accountId, String fileName, byte[] content) {
-		return this.files.prepare(new FileUpload(PURPOSE, accountId, fileName, content, KINDS, KEPT_EXTENSIONS));
+		PreparedFile prepared = this.files
+			.prepare(new FileUpload(PURPOSE, accountId, fileName, content, KINDS, KEPT_EXTENSIONS));
+		if (prepared.kind() == FileKind.ARCHIVE && !ZIP.equals(prepared.mediaType())) {
+			throw new ApiException(ErrorCode.VALIDATION, DeliveryReason.FILE_TYPE_NOT_ALLOWED);
+		}
+		return prepared;
 	}
+
+	/** The media type {@code files} stores every ZIP container as. */
+	private static final String ZIP = "application/zip";
 
 	/**
 	 * Keeps a checked file for the uploader's next handover of the Job.
@@ -117,11 +128,21 @@ class HandoverFiles {
 	}
 
 	/**
-	 * Removes an upload no handover carries yet, and its file.
-	 * @throws ApiException {@code NOT_FOUND} for anyone else's, or an attached one
+	 * Removes an upload no handover carries yet, and its file. One that a handover of code being copied names stays until
+	 * the copy ends: that handover attaches it then.
+	 * @throws ApiException {@code NOT_FOUND} for anyone else's, or an attached one; {@code GUARD_FAILED HANDOVER_COPYING}
+	 * for one a pending submission names
 	 */
 	@Transactional
 	void remove(Viewer maker, UUID fileId) {
+		boolean named = Boolean.TRUE.equals(this.jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM delivery.handover_submission
+				               WHERE job_id = :job AND status = 'PENDING'
+				                 AND draft -> 'fileIds' @> jsonb_build_array(CAST(:file AS TEXT)))
+				""").param("job", maker.job().jobId()).param("file", fileId).query(Boolean.class).single());
+		if (named) {
+			throw new ApiException(ErrorCode.GUARD_FAILED, DeliveryReason.HANDOVER_COPYING);
+		}
 		int removed = this.jdbc.sql("""
 				DELETE FROM delivery.handover_file
 				WHERE file_id = :file AND job_id = :job AND account_id = :account AND handover_id IS NULL

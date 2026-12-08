@@ -119,6 +119,12 @@ enum DeliveryReason {
 	/** A file that is not the uploader's upload waiting on this Job, or one named twice (Story 26.4). */
 	FILE_UNKNOWN,
 
+	/**
+	 * An archive that is no ZIP, such as 7z or RAR: a handover's files take only ZIP and the Office and OpenDocument
+	 * formats built on one (R92, Story 26.4). Every other type {@code files} refuses by the same name.
+	 */
+	FILE_TYPE_NOT_ALLOWED,
+
 	/** The preview link did not respond to the outbound check (FR-32, AD-32, UX-DR27). */
 	PREVIEW_UNREACHABLE,
 

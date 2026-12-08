@@ -370,10 +370,14 @@ final class CrewJobWorld {
 			.param("decided", Timestamp.from(ACCEPTED))
 			.param("owner", owner)
 			.update();
+		// The Milestone names code, so its handover recorded a Handover Commit, as the runner's copy leaves every one
+		// (AD-50 fact 3): its acceptance merges first (Story 26.4).
 		this.jdbc.sql("""
 				INSERT INTO delivery.handover (id, job_id, product_id, milestone_id, milestone_number, milestone_title, round,
-				    mentor_account_id, status, job_version, transition_id, check_by, created_at)
-				VALUES (:id, :job, :product, :milestone, 2, 'Sửa lỗi trùng giờ', 1, :mentor, 'SUBMITTED', 5, :transition, :at, :at)
+				    mentor_account_id, status, job_version, transition_id, check_by, created_at, handover_commit, range_start,
+				    pull_number)
+				VALUES (:id, :job, :product, :milestone, 2, 'Sửa lỗi trùng giờ', 1, :mentor, 'SUBMITTED', 5, :transition, :at, :at,
+				    repeat('2e', 20), repeat('1f', 20), 7)
 				""")
 			.param("id", handover)
 			.param("job", job)

@@ -61,6 +61,9 @@ class FileAndLinkHandoverIT extends IntegrationTest {
 	@Autowired
 	private SessionRepository<? extends Session> sessions;
 
+	@Autowired
+	private vn.vibefix.timers.internal.DeadlinePoller poller;
+
 	private UUID lan;
 
 	private UUID hung;
@@ -175,6 +178,10 @@ class FileAndLinkHandoverIT extends IntegrationTest {
 			.andReturn().getResponse().getContentAsString();
 		upload("bang-gia.doc", TestFiles.oldOffice()).andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.reason").value("FILE_TYPE_NOT_ALLOWED"));
+		// R92: the only archive a handover takes is a ZIP (Office files included); a gzip is an archive files knows.
+		upload("ma-nguon.tar.gz", gzip()).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.reason").value("FILE_TYPE_NOT_ALLOWED"));
+		assertThat(count("SELECT count(*) FROM delivery.handover_file")).as("refused files are not kept").isEqualTo(2);
 		String first = JsonPath.read(word, "$.fileId");
 		String second = JsonPath.read(markdown, "$.fileId");
 
@@ -242,6 +249,55 @@ class FileAndLinkHandoverIT extends IntegrationTest {
 				""".formatted(this.milestone))).as("the release pays the files and the link").isPositive();
 	}
 
+	/**
+	 * R93, FR-35: left undecided, a Milestone of files and links is accepted automatically with M5 at once, the release
+	 * included, with no merge and no busy marker, in a Job whose other Milestone names code.
+	 */
+	@Test
+	void aMilestoneOfFilesIsAcceptedAutomaticallyWithNoMerge() throws Exception {
+		String id = JsonPath.read(upload("huong-dan.pdf", TestFiles.pdf()).andReturn().getResponse().getContentAsString(),
+				"$.fileId");
+		handOver(this.milestone, List.of(id), "[" + DELIVERABLE + "]").andExpect(status().isAccepted())
+			.andExpect(jsonPath("$.state").value("DONE"));
+
+		this.clock.advance(Duration.ofDays(8));
+		this.poller.runDue();
+
+		assertThat(this.jdbc.sql("SELECT state || ':' || auto_accepted FROM job.milestone WHERE id = :id")
+			.param("id", this.milestone).query(String.class).single()).isEqualTo("ACCEPTED:true");
+		assertThat(this.jdbc.sql("SELECT status || ':' || auto FROM delivery.handover").query(String.class).single())
+			.isEqualTo("ACCEPTED:true");
+		assertThat(count("SELECT count(*) FROM delivery.handover_acceptance")).as("no merge was requested").isZero();
+		assertThat(count("SELECT count(*) FROM job.job WHERE id = '" + this.job + "' AND busy_operation_key IS NOT NULL"))
+			.isZero();
+		assertThat(count("""
+				SELECT count(*) FROM payment.ledger_entry
+				WHERE entry_type IN ('RELEASE_POOLED', 'RELEASE') AND milestone_id = '%s'
+				""".formatted(this.milestone))).isPositive();
+	}
+
+	/**
+	 * AD-5, AD-50 fact 3: a Milestone that names code is accepted only through the merge of its Handover Commit, so a
+	 * handover of it with no commit is refused, and nothing is accepted or paid.
+	 */
+	@Test
+	void aMilestoneThatNamesCodeIsNeverAcceptedWithoutItsHandoverCommit() throws Exception {
+		String id = JsonPath.read(upload("huong-dan.pdf", TestFiles.pdf()).andReturn().getResponse().getContentAsString(),
+				"$.fileId");
+		String handover = JsonPath.read(handOver(this.milestone, List.of(id), "[" + DELIVERABLE + "]")
+			.andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString(), "$.handoverId");
+		// No version ever changes a held Milestone's objects (R94); a later one that did would still not skip the merge.
+		inForce(2, "[\"CODE\",\"FILE\",\"LINK\"]");
+
+		this.mvc.perform(post("/api/v1/handovers/" + handover + "/accept").with(as(this.lan, Role.CUSTOMER)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"version\":6}"))
+			.andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("HANDOVER_COMMIT_MISSING"));
+		assertThat(this.jdbc.sql("SELECT state FROM job.milestone WHERE id = :id").param("id", this.milestone)
+			.query(String.class).single()).isEqualTo("SUBMITTED");
+		assertThat(count("SELECT count(*) FROM payment.ledger_entry WHERE entry_type <> 'FUND'")).isZero();
+	}
+
 	/** R92: at most five files wait, and a handover carries at most five; the sixth is refused by its own reason. */
 	@Test
 	void aSixthFileIsRefused() throws Exception {
@@ -289,15 +345,23 @@ class FileAndLinkHandoverIT extends IntegrationTest {
 	/** A handover without code waits while another handover of the Job is being copied: its M2 would stale the copy's. */
 	@Test
 	void aHandoverWithoutCodeWaitsForACopyInProgress() throws Exception {
+		String id = JsonPath.read(upload("bao-cao.pdf", TestFiles.pdf()).andReturn().getResponse().getContentAsString(),
+				"$.fileId");
+		String named = JsonPath.read(upload("ban-giao-ma.pdf", TestFiles.pdf()).andReturn().getResponse()
+			.getContentAsString(), "$.fileId");
+		// The pending copy's draft names a file: it attaches it once the runner is done, so it is not removed meanwhile.
 		this.jdbc.sql("""
 				INSERT INTO delivery.handover_submission (id, job_id, product_id, milestone_id, milestone_number,
 				    mentor_account_id, customer_account_id, job_version, range_start, handover_commit, draft, status, created_at)
-				VALUES (:id, :job, :product, :milestone, 2, :mentor, :owner, 5, :start, :commit, '{}'::jsonb, 'PENDING', now())
+				VALUES (:id, :job, :product, :milestone, 2, :mentor, :owner, 5, :start, :commit, CAST(:draft AS JSONB), 'PENDING',
+				    now())
 				""").param("id", UUID.randomUUID()).param("job", this.job).param("product", this.product)
 			.param("milestone", this.codeMilestone).param("mentor", this.hung).param("owner", this.lan)
-			.param("start", "a".repeat(40)).param("commit", "b".repeat(40)).update();
-		String id = JsonPath.read(upload("bao-cao.pdf", TestFiles.pdf()).andReturn().getResponse().getContentAsString(),
-				"$.fileId");
+			.param("start", "a".repeat(40)).param("commit", "b".repeat(40))
+			.param("draft", "{\"fileIds\":[\"" + named + "\"]}").update();
+		this.mvc.perform(delete("/api/v1/boards/" + this.job + "/handovers/files/" + named).with(as(this.hung, Role.MENTOR))
+			.with(csrf())).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("HANDOVER_COPYING"));
 		this.mvc.perform(get("/api/v1/boards/" + this.job + "/handovers/preflight").param("milestoneId", this.milestone.toString())
 			.with(as(this.hung, Role.MENTOR)))
 			.andExpect(jsonPath("$.problems").value(Matchers.contains("HANDOVER_COPYING")));
@@ -377,6 +441,15 @@ class FileAndLinkHandoverIT extends IntegrationTest {
 
 	private ResultActions file(String fileId, UUID account, Role role) throws Exception {
 		return this.mvc.perform(get("/api/v1/files/" + fileId).with(as(account, role)));
+	}
+
+	/** A gzip stream, which {@code files} knows as an archive and a handover refuses (R92). */
+	private static byte[] gzip() throws java.io.IOException {
+		java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+		try (java.util.zip.GZIPOutputStream out = new java.util.zip.GZIPOutputStream(bytes)) {
+			out.write("ma nguon".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+		}
+		return bytes.toByteArray();
 	}
 
 	private static String link(String kind, String url, String label) {

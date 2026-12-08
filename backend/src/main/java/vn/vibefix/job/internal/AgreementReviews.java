@@ -283,10 +283,11 @@ class AgreementReviews {
 	 * @param alone what the one step carries in a Self-mentored Job; a normal Job reads none of it
 	 * @throws ApiException {@code STALE} past Agreement, for a moved {@code Job.version} or
 	 * {@code crewVersion}, or once confirmed; {@code GUARD_FAILED AGREEMENT_NOT_APPROVED}, or
-	 * {@code DRAFT_CHANGED} when the live draft differs from the approved version. A Job with no linked repository
-	 * confirms an Agreement that names no code and starts with no repositories (Stories 26.3 and 26.4); an Agreement that
-	 * names code without a link is refused as incomplete ({@code MILESTONE_CODE_UNAVAILABLE}, Story 26.2) until Story
-	 * 26.7. In a Self-mentored Job:
+	 * {@code DRAFT_CHANGED} when the live draft differs from the approved version; {@code GUARD_FAILED
+	 * CODE_NEEDS_REPOSITORY} when the approved version names code while the Product has no linked repository (Story 26.4,
+	 * until Story 26.7). A Job with no linked repository confirms an Agreement that names no code and starts with no
+	 * repositories (Stories 26.3 and 26.4). In a Self-mentored Job, where a draft that names code without a link is
+	 * incomplete ({@code MILESTONE_CODE_UNAVAILABLE}, Story 26.2):
 	 * {@code STALE} for another draft revision too; {@code VALIDATION} without a revision, with
 	 * {@code AGREEMENT_INCOMPLETE} and its {@code problems}, with {@code FREEZE_COMMITMENT_REQUIRED} for a Code Job, or
 	 * for an ID that is not one of the draft's External Access entries

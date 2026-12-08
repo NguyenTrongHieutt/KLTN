@@ -103,7 +103,7 @@ class DeliveryPersonalData implements PersonalDataParticipant {
 				link.put("url", row.getString("url"));
 				return link;
 			}).list());
-			// Story 26.4: the files the handover carried as its object "Tệp", by name and size; the bytes are the Job's.
+			// Story 26.4: the files the handover carried as its object "Tệp", by name and size; files lists the uploads.
 			handover.put("files", this.jdbc.sql("""
 					SELECT file_name, size_bytes FROM delivery.handover_file WHERE handover_id = :id ORDER BY position
 					""").param("id", id).query((row, m) -> {
