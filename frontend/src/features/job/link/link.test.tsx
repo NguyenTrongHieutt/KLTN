@@ -1018,3 +1018,98 @@ describe('/lien-ket-repo, where the Source App returns (AD-49, Story 26.5)', () 
     expect(screen.queryByLabelText('Đường dẫn repo trên GitHub')).toBeNull()
   })
 })
+
+describe('the earlier Job\'s repository, offered to a Draft that continues it (Story 26.9, R81)', () => {
+  const continuing = {
+    ...job,
+    state: 'DRAFT',
+    continuedBy: [],
+    continuesFrom: {
+      jobId: 'j0',
+      title: 'Sửa lỗi đặt bàn cũ',
+      state: 'CLOSED',
+      productId: 'p0',
+      productName: 'Sổ đặt bàn Quán Mây (cũ)',
+      repositoryUrl: URL_OF_REPO,
+    },
+  }
+
+  it('fills the address in the step with a hint naming the repository, and neither checks nor links it', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    const seen = fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(continuing),
+      'GET /api/v1/products/p1': () => json(unlinked),
+    })
+    renderAt('/cong-viec/j1')
+
+    const panel = await screen.findByRole('region', { name: 'Liên kết kho GitHub (không bắt buộc)' })
+    // The hint belongs to the open step: the closed option says nothing about the earlier repository.
+    expect(within(panel).queryByText(/Repo của công việc trước/)).toBeNull()
+    await user.click(within(panel).getByRole('button', { name: 'Liên kết kho GitHub' }))
+
+    const field = await screen.findByLabelText('Đường dẫn repo trên GitHub')
+    expect(field).toHaveValue(URL_OF_REPO)
+    const hint = within(panel).getByText('Repo của công việc trước: lan-nguyen/so-dat-ban. Repo chỉ được liên kết khi bạn kiểm tra rồi liên kết.')
+    expect(hint).toBeInTheDocument()
+    // The field is described by the hint, as well as by its own helper.
+    expect(field).toHaveAttribute('aria-describedby', expect.stringContaining(hint.id))
+    expect(field).toHaveAccessibleDescription(expect.stringContaining('Repo của công việc trước: lan-nguyen/so-dat-ban.'))
+    expect(screen.getByRole('button', { name: 'Kiểm tra' })).toBeEnabled()
+    // Offered only: nothing is checked, and nothing is linked, until the Customer says so.
+    expect(screen.queryByText('Đúng bản vibefix công bố')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Liên kết' })).toBeDisabled()
+    expect(calls(seen).filter((call) => call.startsWith('POST'))).toEqual([])
+  })
+
+  it('drops the hint once the Customer changes the address', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(continuing),
+      'GET /api/v1/products/p1': () => json(unlinked),
+    })
+    renderAt('/cong-viec/j1')
+
+    await user.click(await screen.findByRole('button', { name: 'Liên kết kho GitHub' }))
+    const field = await screen.findByLabelText('Đường dẫn repo trên GitHub')
+    await user.clear(field)
+    await user.type(field, 'https://github.com/lan-nguyen/khac')
+
+    expect(field).toHaveValue('https://github.com/lan-nguyen/khac')
+    expect(screen.queryByText(/Repo của công việc trước/)).toBeNull()
+    expect(field).not.toHaveAccessibleDescription(expect.stringContaining('Repo của công việc trước'))
+
+    // The field holding the offered address again (as after a GitHub round trip) says so again.
+    await user.clear(field)
+    await user.type(field, URL_OF_REPO)
+    expect(screen.getByText(/Repo của công việc trước: lan-nguyen\/so-dat-ban\./)).toBeInTheDocument()
+  })
+
+  it('offers nothing when the Product already has a repository, or the earlier Job had none', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(continuing),
+      'GET /api/v1/products/p1': () => json(linked),
+    })
+    renderAt('/cong-viec/j1')
+
+    const panel = await screen.findByRole('region', { name: 'Liên kết kho GitHub (không bắt buộc)' })
+    expect(within(panel).queryByText(/Repo của công việc trước/)).toBeNull()
+    await user.click(within(panel).getByRole('button', { name: 'Đổi repo' }))
+    expect(await screen.findByLabelText('Đường dẫn repo trên GitHub')).toHaveValue('')
+  })
+
+  it('offers nothing when the earlier Job had no repository', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json({ ...continuing, continuesFrom: { ...continuing.continuesFrom, repositoryUrl: undefined } }),
+      'GET /api/v1/products/p1': () => json(unlinked),
+    })
+    renderAt('/cong-viec/j1')
+
+    const panel = await screen.findByRole('region', { name: 'Liên kết kho GitHub (không bắt buộc)' })
+    expect(within(panel).queryByText(/Repo của công việc trước/)).toBeNull()
+  })
+})

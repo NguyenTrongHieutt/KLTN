@@ -39,7 +39,7 @@ import vn.vibefix.shared.IdGenerator;
  * together; the Customer opens each as a Draft Job Post through {@link JobDrafts}, which only their J1
  * publishes, or discards it. vibefix keeps no documents (Story 24.1), so the Mentor writes the citation
  * themselves instead of citing a number scraped out of a Report's Markdown. Every command takes the
- * follow-ups' Job row order: the Job's follow-ups are read {@code FOR UPDATE} first.
+ * follow-ups' Job row order: the Job's row is held first, then its follow-ups are read {@code FOR UPDATE}.
  *
  * <p>
  * In a Self-mentored Assessment Job (AD-47 exception 3, B-11, Story 25.8) the Customer drafts them on the Mentor's
@@ -229,10 +229,10 @@ class FollowUps {
 
 	/**
 	 * The Draft Job Post a follow-up becomes, in the viewer's name, on a new Product that takes the assessed Job's
-	 * Product's answers and no repository (AD-49).
+	 * Product's answers and no repository (AD-49), continuing the assessed Job (R75).
 	 */
 	private UUID draftOf(Viewer viewer, FollowUp followUp) {
-		return this.drafts.createDraft(viewer.accountId(), viewer.job().productId(), followUp.title(), followUp.scope(),
+		return this.drafts.createDraft(viewer.accountId(), viewer.job().jobId(), followUp.title(), followUp.scope(),
 				String.join("\n", followUp.criteria().stream().map(line -> "- " + line).toList()), followUp.jobTypes(),
 				followUp.skillIds());
 	}
@@ -318,7 +318,9 @@ class FollowUps {
 			.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 	}
 
+	/** The Job's row first (R75: a follow-up's Draft names it), then its follow-ups' rows. */
 	private void lock(UUID jobId) {
+		this.drafts.hold(jobId);
 		this.jdbc.sql("SELECT id FROM delivery.follow_up WHERE job_id = :job FOR UPDATE").param("job", jobId)
 			.query(UUID.class).list();
 	}

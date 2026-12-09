@@ -26,7 +26,7 @@ import { formatSize } from '@/lib/fileSize'
 import { isNotFound, problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { MERGE_CODE_PARAM } from './closure/finalMergeApi'
-import { FOLLOW_UP_PARAM, NEW_JOB_PATH } from './newJobRoute'
+import { CONTINUE_PARAM, FOLLOW_UP_PARAM, NEW_JOB_PATH } from './newJobRoute'
 import {
   BUDGETS,
   JOB_TYPES,
@@ -191,6 +191,12 @@ function EditForm({ job }: { job: Job }) {
             ...job.skills,
             ...suggested.map((skill) => ({ id: skill.id, name: skill.name, active: true })),
           ]}
+          // Display only: `continuesFromJobId` is sent by the first save alone.
+          continues={
+            job.continuesFrom
+              ? { jobId: job.continuesFrom.jobId, title: job.continuesFrom.title, productName: job.continuesFrom.productName }
+              : undefined
+          }
         />
       )}
     </RegionState>
@@ -199,15 +205,40 @@ function EditForm({ job }: { job: Job }) {
 
 /**
  * A new Draft: nothing is saved yet, so there is no Product to suggest Skills from. With `?tu-san-pham={productId}` the
- * Product step starts as a copy of that Product (a follow-up); the Draft still gets a new Product of its own.
+ * Product step starts as a copy of that Product (a follow-up); the Draft still gets a new Product of its own. With
+ * `?tiep-noi={jobId}` (Story 26.9, "Đăng công việc tiếp nối") the Draft continues that earlier Job: the Product step
+ * starts as a copy of the earlier Job's Product, a note names the Job, and the first save sends `continuesFromJobId`.
+ * An earlier Job that cannot be read shows its error, never a silent blank form; one that is not Closed shows why it
+ * cannot be continued yet, with the way back to its Product, and no form.
  */
 function NewForm() {
   const [params] = useSearchParams()
-  const from = params.get(FOLLOW_UP_PARAM) ?? undefined
+  const continuing = params.get(CONTINUE_PARAM) ?? undefined
+  const earlier = useJob(continuing)
+  const from = continuing !== undefined ? earlier.data?.productId : (params.get(FOLLOW_UP_PARAM) ?? undefined)
   const source = useProduct(from)
   // FR-38: "Đăng công việc ghép mã" from a failed Final Merge asks a Mentor to merge that code.
   const mergeCode = params.has(MERGE_CODE_PARAM)
-  if (from !== undefined && source.isPending) {
+  if (continuing !== undefined) {
+    // The earlier Job, then its Product: either read failing says so, with a retry.
+    if (!earlier.data) {
+      return (
+        <RegionState query={earlier} skeleton={<Skeleton className="h-96 w-full" />}>
+          {null}
+        </RegionState>
+      )
+    }
+    if (earlier.data.state !== 'CLOSED') {
+      return <ContinueNotClosed job={earlier.data} />
+    }
+    if (!source.data) {
+      return (
+        <RegionState query={source} skeleton={<Skeleton className="h-96 w-full" />}>
+          {null}
+        </RegionState>
+      )
+    }
+  } else if (from !== undefined && source.isPending) {
     return (
       <RegionState query={source} skeleton={<Skeleton className="h-96 w-full" />}>
         {null}
@@ -218,7 +249,30 @@ function NewForm() {
   const copy = source.data
   const blank = empty()
   const start = copy ? { ...blank, product: productValues(copy) } : blank
-  return <JobForm initial={mergeCode ? mergingCode(start) : start} known={[]} copiedFrom={copy?.name} />
+  return (
+    <JobForm
+      initial={mergeCode ? mergingCode(start) : start}
+      known={[]}
+      // One note: the follow-up's own note already says the Product was copied.
+      copiedFrom={continuing !== undefined ? undefined : copy?.name}
+      continues={earlier.data ? { jobId: earlier.data.id, title: earlier.data.title, productName: earlier.data.productName } : undefined}
+    />
+  )
+}
+
+/** A Job that is not Closed cannot be continued yet (`reason.job.JOB_NOT_CLOSED`): no form, and the way back to its Product. */
+function ContinueNotClosed({ job }: { job: Job }) {
+  return (
+    <>
+      <PageHeading>{t('screen.job.form.newTitle')}</PageHeading>
+      <Alert tone="warning">
+        <p className="break-words">{t('screen.job.form.continueNotClosed', { title: job.title })}</p>
+        <Link to={`/san-pham/${job.productId}`} className="w-fit font-semibold break-words text-primary underline-offset-4 hover:underline">
+          {t('screen.job.form.continueBack', { product: job.productName })}
+        </Link>
+      </Alert>
+    </>
+  )
 }
 
 function productValues(product: Product): ProductValues {
@@ -284,12 +338,18 @@ function JobForm({
   initial,
   known,
   copiedFrom,
+  continues,
 }: {
   job?: Job
   initial: FormValues
   known: { id: string; name: string; active: boolean }[]
   /** The name of the Product the Product step was copied from (a follow-up), shown as a note. */
   copiedFrom?: string
+  /**
+   * The earlier Job the Draft continues, named in a note: from `?tiep-noi=` on a new Draft, where it is also sent as
+   * `continuesFromJobId` on the first save, and from the saved Draft's own `continuesFrom`, where it is display only.
+   */
+  continues?: { jobId: string; title: string; productName: string }
 }) {
   const [values, setValues] = useState(initial)
   const [titleMissing, setTitleMissing] = useState(false)
@@ -360,6 +420,8 @@ function JobForm({
     // An Assessment delivers a link to its report, so it sends that answer itself (FR-9).
     wantedObjects: assessment ? ['LINK'] : values.wantedObjects,
     selfMentored,
+    // Only the first save records the earlier Job; the server ignores it on a later save.
+    continuesFromJobId: job === undefined ? continues?.jobId : undefined,
   })
   // R82: after a link in a Draft the Skills the repository's languages suggest are added as the first save adds them,
   // unsaved until "Lưu nháp"; none is removed, and a failed read adds nothing.
@@ -511,6 +573,11 @@ function JobForm({
         <PageHeading>{t(job ? 'screen.job.form.editTitle' : 'screen.job.form.newTitle')}</PageHeading>
         <p className="text-body-sm text-muted-foreground">{t('screen.job.form.lead')}</p>
       </div>
+      {continues && (
+        <p role="note" className="rounded-md bg-muted p-3 text-body-sm break-words">
+          {t('screen.job.form.continues', { title: continues.title, product: continues.productName })}
+        </p>
+      )}
       <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
         <ProductStep
           idPrefix={`${ids}-product`}

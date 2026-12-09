@@ -14393,6 +14393,33 @@
         },
         "required" : [ "approach", "id", "invited", "mentor", "priceVnd", "proof", "status", "submittedAt", "timelineDays" ]
       },
+      "JobContinuationView" : {
+        "type" : "object",
+        "properties" : {
+          "jobId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "productName" : {
+            "type" : "string"
+          },
+          "repositoryUrl" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string",
+            "enum" : [ "DRAFT", "OPEN", "SELECTING", "AGREEMENT", "STARTING", "ACTIVE", "CLOSING", "CLOSED", "CANCELLED" ]
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "jobId", "productId", "productName", "state", "title" ]
+      },
       "JobCreatedView" : {
         "type" : "object",
         "properties" : {
@@ -14442,6 +14469,10 @@
           "budget" : {
             "type" : "string",
             "enum" : [ "UNDER_2M", "FROM_2M_TO_5M", "FROM_5M_TO_10M", "OVER_10M" ]
+          },
+          "continuesFromJobId" : {
+            "type" : "string",
+            "format" : "uuid"
           },
           "deadline" : {
             "type" : "string",
@@ -14993,6 +15024,15 @@
           "canCancelSelection" : {
             "type" : "boolean"
           },
+          "continuedBy" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/JobContinuationView"
+            }
+          },
+          "continuesFrom" : {
+            "$ref" : "#/components/schemas/JobContinuationView"
+          },
           "createdAt" : {
             "type" : "string",
             "format" : "date-time"
@@ -15085,7 +15125,7 @@
             }
           }
         },
-        "required" : [ "agreementConfirmed", "agreementShared", "canCancelSelection", "createdAt", "id", "jobTypes", "productId", "productName", "screenshots", "selfMentored", "skills", "state", "title", "updatedAt", "version", "wantedObjects" ]
+        "required" : [ "agreementConfirmed", "agreementShared", "canCancelSelection", "continuedBy", "createdAt", "id", "jobTypes", "productId", "productName", "screenshots", "selfMentored", "skills", "state", "title", "updatedAt", "version", "wantedObjects" ]
       },
       "LeaveRequest" : {
         "type" : "object",

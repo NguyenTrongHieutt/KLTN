@@ -12,7 +12,7 @@ import { Card, CardHeader } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { GitHubGate } from '@/features/identity/GitHubGate'
 import { GITHUB_LINK_QUERY_KEY } from '@/features/identity/githubApi'
-import { isLinked, useProduct, type LinkedProduct } from '@/features/product/productApi'
+import { isLinked, useProduct, type LinkedProduct, type Product } from '@/features/product/productApi'
 import { OutLink } from '@/features/product/WorkflowSetup'
 import { t } from '@/i18n/t'
 import { problemMessage } from '@/lib/problemMessage'
@@ -20,6 +20,7 @@ import type { Job, JobType } from '../jobApi'
 import { inLinkWindow, linkAdvised, useUnlinkRepository } from './linkApi'
 import { RETURNED_PARAM, clearLinkStart, readLinkStart, rememberLinkStart, returnedMarker, type Returned } from './linkReturn'
 import { LinkStep } from './LinkStep'
+import { repositoryOf } from './linkText'
 
 /**
  * "Liên kết kho GitHub (không bắt buộc)", the Customer's repository link as a part of the Job (EXPERIENCE.md "Job
@@ -60,7 +61,8 @@ export function RepositoryLinkPanel({
   })
   const [returned] = useState(() => (start ? returnedMarker(params.get(RETURNED_PARAM)) : undefined))
   const [stepOpen, setStepOpen] = useState(start !== undefined)
-  const [url, setUrl] = useState(start?.url ?? '')
+  // What the Customer typed; until they type, a Draft that continues a Job offers that Job's repository (Story 26.9).
+  const [typed, setTyped] = useState<string | undefined>(start?.url)
   const [autoCheck] = useState(start !== undefined && start.url.trim() !== '')
   useCleanReturn(start !== undefined, params.has(RETURNED_PARAM))
 
@@ -79,8 +81,9 @@ export function RepositoryLinkPanel({
           linked={isLinked(product.data) ? product.data : undefined}
           stepOpen={stepOpen}
           onStep={setStepOpen}
-          url={url}
-          onUrl={setUrl}
+          url={typed ?? offered(job, product.data) ?? ''}
+          offered={offered(job, product.data)}
+          onUrl={setTyped}
           returned={returned}
           autoCheck={autoCheck}
           advised={linkAdvised(jobTypes)}
@@ -90,6 +93,15 @@ export function RepositoryLinkPanel({
       )}
     </RegionState>
   )
+}
+
+/**
+ * The earlier Job's repository, offered in the URL field of a Draft that continues it and whose Product has no link yet
+ * (Story 26.9, R81). It is only a starting value: nothing checks or links it until the Customer does. The step says so
+ * while the field still holds this address.
+ */
+function offered(job: Job, product: Product): string | undefined {
+  return isLinked(product) ? undefined : job.continuesFrom?.repositoryUrl
 }
 
 /** Takes the return's marker off the address and forgets the kept start, once the step has read them. */
@@ -145,6 +157,7 @@ function OpenLink({
   stepOpen,
   onStep,
   url,
+  offered,
   onUrl,
   returned,
   autoCheck,
@@ -158,6 +171,8 @@ function OpenLink({
   stepOpen: boolean
   onStep: (open: boolean) => void
   url: string
+  /** The earlier Job's repository, offered as the field's starting value; the step names it while the field holds it. */
+  offered?: string
   onUrl: (url: string) => void
   returned?: Returned
   autoCheck: boolean
@@ -176,6 +191,12 @@ function OpenLink({
   const bidders = !agreement
   const shared = job.agreementShared
   const headingId = `${ids}-heading`
+  // Said inside the open step, beside the field, while the field holds the offered address (also after a GitHub round trip).
+  const offeredRepo = offered === undefined ? undefined : repositoryOf(offered)
+  const offeredHint =
+    stepOpen && offered !== undefined && url.trim() === offered.trim()
+      ? t('screen.job.link.continuesHint', { repo: offeredRepo ? `${offeredRepo.owner}/${offeredRepo.name}` : offered })
+      : undefined
   // The step replaces the buttons while it is open; when it closes, the focus goes back to the first of them.
   const actions = useRef<HTMLDivElement>(null)
   const wasOpen = useRef(stepOpen)
@@ -272,6 +293,7 @@ function OpenLink({
               job={job}
               returnTo={returnTo}
               url={url}
+              urlHint={offeredHint}
               onUrl={onUrl}
               returned={returned}
               autoCheck={autoCheck}

@@ -518,6 +518,19 @@ POST /api/v1/jobs,LOCKED,,job-draft.json,401
 POST /api/v1/jobs,CUSTOMER,,job-draft.json,201
 POST /api/v1/jobs,CROSS_ROLE,,job-draft.json,201
 POST /api/v1/jobs,ADMINISTRATOR,,job-draft.json,404 NOT_FOUND
+# Story 26.9 (R75, AD-20 "Post a follow-up Job"): a Draft that continues a Job, only the Customer's Closed one.
+POST /api/v1/jobs,ANONYMOUS,job=crew,job-follow-up.json,401
+POST /api/v1/jobs,USER_UNVERIFIED,job=crew,job-follow-up.json,404 NOT_FOUND
+POST /api/v1/jobs,USER,job=crew,job-follow-up.json,404 NOT_FOUND
+POST /api/v1/jobs,LOCKED,job=crew,job-follow-up.json,401
+POST /api/v1/jobs,CUSTOMER,job=crew,job-follow-up.json,409 CONFLICT JOB_NOT_CLOSED
+POST /api/v1/jobs,MENTOR,job=crew,job-follow-up.json,404 NOT_FOUND
+POST /api/v1/jobs,BIDDER,job=crew,job-follow-up.json,404 NOT_FOUND
+POST /api/v1/jobs,CREW_ASSIGNED,job=crew,job-follow-up.json,404 NOT_FOUND
+POST /api/v1/jobs,CREW_ACTIVE,job=crew,job-follow-up.json,404 NOT_FOUND
+POST /api/v1/jobs,CREW_FORMER,job=crew,job-follow-up.json,404 NOT_FOUND
+POST /api/v1/jobs,CROSS_ROLE,job=crew,job-follow-up.json,404 NOT_FOUND
+POST /api/v1/jobs,ADMINISTRATOR,job=crew,job-follow-up.json,404 NOT_FOUND
 # The one shell (Story 20.6, AD-43, UX-DR85 to UX-DR87): "Công việc" lists every Job where the caller holds a role,
 # a former member's included, and JOB-H reads the caller's role in one Job in any state. Every role holder of the
 # crew Job reads theirs there, the Customer on the Draft too; an unrelated caller and an Administrator, who holds no
@@ -3483,6 +3496,10 @@ GET /api/v1/files/{fileId},CUSTOMER_MENTOR,job=self;file=proof-upload,,404 NOT_F
 GET /api/v1/jobs/{jobId}/role,CUSTOMER_MENTOR,job=self,,200
 GET /api/v1/jobs/{jobId},CUSTOMER_MENTOR,job=self,,200
 PUT /api/v1/jobs/{jobId},CUSTOMER_MENTOR,job=self,job-draft.json,409 CONFLICT JOB_NOT_DRAFT
+POST /api/v1/jobs,CUSTOMER_MENTOR,job=self,job-follow-up.json,409 CONFLICT JOB_NOT_CLOSED
+POST /api/v1/jobs,CUSTOMER_MENTOR,job=self;selfJob=closed,job-follow-up-closed.json,201
+POST /api/v1/jobs,CREW_ACTIVE,job=self;selfJob=closed,job-follow-up-closed.json,404 NOT_FOUND
+POST /api/v1/jobs,CREW_FORMER,job=self;selfJob=closed,job-follow-up-closed.json,404 NOT_FOUND
 PUT /api/v1/jobs/{jobId}/repository,CUSTOMER_MENTOR,job=self,job-repository.json,422 GUARD_FAILED REPOSITORY_LINK_FIXED
 DELETE /api/v1/jobs/{jobId}/repository,CUSTOMER_MENTOR,job=self,,422 GUARD_FAILED REPOSITORY_LINK_FIXED
 POST /api/v1/jobs/{jobId}/screenshots,CUSTOMER_MENTOR,job=self,upload.png,409 CONFLICT JOB_NOT_DRAFT

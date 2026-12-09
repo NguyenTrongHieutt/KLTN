@@ -570,3 +570,407 @@ describe('CUS-4, a Product (FR-7)', () => {
     expect(document.querySelector('img[src="x"]')).toBeNull()
   })
 })
+
+describe('CUS-4, the Product as the record of its Job (Story 26.9)', () => {
+  const plain = {
+    id: 'p1',
+    name: 'Sổ đặt bàn Quán Mây',
+    description: 'Đặt bàn cho quán.',
+    tools: ['LOVABLE'],
+    createdAt: '2026-10-16T03:00:00Z',
+    jobs: 1,
+  }
+
+  /** The Job's own read (`GET /api/v1/jobs/{jobId}`) as it is after the Mentor was chosen. */
+  const jobView = (overrides: Record<string, unknown> = {}) => ({
+    id: 'j1',
+    productId: 'p1',
+    productName: plain.name,
+    state: 'CLOSED',
+    title: 'Sửa lỗi đặt bàn trùng giờ',
+    jobTypes: ['BUG_FIX'],
+    skills: [],
+    screenshots: [],
+    wantedObjects: [],
+    createdAt: '2026-10-16T03:00:00Z',
+    updatedAt: '2026-10-16T03:00:00Z',
+    version: 3,
+    selfMentored: false,
+    agreementShared: true,
+    agreementConfirmed: true,
+    canCancelSelection: false,
+    continuedBy: [],
+    mentor: { displayName: 'Trần Minh', githubLogin: 'tran-minh' },
+    ...overrides,
+  })
+
+  const milestone = (number: number, state: string, objects: string[]) => ({
+    milestoneId: `m${number}`,
+    number,
+    title: number === 1 ? 'Giao diện đặt bàn' : 'Báo cáo cuối',
+    state,
+    objects,
+    autoAccepted: false,
+    refunded: false,
+    roundsLeft: 2,
+  })
+
+  const progress = (milestones: unknown[]) => ({
+    assessment: false,
+    audience: 'CUSTOMER',
+    boardId: 'j1',
+    crew: [],
+    mentorName: 'Trần Minh',
+    milestones,
+    productName: plain.name,
+    state: 'CLOSED',
+    title: 'Sửa lỗi đặt bàn trùng giờ',
+  })
+
+  const summary = (id: string, number: number, status: string, round = 1) => ({
+    id,
+    number,
+    milestoneTitle: `Giai đoạn ${number}`,
+    round,
+    status,
+    auto: false,
+    returned: false,
+    checkBy: '2026-11-10T03:00:00Z',
+    createdAt: `2026-11-0${round}T03:00:00Z`,
+  })
+
+  const handovers = (summaries: unknown[]) => ({
+    assessment: false,
+    audience: 'CUSTOMER',
+    canHandOver: false,
+    handovers: summaries,
+    jobId: 'j1',
+    selfMentored: false,
+    title: 'Sửa lỗi đặt bàn trùng giờ',
+  })
+
+  const report = (overrides: Record<string, unknown> = {}) => ({ id: 'h1', jobId: 'j1', files: [], links: [], status: 'ACCEPTED', ...overrides })
+
+  const merged = {
+    audience: 'CUSTOMER',
+    id: 'fm1',
+    productId: 'p1',
+    repository: 'quan-may/so-dat-ban',
+    status: 'DONE',
+    outcome: 'MERGED',
+    merge: {
+      status: 'MERGED',
+      branch: 'vibefix/sua-loi',
+      branchUrl: 'https://github.com/quan-may/so-dat-ban/tree/vibefix/sua-loi',
+      sensitive: [],
+      workflows: [],
+    },
+  }
+
+  /** CUS-4 of Product p1 with its one Job; `extra` answers the Job's other reads. */
+  function open(job: Record<string, unknown>, extra: Record<string, () => Response> = {}, linkedProduct = false) {
+    return fakeBackend(signedInUser, {
+      'GET /api/v1/products/p1': () => json(linkedProduct ? product : plain),
+      'GET /api/v1/jobs': () => json([jobOf('j1', String(job.state), 'p1', String(job.title))]),
+      'GET /api/v1/jobs/j1': () => json(job),
+      ...extra,
+    })
+  }
+
+  it('names the Mentor of the Job', async () => {
+    open(jobView({ state: 'ACTIVE' }))
+    renderAt('/san-pham/p1')
+    expect(await screen.findByText('Người hướng dẫn: Trần Minh')).toBeInTheDocument()
+  })
+
+  it('says the Customer guides a Self-mentored Job', async () => {
+    open(jobView({ state: 'ACTIVE', selfMentored: true, mentor: undefined }))
+    renderAt('/san-pham/p1')
+    expect(await screen.findByText('Bạn tự hướng dẫn công việc này.')).toBeInTheDocument()
+    expect(screen.queryByText(/Người hướng dẫn:/)).toBeNull()
+  })
+
+  it('says the Customer guides a Self-mentored Job even though the Customer is stored as its Mentor', async () => {
+    open(jobView({ state: 'ACTIVE', selfMentored: true, mentor: { displayName: 'Lan Nguyễn', githubLogin: 'lan-nguyen' } }))
+    renderAt('/san-pham/p1')
+    expect(await screen.findByText('Bạn tự hướng dẫn công việc này.')).toBeInTheDocument()
+    expect(screen.queryByText(/Người hướng dẫn:/)).toBeNull()
+  })
+
+  it('shows no Mentor line while no Mentor is chosen', async () => {
+    open(jobView({ state: 'OPEN', mentor: undefined }))
+    renderAt('/san-pham/p1')
+    await screen.findByRole('link', { name: 'Sửa lỗi đặt bàn trùng giờ' })
+    expect(screen.queryByText(/Người hướng dẫn/)).toBeNull()
+    expect(screen.queryByText('Bạn tự hướng dẫn công việc này.')).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Đã bàn giao' })).toBeNull()
+  })
+
+  it('links "Tiếp nối từ" and "Được tiếp nối bởi" to the other Products, only when they exist', { timeout: 15_000 }, async () => {
+    open(
+      jobView({
+        continuesFrom: { jobId: 'j0', title: 'Đánh giá ban đầu', state: 'CLOSED', productId: 'p0', productName: 'Sổ đặt bàn bản đầu' },
+        continuedBy: [
+          { jobId: 'j2', title: 'Thêm thanh toán', state: 'DRAFT', productId: 'p2', productName: 'Sổ đặt bàn tiếp nối' },
+          { jobId: 'j3', title: 'Thêm báo cáo', state: 'OPEN', productId: 'p3', productName: 'Sổ đặt bàn báo cáo' },
+        ],
+      }),
+      { 'GET /api/v1/boards/j1/progress': () => json(progress([])), 'GET /api/v1/boards/j1/handovers': () => json(handovers([])) },
+    )
+    renderAt('/san-pham/p1')
+
+    expect(await screen.findByText('Tiếp nối từ:')).toBeInTheDocument()
+    const from = screen.getByRole('link', { name: 'Sổ đặt bàn bản đầu' })
+    expect(from).toHaveAttribute('href', '/san-pham/p0')
+    expect(screen.getByText('Đánh giá ban đầu')).toBeInTheDocument()
+    expect(screen.getByText('Được tiếp nối bởi:')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Sổ đặt bàn tiếp nối' })).toHaveAttribute('href', '/san-pham/p2')
+    expect(screen.getByRole('link', { name: 'Sổ đặt bàn báo cáo' })).toHaveAttribute('href', '/san-pham/p3')
+  })
+
+  it('shows neither continuation label for a Job with no neighbours', async () => {
+    open(jobView({ state: 'ACTIVE' }))
+    renderAt('/san-pham/p1')
+    await screen.findByText('Người hướng dẫn: Trần Minh')
+    expect(screen.queryByText('Tiếp nối từ:')).toBeNull()
+    expect(screen.queryByText('Được tiếp nối bởi:')).toBeNull()
+  })
+
+  it('offers "Đăng công việc tiếp nối" only on a Closed Job, to CUS-6 with the Job', { timeout: 15_000 }, async () => {
+    open(jobView({ state: 'CLOSED' }), { 'GET /api/v1/boards/j1/progress': () => json(progress([])), 'GET /api/v1/boards/j1/handovers': () => json(handovers([])) })
+    renderAt('/san-pham/p1')
+    const followUp = await screen.findByRole('link', { name: 'Đăng công việc tiếp nối' })
+    expect(followUp).toHaveAttribute('href', '/cong-viec/moi?tiep-noi=j1')
+    // The hint is tied to the link, and says the earlier repository is offered for linking.
+    expect(followUp).toHaveAccessibleDescription(/repo đó được gợi ý để bạn liên kết/)
+  })
+
+  it.each(['DRAFT', 'OPEN', 'ACTIVE', 'CLOSING', 'CANCELLED'])('offers no follow-up on a Job in %s', { timeout: 15_000 }, async (state) => {
+    open(jobView({ state }), { 'GET /api/v1/boards/j1/progress': () => json(progress([])), 'GET /api/v1/boards/j1/handovers': () => json(handovers([])) })
+    renderAt('/san-pham/p1')
+    await screen.findByRole('link', { name: 'Sửa lỗi đặt bàn trùng giờ' })
+    await screen.findByText('Người hướng dẫn: Trần Minh')
+    expect(screen.queryByRole('link', { name: 'Đăng công việc tiếp nối' })).toBeNull()
+  })
+
+  it('lists the files and links an accepted Milestone delivered, with its Delivery Report, and no objects for one not accepted (no repository)', { timeout: 15_000 }, async () => {
+    open(jobView(), {
+      'GET /api/v1/boards/j1/progress': () => json(progress([milestone(1, 'ACCEPTED', ['FILE', 'LINK']), milestone(2, 'FUNDED', ['FILE'])])),
+      'GET /api/v1/boards/j1/handovers': () => json(handovers([summary('h1', 1, 'ACCEPTED'), summary('h2', 2, 'SUBMITTED')])),
+      'GET /api/v1/handovers/h1': () =>
+        json(
+          report({
+            files: [
+              { fileId: 'f1', fileName: 'huong-dan.pdf', size: 2048, available: true },
+              { fileId: 'f2', fileName: 'ban-cu.zip', size: 4096, available: false },
+            ],
+            links: [
+              { kind: 'DELIVERABLE', label: 'Bản chạy thử', url: 'https://so-dat-ban.lovable.app/demo', domain: 'so-dat-ban.lovable.app' },
+              { kind: 'VIDEO', label: 'Video quay màn hình', url: 'https://video.example/quay', domain: 'video.example' },
+            ],
+          }),
+        ),
+    })
+    renderAt('/san-pham/p1')
+
+    const first = (await screen.findByRole('heading', { name: 'Giai đoạn 1 · Giao diện đặt bàn' })).closest('li') as HTMLElement
+    expect(within(first).getByText('Đã nghiệm thu')).toBeInTheDocument()
+    expect(await within(first).findByRole('link', { name: 'huong-dan.pdf' })).toHaveAttribute('href', '/api/v1/files/f1')
+    expect(within(first).getByText('ban-cu.zip')).toBeInTheDocument()
+    expect(within(first).queryByRole('link', { name: 'ban-cu.zip' })).toBeNull()
+    expect(within(first).getByText('Không còn tải được.')).toBeInTheDocument()
+    const link = within(first).getByRole('link', { name: /Bản chạy thử/ })
+    expect(link).toHaveAttribute('href', 'https://so-dat-ban.lovable.app/demo')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'))
+    expect(within(first).getByText('(so-dat-ban.lovable.app)')).toBeInTheDocument()
+    // N-11 under a link the team wrote (AD-35), as on the Delivery Report.
+    expect(
+      within(first).getByText('Trang này nằm ngoài vibefix (so-dat-ban.lovable.app). Đừng nhập mật khẩu GitHub hoặc vibefix ở đó.'),
+    ).toBeInTheDocument()
+    // A link that supports the check is not something delivered: it stays on the report.
+    expect(within(first).queryByRole('link', { name: /Video quay màn hình/ })).toBeNull()
+    expect(within(first).getByRole('link', { name: 'Xem báo cáo bàn giao của giai đoạn 1' })).toHaveAttribute('href', '/cong-viec/j1/ban-giao/h1')
+    // No code was asked of this Milestone, and the repository is not linked.
+    expect(within(first).queryByText('Mã nguồn')).toBeNull()
+    expect(screen.queryByRole('link', { name: /Mở repo nguồn/ })).toBeNull()
+
+    const second = screen.getByRole('heading', { name: 'Giai đoạn 2 · Báo cáo cuối' }).closest('li') as HTMLElement
+    expect(within(second).getByText('Đang làm')).toBeInTheDocument()
+    expect(within(second).queryByRole('link')).toBeNull()
+    expect(within(second).queryByText('Tệp')).toBeNull()
+  })
+
+  it('uses the latest handover of a Milestone: an accepted round 2 shows its objects, and the revision-requested round 1 is never read', { timeout: 15_000 }, async () => {
+    const seen = open(jobView({ state: 'ACTIVE' }), {
+      'GET /api/v1/boards/j1/progress': () => json(progress([milestone(1, 'ACCEPTED', ['FILE'])])),
+      // Listed with the older round last, and round 2 created after round 1.
+      'GET /api/v1/boards/j1/handovers': () => json(handovers([summary('h2', 1, 'ACCEPTED', 2), summary('h1', 1, 'REVISION_REQUESTED', 1)])),
+      'GET /api/v1/handovers/h2': () =>
+        json(report({ id: 'h2', files: [{ fileId: 'f2', fileName: 'ban-sua.pdf', size: 1024, available: true }] })),
+    })
+    renderAt('/san-pham/p1')
+
+    const entry = (await screen.findByRole('heading', { name: 'Giai đoạn 1 · Giao diện đặt bàn' })).closest('li') as HTMLElement
+    expect(within(entry).getByText('Đã nghiệm thu')).toBeInTheDocument()
+    expect(await within(entry).findByRole('link', { name: 'ban-sua.pdf' })).toHaveAttribute('href', '/api/v1/files/f2')
+    expect(within(entry).getByRole('link', { name: 'Xem báo cáo bàn giao của giai đoạn 1' })).toHaveAttribute('href', '/cong-viec/j1/ban-giao/h2')
+    const paths = seen.map((request) => new URL(request.url, 'http://localhost').pathname)
+    expect(paths).toContain('/api/v1/handovers/h2')
+    expect(paths).not.toContain('/api/v1/handovers/h1')
+  })
+
+  it('compares the times of two handovers of one round as times, not as text', { timeout: 15_000 }, async () => {
+    const seen = open(jobView(), {
+      'GET /api/v1/boards/j1/progress': () => json(progress([milestone(1, 'ACCEPTED', ['FILE'])])),
+      'GET /api/v1/boards/j1/handovers': () =>
+        json(
+          handovers([
+            // 09:00+07:00 is 02:00Z: as text it sorts after 03:00Z, as a time it is the earlier one.
+            { ...summary('h1', 1, 'ACCEPTED', 1), createdAt: '2026-11-02T09:00:00+07:00' },
+            { ...summary('h2', 1, 'REVISION_REQUESTED', 1), createdAt: '2026-11-02T03:00:00Z' },
+          ]),
+        ),
+      'GET /api/v1/handovers/h1': () => json(report()),
+    })
+    renderAt('/san-pham/p1')
+
+    const entry = (await screen.findByRole('heading', { name: 'Giai đoạn 1 · Giao diện đặt bàn' })).closest('li') as HTMLElement
+    // The handovers are read (the entry's placeholder is gone): the later one, not accepted, is the latest.
+    await waitFor(() => expect(entry.querySelector('[class*="animate-pulse"]')).toBeNull())
+    expect(seen.some((request) => request.url.includes('/api/v1/boards/j1/handovers'))).toBe(true)
+    expect(seen.some((request) => request.url.includes('/api/v1/handovers/h1'))).toBe(false)
+    expect(within(entry).queryByRole('link')).toBeNull()
+  })
+
+  it('shows nothing delivered when the latest round of a Milestone is not accepted', { timeout: 15_000 }, async () => {
+    open(jobView({ state: 'ACTIVE' }), {
+      'GET /api/v1/boards/j1/progress': () => json(progress([milestone(1, 'REVISION_REQUESTED', ['FILE'])])),
+      'GET /api/v1/boards/j1/handovers': () => json(handovers([summary('h1', 1, 'REVISION_REQUESTED', 1), summary('h3', 1, 'SUBMITTED', 2)])),
+    })
+    renderAt('/san-pham/p1')
+
+    const entry = (await screen.findByRole('heading', { name: 'Giai đoạn 1 · Giao diện đặt bàn' })).closest('li') as HTMLElement
+    expect(within(entry).getByText('Đang sửa theo yêu cầu')).toBeInTheDocument()
+    expect(within(entry).queryByRole('link')).toBeNull()
+  })
+
+  it('shows the branch the code went to, in the linked repository, with "Xem nhánh"', { timeout: 15_000 }, async () => {
+    open(
+      jobView(),
+      {
+        'GET /api/v1/boards/j1/progress': () => json(progress([milestone(1, 'ACCEPTED', ['CODE'])])),
+        'GET /api/v1/boards/j1/handovers': () => json(handovers([summary('h1', 1, 'ACCEPTED')])),
+        'GET /api/v1/handovers/h1': () => json(report()),
+        'GET /api/v1/jobs/j1/final-merge': () => json(merged),
+      },
+      true,
+    )
+    renderAt('/san-pham/p1')
+
+    expect(await screen.findByText('Mã đã vào nhánh vibefix/sua-loi của repo quan-may/so-dat-ban.')).toBeInTheDocument()
+    const branch = screen.getByRole('link', { name: /Xem nhánh/ })
+    expect(branch).toHaveAttribute('href', 'https://github.com/quan-may/so-dat-ban/tree/vibefix/sua-loi')
+    expect(branch).toHaveAttribute('target', '_blank')
+    // Like every outside link, it shows its domain (and no N-11 line: vibefix built this link).
+    expect(within(branch.closest('p') as HTMLElement).getByText('(github.com)')).toBeInTheDocument()
+    expect(screen.queryByText(/Trang này nằm ngoài vibefix/)).toBeNull()
+    // The repository and its setup stay on the page.
+    expect(screen.getByRole('link', { name: /Mở repo nguồn/ })).toBeInTheDocument()
+  })
+
+  it('shows the day the Customer confirmed downloading the code', { timeout: 15_000 }, async () => {
+    open(jobView(), {
+      'GET /api/v1/boards/j1/progress': () => json(progress([milestone(1, 'ACCEPTED', ['CODE'])])),
+      'GET /api/v1/boards/j1/handovers': () => json(handovers([summary('h1', 1, 'ACCEPTED')])),
+      'GET /api/v1/handovers/h1': () => json(report()),
+      'GET /api/v1/jobs/j1/final-merge': () =>
+        json({ ...merged, outcome: 'SELF_DOWNLOAD', merge: undefined, receipt: { confirmedAt: '2026-11-20T03:00:00Z', confirmedBy: 'a1' } }),
+    })
+    renderAt('/san-pham/p1')
+
+    expect(await screen.findByText('Bạn đã xác nhận tải mã về ngày 20/11/2026.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Xem nhánh/ })).toBeNull()
+  })
+
+  it.each([
+    ['no closing choice and no receipt (404)', () => json({ status: 404, code: 'NOT_FOUND' }, 404)],
+    ['an unconfirmed outcome', () => json({ ...merged, outcome: 'UNCONFIRMED', merge: undefined })],
+  ])('says "Chưa xác nhận" for code with %s', { timeout: 15_000 }, async (_name, answer) => {
+    open(jobView(), {
+      'GET /api/v1/boards/j1/progress': () => json(progress([milestone(1, 'ACCEPTED', ['CODE'])])),
+      'GET /api/v1/boards/j1/handovers': () => json(handovers([summary('h1', 1, 'ACCEPTED')])),
+      'GET /api/v1/handovers/h1': () => json(report()),
+      'GET /api/v1/jobs/j1/final-merge': answer,
+    })
+    renderAt('/san-pham/p1')
+
+    expect(await screen.findByText('Chưa xác nhận')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Xem nhánh/ })).toBeNull()
+    expect(screen.queryByText(/Bạn đã xác nhận tải mã/)).toBeNull()
+  })
+
+  it('says the code is handed over when an Active Job ends, and never reads the Final Merge', { timeout: 15_000 }, async () => {
+    const seen = open(jobView({ state: 'ACTIVE' }), {
+      'GET /api/v1/boards/j1/progress': () => json(progress([milestone(1, 'ACCEPTED', ['CODE'])])),
+      'GET /api/v1/boards/j1/handovers': () => json(handovers([summary('h1', 1, 'ACCEPTED')])),
+      'GET /api/v1/handovers/h1': () => json(report()),
+    })
+    renderAt('/san-pham/p1')
+
+    expect(await screen.findByText('Mã được bàn giao khi công việc kết thúc.')).toBeInTheDocument()
+    expect(screen.getByText('Mã nguồn')).toBeInTheDocument()
+    expect(screen.queryByText('Chưa xác nhận')).toBeNull()
+    expect(seen.some((request) => request.url.includes('/final-merge'))).toBe(false)
+  })
+
+  it('points a Closing Job to its page for choosing how to receive the code, and never reads the Final Merge', { timeout: 15_000 }, async () => {
+    const seen = open(jobView({ state: 'CLOSING' }), {
+      'GET /api/v1/boards/j1/progress': () => json(progress([milestone(1, 'ACCEPTED', ['CODE'])])),
+      'GET /api/v1/boards/j1/handovers': () => json(handovers([summary('h1', 1, 'ACCEPTED')])),
+      'GET /api/v1/handovers/h1': () => json(report()),
+    })
+    renderAt('/san-pham/p1')
+
+    expect(await screen.findByText(/Công việc đang kết thúc\. Bạn chọn cách nhận mã ngay trên trang của công việc\./)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Mở trang công việc' })).toHaveAttribute('href', '/cong-viec/j1')
+    expect(screen.queryByText('Chưa xác nhận')).toBeNull()
+    expect(seen.some((request) => request.url.includes('/final-merge'))).toBe(false)
+  })
+
+  it('reads the Final Merge once the Job is Closed, and says "Chưa xác nhận" once, with a different sentence after it', { timeout: 15_000 }, async () => {
+    const seen = open(jobView(), {
+      'GET /api/v1/boards/j1/progress': () => json(progress([milestone(1, 'ACCEPTED', ['CODE'])])),
+      'GET /api/v1/boards/j1/handovers': () => json(handovers([summary('h1', 1, 'ACCEPTED')])),
+      'GET /api/v1/handovers/h1': () => json(report()),
+      'GET /api/v1/jobs/j1/final-merge': () => json({ status: 404, code: 'NOT_FOUND' }, 404),
+    })
+    renderAt('/san-pham/p1')
+
+    expect(await screen.findByText('Chưa xác nhận')).toBeInTheDocument()
+    expect(screen.getByText(/Công việc đã kết thúc mà chưa có xác nhận bạn đã nhận mã\./)).toBeInTheDocument()
+    expect(screen.queryByText(/Bạn chưa xác nhận đã nhận mã/)).toBeNull()
+    expect(seen.some((request) => request.url.includes('/final-merge'))).toBe(true)
+  })
+
+  it('keeps the rest of the page when the Milestones cannot be read, with a retry of its own', { timeout: 15_000 }, async () => {
+    open(jobView(), {
+      'GET /api/v1/boards/j1/progress': () => json({ status: 500, code: 'INTERNAL' }, 500),
+    })
+    renderAt('/san-pham/p1')
+
+    expect(await screen.findByRole('heading', { name: 'Đã bàn giao' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Sửa lỗi đặt bàn trùng giờ' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Xóa sản phẩm' })).toBeInTheDocument()
+  })
+
+  it('shows no "Đã bàn giao" for a Job that has not started', async () => {
+    const seen = open(jobView({ state: 'OPEN' }))
+    renderAt('/san-pham/p1')
+
+    await screen.findByText('Người hướng dẫn: Trần Minh')
+    expect(screen.queryByRole('heading', { name: 'Đã bàn giao' })).toBeNull()
+    expect(seen.some((request) => request.url.includes('/progress'))).toBe(false)
+  })
+})

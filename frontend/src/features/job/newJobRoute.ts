@@ -8,3 +8,11 @@ export const FOLLOW_UP_PARAM = 'tu-san-pham'
 export function newJobPath(fromProductId?: string): string {
   return fromProductId === undefined ? NEW_JOB_PATH : `${NEW_JOB_PATH}?${FOLLOW_UP_PARAM}=${fromProductId}`
 }
+
+/** `?tiep-noi={jobId}`: the new Draft continues that Closed Job of the Customer (Story 26.9, "Đăng công việc tiếp nối"). */
+export const CONTINUE_PARAM = 'tiep-noi'
+
+/** The route of a new Draft that continues the Customer's Closed Job `jobId`: its Product's answers are copied in. */
+export function continueJobPath(jobId: string): string {
+  return `${NEW_JOB_PATH}?${CONTINUE_PARAM}=${jobId}`
+}
