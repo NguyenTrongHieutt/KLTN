@@ -32,7 +32,7 @@ class JobDraftsFromFollowUps implements JobDrafts {
 	@Override
 	public Allowance allowance(UUID customerId) {
 		ProductDrafts.Allowance day = this.products.allowance(customerId);
-		return new Allowance(day.left(), day.renewsAt());
+		return new Allowance(day.left(), day.perDay(), day.renewsAt());
 	}
 
 	@Override

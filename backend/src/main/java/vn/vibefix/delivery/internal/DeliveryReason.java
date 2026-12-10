@@ -45,8 +45,9 @@ enum DeliveryReason {
 
 	/**
 	 * A Self-mentored Customer's submit would make more Job Drafts than their day still allows (R80, the author's
-	 * decision of 2026-12-10): {@code 429} with {@code remaining}, the Drafts the day allows, and {@code Retry-After}
-	 * until the next Vietnam day; nothing is made.
+	 * decision of 2026-12-10): {@code 429} with {@code remaining}, the Drafts the day still allows, {@code count}, the
+	 * follow-ups sent, {@code perDay}, the day's limit, and {@code Retry-After} until the next Vietnam day; nothing is
+	 * made.
 	 */
 	FOLLOW_UP_LIMIT,
 

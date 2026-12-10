@@ -113,22 +113,31 @@ class SourceContributors {
 	 * when the Customer linked the current repository after the bid; otherwise the bid's answer stands ({@code NONE}).
 	 * Read the same way, before J3's transaction; the Customer's own account asks GitHub nothing (J3 refuses it
 	 * {@code ROLE_TAKEN}).
-	 * @param bidAt when the bid was made
+	 * A Job no longer Open asks GitHub nothing: J3 refuses it {@code STALE} first.
+	 * @param bidAt when the bid was made, after its transaction checked the link it was read against
+	 * @param linkedAt the link as {@link #linkedAt} read it just before, which J3 checks again under the Job's lock
 	 * @throws IllegalStateException inside a transaction
 	 */
-	Contribution readForSelection(UUID jobId, UUID mentorId, Instant bidAt) {
+	Contribution readForSelection(UUID jobId, UUID mentorId, Instant bidAt, Optional<Instant> linkedAt) {
 		if (TransactionSynchronizationManager.isActualTransactionActive()) {
 			throw new IllegalStateException("The contributor read runs before J3's transaction, never under a lock");
 		}
 		Optional<JobPostState> post = this.posts.post(jobId);
-		if (post.isEmpty() || mentorId.equals(post.get().customerId())) {
+		if (post.isEmpty() || mentorId.equals(post.get().customerId()) || !post.get().open()) {
 			return Contribution.UNKNOWN;
 		}
-		Optional<Instant> linkedAt = this.sources.linkedAt(post.get().productId());
 		if (linkedAt.isEmpty() || !linkedAt.get().isAfter(bidAt)) {
 			return Contribution.NONE;
 		}
 		return contribution(post.get(), mentorId);
+	}
+
+	/**
+	 * When the Job's current repository was linked, or empty with none (or no such Job): read before a contributor read,
+	 * so the command's transaction can tell that the link has not changed since.
+	 */
+	Optional<Instant> linkedAt(UUID jobId) {
+		return this.posts.post(jobId).flatMap(post -> this.sources.linkedAt(post.productId()));
 	}
 
 	/** The same answer in {@code job}'s words, for the commands it checks. */

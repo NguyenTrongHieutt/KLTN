@@ -74,6 +74,13 @@ public interface JobPosts {
 	Optional<JobPostState> post(UUID jobId);
 
 	/**
+	 * Holds the Job's row {@code FOR KEY SHARE} until the caller's transaction ends (AD-4: the Job row first), so a
+	 * repository link, which locks the row {@code FOR UPDATE}, waits for the caller or the caller sees it (FR-13, the
+	 * author's decision of 2026-12-10). Joins the caller's transaction; a Job that does not exist holds nothing.
+	 */
+	void hold(UUID jobId);
+
+	/**
 	 * {@link #post} as a granted Administrator's read takes it (AD-24, AD-40): the bare row a Product's deletion leaves while a
 	 * split of the Job is open is found too, so a Split Resolution keeps its evidence. Every other reader treats it as gone.
 	 */

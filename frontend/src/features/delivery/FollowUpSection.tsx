@@ -6,10 +6,10 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { t, type MessageKey } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
-import { formatDayMonthTime } from '@/lib/dates'
 import { problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { useFollowUpCommand, useFollowUps, type FollowUp, type FollowUps } from './followUpApi'
+import { followUpProblem } from './followUpProblem'
 import { Card } from '@/components/ui/card'
 
 const JOB_TYPES = [
@@ -61,26 +61,6 @@ function Content({ jobId, data }: { jobId: string; data: FollowUps }) {
 
 function typesText(types: string[]): string {
   return types.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(' · ')
-}
-
-/**
- * What a refused command says: a Self-mentored submit past the Drafts the day still allows (`429 FOLLOW_UP_LIMIT`, R80,
- * the author's decision of 2026-12-10) its own sentence, with how many are left, how many were sent, and when the next
- * day begins (`Retry-After`); anything else as the shared mapping says.
- */
-export function followUpProblem(error: unknown, now: Date = new Date()): string {
-  if (error instanceof ApiError && error.problem.reason === 'FOLLOW_UP_LIMIT') {
-    const problem = error.problem
-    const time = error.retryAfter
-      ? formatDayMonthTime(new Date(now.getTime() + error.retryAfter * 1000).toISOString())
-      : ''
-    return t('reason.delivery.FOLLOW_UP_LIMIT', {
-      remaining: problem.remaining ?? 0,
-      count: problem.count ?? 0,
-      time,
-    })
-  }
-  return problemMessage(error, { module: 'delivery' }).text
 }
 
 function MentorPart({ jobId, data }: { jobId: string; data: FollowUps }) {

@@ -175,7 +175,7 @@ class Products implements ProductDrafts {
 			.query(Integer.class)
 			.optional()
 			.orElse(0);
-		return new Allowance(Math.max(0, this.properties.perDay() - created),
+		return new Allowance(Math.max(0, this.properties.perDay() - created), this.properties.perDay(),
 				day.plusDays(1).atStartOfDay(VIETNAM).toInstant());
 	}
 

@@ -3328,7 +3328,8 @@
       "selfSubmit": "Tạo bản nháp tin đăng",
       "selfConfirmTitle": "Tạo bản nháp tin đăng?",
       "selfConfirmBody": "Mỗi công việc tiếp theo trở thành một bản nháp tin đăng của bạn. Sau đó bạn không sửa hay xóa các công việc này ở đây nữa; hãy mở từng bản nháp để sửa và đăng tin.",
-      "selfSubmitted": "Đã tạo bản nháp tin đăng cho từng công việc tiếp theo."
+      "selfSubmitted": "Đã tạo bản nháp tin đăng cho từng công việc tiếp theo.",
+      "limitToday": "Hôm nay bạn đã tạo đủ {perDay} bản nháp công việc, nên chưa gửi được các công việc tiếp theo. Hãy gửi từ {time}."
     },
     "changeRequest": {
       "heading": "Đề nghị thay đổi",
@@ -5207,7 +5208,7 @@
       "REPORT_NOT_ACCEPTED": "Bạn soạn công việc tiếp theo được sau khi khách hàng nghiệm thu bàn giao đánh giá.",
       "FOLLOW_UPS_SUBMITTED": "Các công việc tiếp theo đã được gửi cho khách hàng.",
       "NO_FOLLOW_UPS": "Hãy soạn ít nhất một công việc tiếp theo trước khi gửi.",
-      "FOLLOW_UP_LIMIT": "Mỗi công việc tiếp theo thành một bản nháp, và mỗi ngày bạn tạo được tối đa 5 bản nháp. Hôm nay bạn còn tạo được {remaining}, nhưng đang gửi {count}. Hãy xóa bớt rồi gửi, hoặc gửi từ {time}.",
+      "FOLLOW_UP_LIMIT": "Mỗi công việc tiếp theo thành một bản nháp, và mỗi ngày bạn tạo được tối đa {perDay} bản nháp. Hôm nay bạn còn tạo được {remaining} bản nháp nhưng đang gửi {count} công việc. Hãy xóa bớt còn {remaining} rồi gửi.",
       "FOLLOW_UP_NOT_AWAITING": "Công việc tiếp theo này đã được mở hoặc bỏ qua.",
       "NO_NEW_COMMITS": "Chưa có thay đổi mới nào được lưu vào repo làm việc kể từ lần bàn giao trước.",
       "WORKFLOW_FILES_CHANGED": "Không thể bàn giao: có thay đổi trong thư mục .github/workflows. Hãy đặt tệp cấu hình tự động đề xuất ở thư mục khác, kèm hướng dẫn để khách hàng tự thêm.",

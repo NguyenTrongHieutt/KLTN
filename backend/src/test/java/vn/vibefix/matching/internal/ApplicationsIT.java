@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -56,7 +57,12 @@ import vn.vibefix.identity.AccountAdministration;
 import vn.vibefix.identity.AccountLocked;
 import vn.vibefix.identity.internal.IdentityTestSupport;
 import vn.vibefix.identity.internal.Role;
+import vn.vibefix.job.CrewPicks;
+import vn.vibefix.job.JobSelection;
+import vn.vibefix.matching.internal.SourceContributors.Contribution;
+import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErasureOutcome;
+import vn.vibefix.shared.ErrorCode;
 import vn.vibefix.shared.PersonalData;
 import vn.vibefix.support.IntegrationTest;
 import vn.vibefix.support.MutableClock;
@@ -109,6 +115,12 @@ class ApplicationsIT extends IntegrationTest {
 
 	@Autowired
 	private MatchingPersonalData matching;
+
+	@Autowired
+	private JobSelection selection;
+
+	@Autowired
+	private Applications applications;
 
 	private UUID lan;
 
@@ -232,12 +244,6 @@ class ApplicationsIT extends IntegrationTest {
 	}
 
 	/**
-	 * Story 23.5b: a contributor read that cannot say who contributed fails closed, never as "not a contributor":
-	 * GitHub answering 5xx or 404 on the contributors, or the Customer's Source App uninstalled. A refused binding is
-	 * recorded as the Product's status, so the Customer is asked once to install the Source App again (Story 23.5c), and
-	 * a GitHub failure records nothing.
-	 */
-	/**
 	 * The author's decision of 2026-12-10 (Story 26.5, review G3; FR-13): a bid made before the Customer linked the
 	 * current repository was checked against another one or none, so J3 reads the contributors again and refuses a
 	 * contributor; a repository linked before the bid keeps the bid's answer and asks GitHub nothing more.
@@ -263,6 +269,34 @@ class ApplicationsIT extends IntegrationTest {
 		assertThat(CONTRIBUTOR_READS.get()).as("a link from before the bid keeps the bid's answer").isEqualTo(reads);
 	}
 
+	/**
+	 * The author's decision of 2026-12-10 (FR-13): J3's read of the contributors fails closed in the Customer's words, and
+	 * a repository linked since the read, or since a bid's read, makes the command read again ({@code STALE}).
+	 */
+	@Test
+	void j3AndTheBidRefuseWhenTheLinkTheyReadIsNoLongerTheJobs() throws Exception {
+		UUID bidder = mentor("Chào giá trước");
+		UUID application = applicationId(apply(bidder, this.job, true).andExpect(status().isCreated()));
+		Instant linked = this.clock.instant().plus(Duration.ofMinutes(1));
+		this.jdbc.sql("UPDATE product.product SET acknowledged_at = :at WHERE id = (SELECT product_id FROM job.job WHERE id = :job)")
+			.param("at", Timestamp.from(linked)).param("job", this.job).update();
+		CONTRIBUTORS.put("/repos/lan/so-dat-ban/contributors", "502 {}");
+		select(application).andExpect(status().is(422))
+			.andExpect(jsonPath("$.reason").value("REPOSITORY_CONTRIBUTORS_UNKNOWN"));
+		CONTRIBUTORS.put("/repos/lan/so-dat-ban/contributors", "200 []");
+
+		// J3 with the link as it was before the Customer linked again: the Job's lock sees the new link.
+		assertThatThrownBy(() -> this.selection.select(this.job, this.lan, bidder, application,
+				new JobSelection.SelectedQuote(800000, 7), CrewPicks.Contribution.NONE, this.clock.instant(), 1))
+			.isInstanceOfSatisfying(ApiException.class, refused -> assertThat(refused.code()).isEqualTo(ErrorCode.STALE));
+		// A bid checked against the link from before: its transaction sees the new link.
+		assertThatThrownBy(() -> this.applications.submit(mentor("Chào giá sau"), this.job,
+				new Applications.Quote(800000, 7, "Cách làm"), List.of(), Contribution.NONE, Optional.of(this.clock.instant())))
+			.isInstanceOfSatisfying(ApiException.class, refused -> assertThat(refused.code()).isEqualTo(ErrorCode.STALE));
+		assertThat(this.jdbc.sql("SELECT state FROM job.job WHERE id = :id").param("id", this.job).query(String.class).single())
+			.isEqualTo("OPEN");
+	}
+
 	private ResultActions select(UUID application) throws Exception {
 		return this.mvc.perform(post("/api/v1/jobs/" + this.job + "/applications/" + application + "/select")
 			.with(as(this.lan, Role.CUSTOMER))
@@ -271,6 +305,12 @@ class ApplicationsIT extends IntegrationTest {
 			.content("{\"version\":1}"));
 	}
 
+	/**
+	 * Story 23.5b: a contributor read that cannot say who contributed fails closed, never as "not a contributor":
+	 * GitHub answering 5xx or 404 on the contributors, or the Customer's Source App uninstalled. A refused binding is
+	 * recorded as the Product's status, so the Customer is asked once to install the Source App again (Story 23.5c), and
+	 * a GitHub failure records nothing.
+	 */
 	@Test
 	void anUnknownContributorReadFailsClosed() throws Exception {
 		CONTRIBUTORS.put("/repos/lan/so-dat-ban/contributors", "502 {}");

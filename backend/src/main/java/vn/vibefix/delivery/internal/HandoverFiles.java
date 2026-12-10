@@ -209,8 +209,9 @@ class HandoverFiles {
 	}
 
 	/**
-	 * Whether the file's bytes are still kept: an erasure of the uploader's account deletes every file they stored
-	 * (AD-24), and the handover's row stays with what the handover said.
+	 * Whether the file's bytes are still kept: an erasure of the uploader's account deletes the files they stored (AD-24)
+	 * but those of an accepted handover ({@link HandoverFileRetention}), and the handover's row stays with what the
+	 * handover said.
 	 */
 	boolean available(UUID fileId) {
 		return this.files.find(fileId).isPresent();

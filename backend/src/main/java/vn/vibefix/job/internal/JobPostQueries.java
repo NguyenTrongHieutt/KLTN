@@ -155,6 +155,11 @@ class JobPostQueries implements JobPosts {
 		this.capabilities = capabilities;
 	}
 
+	@Override
+	public void hold(UUID jobId) {
+		this.jdbc.sql("SELECT id FROM job.job WHERE id = :id FOR KEY SHARE").param("id", jobId).query(UUID.class).optional();
+	}
+
 	/** One page of the listed Jobs where {@code reader} holds no role (AD-36, AD-43). */
 	@Transactional(readOnly = true)
 	Page list(Filter filter, UUID reader, int page) {

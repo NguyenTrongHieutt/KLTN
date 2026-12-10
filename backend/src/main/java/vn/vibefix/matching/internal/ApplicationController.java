@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -234,9 +235,10 @@ class ApplicationController {
 		// A-03: the cheap refusals first, so a bid refused anyway asks GitHub nothing; then GitHub is read here, before the
 		// bid's transaction and its locks, and the answer is passed in.
 		this.applications.precheck(mentor, postId);
+		Optional<Instant> linkedAt = this.contributors.linkedAt(postId);
 		Contribution contribution = this.contributors.read(postId, mentor);
 		Application application = this.applications.submit(mentor, postId,
-				new Quote(body.priceVnd(), body.timelineDays(), body.approach()), proof, contribution);
+				new Quote(body.priceVnd(), body.timelineDays(), body.approach()), proof, contribution, linkedAt);
 		return views(List.of(application)).getFirst();
 	}
 
@@ -321,12 +323,13 @@ class ApplicationController {
 		if (application.status() != Status.SUBMITTED) {
 			throw new ApiException(ErrorCode.STALE);
 		}
+		Optional<Instant> linkedAt = this.contributors.linkedAt(jobId);
 		Contribution contribution = this.contributors.readForSelection(jobId, application.mentorId(),
-				application.submittedAt());
+				application.submittedAt(), linkedAt);
 		return new SelectedView(
 				this.selection.select(jobId, customer, application.mentorId(), applicationId,
 						new SelectedQuote(application.priceVnd(), application.timelineDays()),
-						SourceContributors.forJob(contribution), body.version()));
+						SourceContributors.forJob(contribution), linkedAt.orElse(null), body.version()));
 	}
 
 	/**

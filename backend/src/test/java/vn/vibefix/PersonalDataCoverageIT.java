@@ -631,7 +631,8 @@ class PersonalDataCoverageIT extends IntegrationTest {
 
 	/**
 	 * The author's decision of 2026-12-10 (Story 26.4, review R4): a file of a handover the Customer accepted stays after
-	 * its uploader's erasure, bytes and all, and no longer names them, so the Delivery Report still serves it.
+	 * its uploader's erasure: its stored row is neither deleted nor marked deleted, so its bytes stay for the Delivery
+	 * Report, and it no longer names the uploader.
 	 */
 	@Test
 	void anErasureKeepsTheFileOfAnAcceptedHandoverWithoutItsUploader() {
@@ -640,8 +641,9 @@ class PersonalDataCoverageIT extends IntegrationTest {
 		UUID waiting = storedFile(world.hung(), "ban-nhap.pdf");
 		this.jdbc.sql("UPDATE files.stored_file SET purpose = 'delivery.handover_file' WHERE id IN (:kept, :waiting)")
 			.param("kept", evidence.handoverFile()).param("waiting", waiting).update();
-		this.jdbc.sql("UPDATE delivery.handover SET status = 'ACCEPTED' WHERE id = :id")
+		this.jdbc.sql("UPDATE delivery.handover SET status = 'ACCEPTED', decided_at = :at WHERE id = :id")
 			.param("id", evidence.handover())
+			.param("at", Timestamp.from(this.clock.instant()))
 			.update();
 
 		assertThat(erase(world.hung())).isInstanceOf(ErasureOutcome.Erased.class);

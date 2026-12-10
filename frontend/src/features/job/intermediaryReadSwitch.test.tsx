@@ -8,7 +8,8 @@ import { ApiError } from '@/lib/apiClient'
 import { formatDayMonthTime } from '@/lib/dates'
 import { redirectTo } from '@/lib/redirect'
 import { fakeBackend, json, signedInUser } from '@/test/fakeBackend'
-import { IntermediaryReadSwitch, switchProblem } from './IntermediaryReadSwitch'
+import { IntermediaryReadSwitch } from './IntermediaryReadSwitch'
+import { switchProblem } from './readSwitchProblem'
 import { READ_SWITCH_MARKER_MS, rememberReadSwitch, takeReadSwitch } from './readSwitchReturn'
 
 vi.mock('@/lib/redirect', () => ({ redirectTo: vi.fn() }))

@@ -16,7 +16,7 @@ public interface JobDrafts {
 	 * How many Job Drafts the Customer may still make on their Vietnam day (R80), and when the next day begins: read
 	 * without a lock, so that a command that makes several can refuse before it makes any.
 	 */
-	record Allowance(int left, Instant renewsAt) {
+	record Allowance(int left, int perDay, Instant renewsAt) {
 	}
 
 	/** The Customer's {@link Allowance} now. */

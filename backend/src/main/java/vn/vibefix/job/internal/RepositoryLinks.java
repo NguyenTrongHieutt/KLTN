@@ -130,7 +130,7 @@ class RepositoryLinks {
 			team.add(locked.mentorId());
 		}
 		team.addAll(this.jdbc.sql("""
-				SELECT student_account_id FROM job.crew_row WHERE job_id = :job AND status IN ('ASSIGNED', 'ACTIVE')
+				SELECT member_account_id FROM job.crew_row WHERE job_id = :job AND status IN ('ASSIGNED', 'ACTIVE')
 				ORDER BY created_at
 				""").param("job", locked.id()).query(UUID.class).list());
 		if (team.isEmpty()) {

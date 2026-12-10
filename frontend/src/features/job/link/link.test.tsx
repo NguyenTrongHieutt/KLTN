@@ -5,9 +5,11 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/queryClient'
 import { routes } from '@/app/routes'
+import { ApiError } from '@/lib/apiClient'
 import { redirectTo } from '@/lib/redirect'
 import { fakeBackend, inEveryJob, json, signedInUser, signedInWithGoogle } from '@/test/fakeBackend'
 import { inLinkWindow, linkAdvised } from './linkApi'
+import { linkProblem } from './linkText'
 
 vi.mock('@/lib/redirect', () => ({ redirectTo: vi.fn() }))
 
@@ -1111,5 +1113,18 @@ describe('the earlier Job\'s repository, offered to a Draft that continues it (S
 
     const panel = await screen.findByRole('region', { name: 'Liên kết kho GitHub (không bắt buộc)' })
     expect(within(panel).queryByText(/Repo của công việc trước/)).toBeNull()
+  })
+})
+
+describe('the link refused for the Job\'s team (FR-13, FR-81, the author\'s decision of 2026-12-10)', () => {
+  it('words the team\'s contribution and an unread contributor list in the Job\'s words', () => {
+    const team = new ApiError(422, { code: 'GUARD_FAILED', reason: 'TEAM_MEMBER_IS_CONTRIBUTOR' })
+    expect(linkProblem(team)).toBe(
+      'Người hướng dẫn hoặc một thành viên nhóm của công việc đã từng đóng góp vào repo này, nên không liên kết repo này được. Hãy liên kết một repo khác hoặc để công việc không có repo.',
+    )
+    const unknown = new ApiError(422, { code: 'GUARD_FAILED', reason: 'REPOSITORY_CONTRIBUTORS_UNKNOWN' })
+    expect(linkProblem(unknown)).toBe(
+      'Vibefix chưa đọc được danh sách người đóng góp của repo trên GitHub. Hãy kiểm tra app vibefix vẫn được cài cho repo đó rồi thử lại.',
+    )
   })
 })

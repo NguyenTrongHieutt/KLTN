@@ -8,8 +8,8 @@ import { useGitHubLink } from '@/features/identity/githubApi'
 import { OutLink } from '@/features/product/WorkflowSetup'
 import { t } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
-import { formatDayMonth, formatDayMonthTime } from '@/lib/dates'
-import { problemMessage, type ProblemText } from '@/lib/problemMessage'
+import { formatDayMonth } from '@/lib/dates'
+import { switchProblem } from './readSwitchProblem'
 import { rememberReadSwitch, takeReadSwitch } from './readSwitchReturn'
 import {
   customerRead,
@@ -28,18 +28,6 @@ const ACCEPTED = ['ACCEPTED', 'TWO_FACTOR_MISSING', 'WRITE']
 /** The API refused a turn-on because no GitHub account is linked: the gate is what the Customer needs, not a message. */
 function isNotLinked(error: unknown): boolean {
   return error instanceof ApiError && error.problem.reason === 'GITHUB_NOT_LINKED'
-}
-
-/**
- * What a refused change says: past three switch-ons in 24 hours (`429 READ_SWITCH_LIMIT`, the author's decision of
- * 2026-12-10) the switch's own sentence with the time `Retry-After` gives; anything else as the shared mapping says.
- */
-export function switchProblem(error: unknown, now: Date = new Date()): ProblemText {
-  if (error instanceof ApiError && error.problem.reason === 'READ_SWITCH_LIMIT' && error.retryAfter) {
-    const time = formatDayMonthTime(new Date(now.getTime() + error.retryAfter * 1000).toISOString())
-    return { text: t('reason.repo.READ_SWITCH_LIMIT', { time }) }
-  }
-  return problemMessage(error, { module: 'repo' })
 }
 
 /**

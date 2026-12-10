@@ -28,11 +28,17 @@ export function reasonOf(error: unknown): string {
 }
 
 /**
- * A refused "Liên kết" or "Kiểm tra" in plain words: the link window's own refusal in the Job's words, every
- * repository check as `product` words it (the "Kiểm tra" limit with when to try again).
+ * The link's refusals that the Job words: the link window, and the team's contributors (FR-13, FR-81, the author's
+ * decision of 2026-12-10).
+ */
+const JOB_REASONS = ['REPOSITORY_LINK_FIXED', 'TEAM_MEMBER_IS_CONTRIBUTOR', 'REPOSITORY_CONTRIBUTORS_UNKNOWN']
+
+/**
+ * A refused "Liên kết" or "Kiểm tra" in plain words: the Job's own refusals in the Job's words, every repository check
+ * as `product` words it (the "Kiểm tra" limit with when to try again).
  */
 export function linkProblem(error: unknown): string {
-  return reasonOf(error) === 'REPOSITORY_LINK_FIXED' ? problemMessage(error, { module: 'job' }).text : checkProblem(error)
+  return JOB_REASONS.includes(reasonOf(error)) ? problemMessage(error, { module: 'job' }).text : checkProblem(error)
 }
 
 /** The pasted address's `owner/name`, as the copy names it; empty for an address that is not GitHub's. */

@@ -38,7 +38,7 @@ public interface ProductDrafts {
 	 * the next day begins. Read without a lock: the count itself is taken by {@link #create} and a counted
 	 * {@link #createFrom}.
 	 */
-	record Allowance(int left, Instant renewsAt) {
+	record Allowance(int left, int perDay, Instant renewsAt) {
 	}
 
 	/** The Customer's {@link Allowance} now. */

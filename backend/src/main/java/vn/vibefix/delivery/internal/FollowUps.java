@@ -189,19 +189,25 @@ class FollowUps {
 			}
 			JobDrafts.Allowance day = this.drafts.allowance(viewer.accountId());
 			if (drafting.size() > day.left()) {
-				throw new RateLimitedException(Duration.between(now, day.renewsAt()), DeliveryReason.FOLLOW_UP_LIMIT,
-						Map.of("remaining", day.left(), "count", drafting.size()));
+				throw followUpLimit(now, day, day.left(), drafting.size());
 			}
-			for (FollowUp followUp : drafting) {
-				this.jdbc.sql("""
-						UPDATE delivery.follow_up SET status = 'OPENED', draft_job_id = :draft, submitted_at = :now,
-						    decided_at = :now, updated_at = :now
-						WHERE id = :id
-						""")
-					.param("id", followUp.id())
-					.param("draft", draftOf(viewer, followUp))
-					.param("now", Timestamp.from(now))
-					.update();
+			try {
+				for (FollowUp followUp : drafting) {
+					this.jdbc.sql("""
+							UPDATE delivery.follow_up SET status = 'OPENED', draft_job_id = :draft, submitted_at = :now,
+							    decided_at = :now, updated_at = :now
+							WHERE id = :id
+							""")
+						.param("id", followUp.id())
+						.param("draft", draftOf(viewer, followUp))
+						.param("now", Timestamp.from(now))
+						.update();
+				}
+			}
+			catch (RateLimitedException raced) {
+				// Another Draft of the Customer's used up the day meanwhile: nothing of this submit stays, and it says so in
+				// its own words.
+				throw followUpLimit(now, day, 0, drafting.size());
 			}
 			this.todos.close(DRAFT, viewer.accountId(), job.jobId());
 			return;
@@ -219,6 +225,15 @@ class FollowUps {
 				Audience.CUSTOMER)), Map.of("job", job.title(), "n", String.valueOf(submitted)), link, job.jobId(), null));
 		this.todos.open(new TodoRequest(APPROVE, job.customerId(), Audience.CUSTOMER, job.jobId(), Map.of("job", job.title()),
 				link, null, job.jobId()));
+	}
+
+	/**
+	 * A Self-mentored submit past the Drafts the Customer's day still allows (R80): {@code remaining} of them, out of
+	 * {@code perDay}, for {@code count} follow-ups, until the next Vietnam day.
+	 */
+	private static RateLimitedException followUpLimit(Instant now, JobDrafts.Allowance day, int remaining, int count) {
+		return new RateLimitedException(Duration.between(now, day.renewsAt()), DeliveryReason.FOLLOW_UP_LIMIT,
+				Map.of("remaining", remaining, "count", count, "perDay", day.perDay()));
 	}
 
 	/**

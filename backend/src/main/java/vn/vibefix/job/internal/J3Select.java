@@ -3,6 +3,7 @@ package vn.vibefix.job.internal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -21,6 +22,7 @@ import vn.vibefix.notification.NotificationRequest;
 import vn.vibefix.notification.Notifications;
 import vn.vibefix.notification.Recipient;
 import vn.vibefix.product.ProductPins;
+import vn.vibefix.product.ProductSources;
 import vn.vibefix.shared.AdvisoryLocks;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
@@ -41,6 +43,9 @@ class J3Select implements JobLifecycle.Step {
 	/** The input naming what {@code matching} read of the Mentor's contribution to the Job's repository. */
 	static final String CONTRIBUTION = "contribution";
 
+	/** The input naming when the Job's repository was linked as {@code matching} read it before the contribution. */
+	static final String CHECKED_LINK_AT = "checkedLinkAt";
+
 	private final Capabilities capabilities;
 
 	private final MentorWork work;
@@ -53,8 +58,11 @@ class J3Select implements JobLifecycle.Step {
 
 	private final JdbcClient jdbc;
 
+	private final ProductSources sources;
+
 	J3Select(Capabilities capabilities, MentorWork work, CrewService crews, ProductPins pins, Notifications notifications,
-			JdbcClient jdbc) {
+			JdbcClient jdbc, ProductSources sources) {
+		this.sources = sources;
 		this.capabilities = capabilities;
 		this.work = work;
 		this.crews = crews;
@@ -73,7 +81,7 @@ class J3Select implements JobLifecycle.Step {
 	 * for a Mentor who is the Customer or has a counted Crew row on the Job, before any other guard; then
 	 * {@code GUARD_FAILED APPLICANT_IS_CONTRIBUTOR} or {@code REPOSITORY_CONTRIBUTORS_UNKNOWN} for a Mentor who
 	 * contributed to the repository the Customer linked after the bid, or whose contribution could not be read (FR-13,
-	 * fails closed)
+	 * fails closed); {@code STALE STATE_CHANGED} before those when the Job's repository link changed since it was read
 	 */
 	@Override
 	public void check(Applying applying) {
@@ -83,6 +91,11 @@ class J3Select implements JobLifecycle.Step {
 		UUID mentor = mentor(applying);
 		if (mentor.equals(applying.job().customerId()) || this.crews.countedRow(applying.job().id(), mentor)) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.ROLE_TAKEN);
+		}
+		Optional<Instant> checkedLink = Optional.ofNullable((Instant) applying.input(CHECKED_LINK_AT));
+		if (!this.sources.linkedAt(applying.job().productId()).equals(checkedLink)) {
+			// The Customer linked another repository since the contribution was read: the screen reads again.
+			throw new ApiException(ErrorCode.STALE, JobReason.STATE_CHANGED);
 		}
 		CrewPicks.Contribution contribution = (CrewPicks.Contribution) applying.input(CONTRIBUTION);
 		if (contribution == CrewPicks.Contribution.CONTRIBUTOR) {

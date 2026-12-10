@@ -224,7 +224,8 @@ class FollowUpIT extends IntegrationTest {
 			.andExpect(status().isTooManyRequests())
 			.andExpect(jsonPath("$.reason").value("FOLLOW_UP_LIMIT"))
 			.andExpect(jsonPath("$.remaining").value(1))
-			.andExpect(jsonPath("$.count").value(2));
+			.andExpect(jsonPath("$.count").value(2))
+			.andExpect(jsonPath("$.perDay").value(5));
 		assertThat(this.jdbc.sql("SELECT count(*) FROM job.job WHERE state = 'DRAFT'").query(Long.class).single())
 			.isEqualTo(draftsBefore);
 		assertThat(createdToday(this.lan)).isEqualTo(4);

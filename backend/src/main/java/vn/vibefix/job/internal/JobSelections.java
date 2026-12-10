@@ -28,10 +28,16 @@ class JobSelections implements JobSelection {
 	@Override
 	@Transactional
 	public long select(UUID jobId, UUID customerId, UUID mentorId, UUID applicationId, SelectedQuote quote,
-			CrewPicks.Contribution contribution, long expectedVersion) {
-		return this.lifecycle.apply(Transition.J3, jobId, Actor.user(customerId), Trigger.USER, expectedVersion,
-				Map.of("mentorId", mentorId, "applicationId", applicationId, "quote", quote, J3Select.CONTRIBUTION,
-						contribution))
+			CrewPicks.Contribution contribution, @Nullable Instant checkedLinkAt, long expectedVersion) {
+		Map<String, Object> input = new HashMap<>();
+		input.put("mentorId", mentorId);
+		input.put("applicationId", applicationId);
+		input.put("quote", quote);
+		input.put(J3Select.CONTRIBUTION, contribution);
+		if (checkedLinkAt != null) {
+			input.put(J3Select.CHECKED_LINK_AT, checkedLinkAt);
+		}
+		return this.lifecycle.apply(Transition.J3, jobId, Actor.user(customerId), Trigger.USER, expectedVersion, input)
 			.version();
 	}
 
