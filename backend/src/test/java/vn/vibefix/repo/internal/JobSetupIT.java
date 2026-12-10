@@ -1475,6 +1475,47 @@ class JobSetupIT extends IntegrationTest {
 		awaitListeners();
 	}
 
+	/**
+	 * The author's decision of 2026-12-10 (Story 26.6, default 8): the switch turns on three times per Job in 24 hours.
+	 * The fourth is refused until the oldest of the three is 24 hours old, and says when; an "on" that changes nothing is
+	 * not counted, and turning it off is never refused.
+	 */
+	@Test
+	void theReadSwitchTurnsOnThreeTimesIn24HoursAndOffAlways() throws Exception {
+		confirmTheHead();
+		assertThat(switchOn()).as("a linked repository starts it on").isTrue();
+		java.time.Instant firstOn = null;
+		for (int round = 0; round < 3; round++) {
+			readSwitch(this.customer, Role.CUSTOMER, false).andExpect(status().isOk());
+			this.clock.advance(Duration.ofMinutes(1));
+			if (firstOn == null) {
+				firstOn = this.clock.instant();
+			}
+			readSwitch(this.customer, Role.CUSTOMER, true).andExpect(status().isOk());
+			readSwitch(this.customer, Role.CUSTOMER, true).andExpect(status().isOk());
+			this.clock.advance(Duration.ofMinutes(1));
+		}
+		readSwitch(this.customer, Role.CUSTOMER, false).andExpect(status().isOk());
+		this.clock.advance(Duration.ofMinutes(1));
+
+		long wait = Duration.between(this.clock.instant(), firstOn.plus(Duration.ofHours(24))).toSeconds();
+		readSwitch(this.customer, Role.CUSTOMER, true).andExpect(status().isTooManyRequests())
+			.andExpect(jsonPath("$.code").value("RATE_LIMITED"))
+			.andExpect(jsonPath("$.reason").value("READ_SWITCH_LIMIT"))
+			.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+				.string("Retry-After", String.valueOf(wait)));
+		assertThat(switchOn()).isFalse();
+		assertThat(audits("repo.read_switch_on")).isEqualTo(3);
+		readSwitch(this.customer, Role.CUSTOMER, false).andExpect(status().isOk());
+
+		this.clock.advance(Duration.ofSeconds(wait));
+		readSwitch(this.customer, Role.CUSTOMER, true).andExpect(status().isOk());
+		assertThat(switchOn()).isTrue();
+		assertThat(this.jdbc.sql("SELECT count(*) FROM repo.read_switch_on WHERE job_id = :job").param("job", this.job)
+			.query(Long.class).single()).as("the oldest left the window").isEqualTo(3L);
+		awaitListeners();
+	}
+
 	/** Story 26.6: the Customer's "Xem mã trên GitHub" through its endpoint. */
 	private ResultActions readSwitch(UUID account, Role role, boolean on) throws Exception {
 		return this.mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders

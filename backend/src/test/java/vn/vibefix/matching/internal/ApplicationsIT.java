@@ -237,6 +237,40 @@ class ApplicationsIT extends IntegrationTest {
 	 * recorded as the Product's status, so the Customer is asked once to install the Source App again (Story 23.5c), and
 	 * a GitHub failure records nothing.
 	 */
+	/**
+	 * The author's decision of 2026-12-10 (Story 26.5, review G3; FR-13): a bid made before the Customer linked the
+	 * current repository was checked against another one or none, so J3 reads the contributors again and refuses a
+	 * contributor; a repository linked before the bid keeps the bid's answer and asks GitHub nothing more.
+	 */
+	@Test
+	void j3RefusesABidderWhoContributedToARepositoryLinkedAfterTheBid() throws Exception {
+		UUID later = mentor("Góp mã sau");
+		UUID application = applicationId(apply(later, this.job, true).andExpect(status().isCreated()));
+		this.jdbc.sql("UPDATE identity.account SET github_user_id = 987654321 WHERE id = :id").param("id", later).update();
+		this.jdbc.sql("UPDATE product.product SET acknowledged_at = :at WHERE id = (SELECT product_id FROM job.job WHERE id = :job)")
+			.param("at", Timestamp.from(this.clock.instant().plus(Duration.ofMinutes(1)))).param("job", this.job).update();
+
+		select(application).andExpect(status().is(422))
+			.andExpect(jsonPath("$.code").value("GUARD_FAILED"))
+			.andExpect(jsonPath("$.reason").value("APPLICANT_IS_CONTRIBUTOR"));
+		assertThat(this.jdbc.sql("SELECT state FROM job.job WHERE id = :id").param("id", this.job).query(String.class).single())
+			.isEqualTo("OPEN");
+
+		this.jdbc.sql("UPDATE product.product SET acknowledged_at = :at WHERE id = (SELECT product_id FROM job.job WHERE id = :job)")
+			.param("at", Timestamp.from(this.clock.instant().minus(Duration.ofMinutes(1)))).param("job", this.job).update();
+		int reads = CONTRIBUTOR_READS.get();
+		select(application).andExpect(status().isOk());
+		assertThat(CONTRIBUTOR_READS.get()).as("a link from before the bid keeps the bid's answer").isEqualTo(reads);
+	}
+
+	private ResultActions select(UUID application) throws Exception {
+		return this.mvc.perform(post("/api/v1/jobs/" + this.job + "/applications/" + application + "/select")
+			.with(as(this.lan, Role.CUSTOMER))
+			.with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"version\":1}"));
+	}
+
 	@Test
 	void anUnknownContributorReadFailsClosed() throws Exception {
 		CONTRIBUTORS.put("/repos/lan/so-dat-ban/contributors", "502 {}");

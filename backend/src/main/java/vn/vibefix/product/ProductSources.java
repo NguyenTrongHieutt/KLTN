@@ -1,5 +1,6 @@
 package vn.vibefix.product;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -101,6 +102,13 @@ public interface ProductSources {
 	 * not configured
 	 */
 	Optional<Set<Long>> contributors(UUID productId);
+
+	/**
+	 * When the Product's current repository was linked, that is when its statements were acknowledged, or empty with
+	 * no repository linked: a bid made before then was checked against another repository or none (FR-13, the
+	 * author's decision of 2026-12-10). Read from the database only.
+	 */
+	Optional<Instant> linkedAt(UUID productId);
 
 	/**
 	 * What the drift read finds of a Source Repository (FR-20, R7). The admin right is not read: it is no drift. New

@@ -4,9 +4,11 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/queryClient'
+import { ApiError } from '@/lib/apiClient'
+import { formatDayMonthTime } from '@/lib/dates'
 import { redirectTo } from '@/lib/redirect'
 import { fakeBackend, json, signedInUser } from '@/test/fakeBackend'
-import { IntermediaryReadSwitch } from './IntermediaryReadSwitch'
+import { IntermediaryReadSwitch, switchProblem } from './IntermediaryReadSwitch'
 import { READ_SWITCH_MARKER_MS, rememberReadSwitch, takeReadSwitch } from './readSwitchReturn'
 
 vi.mock('@/lib/redirect', () => ({ redirectTo: vi.fn() }))
@@ -410,5 +412,17 @@ describe('JOB-1 "Xem mã trên GitHub" (Story 26.6, UX-DR147, R84)', () => {
     expect(screen.queryByRole('link', { name: /Liên kết GitHub/ })).not.toBeInTheDocument()
     expect(seen.filter((request) => request.method === 'GET' && request.url.endsWith('/identity/github')).length).toBeGreaterThan(1)
     expect(screen.getByRole('switch', { name: 'Xem mã trên GitHub' })).not.toBeChecked()
+  })
+})
+
+describe('switchProblem', () => {
+  it('names when the switch turns on again past three switch-ons in 24 hours, and leaves other refusals to the mapping', () => {
+    const now = new Date('2026-12-10T03:00:00Z')
+    const limited = new ApiError(429, { code: 'RATE_LIMITED', reason: 'READ_SWITCH_LIMIT' }, 3600)
+    expect(switchProblem(limited, now).text).toBe(
+      `Bạn đã bật “Xem mã trên GitHub” 3 lần trong 24 giờ, mỗi lần là một lời mời GitHub mới. Bạn bật lại được từ ${formatDayMonthTime('2026-12-10T04:00:00.000Z')}.`,
+    )
+    const unavailable = new ApiError(409, { code: 'CONFLICT', reason: 'READ_SWITCH_UNAVAILABLE' })
+    expect(switchProblem(unavailable, now).text).toContain('công việc chưa chuẩn bị xong repo')
   })
 })

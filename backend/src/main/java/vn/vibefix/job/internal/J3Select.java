@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import vn.vibefix.identity.Capabilities;
 import vn.vibefix.identity.Capabilities.Held;
+import vn.vibefix.job.CrewPicks;
 import vn.vibefix.job.JobSelection;
 import vn.vibefix.job.JobSelection.SelectedQuote;
 import vn.vibefix.job.MentorWork;
@@ -36,6 +37,9 @@ import vn.vibefix.shared.ErrorCode;
 class J3Select implements JobLifecycle.Step {
 
 	static final String SELECTED = "job.assignee_selected";
+
+	/** The input naming what {@code matching} read of the Mentor's contribution to the Job's repository. */
+	static final String CONTRIBUTION = "contribution";
 
 	private final Capabilities capabilities;
 
@@ -66,7 +70,10 @@ class J3Select implements JobLifecycle.Step {
 
 	/**
 	 * @throws ApiException {@code NOT_FOUND} for anyone but the Job's Customer; {@code GUARD_FAILED ROLE_TAKEN}
-	 * for a Mentor who is the Customer or has a counted Crew row on the Job, before any other guard
+	 * for a Mentor who is the Customer or has a counted Crew row on the Job, before any other guard; then
+	 * {@code GUARD_FAILED APPLICANT_IS_CONTRIBUTOR} or {@code REPOSITORY_CONTRIBUTORS_UNKNOWN} for a Mentor who
+	 * contributed to the repository the Customer linked after the bid, or whose contribution could not be read (FR-13,
+	 * fails closed)
 	 */
 	@Override
 	public void check(Applying applying) {
@@ -76,6 +83,13 @@ class J3Select implements JobLifecycle.Step {
 		UUID mentor = mentor(applying);
 		if (mentor.equals(applying.job().customerId()) || this.crews.countedRow(applying.job().id(), mentor)) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.ROLE_TAKEN);
+		}
+		CrewPicks.Contribution contribution = (CrewPicks.Contribution) applying.input(CONTRIBUTION);
+		if (contribution == CrewPicks.Contribution.CONTRIBUTOR) {
+			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.APPLICANT_IS_CONTRIBUTOR);
+		}
+		if (contribution != CrewPicks.Contribution.NONE) {
+			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.REPOSITORY_CONTRIBUTORS_UNKNOWN);
 		}
 		AdvisoryLocks.lockAccount(this.jdbc, mentor);
 		Held held = this.capabilities.capabilities(mentor);

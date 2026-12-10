@@ -495,6 +495,38 @@ class ProductRegistrationIT extends IntegrationTest {
 		assertThat(linkedProducts()).isEqualTo(2);
 	}
 
+	/**
+	 * The author's decision of 2026-12-10 (Story 26.5, review G3; FR-13, FR-81): once the Job has its Mentor or a Crew,
+	 * a repository one of them contributed to is not linked, nor one whose contributors cannot be read; the Customer's
+	 * own contributions are not the team's. A refused link leaves the Product as it was.
+	 */
+	@Test
+	void aRepositoryTheJobsTeamContributedToIsNotLinked() throws Exception {
+		ready("lan-nguyen/shop-gom", 4001, this.lanGithubId, "User", false, 10, "");
+		RequestPostProcessor lan = as(this.lan, Role.CUSTOMER);
+		UUID job = draft(lan);
+		this.mvc.perform(post("/api/v1/jobs/{id}/publish", job).with(lan).with(csrf())).andExpect(status().isOk());
+		UUID hung = IdentityTestSupport.insertAccount(this.jdbc, Role.MENTOR, null);
+		this.jdbc.sql("UPDATE job.job SET state = 'SELECTING', mentor_account_id = :hung, selected_at = now() WHERE id = :id")
+			.param("hung", hung).param("id", job).update();
+
+		GITHUB.contributors.put("lan-nguyen/shop-gom", List.of(this.lanGithubId, githubUserId(hung)));
+		link(lan, job, "https://github.com/lan-nguyen/shop-gom", "2.1").andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.code").value("GUARD_FAILED"))
+			.andExpect(jsonPath("$.reason").value("TEAM_MEMBER_IS_CONTRIBUTOR"));
+		assertThat(linkedProducts()).isZero();
+
+		GITHUB.contributors.remove("lan-nguyen/shop-gom");
+		link(lan, job, "https://github.com/lan-nguyen/shop-gom", "2.1").andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("REPOSITORY_CONTRIBUTORS_UNKNOWN"));
+		assertThat(linkedProducts()).isZero();
+
+		GITHUB.contributors.put("lan-nguyen/shop-gom", List.of(this.lanGithubId));
+		link(lan, job, "https://github.com/lan-nguyen/shop-gom", "2.1").andExpect(status().isOk());
+		assertThat(linkedProducts()).isOne();
+		GITHUB.contributors.remove("lan-nguyen/shop-gom");
+	}
+
 	/** The day's limit counts the Drafts (R80), and the link step counts nothing more. */
 	@Test
 	void linkingARepositoryDoesNotCountAgainstTheDaysDrafts() throws Exception {

@@ -630,6 +630,51 @@ class PersonalDataCoverageIT extends IntegrationTest {
 	}
 
 	/**
+	 * The author's decision of 2026-12-10 (Story 26.4, review R4): a file of a handover the Customer accepted stays after
+	 * its uploader's erasure, bytes and all, and no longer names them, so the Delivery Report still serves it.
+	 */
+	@Test
+	void anErasureKeepsTheFileOfAnAcceptedHandoverWithoutItsUploader() {
+		HeldCrewJob world = closedJob();
+		Evidence evidence = evidence(world);
+		UUID waiting = storedFile(world.hung(), "ban-nhap.pdf");
+		this.jdbc.sql("UPDATE files.stored_file SET purpose = 'delivery.handover_file' WHERE id IN (:kept, :waiting)")
+			.param("kept", evidence.handoverFile()).param("waiting", waiting).update();
+		this.jdbc.sql("UPDATE delivery.handover SET status = 'ACCEPTED' WHERE id = :id")
+			.param("id", evidence.handover())
+			.update();
+
+		assertThat(erase(world.hung())).isInstanceOf(ErasureOutcome.Erased.class);
+
+		assertThat(text("SELECT (account_id IS NULL) || ' ' || file_name FROM delivery.handover_file"))
+			.as("the row stays, without the person").isEqualTo("true huong-dan.pdf");
+		assertThat(text("SELECT (account_id IS NULL) || ' ' || (deleted_at IS NULL) FROM files.stored_file WHERE id = '"
+				+ evidence.handoverFile() + "'")).as("the bytes stay, the uploader goes").isEqualTo("true true");
+		assertThat(count("SELECT count(*) FROM files.stored_file WHERE id = '" + waiting + "'"))
+			.as("an upload no handover carries goes as before").isZero();
+		assertThat(count("SELECT count(*) FROM files.stored_file WHERE account_id = '" + world.hung() + "'")).isZero();
+	}
+
+	/**
+	 * The author's decision of 2026-12-10: a file of a handover the Customer has not accepted goes with its uploader's
+	 * other uploads, and the report names it as no longer available.
+	 */
+	@Test
+	void anErasureTakesTheFileOfAHandoverNotAccepted() {
+		HeldCrewJob world = closedJob();
+		Evidence evidence = evidence(world);
+		this.jdbc.sql("UPDATE files.stored_file SET purpose = 'delivery.handover_file' WHERE id = :id")
+			.param("id", evidence.handoverFile()).update();
+
+		assertThat(erase(world.hung())).isInstanceOf(ErasureOutcome.Erased.class);
+
+		assertThat(text("SELECT (account_id IS NULL) || ' ' || file_name FROM delivery.handover_file"))
+			.isEqualTo("true huong-dan.pdf");
+		assertThat(count("SELECT count(*) FROM files.stored_file WHERE id = '" + evidence.handoverFile() + "'"))
+			.as("the row goes with the account's uploads").isZero();
+	}
+
+	/**
 	 * FR-25, R28 (Story 23.8b): a Code handover keeps the Mentor's N-33 duty confirmation. The Mentor exports it,
 	 * and their erasure clears who ticked it while the version and the time stay, as the handover's own record of
 	 * what was confirmed.

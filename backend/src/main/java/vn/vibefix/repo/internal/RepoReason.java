@@ -84,6 +84,12 @@ enum RepoReason {
 	 * "Xem mã trên GitHub" cannot change now (R84, Story 26.6): the Job has no Setup, no platform repositories, left
 	 * Starting before they were made, or they are deleted.
 	 */
-	READ_SWITCH_UNAVAILABLE
+	READ_SWITCH_UNAVAILABLE,
+
+	/**
+	 * "Xem mã trên GitHub" was turned on three times for this Job in the last 24 hours (the author's decision of
+	 * 2026-12-10): {@code 429} with {@code Retry-After} until the oldest of the three is 24 hours old.
+	 */
+	READ_SWITCH_LIMIT
 
 }

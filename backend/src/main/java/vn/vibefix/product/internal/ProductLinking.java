@@ -1,5 +1,7 @@
 package vn.vibefix.product.internal;
 
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -28,15 +30,18 @@ class ProductLinking implements ProductLinks {
 
 	private final SkillSuggestions suggestions;
 
+	private final SourceChecks sources;
+
 	private final TransactionTemplate transactions;
 
 	ProductLinking(Products products, RepositoryChecks checks, CheckWindow window, SourceStatuses statuses,
-			SkillSuggestions suggestions, PlatformTransactionManager transactionManager) {
+			SkillSuggestions suggestions, SourceChecks sources, PlatformTransactionManager transactionManager) {
 		this.products = products;
 		this.checks = checks;
 		this.window = window;
 		this.statuses = statuses;
 		this.suggestions = suggestions;
+		this.sources = sources;
 		this.transactions = new TransactionTemplate(transactionManager);
 	}
 
@@ -49,8 +54,10 @@ class ProductLinking implements ProductLinks {
 		RepositoryUrl address = RepositoryChecks.address(link.repositoryUrl());
 		this.window.draft(customerId, address.owner() + "/" + address.name());
 		Passed passed = this.checks.check(customerId, link.repositoryUrl(), true);
+		Optional<Set<Long>> contributors = jobWindow.contributors() ? this.sources.contributorsOf(passed.bound())
+				: Optional.empty();
 		Linked linked = this.transactions.execute(status -> {
-			jobWindow.lock().run();
+			jobWindow.lock().accept(contributors);
 			Linked recorded = this.products.recordLink(customerId, productId, passed);
 			if (recorded.changed()) {
 				jobWindow.changed().run();

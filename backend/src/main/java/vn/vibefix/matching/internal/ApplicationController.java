@@ -309,7 +309,8 @@ class ApplicationController {
 
 	/**
 	 * CUS-8 "Chọn" (FR-15): J3 for a submitted Application of the Customer's Job, at the version the
-	 * screen loaded; a newer Job answers {@code STALE} and nothing changes.
+	 * screen loaded; a newer Job answers {@code STALE} and nothing changes. The bidder's contribution to the Job's
+	 * repository is read again here, before J3's transaction (A-03), since the Customer may have linked it after the bid.
 	 */
 	@PostMapping("/api/v1/jobs/{jobId}/applications/{applicationId}/select")
 	SelectedView select(@PathVariable UUID jobId, @PathVariable UUID applicationId,
@@ -320,9 +321,12 @@ class ApplicationController {
 		if (application.status() != Status.SUBMITTED) {
 			throw new ApiException(ErrorCode.STALE);
 		}
+		Contribution contribution = this.contributors.readForSelection(jobId, application.mentorId(),
+				application.submittedAt());
 		return new SelectedView(
 				this.selection.select(jobId, customer, application.mentorId(), applicationId,
-						new SelectedQuote(application.priceVnd(), application.timelineDays()), body.version()));
+						new SelectedQuote(application.priceVnd(), application.timelineDays()),
+						SourceContributors.forJob(contribution), body.version()));
 	}
 
 	/**

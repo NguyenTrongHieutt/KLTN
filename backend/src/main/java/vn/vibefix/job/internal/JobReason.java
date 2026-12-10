@@ -61,6 +61,19 @@ enum JobReason {
 	APPLICANT_IS_CONTRIBUTOR,
 
 	/**
+	 * The repository being linked has the Job's Mentor or a member of its Crew, picked or active, among its
+	 * contributors (FR-13, FR-81, the author's decision of 2026-12-10): the link is refused and nothing changes.
+	 */
+	TEAM_MEMBER_IS_CONTRIBUTOR,
+
+	/**
+	 * Who contributed to the Customer's repository could not be read through their Source App, so the link (with a
+	 * team to compare) or J3 (for a bid made before the link) waits (fails closed, A-03); the Customer can check their
+	 * Source App and try again.
+	 */
+	REPOSITORY_CONTRIBUTORS_UNKNOWN,
+
+	/**
 	 * Who contributed could not be read through the Customer's Source App, so the pick or the signature waits (fails
 	 * closed, A-03).
 	 */

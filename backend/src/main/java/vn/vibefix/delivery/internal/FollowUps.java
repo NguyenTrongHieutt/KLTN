@@ -5,6 +5,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -32,6 +33,7 @@ import vn.vibefix.notification.Todos;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 import vn.vibefix.shared.IdGenerator;
+import vn.vibefix.shared.RateLimitedException;
 
 /**
  * Follow-up Jobs (FR-11): once an Assessment Job's Milestone Handover is accepted, the Mentor drafts
@@ -167,9 +169,11 @@ class FollowUps {
 
 	/**
 	 * Every draft goes to the Customer at once. In a Self-mentored Job each becomes the Customer's Draft Job Post here,
-	 * with no notice and no to-do, since the one account wrote them.
+	 * with no notice and no to-do, since the one account wrote them; each counts against the Customer's day (R80), and
+	 * more than the day still allows are refused before any is made.
 	 * @throws ApiException as {@link #create}; {@code VALIDATION NO_FOLLOW_UPS}; in a Self-mentored Job also as
 	 * {@link JobDrafts#createDraft}
+	 * @throws RateLimitedException {@code FOLLOW_UP_LIMIT} in a Self-mentored Job, with {@code remaining}
 	 */
 	@Transactional
 	void submit(Viewer viewer) {
@@ -182,6 +186,11 @@ class FollowUps {
 				.toList();
 			if (drafting.isEmpty()) {
 				throw new ApiException(ErrorCode.VALIDATION, DeliveryReason.NO_FOLLOW_UPS);
+			}
+			JobDrafts.Allowance day = this.drafts.allowance(viewer.accountId());
+			if (drafting.size() > day.left()) {
+				throw new RateLimitedException(Duration.between(now, day.renewsAt()), DeliveryReason.FOLLOW_UP_LIMIT,
+						Map.of("remaining", day.left(), "count", drafting.size()));
 			}
 			for (FollowUp followUp : drafting) {
 				this.jdbc.sql("""
@@ -229,12 +238,13 @@ class FollowUps {
 
 	/**
 	 * The Draft Job Post a follow-up becomes, in the viewer's name, on a new Product that takes the assessed Job's
-	 * Product's answers and no repository (AD-49), continuing the assessed Job (R75).
+	 * Product's answers and no repository (AD-49), continuing the assessed Job (R75). A Self-mentored Customer wrote it
+	 * themself, so it counts against their day (R80); one the Mentor proposed does not.
 	 */
 	private UUID draftOf(Viewer viewer, FollowUp followUp) {
 		return this.drafts.createDraft(viewer.accountId(), viewer.job().jobId(), followUp.title(), followUp.scope(),
 				String.join("\n", followUp.criteria().stream().map(line -> "- " + line).toList()), followUp.jobTypes(),
-				followUp.skillIds());
+				followUp.skillIds(), viewer.selfMentor());
 	}
 
 	/** Same refusals as {@link #open}, without the Draft's. */

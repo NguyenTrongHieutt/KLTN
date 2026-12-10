@@ -184,14 +184,17 @@ class Jobs {
 	 * Drafts a follow-up Job of an Assessment (FR-11) with a Product of its own, which takes the first-step answers of
 	 * the assessed Job's Product and no repository (AD-49), in one transaction; the Draft records the assessed Job it
 	 * continues from (R75).
+	 * @param counted whether the Product counts against the Customer's day (R80), as {@link ProductDrafts#createFrom}
 	 * @throws ApiException {@code NOT_FOUND} for an assessed Job that is not the Customer's or whose Product is gone;
 	 * as {@link #check}
+	 * @throws vn.vibefix.shared.RateLimitedException {@code PRODUCT_LIMIT} when counted past the day's Job Drafts
 	 */
 	@Transactional
-	UUID createFollowUp(UUID customerId, UUID assessedJobId, Draft draft) {
+	UUID createFollowUp(UUID customerId, UUID assessedJobId, Draft draft, boolean counted) {
 		check(draft, List.of());
 		Earlier assessed = earlier(customerId, assessedJobId);
-		return insert(customerId, this.products.createFrom(customerId, assessed.productId()), draft, assessedJobId);
+		return insert(customerId, this.products.createFrom(customerId, assessed.productId(), counted), draft,
+				assessedJobId);
 	}
 
 	/** The Job a follow-up continues from, with its live Product. */

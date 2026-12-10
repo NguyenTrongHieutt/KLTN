@@ -5,7 +5,10 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/queryClient'
 import { routes } from '@/app/routes'
+import { ApiError } from '@/lib/apiClient'
+import { formatDayMonthTime } from '@/lib/dates'
 import { fakeBackend, json, signedInUser, inEveryJob } from '@/test/fakeBackend'
+import { followUpProblem } from './FollowUpSection'
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
@@ -247,5 +250,17 @@ describe('JOB-1 follow-up Jobs (FR-11, UX-DR16)', () => {
       await screen.findByRole('heading', { level: 1 })
       expect(screen.queryByRole('heading', { level: 2, name: 'Công việc tiếp theo' })).toBeNull()
     })
+  })
+})
+
+describe('followUpProblem', () => {
+  it('says how many Drafts the day still allows, how many were sent and from when, and leaves other refusals to the mapping', () => {
+    const now = new Date('2026-12-10T03:00:00Z')
+    const limited = new ApiError(429, { code: 'RATE_LIMITED', reason: 'FOLLOW_UP_LIMIT', remaining: 1, count: 3 }, 7200)
+    expect(followUpProblem(limited, now)).toBe(
+      `Mỗi công việc tiếp theo thành một bản nháp, và mỗi ngày bạn tạo được tối đa 5 bản nháp. Hôm nay bạn còn tạo được 1, nhưng đang gửi 3. Hãy xóa bớt rồi gửi, hoặc gửi từ ${formatDayMonthTime('2026-12-10T05:00:00.000Z')}.`,
+    )
+    const none = new ApiError(400, { code: 'VALIDATION', reason: 'NO_FOLLOW_UPS' })
+    expect(followUpProblem(none, now)).not.toContain('bản nháp')
   })
 })

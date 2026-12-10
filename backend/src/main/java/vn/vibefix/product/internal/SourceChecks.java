@@ -1,5 +1,6 @@
 package vn.vibefix.product.internal;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -195,10 +196,7 @@ class SourceChecks implements ProductSources {
 				recordQuietly(productId, product.githubId(), Status.valueOf(checked.refusal().name()), null, null);
 				return Optional.empty();
 			}
-			Bound bound = checked.bound();
-			String[] name = bound.repositoryFullName().split("/", 2);
-			return Optional.of(Set.copyOf(this.app.withToken(bound.installationId(), bound.repositoryId(),
-					SourceAppBindings.METADATA_READ, token -> this.repositories.contributorIds(token.value(), name[0], name[1]))));
+			return Optional.of(contributorIds(checked.bound()));
 		}
 		catch (ApiException missing) {
 			log.warn("The contributors of Product {} are unknown: no such Product ({})", productId, missing.code());
@@ -211,6 +209,42 @@ class SourceChecks implements ProductSources {
 					+ "App is not configured)", productId, unknown.status());
 			return Optional.empty();
 		}
+	}
+
+	@Override
+	public Optional<Instant> linkedAt(UUID productId) {
+		return this.jdbc.sql("""
+				SELECT acknowledged_at FROM product.product
+				WHERE id = :id AND deleted_at IS NULL AND repository_github_id IS NOT NULL
+				""")
+			.param("id", productId)
+			.query((rs, n) -> Optional.ofNullable(rs.getTimestamp("acknowledged_at")))
+			.optional()
+			.flatMap(at -> at)
+			.map(java.sql.Timestamp::toInstant);
+	}
+
+	/**
+	 * The contributors of the repository a link step just checked, through the binding the check made (the author's
+	 * decision of 2026-12-10: the link compares them with the Job's team). Never inside a transaction (A-03).
+	 * @return empty when who contributed is unknown: GitHub refusing or unreachable, or the Source App not configured
+	 */
+	Optional<Set<Long>> contributorsOf(Bound bound) {
+		try {
+			return Optional.of(contributorIds(bound));
+		}
+		catch (GitHubException unknown) {
+			log.warn("The contributors of repository {} are unknown at its link: GitHub answered HTTP {} (0: not reached, "
+					+ "or the Source App is not configured)", bound.repositoryId(), unknown.status());
+			return Optional.empty();
+		}
+	}
+
+	/** {@code GET /repos/{owner}/{name}/contributors} with a Metadata-read token narrowed to the repository. */
+	private Set<Long> contributorIds(Bound bound) {
+		String[] name = bound.repositoryFullName().split("/", 2);
+		return Set.copyOf(this.app.withToken(bound.installationId(), bound.repositoryId(), SourceAppBindings.METADATA_READ,
+				token -> this.repositories.contributorIds(token.value(), name[0], name[1])));
 	}
 
 	@Override

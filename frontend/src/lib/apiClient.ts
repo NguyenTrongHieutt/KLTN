@@ -59,6 +59,9 @@ export interface Problem {
   missing?: string[]
   /** A repository check's refusal (`product`): the repository's `owner/name`, which fills a reason's `{repo}`. */
   repository?: string
+  /** `FOLLOW_UP_LIMIT`: the Drafts the Customer's day still allows, and how many the submit would make (R80). */
+  remaining?: number
+  count?: number
   /** `WORKFLOW_MISMATCH`: the file holds a carriage return, so the copy warns about line endings (AD-45). */
   lineEndings?: boolean
   /** `HANDOVER_OBJECT_MISSING` and `HANDOVER_OBJECT_NOT_NAMED`: the handover object (`FILE` or `LINK`) the refusal is about. */

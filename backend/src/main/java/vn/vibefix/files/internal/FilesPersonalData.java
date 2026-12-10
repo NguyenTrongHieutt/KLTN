@@ -1,5 +1,6 @@
 package vn.vibefix.files.internal;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -9,6 +10,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import vn.vibefix.files.FileRetention;
 import vn.vibefix.files.StoredFile;
 import vn.vibefix.shared.ErasureBlocker;
 import vn.vibefix.shared.PersonalDataParticipant;
@@ -27,9 +29,15 @@ class FilesPersonalData implements PersonalDataParticipant {
 
 	private final JdbcClient jdbc;
 
-	FilesPersonalData(JdbcStoredFiles files, JdbcClient jdbc) {
+	/** The owning modules' retentions by purpose: which uploads a record keeps after the uploader's erasure. */
+	private final Map<String, FileRetention> retentions;
+
+	FilesPersonalData(JdbcStoredFiles files, JdbcClient jdbc, List<FileRetention> retentions) {
 		this.files = files;
 		this.jdbc = jdbc;
+		Map<String, FileRetention> byPurpose = new HashMap<>();
+		retentions.forEach(retention -> byPurpose.put(retention.purpose(), retention));
+		this.retentions = Map.copyOf(byPurpose);
 	}
 
 	@Override
@@ -50,9 +58,21 @@ class FilesPersonalData implements PersonalDataParticipant {
 		return Optional.of(new PersonalDataSection("files", Map.of("uploads", rows)));
 	}
 
+	/**
+	 * Deletes every upload of the account, bytes first, except the files a record keeps (the author's decision of
+	 * 2026-12-10): those stay with their bytes and no longer name the uploader. The owning module is asked whatever
+	 * order the erasure runs the modules in, since it answers from its record, not from the uploader.
+	 */
 	@Override
 	public void eraseAccount(UUID accountId) {
 		for (StoredFile file : this.files.uploadedBy(accountId)) {
+			FileRetention retention = this.retentions.get(file.purpose());
+			if (retention != null && retention.keptAfterUploaderErasure(file.id())) {
+				this.jdbc.sql("UPDATE files.stored_file SET account_id = NULL WHERE id = :id")
+					.param("id", file.id())
+					.update();
+				continue;
+			}
 			this.files.delete(file.id());
 		}
 		this.jdbc.sql("DELETE FROM files.stored_file WHERE account_id = :account").param("account", accountId).update();

@@ -217,6 +217,19 @@ class FollowUpIT extends IntegrationTest {
 			.andExpect(status().isNotFound());
 		long draftsBefore = this.jdbc.sql("SELECT count(*) FROM job.job WHERE state = 'DRAFT'").query(Long.class).single();
 
+		// The author's decision of 2026-12-10 (K9): the Drafts count against the Customer's day (R80, five a day), and a
+		// submit past what the day still allows makes none.
+		createdToday(this.lan, 4);
+		this.mvc.perform(post("/api/v1/boards/" + job + "/follow-ups/submit").with(as(this.lan, Role.CUSTOMER)).with(csrf()))
+			.andExpect(status().isTooManyRequests())
+			.andExpect(jsonPath("$.reason").value("FOLLOW_UP_LIMIT"))
+			.andExpect(jsonPath("$.remaining").value(1))
+			.andExpect(jsonPath("$.count").value(2));
+		assertThat(this.jdbc.sql("SELECT count(*) FROM job.job WHERE state = 'DRAFT'").query(Long.class).single())
+			.isEqualTo(draftsBefore);
+		assertThat(createdToday(this.lan)).isEqualTo(4);
+		createdToday(this.lan, 3);
+
 		this.mvc.perform(post("/api/v1/boards/" + job + "/follow-ups/submit").with(as(this.lan, Role.CUSTOMER)).with(csrf()))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.submitted").value(true))
@@ -236,6 +249,7 @@ class FollowUpIT extends IntegrationTest {
 		}
 		assertThat(this.jdbc.sql("SELECT count(*) FROM job.job WHERE state = 'DRAFT'").query(Long.class).single())
 			.isEqualTo(draftsBefore + 2);
+		assertThat(createdToday(this.lan)).as("both counted").isEqualTo(5);
 		assertThat(openTodo("delivery.draft_follow_ups", this.lan, job)).isFalse();
 		assertThat(this.jdbc.sql("SELECT count(*) FROM notification.todo WHERE todo_key = 'delivery.approve_follow_ups'")
 			.query(Long.class).single()).isZero();
@@ -252,6 +266,32 @@ class FollowUpIT extends IntegrationTest {
 			.andExpect(status().isNotFound());
 		this.mvc.perform(post("/api/v1/follow-ups/" + first + "/discard").with(as(this.lan, Role.CUSTOMER)).with(csrf()))
 			.andExpect(status().isNotFound());
+	}
+
+	/** Sets how many Products the Customer created on today's Vietnam day (R80's counter). */
+	private void createdToday(UUID customer, int created) {
+		this.jdbc.sql("""
+				INSERT INTO product.daily_creation (customer_account_id, day, created) VALUES (:customer, :day, :created)
+				ON CONFLICT (customer_account_id) DO UPDATE SET day = :day, created = :created
+				""")
+			.param("customer", customer)
+			.param("day", java.sql.Date.valueOf(today()))
+			.param("created", created)
+			.update();
+	}
+
+	/** How many Products the Customer created on today's Vietnam day. */
+	private int createdToday(UUID customer) {
+		return this.jdbc.sql("SELECT created FROM product.daily_creation WHERE customer_account_id = :customer AND day = :day")
+			.param("customer", customer)
+			.param("day", java.sql.Date.valueOf(today()))
+			.query(Integer.class)
+			.optional()
+			.orElse(0);
+	}
+
+	private LocalDate today() {
+		return LocalDate.ofInstant(this.clock.instant(), java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
 	}
 
 	/**

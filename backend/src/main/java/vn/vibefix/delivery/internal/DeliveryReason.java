@@ -43,6 +43,13 @@ enum DeliveryReason {
 	/** Submitting needs at least one follow-up draft (FR-11). */
 	NO_FOLLOW_UPS,
 
+	/**
+	 * A Self-mentored Customer's submit would make more Job Drafts than their day still allows (R80, the author's
+	 * decision of 2026-12-10): {@code 429} with {@code remaining}, the Drafts the day allows, and {@code Retry-After}
+	 * until the next Vietnam day; nothing is made.
+	 */
+	FOLLOW_UP_LIMIT,
+
 	/** The follow-up is not waiting for the Customer: still a draft, or already opened or discarded. */
 	FOLLOW_UP_NOT_AWAITING,
 
