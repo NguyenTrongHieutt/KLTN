@@ -183,7 +183,8 @@ class DeliveryPersonalData implements PersonalDataParticipant {
 			.param("id", accountId)
 			.update();
 		// Story 26.4: a handover's files are the uploader's as its images are; files deletes the bytes of every upload of
-		// an erased account, and the attached rows stay with what the handover said, without the person.
+		// an erased account but those of an accepted handover, which stay the Customer's (HandoverFileRetention, the
+		// author's decision of 2026-12-10), and the attached rows stay with what the handover said, without the person.
 		this.jdbc.sql("SELECT file_id FROM delivery.handover_file WHERE account_id = :id AND handover_id IS NULL")
 			.param("id", accountId)
 			.query(UUID.class)

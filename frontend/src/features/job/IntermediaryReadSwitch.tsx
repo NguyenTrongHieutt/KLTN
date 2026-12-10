@@ -9,7 +9,7 @@ import { OutLink } from '@/features/product/WorkflowSetup'
 import { t } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
 import { formatDayMonth } from '@/lib/dates'
-import { problemMessage } from '@/lib/problemMessage'
+import { switchProblem } from './readSwitchProblem'
 import { rememberReadSwitch, takeReadSwitch } from './readSwitchReturn'
 import {
   customerRead,
@@ -46,7 +46,8 @@ function isNotLinked(error: unknown): boolean {
  *   repository once `ACCEPTED`. Nothing waits for the Customer's read, so the pending state is never a block (R5, R84).
  *   While the Job is Starting the step tracker above already shows the Customer's own row, its link and the
  *   two-factor hint, so the card only says where to look.
- * - Turning it off needs no dialog: turning it on again sends a new invitation. The read is revoked on GitHub.
+ * - Turning it off needs no dialog: turning it on again sends a new invitation. The read is revoked on GitHub. It turns
+ *   on at most three times in 24 hours; the next refusal says from when it can be turned on again.
  * - With `canChange` false (the repositories are going away) the state shows as text, with no control.
  * - While a request runs the switch stays focusable (`aria-disabled`) and ignores another change; its error is
  *   tied to it. The polite live region says one short sentence, never the whole block with its links.
@@ -84,7 +85,7 @@ export function IntermediaryReadSwitch({ jobId }: { jobId: string }) {
   // so the refusal stays an alert with its ACC-2 link.
   const notLinked = change.isError && isNotLinked(change.error) && link.data?.linked !== true
   const showGate = (gate || notLinked) && !on
-  const problem = change.isError && !notLinked ? problemMessage(change.error, { module: 'repo' }) : undefined
+  const problem = change.isError && !notLinked ? switchProblem(change.error) : undefined
   const status = change.isPending
     ? t(change.variables ? 'screen.job.readSwitch.turningOn' : 'screen.job.readSwitch.turningOff')
     : on

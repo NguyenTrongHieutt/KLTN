@@ -1,6 +1,7 @@
 package vn.vibefix.shared;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
@@ -20,6 +21,12 @@ public class RateLimitedException extends ApiException {
 	/** @param reason the module's reason, for a limit the SPA explains in its own words */
 	public RateLimitedException(Duration retryAfter, @Nullable Enum<?> reason) {
 		super(ErrorCode.RATE_LIMITED, reason);
+		this.retryAfter = Objects.requireNonNull(retryAfter, "retryAfter");
+	}
+
+	/** With the values the reason's sentence names, as {@link ApiException#details()}. */
+	public RateLimitedException(Duration retryAfter, Enum<?> reason, Map<String, Object> details) {
+		super(ErrorCode.RATE_LIMITED, reason, details);
 		this.retryAfter = Objects.requireNonNull(retryAfter, "retryAfter");
 	}
 

@@ -197,6 +197,10 @@ class RepoPersonalData implements PersonalDataParticipant {
 		this.jdbc.sql("""
 				DELETE FROM repo.code_receipt WHERE setup_id IN (SELECT id FROM repo.job_setup WHERE product_id = :id)
 				""").param("id", productId).update();
+		// The switch-ons counted against the 24-hour limit name the Job, which the Setup rows name too.
+		this.jdbc.sql("""
+				DELETE FROM repo.read_switch_on WHERE job_id IN (SELECT job_id FROM repo.job_setup WHERE product_id = :id)
+				""").param("id", productId).update();
 		this.jdbc.sql("DELETE FROM repo.job_setup WHERE product_id = :id").param("id", productId).update();
 	}
 

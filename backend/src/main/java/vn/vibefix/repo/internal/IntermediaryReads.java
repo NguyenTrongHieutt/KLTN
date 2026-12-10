@@ -1,5 +1,9 @@
 package vn.vibefix.repo.internal;
 
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,6 +26,8 @@ import vn.vibefix.job.JobBusy.BusyJob;
 import vn.vibefix.repo.internal.JobGrants.Grant;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
+import vn.vibefix.shared.IdGenerator;
+import vn.vibefix.shared.RateLimitedException;
 
 /**
  * "Xem mã trên GitHub" (R84, AD-11, AD-20, Story 26.6): the Customer's read of the Intermediary Repository as a switch
@@ -36,7 +42,9 @@ import vn.vibefix.shared.ErrorCode;
  * </ul>
  * A read that ends without the Customer's command (declined, left, renewals out, an account lock, nobody to invite
  * when the read is granted) turns the switch off with it, so it never reads on with no read behind it. While the switch
- * is on and available, the Customer cannot unlink GitHub ({@code INTERMEDIARY_READ}, R78, FR-80).
+ * is on and available, the Customer cannot unlink GitHub ({@code INTERMEDIARY_READ}, R78, FR-80). Each switch-on
+ * invites the Customer again and sends an e-mail, so the command turns it on at most {@value #SWITCH_ONS} times per Job
+ * in {@link #SWITCH_ON_WINDOW} (the author's decision of 2026-12-10); turning it off is never limited.
  * <p>
  * One lock order holds everywhere: the Job's latest attempt row ({@link #lockFor}) before any of the Customer's grant
  * rows. The command takes it first; so do Setup's resolving transaction, which updates that row, the revocation's
@@ -47,6 +55,12 @@ class IntermediaryReads implements GitHubLinkParticipant {
 
 	/** The GitHub-link blocker this module reports while the switch is on and available. */
 	static final String BLOCKER = "INTERMEDIARY_READ";
+
+	/** Switch-ons per Job in {@link #SWITCH_ON_WINDOW}: the next is refused {@code READ_SWITCH_LIMIT}. */
+	static final int SWITCH_ONS = 3;
+
+	/** The rolling window the switch-ons are counted in. */
+	static final Duration SWITCH_ON_WINDOW = Duration.ofHours(24);
 
 	/**
 	 * The switch as the Job's latest attempt holds it.
@@ -76,8 +90,13 @@ class IntermediaryReads implements GitHubLinkParticipant {
 
 	private final AuditLog auditLog;
 
+	private final IdGenerator ids;
+
+	private final Clock clock;
+
 	IntermediaryReads(JdbcClient jdbc, JobBusy busy, GitHubGate gitHub, ObjectProvider<JobGrants> grants,
-			ObjectProvider<Revocations> revocations, ObjectProvider<JobSetups> setups, AuditLog auditLog) {
+			ObjectProvider<Revocations> revocations, ObjectProvider<JobSetups> setups, AuditLog auditLog, IdGenerator ids,
+			Clock clock) {
 		this.jdbc = jdbc;
 		this.busy = busy;
 		this.gitHub = gitHub;
@@ -85,6 +104,8 @@ class IntermediaryReads implements GitHubLinkParticipant {
 		this.revocations = revocations;
 		this.setups = setups;
 		this.auditLog = auditLog;
+		this.ids = ids;
+		this.clock = clock;
 	}
 
 	/** The Job's switch, or none before J6's first attempt and for a Job with no platform repositories. */
@@ -99,6 +120,8 @@ class IntermediaryReads implements GitHubLinkParticipant {
 	 * switch, or this sees the link gone.
 	 * @throws ApiException {@code CONFLICT READ_SWITCH_UNAVAILABLE} outside the window, checked first; {@code FORBIDDEN
 	 * GITHUB_NOT_LINKED} (or {@code ACCOUNT_LOCKED}) for "on" without a linked GitHub account
+	 * @throws RateLimitedException {@code READ_SWITCH_LIMIT} for an off-to-on past {@value #SWITCH_ONS} in
+	 * {@link #SWITCH_ON_WINDOW}
 	 */
 	@Transactional
 	void change(BusyJob job, UUID customerId, boolean on) {
@@ -106,6 +129,9 @@ class IntermediaryReads implements GitHubLinkParticipant {
 			.orElseThrow(() -> new ApiException(ErrorCode.CONFLICT, RepoReason.READ_SWITCH_UNAVAILABLE));
 		if (on) {
 			this.gitHub.requireGitHubLinkedHeld(customerId);
+		}
+		if (on && !latest.on()) {
+			countSwitchOn(job.jobId());
 		}
 		if (latest.on() != on) {
 			this.jdbc.sql("UPDATE repo.job_setup SET customer_read = :on WHERE id = :id")
@@ -200,6 +226,34 @@ class IntermediaryReads implements GitHubLinkParticipant {
 			.param("id", accountId)
 			.query((rs, n) -> new GitHubLinkBlocker("repo", BLOCKER, rs.getObject("id", UUID.class), rs.getString("title")))
 			.list();
+	}
+
+	/**
+	 * Counts one switch-on of the Job, under the latest attempt's lock the command holds, so two commands at once count
+	 * one after the other. The rows older than the window go first; with {@value #SWITCH_ONS} left, the refusal waits
+	 * until the oldest of them leaves the window.
+	 */
+	private void countSwitchOn(UUID jobId) {
+		Instant now = this.clock.instant();
+		this.jdbc.sql("DELETE FROM repo.read_switch_on WHERE job_id = :job AND switched_on_at <= :since")
+			.param("job", jobId)
+			.param("since", Timestamp.from(now.minus(SWITCH_ON_WINDOW)))
+			.update();
+		List<Instant> recent = this.jdbc
+			.sql("SELECT switched_on_at FROM repo.read_switch_on WHERE job_id = :job ORDER BY switched_on_at DESC")
+			.param("job", jobId)
+			.query((rs, n) -> rs.getTimestamp("switched_on_at").toInstant())
+			.list();
+		if (recent.size() >= SWITCH_ONS) {
+			Instant oldest = recent.get(SWITCH_ONS - 1);
+			throw new RateLimitedException(Duration.between(now, oldest.plus(SWITCH_ON_WINDOW)),
+					RepoReason.READ_SWITCH_LIMIT);
+		}
+		this.jdbc.sql("INSERT INTO repo.read_switch_on (id, job_id, switched_on_at) VALUES (:id, :job, :now)")
+			.param("id", this.ids.newId())
+			.param("job", jobId)
+			.param("now", Timestamp.from(now))
+			.update();
 	}
 
 	/** The Customer's read once the attempt is done; during Setup its resolving transaction grants it. */

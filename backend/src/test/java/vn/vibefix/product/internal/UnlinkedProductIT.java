@@ -149,7 +149,7 @@ class UnlinkedProductIT extends IntegrationTest {
 
 	@Test
 	void aFollowUpsProductTakesItsAnswersAndNoRepository() {
-		UUID followUp = this.drafts.createFrom(this.lan, this.product);
+		UUID followUp = this.drafts.createFrom(this.lan, this.product, false);
 
 		assertThat(followUp).isNotEqualTo(this.product);
 		Map<String, Object> row = this.jdbc.sql("""
@@ -165,7 +165,7 @@ class UnlinkedProductIT extends IntegrationTest {
 		assertThat(row.get("source_status")).isNull();
 
 		UUID stranger = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
-		assertThatThrownBy(() -> this.drafts.createFrom(stranger, this.product)).isInstanceOf(ApiException.class);
+		assertThatThrownBy(() -> this.drafts.createFrom(stranger, this.product, false)).isInstanceOf(ApiException.class);
 		assertThatThrownBy(() -> this.drafts.update(stranger, this.product,
 				new ProductDrafts.Details("Tên khác", "Mô tả khác", Set.of(AiTool.V0), null)))
 			.isInstanceOf(ApiException.class);

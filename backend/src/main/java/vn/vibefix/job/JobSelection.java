@@ -25,14 +25,20 @@ public interface JobSelection {
 	/**
 	 * Applies J3 to the Customer's Open Job.
 	 * @param quote the selected Application's price and timeline
+	 * @param contribution whether the Mentor contributed to the Job's repository, read from GitHub before this
+	 * transaction (A-03): a bid made before the Customer linked it was checked against no repository (FR-13, the
+	 * author's decision of 2026-12-10)
+	 * @param checkedLinkAt when the Job's repository was linked as read before {@code contribution}, or {@code null}
+	 * with none: a link made since answers {@code STALE}, checked under the Job's lock
 	 * @param expectedVersion the Job version the Customer's screen loaded
 	 * @return the Job's version after J3
 	 * @throws vn.vibefix.shared.ApiException {@code NOT_FOUND} for another Customer's Job; {@code STALE}
 	 * for another version or a Job no longer Open; {@code GUARD_FAILED} with {@code ROLE_TAKEN},
-	 * {@code MENTOR_NOT_AVAILABLE} (no longer GitHub-linked, or locked), or {@code MENTOR_AT_JOB_LIMIT}
+	 * {@code APPLICANT_IS_CONTRIBUTOR}, {@code REPOSITORY_CONTRIBUTORS_UNKNOWN}, {@code MENTOR_NOT_AVAILABLE} (no
+	 * longer GitHub-linked, or locked), or {@code MENTOR_AT_JOB_LIMIT}
 	 */
 	long select(UUID jobId, UUID customerId, UUID mentorId, UUID applicationId, SelectedQuote quote,
-			long expectedVersion);
+			CrewPicks.Contribution contribution, @Nullable Instant checkedLinkAt, long expectedVersion);
 
 	/**
 	 * Applies J12 to the Customer's Open Job (FR-85, AD-47): the Job becomes self-mentored and enters Agreement, with

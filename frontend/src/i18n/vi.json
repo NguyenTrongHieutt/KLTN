@@ -3328,7 +3328,8 @@
       "selfSubmit": "Tạo bản nháp tin đăng",
       "selfConfirmTitle": "Tạo bản nháp tin đăng?",
       "selfConfirmBody": "Mỗi công việc tiếp theo trở thành một bản nháp tin đăng của bạn. Sau đó bạn không sửa hay xóa các công việc này ở đây nữa; hãy mở từng bản nháp để sửa và đăng tin.",
-      "selfSubmitted": "Đã tạo bản nháp tin đăng cho từng công việc tiếp theo."
+      "selfSubmitted": "Đã tạo bản nháp tin đăng cho từng công việc tiếp theo.",
+      "limitToday": "Hôm nay bạn đã tạo đủ {perDay} bản nháp công việc, nên chưa gửi được các công việc tiếp theo. Hãy gửi từ {time}."
     },
     "changeRequest": {
       "heading": "Đề nghị thay đổi",
@@ -5093,6 +5094,8 @@
       "CONFLICT_OF_INTEREST": "người này không thể tham gia công việc này",
       "ROLE_TAKEN": "người này đã giữ một vai khác trong công việc này (mỗi người chỉ giữ một vai trong một công việc)",
       "APPLICANT_IS_CONTRIBUTOR": "người này đã từng đóng góp vào repo nguồn này",
+      "TEAM_MEMBER_IS_CONTRIBUTOR": "người hướng dẫn hoặc một thành viên nhóm của công việc đã từng đóng góp vào repo này, nên không liên kết repo này được. Hãy liên kết một repo khác hoặc để công việc không có repo",
+      "REPOSITORY_CONTRIBUTORS_UNKNOWN": "vibefix chưa đọc được danh sách người đóng góp của repo trên GitHub. Hãy kiểm tra app vibefix vẫn được cài cho repo đó rồi thử lại",
       "CONTRIBUTORS_UNKNOWN": "vibefix chưa kiểm tra được repo của khách hàng nên chưa nhận được người này; việc này không do bạn, hãy thử lại sau",
       "AGREEMENT_APPROVED": "bạn đã duyệt bản nháp này",
       "CHANGES_REQUESTED": "bạn đã gửi góp ý cho bản nháp này, hãy chờ bản nháp mới",
@@ -5205,6 +5208,7 @@
       "REPORT_NOT_ACCEPTED": "Bạn soạn công việc tiếp theo được sau khi khách hàng nghiệm thu bàn giao đánh giá.",
       "FOLLOW_UPS_SUBMITTED": "Các công việc tiếp theo đã được gửi cho khách hàng.",
       "NO_FOLLOW_UPS": "Hãy soạn ít nhất một công việc tiếp theo trước khi gửi.",
+      "FOLLOW_UP_LIMIT": "Mỗi công việc tiếp theo thành một bản nháp, và mỗi ngày bạn tạo được tối đa {perDay} bản nháp. Hôm nay bạn còn tạo được {remaining} bản nháp nhưng đang gửi {count} công việc. Hãy xóa bớt còn {remaining} rồi gửi.",
       "FOLLOW_UP_NOT_AWAITING": "Công việc tiếp theo này đã được mở hoặc bỏ qua.",
       "NO_NEW_COMMITS": "Chưa có thay đổi mới nào được lưu vào repo làm việc kể từ lần bàn giao trước.",
       "WORKFLOW_FILES_CHANGED": "Không thể bàn giao: có thay đổi trong thư mục .github/workflows. Hãy đặt tệp cấu hình tự động đề xuất ở thư mục khác, kèm hướng dẫn để khách hàng tự thêm.",
@@ -5232,6 +5236,7 @@
     "repo": {
       "SETUP_NOT_BLOCKED": "Việc chuẩn bị repo không bị dừng, nên không cần thử lại.",
       "READ_SWITCH_UNAVAILABLE": "Chưa bật hay tắt được “Xem mã trên GitHub”: công việc chưa chuẩn bị xong repo, hoặc repo đã bị xóa.",
+      "READ_SWITCH_LIMIT": "Bạn đã bật “Xem mã trên GitHub” 3 lần trong 24 giờ, mỗi lần là một lời mời GitHub mới. Bạn bật lại được từ {time}.",
       "SELF_CONFIRMATION_MISSING": "Bạn chưa xác nhận repo nguồn đã sạch secret và dữ liệu cá nhân.",
       "SETUP_NOT_CONFIRMING": "Việc chuẩn bị repo không còn chờ bạn xác nhận. Hãy tải lại trang.",
       "NOTICE_REQUIRED": "Hãy đọc và đánh dấu đồng ý với thông báo mới nhất rồi xác nhận lại.",

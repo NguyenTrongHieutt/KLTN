@@ -1,5 +1,6 @@
 package vn.vibefix.product;
 
+import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 
@@ -33,13 +34,27 @@ public interface ProductDrafts {
 	UUID create(UUID customerId, Details details);
 
 	/**
+	 * How many Products, each with its Job Draft, the Customer may still create on their Vietnam day (R80), and when
+	 * the next day begins. Read without a lock: the count itself is taken by {@link #create} and a counted
+	 * {@link #createFrom}.
+	 */
+	record Allowance(int left, int perDay, Instant renewsAt) {
+	}
+
+	/** The Customer's {@link Allowance} now. */
+	Allowance allowance(UUID customerId);
+
+	/**
 	 * Creates the Product of a follow-up Draft (FR-11, AD-49): a follow-up is a new Job with a new Product, which
-	 * takes the first-step answers of the Product it follows and no repository. It is not counted against the day's
-	 * limit: the Mentor proposed it and the Customer only accepted. Joins the caller's transaction.
+	 * takes the first-step answers of the Product it follows and no repository. Joins the caller's transaction.
+	 * @param counted whether it counts against the day's limit (R80): a follow-up the Customer wrote themself, in a
+	 * Self-mentored Assessment, does (the author's decision of 2026-12-10); one the Mentor proposed and the Customer only
+	 * accepted does not
 	 * @return the new Product's ID
 	 * @throws vn.vibefix.shared.ApiException {@code NOT_FOUND} for a source Product that is not the Customer's
+	 * @throws vn.vibefix.shared.RateLimitedException {@code PRODUCT_LIMIT} when counted past the day's limit
 	 */
-	UUID createFrom(UUID customerId, UUID sourceProductId);
+	UUID createFrom(UUID customerId, UUID sourceProductId, boolean counted);
 
 	/**
 	 * Saves the first step's answers on the Customer's live Product. Joins the caller's transaction; the caller holds

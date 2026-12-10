@@ -9,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import vn.vibefix.job.JobDrafts;
+import vn.vibefix.product.ProductDrafts;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 
@@ -21,13 +22,22 @@ class JobDraftsFromFollowUps implements JobDrafts {
 
 	private final Jobs jobs;
 
-	JobDraftsFromFollowUps(Jobs jobs) {
+	private final ProductDrafts products;
+
+	JobDraftsFromFollowUps(Jobs jobs, ProductDrafts products) {
 		this.jobs = jobs;
+		this.products = products;
+	}
+
+	@Override
+	public Allowance allowance(UUID customerId) {
+		ProductDrafts.Allowance day = this.products.allowance(customerId);
+		return new Allowance(day.left(), day.perDay(), day.renewsAt());
 	}
 
 	@Override
 	public UUID createDraft(UUID customerId, UUID assessedJobId, String title, @Nullable String problem,
-			@Nullable String expected, List<String> jobTypes, List<UUID> skillIds) {
+			@Nullable String expected, List<String> jobTypes, List<UUID> skillIds, boolean counted) {
 		Set<JobType> types = new LinkedHashSet<>();
 		for (String type : jobTypes) {
 			try {
@@ -40,7 +50,7 @@ class JobDraftsFromFollowUps implements JobDrafts {
 		return this.jobs.createFollowUp(customerId, assessedJobId,
 				// A follow-up is drafted as a normal Job; its Customer may choose the mode on the Draft (FR-85).
 				new Jobs.Draft(title, problem, expected, null, null, types, List.copyOf(skillIds), null, null, false,
-						Set.of()));
+						Set.of()), counted);
 	}
 
 	@Override

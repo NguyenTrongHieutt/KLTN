@@ -5,6 +5,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -32,6 +33,7 @@ import vn.vibefix.notification.Todos;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 import vn.vibefix.shared.IdGenerator;
+import vn.vibefix.shared.RateLimitedException;
 
 /**
  * Follow-up Jobs (FR-11): once an Assessment Job's Milestone Handover is accepted, the Mentor drafts
@@ -167,9 +169,11 @@ class FollowUps {
 
 	/**
 	 * Every draft goes to the Customer at once. In a Self-mentored Job each becomes the Customer's Draft Job Post here,
-	 * with no notice and no to-do, since the one account wrote them.
+	 * with no notice and no to-do, since the one account wrote them; each counts against the Customer's day (R80), and
+	 * more than the day still allows are refused before any is made.
 	 * @throws ApiException as {@link #create}; {@code VALIDATION NO_FOLLOW_UPS}; in a Self-mentored Job also as
 	 * {@link JobDrafts#createDraft}
+	 * @throws RateLimitedException {@code FOLLOW_UP_LIMIT} in a Self-mentored Job, with {@code remaining}
 	 */
 	@Transactional
 	void submit(Viewer viewer) {
@@ -183,16 +187,27 @@ class FollowUps {
 			if (drafting.isEmpty()) {
 				throw new ApiException(ErrorCode.VALIDATION, DeliveryReason.NO_FOLLOW_UPS);
 			}
-			for (FollowUp followUp : drafting) {
-				this.jdbc.sql("""
-						UPDATE delivery.follow_up SET status = 'OPENED', draft_job_id = :draft, submitted_at = :now,
-						    decided_at = :now, updated_at = :now
-						WHERE id = :id
-						""")
-					.param("id", followUp.id())
-					.param("draft", draftOf(viewer, followUp))
-					.param("now", Timestamp.from(now))
-					.update();
+			JobDrafts.Allowance day = this.drafts.allowance(viewer.accountId());
+			if (drafting.size() > day.left()) {
+				throw followUpLimit(now, day, day.left(), drafting.size());
+			}
+			try {
+				for (FollowUp followUp : drafting) {
+					this.jdbc.sql("""
+							UPDATE delivery.follow_up SET status = 'OPENED', draft_job_id = :draft, submitted_at = :now,
+							    decided_at = :now, updated_at = :now
+							WHERE id = :id
+							""")
+						.param("id", followUp.id())
+						.param("draft", draftOf(viewer, followUp))
+						.param("now", Timestamp.from(now))
+						.update();
+				}
+			}
+			catch (RateLimitedException raced) {
+				// Another Draft of the Customer's used up the day meanwhile: nothing of this submit stays, and it says so in
+				// its own words.
+				throw followUpLimit(now, day, 0, drafting.size());
 			}
 			this.todos.close(DRAFT, viewer.accountId(), job.jobId());
 			return;
@@ -213,6 +228,15 @@ class FollowUps {
 	}
 
 	/**
+	 * A Self-mentored submit past the Drafts the Customer's day still allows (R80): {@code remaining} of them, out of
+	 * {@code perDay}, for {@code count} follow-ups, until the next Vietnam day.
+	 */
+	private static RateLimitedException followUpLimit(Instant now, JobDrafts.Allowance day, int remaining, int count) {
+		return new RateLimitedException(Duration.between(now, day.renewsAt()), DeliveryReason.FOLLOW_UP_LIMIT,
+				Map.of("remaining", remaining, "count", count, "perDay", day.perDay()));
+	}
+
+	/**
 	 * The Customer turns a submitted follow-up into a Draft Job Post, which gets a Product of its own copied from the
 	 * assessed Job's Product (AD-49).
 	 * @return the Draft's Job ID, for CUS-6
@@ -229,12 +253,13 @@ class FollowUps {
 
 	/**
 	 * The Draft Job Post a follow-up becomes, in the viewer's name, on a new Product that takes the assessed Job's
-	 * Product's answers and no repository (AD-49), continuing the assessed Job (R75).
+	 * Product's answers and no repository (AD-49), continuing the assessed Job (R75). A Self-mentored Customer wrote it
+	 * themself, so it counts against their day (R80); one the Mentor proposed does not.
 	 */
 	private UUID draftOf(Viewer viewer, FollowUp followUp) {
 		return this.drafts.createDraft(viewer.accountId(), viewer.job().jobId(), followUp.title(), followUp.scope(),
 				String.join("\n", followUp.criteria().stream().map(line -> "- " + line).toList()), followUp.jobTypes(),
-				followUp.skillIds());
+				followUp.skillIds(), viewer.selfMentor());
 	}
 
 	/** Same refusals as {@link #open}, without the Draft's. */

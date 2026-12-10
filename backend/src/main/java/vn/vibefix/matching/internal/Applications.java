@@ -35,6 +35,7 @@ import vn.vibefix.notification.Notifications;
 import vn.vibefix.notification.Recipient;
 import vn.vibefix.notification.TodoRequest;
 import vn.vibefix.notification.Todos;
+import vn.vibefix.product.ProductSources;
 import vn.vibefix.shared.AdvisoryLocks;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
@@ -144,9 +145,12 @@ class Applications {
 
 	private final Clock clock;
 
+	private final ProductSources sources;
+
 	Applications(JdbcClient jdbc, JobPosts posts, MentorWork work, PersonSignals signals, MentorDirectory mentors,
 			BidProofs proofs, Notifications notifications, Todos todos, ConflictAlerts alerts, Deadlines deadlines,
-			Invitations invitations, AuditLog auditLog, IdGenerator ids, Clock clock) {
+			Invitations invitations, AuditLog auditLog, IdGenerator ids, Clock clock, ProductSources sources) {
+		this.sources = sources;
 		this.jdbc = jdbc;
 		this.posts = posts;
 		this.work = work;
@@ -179,6 +183,9 @@ class Applications {
 	 * Submits the bid with its proof (the caller checks the GitHub link, AD-19, and the proof's shape).
 	 * @param proof the proof items, as {@link BidProofs#requireShape} kept them
 	 * @param contribution what {@link SourceContributors} read before this transaction (A-03), never read again here
+	 * @param checkedLink when the repository the contribution was read against was linked, read before it: the Job's
+	 * row is held first, and a link made since answers {@code STALE}, so a bid is never recorded against another
+	 * repository than the one it was checked on (FR-13, the author's decision of 2026-12-10)
 	 * @throws ApiException {@code NOT_FOUND} for no such Job; {@code GUARD_FAILED ROLE_TAKEN} for the Job's own
 	 * Customer, before any other rule (AD-43); {@code GUARD_FAILED} with {@code JOB_POST_HIDDEN},
 	 * {@code JOB_POST_NOT_OPEN}, {@code MENTOR_JOB_LIMIT} (with {@code limit}), {@code CONFLICT_OF_INTEREST},
@@ -187,8 +194,13 @@ class Applications {
 	 * @throws RateLimitedException after {@value #DAILY_LIMIT} bids today
 	 */
 	@Transactional
-	Application submit(UUID mentorId, UUID jobId, Quote quote, List<Item> proof, Contribution contribution) {
+	Application submit(UUID mentorId, UUID jobId, Quote quote, List<Item> proof, Contribution contribution,
+			Optional<Instant> checkedLink) {
+		this.posts.hold(jobId);
 		JobPostState post = refuseCheaply(mentorId, jobId, true);
+		if (!this.sources.linkedAt(post.productId()).equals(checkedLink)) {
+			throw new ApiException(ErrorCode.STALE);
+		}
 		Instant now = this.clock.instant();
 		if (contribution == Contribution.CONTRIBUTOR) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, MatchingReason.APPLICANT_IS_CONTRIBUTOR);

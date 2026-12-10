@@ -9,6 +9,7 @@ import { ApiError } from '@/lib/apiClient'
 import { problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { useFollowUpCommand, useFollowUps, type FollowUp, type FollowUps } from './followUpApi'
+import { followUpProblem } from './followUpProblem'
 import { Card } from '@/components/ui/card'
 
 const JOB_TYPES = [
@@ -82,7 +83,7 @@ function MentorPart({ jobId, data }: { jobId: string; data: FollowUps }) {
       },
       onError: (failure) => {
         setAsking(false)
-        setError(problemMessage(failure, { module: 'delivery' }).text)
+        setError(followUpProblem(failure))
       },
     })
   }

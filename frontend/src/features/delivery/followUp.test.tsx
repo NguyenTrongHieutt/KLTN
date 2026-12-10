@@ -5,7 +5,10 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/queryClient'
 import { routes } from '@/app/routes'
+import { ApiError } from '@/lib/apiClient'
+import { formatDayMonthTime } from '@/lib/dates'
 import { fakeBackend, json, signedInUser, inEveryJob } from '@/test/fakeBackend'
+import { followUpProblem } from './followUpProblem'
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
@@ -247,5 +250,30 @@ describe('JOB-1 follow-up Jobs (FR-11, UX-DR16)', () => {
       await screen.findByRole('heading', { level: 1 })
       expect(screen.queryByRole('heading', { level: 2, name: 'Công việc tiếp theo' })).toBeNull()
     })
+  })
+})
+
+describe('followUpProblem', () => {
+  it('says how many Drafts to keep, or from when with none left today, and leaves other refusals to the mapping', () => {
+    const now = new Date('2026-12-10T03:00:00Z')
+    const limited = new ApiError(
+      429,
+      { code: 'RATE_LIMITED', reason: 'FOLLOW_UP_LIMIT', remaining: 1, count: 3, perDay: 5 },
+      7200,
+    )
+    expect(followUpProblem(limited, now)).toBe(
+      'Mỗi công việc tiếp theo thành một bản nháp, và mỗi ngày bạn tạo được tối đa 5 bản nháp. Hôm nay bạn còn tạo được 1 bản nháp nhưng đang gửi 3 công việc. Hãy xóa bớt còn 1 rồi gửi.',
+    )
+    // With none left today, deleting cannot help: only the time does.
+    const spent = new ApiError(
+      429,
+      { code: 'RATE_LIMITED', reason: 'FOLLOW_UP_LIMIT', remaining: 0, count: 2, perDay: 5 },
+      7200,
+    )
+    expect(followUpProblem(spent, now)).toBe(
+      `Hôm nay bạn đã tạo đủ 5 bản nháp công việc, nên chưa gửi được các công việc tiếp theo. Hãy gửi từ ${formatDayMonthTime('2026-12-10T05:00:00.000Z')}.`,
+    )
+    const none = new ApiError(400, { code: 'VALIDATION', reason: 'NO_FOLLOW_UPS' })
+    expect(followUpProblem(none, now)).not.toContain('bản nháp')
   })
 })

@@ -495,6 +495,81 @@ class ProductRegistrationIT extends IntegrationTest {
 		assertThat(linkedProducts()).isEqualTo(2);
 	}
 
+	/**
+	 * The author's decision of 2026-12-10 (Story 26.5, review G3; FR-13, FR-81): once the Job has its Mentor or a Crew,
+	 * a repository one of them contributed to is not linked, nor one whose contributors cannot be read; the Customer's
+	 * own contributions are not the team's, nor a Customer's who mentors their own Job. A refused link leaves the
+	 * Product as it was.
+	 */
+	@Test
+	void aRepositoryTheJobsTeamContributedToIsNotLinked() throws Exception {
+		try {
+			aRepositoryTheTeamContributedTo();
+		}
+		finally {
+			GITHUB.contributors.remove("lan-nguyen/shop-gom");
+		}
+	}
+
+	private void aRepositoryTheTeamContributedTo() throws Exception {
+		ready("lan-nguyen/shop-gom", 4001, this.lanGithubId, "User", false, 10, "");
+		RequestPostProcessor lan = as(this.lan, Role.CUSTOMER);
+		UUID job = draft(lan);
+		this.mvc.perform(post("/api/v1/jobs/{id}/publish", job).with(lan).with(csrf())).andExpect(status().isOk());
+		UUID hung = IdentityTestSupport.insertAccount(this.jdbc, Role.MENTOR, null);
+		this.jdbc.sql("""
+				UPDATE job.job SET state = 'SELECTING', mentor_account_id = :hung, selected_application_id = :application,
+				    selected_at = now()
+				WHERE id = :id
+				""").param("hung", hung).param("application", UUID.randomUUID()).param("id", job).update();
+
+		GITHUB.contributors.put("lan-nguyen/shop-gom", List.of(this.lanGithubId, githubUserId(hung)));
+		link(lan, job, "https://github.com/lan-nguyen/shop-gom", "2.1").andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.code").value("GUARD_FAILED"))
+			.andExpect(jsonPath("$.reason").value("TEAM_MEMBER_IS_CONTRIBUTOR"));
+		assertThat(linkedProducts()).isZero();
+
+		GITHUB.contributors.remove("lan-nguyen/shop-gom");
+		link(lan, job, "https://github.com/lan-nguyen/shop-gom", "2.1").andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("REPOSITORY_CONTRIBUTORS_UNKNOWN"));
+		assertThat(linkedProducts()).isZero();
+
+		GITHUB.contributors.put("lan-nguyen/shop-gom", List.of(this.lanGithubId));
+		link(lan, job, "https://github.com/lan-nguyen/shop-gom", "2.1").andExpect(status().isOk());
+		assertThat(linkedProducts()).isOne();
+
+		// A Crew member, picked or active, counts as the Mentor does.
+		UUID crewed = draft(lan);
+		this.mvc.perform(post("/api/v1/jobs/{id}/publish", crewed).with(lan).with(csrf())).andExpect(status().isOk());
+		UUID mentor = IdentityTestSupport.insertAccount(this.jdbc, Role.MENTOR, null);
+		UUID member = IdentityTestSupport.insertAccount(this.jdbc, Role.STUDENT, null);
+		this.jdbc.sql("""
+				UPDATE job.job SET state = 'SELECTING', mentor_account_id = :mentor, selected_application_id = :application,
+				    selected_at = now()
+				WHERE id = :id
+				""").param("mentor", mentor).param("application", UUID.randomUUID()).param("id", crewed).update();
+		this.jdbc.sql("""
+				INSERT INTO job.crew_row (id, job_id, member_account_id, status, created_at)
+				VALUES (:id, :job, :member, 'ASSIGNED', now())
+				""").param("id", UUID.randomUUID()).param("job", crewed).param("member", member).update();
+		GITHUB.contributors.put("lan-nguyen/shop-gom", List.of(githubUserId(member)));
+		link(lan, crewed, "https://github.com/lan-nguyen/shop-gom", "2.1").andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("TEAM_MEMBER_IS_CONTRIBUTOR"));
+		assertThat(linkedProducts()).isOne();
+
+		// A Customer who mentors their own Job contributed to their own repository; that is not the team's.
+		UUID own = draft(lan);
+		this.mvc.perform(post("/api/v1/jobs/{id}/publish", own).with(lan).with(csrf())).andExpect(status().isOk());
+		this.jdbc.sql("""
+				UPDATE job.job SET state = 'AGREEMENT', self_mentored = TRUE, mentor_account_id = customer_account_id,
+				    selected_application_id = NULL, selected_at = now(), self_mentored_notice_version = '1.0'
+				WHERE id = :id
+				""").param("id", own).update();
+		GITHUB.contributors.put("lan-nguyen/shop-gom", List.of(this.lanGithubId));
+		link(lan, own, "https://github.com/lan-nguyen/shop-gom", "2.1").andExpect(status().isOk());
+		assertThat(linkedProducts()).isEqualTo(2);
+	}
+
 	/** The day's limit counts the Drafts (R80), and the link step counts nothing more. */
 	@Test
 	void linkingARepositoryDoesNotCountAgainstTheDaysDrafts() throws Exception {

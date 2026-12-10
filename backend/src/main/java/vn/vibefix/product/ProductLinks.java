@@ -1,6 +1,9 @@
 package vn.vibefix.product;
 
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
 
@@ -33,10 +36,13 @@ public interface ProductLinks {
 	/**
 	 * What {@code job} runs in the link's short transaction.
 	 * @param lock runs first: locks the Product's Job (AD-4: the Job row comes first) and checks again that the link
-	 * window is open; it throws to refuse
+	 * window is open; it throws to refuse. It is given the new repository's contributors, as GitHub numeric IDs, when
+	 * {@code contributors} asked for them and GitHub answered, and nothing otherwise (FR-13, FR-81)
 	 * @param changed runs last, only when the link changed ({@link Linked#changed()})
+	 * @param contributors whether the link reads the new repository's contributors for {@code lock}, outside any
+	 * transaction (A-03): {@code job} asks once the Job may have a team to compare them with
 	 */
-	record Window(Runnable lock, Runnable changed) {
+	record Window(Consumer<Optional<Set<Long>>> lock, Runnable changed, boolean contributors) {
 	}
 
 	/**

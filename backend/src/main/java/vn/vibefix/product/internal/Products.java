@@ -163,8 +163,28 @@ class Products implements ProductDrafts {
 	}
 
 	@Override
+	@Transactional(readOnly = true)
+	public Allowance allowance(UUID customerId) {
+		Instant now = this.clock.instant();
+		LocalDate day = LocalDate.ofInstant(now, VIETNAM);
+		int created = this.jdbc.sql("""
+				SELECT created FROM product.daily_creation WHERE customer_account_id = :customer AND day = :day
+				""")
+			.param("customer", customerId)
+			.param("day", java.sql.Date.valueOf(day))
+			.query(Integer.class)
+			.optional()
+			.orElse(0);
+		return new Allowance(Math.max(0, this.properties.perDay() - created), this.properties.perDay(),
+				day.plusDays(1).atStartOfDay(VIETNAM).toInstant());
+	}
+
+	@Override
 	@Transactional
-	public UUID createFrom(UUID customerId, UUID sourceProductId) {
+	public UUID createFrom(UUID customerId, UUID sourceProductId, boolean counted) {
+		if (counted) {
+			requireUnderLimit(customerId, this.clock.instant());
+		}
 		UUID id = this.ids.newId();
 		int created = this.jdbc.sql("""
 				INSERT INTO product.product (id, customer_account_id, name, description, demo_url, ai_tools, created_at,

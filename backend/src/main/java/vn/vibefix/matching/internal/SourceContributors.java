@@ -1,5 +1,6 @@
 package vn.vibefix.matching.internal;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -8,6 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import vn.vibefix.identity.GitHubAccountIds;
+import vn.vibefix.job.CrewPicks;
 import vn.vibefix.job.JobPosts;
 import vn.vibefix.job.JobPosts.JobPostState;
 import vn.vibefix.product.ProductSources;
@@ -103,6 +105,48 @@ class SourceContributors {
 			return Contribution.UNKNOWN;
 		}
 		return contribution(post.get(), accountId);
+	}
+
+	/**
+	 * Whether the selected bidder contributed to the Job's repository, for J3 (FR-13, the author's decision of
+	 * 2026-12-10). The bid was checked against the repository linked when it was made, so GitHub is asked again only
+	 * when the Customer linked the current repository after the bid; otherwise the bid's answer stands ({@code NONE}).
+	 * Read the same way, before J3's transaction; the Customer's own account asks GitHub nothing (J3 refuses it
+	 * {@code ROLE_TAKEN}).
+	 * A Job no longer Open asks GitHub nothing: J3 refuses it {@code STALE} first.
+	 * @param bidAt when the bid was made, after its transaction checked the link it was read against
+	 * @param linkedAt the link as {@link #linkedAt} read it just before, which J3 checks again under the Job's lock
+	 * @throws IllegalStateException inside a transaction
+	 */
+	Contribution readForSelection(UUID jobId, UUID mentorId, Instant bidAt, Optional<Instant> linkedAt) {
+		if (TransactionSynchronizationManager.isActualTransactionActive()) {
+			throw new IllegalStateException("The contributor read runs before J3's transaction, never under a lock");
+		}
+		Optional<JobPostState> post = this.posts.post(jobId);
+		if (post.isEmpty() || mentorId.equals(post.get().customerId()) || !post.get().open()) {
+			return Contribution.UNKNOWN;
+		}
+		if (linkedAt.isEmpty() || !linkedAt.get().isAfter(bidAt)) {
+			return Contribution.NONE;
+		}
+		return contribution(post.get(), mentorId);
+	}
+
+	/**
+	 * When the Job's current repository was linked, or empty with none (or no such Job): read before a contributor read,
+	 * so the command's transaction can tell that the link has not changed since.
+	 */
+	Optional<Instant> linkedAt(UUID jobId) {
+		return this.posts.post(jobId).flatMap(post -> this.sources.linkedAt(post.productId()));
+	}
+
+	/** The same answer in {@code job}'s words, for the commands it checks. */
+	static CrewPicks.Contribution forJob(Contribution contribution) {
+		return switch (contribution) {
+			case NONE -> CrewPicks.Contribution.NONE;
+			case CONTRIBUTOR -> CrewPicks.Contribution.CONTRIBUTOR;
+			case UNKNOWN -> CrewPicks.Contribution.UNKNOWN;
+		};
 	}
 
 	private Contribution contribution(JobPostState post, UUID accountId) {
