@@ -92,7 +92,8 @@ class J3Select implements JobLifecycle.Step {
 		if (mentor.equals(applying.job().customerId()) || this.crews.countedRow(applying.job().id(), mentor)) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.ROLE_TAKEN);
 		}
-		Optional<Instant> checkedLink = Optional.ofNullable((Instant) applying.input(CHECKED_LINK_AT));
+		Optional<Instant> checkedLink = applying.has(CHECKED_LINK_AT)
+				? Optional.of((Instant) applying.input(CHECKED_LINK_AT)) : Optional.empty();
 		if (!this.sources.linkedAt(applying.job().productId()).equals(checkedLink)) {
 			// The Customer linked another repository since the contribution was read: the screen reads again.
 			throw new ApiException(ErrorCode.STALE, JobReason.STATE_CHANGED);
