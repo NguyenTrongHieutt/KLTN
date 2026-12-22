@@ -173,6 +173,42 @@ describe('JOB-4 "Trò chuyện" (FR-46, UX-DR25, UX-DR40)', () => {
     expect(screen.getByRole('button', { name: 'Gửi' })).toBeEnabled()
   })
 
+  // Story 26.7 (R87): with no linked repository the Customer gives the team existing code here, as an archive.
+  it('takes an archive where the Chat says so, and says how code is sent', { timeout: 15_000 }, async () => {
+    const user = userEvent.setup({ applyAccept: false })
+    customerChat({
+      'GET /api/v1/jobs/j1/chat': () => json({ chatId: 'c1', unread: false, readOnly: false, archives: true }),
+      'GET /api/v1/jobs/j1/chat/messages': () => json({ items: [], hasOlder: false }),
+    })
+    renderAt('/cong-viec/j1/tro-chuyen')
+    expect(await screen.findByText(/mã nguồn đang có gửi được ở đây bằng tệp nén tối đa 10 MB/)).toBeInTheDocument()
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    expect(input.accept).toContain('.zip')
+
+    await user.upload(input, new File(['<svg/>'], 'hinh.svg', { type: 'image/svg+xml' }))
+    expect(
+      (await screen.findAllByText('Chỉ gửi được ảnh, tệp PDF, tệp văn bản hoặc tệp nén (zip, 7z, rar, tar, gz).')).length,
+    ).toBeGreaterThan(0)
+
+    // A browser often reports no type for an archive: its name decides here, and the server reads its bytes.
+    await user.upload(input, new File(['PK'], 'ma-nguon.ZIP', { type: '' }))
+    expect(await screen.findByText('ma-nguon.ZIP')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Gửi' })).toBeEnabled()
+  })
+
+  it('takes no archive in a Chat that does not say so', { timeout: 15_000 }, async () => {
+    const user = userEvent.setup({ applyAccept: false })
+    customerChat({ 'GET /api/v1/jobs/j1/chat/messages': () => json({ items: [], hasOlder: false }) })
+    renderAt('/cong-viec/j1/tro-chuyen')
+    await screen.findByText('Chưa có tin nhắn. Hãy chào hỏi và trao đổi về kế hoạch.')
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    expect(input.accept).not.toContain('.zip')
+
+    await user.upload(input, new File(['PK'], 'ma-nguon.zip', { type: 'application/zip' }))
+    expect((await screen.findAllByText('Chỉ gửi được ảnh, tệp PDF hoặc tệp văn bản.')).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/mã nguồn đang có gửi được ở đây/)).toBeNull()
+  })
+
   it('loads older messages on "Xem tin cũ hơn"', { timeout: 15_000 }, async () => {
     const user = userEvent.setup()
     customerChat({

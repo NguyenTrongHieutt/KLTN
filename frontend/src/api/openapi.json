@@ -9530,9 +9530,6 @@
       "AgreementDraftView" : {
         "type" : "object",
         "properties" : {
-          "codeAllowed" : {
-            "type" : "boolean"
-          },
           "confirmed" : {
             "$ref" : "#/components/schemas/ConfirmedAgreementView"
           },
@@ -9580,7 +9577,7 @@
             }
           }
         },
-        "required" : [ "codeAllowed", "content", "problems", "review", "revision", "reworkDays", "selfMentored", "state", "versions", "wantedObjects" ]
+        "required" : [ "content", "problems", "review", "revision", "reworkDays", "selfMentored", "state", "versions", "wantedObjects" ]
       },
       "AgreementReviewView" : {
         "type" : "object",
@@ -10887,6 +10884,9 @@
       "ChatView" : {
         "type" : "object",
         "properties" : {
+          "archives" : {
+            "type" : "boolean"
+          },
           "chatId" : {
             "type" : "string",
             "format" : "uuid"
@@ -10898,7 +10898,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "chatId", "readOnly", "unread" ]
+        "required" : [ "archives", "chatId", "readOnly", "unread" ]
       },
       "ChoiceView" : {
         "type" : "object",
@@ -11698,6 +11698,9 @@
       "CrewChatView" : {
         "type" : "object",
         "properties" : {
+          "archives" : {
+            "type" : "boolean"
+          },
           "chatId" : {
             "type" : "string",
             "format" : "uuid"
@@ -11715,7 +11718,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "chatId", "closed", "readOnly", "title", "unread" ]
+        "required" : [ "archives", "chatId", "closed", "readOnly", "title", "unread" ]
       },
       "CrewMeView" : {
         "type" : "object",
@@ -16658,7 +16661,7 @@
         "properties" : {
           "code" : {
             "type" : "string",
-            "enum" : [ "SCOPE_MISSING", "PRICE_MISSING", "MILESTONE_MISSING", "MILESTONE_INCOMPLETE", "MILESTONE_WITHOUT_CRITERION", "CRITERION_WITHOUT_STEPS", "PRICE_SUM_MISMATCH", "EXTERNAL_ACCESS_INCOMPLETE", "MILESTONE_WITHOUT_OBJECT", "MILESTONE_CODE_UNAVAILABLE" ]
+            "enum" : [ "SCOPE_MISSING", "PRICE_MISSING", "MILESTONE_MISSING", "MILESTONE_INCOMPLETE", "MILESTONE_WITHOUT_CRITERION", "CRITERION_WITHOUT_STEPS", "PRICE_SUM_MISMATCH", "EXTERNAL_ACCESS_INCOMPLETE", "MILESTONE_WITHOUT_OBJECT" ]
           },
           "criterionId" : {
             "type" : "string",
@@ -18088,6 +18091,9 @@
           "run" : {
             "$ref" : "#/components/schemas/SetupRunView"
           },
+          "seeded" : {
+            "type" : "boolean"
+          },
           "sourceFullName" : {
             "type" : "string"
           },
@@ -18108,7 +18114,7 @@
             "enum" : [ "CUSTOMER", "MENTOR", "CREW", "ADMINISTRATOR" ]
           }
         },
-        "required" : [ "assessment", "canRetry", "jobId", "jobState", "people", "productId", "status", "steps", "viewer" ]
+        "required" : [ "assessment", "canRetry", "jobId", "jobState", "people", "productId", "seeded", "status", "steps", "viewer" ]
       },
       "ShareRequest" : {
         "type" : "object",

@@ -6,34 +6,39 @@ import { HANDOVER_OBJECTS, orderedObjects, type HandoverObject } from './agreeme
 
 /**
  * "Giai đoạn này bàn giao" (R90): the things a Milestone hands over, one checkbox each, at least one required. `CODE`
- * waits for a linked repository (`repositoryLinked === false`); an Assessment's report is always a link, with a file
- * optional and no code. The error sits below the group and is tied to it, so the group reads it with its legend.
+ * needs no linked repository (Story 26.7): with none linked, a note under the group says the Job then starts from a new
+ * repository. It cannot be added only where `codeAllowed` is `false`, in a Change Request of a Job that started with no
+ * repositories (R88). An Assessment's report is always a link, with a file optional and no code. Every note and the
+ * error sit below the group and are tied to it, so the group reads them with its legend.
  */
 export function ObjectsChooser({
   value,
   onChange,
   legend,
   assessment = false,
+  codeAllowed = true,
   repositoryLinked,
 }: {
   value: HandoverObject[]
   onChange: (next: HandoverObject[]) => void
   legend: string
   assessment?: boolean
-  /** `false` only when the Product is known to have no linked repository. */
+  /** `false` only for a Job that started with no repositories, which never gets its first code (R88). */
+  codeAllowed?: boolean
+  /** `false` only when the Agreement is known to name no linked repository (R87). */
   repositoryLinked?: boolean
 }) {
   const ids = useId()
-  const noRepository = !assessment && repositoryLinked === false
+  const noCode = !assessment && !codeAllowed
   const missing = value.length === 0
-  // Story 26.2: code still ticked while it cannot be named keeps the draft or the request from being sent.
-  const codeUnavailable = noRepository && value.includes('CODE')
+  // R87: code with no linked repository is no problem, but both sides should know how the Job then starts.
+  const newRepository = !assessment && codeAllowed && repositoryLinked === false && value.includes('CODE')
   const options = assessment ? HANDOVER_OBJECTS.filter((object) => object !== 'CODE') : HANDOVER_OBJECTS
   const describedBy = [
     assessment && `${ids}-assessment`,
-    noRepository && `${ids}-no-repo`,
+    noCode && `${ids}-no-code`,
+    newRepository && `${ids}-new-repo`,
     missing && `${ids}-missing`,
-    codeUnavailable && `${ids}-code`,
   ]
     .filter(Boolean)
     .join(' ')
@@ -45,8 +50,8 @@ export function ObjectsChooser({
       <div className="grid gap-2 sm:grid-cols-3">
         {options.map((object) => {
           const checked = value.includes(object)
-          // A stale `CODE` stays removable; an unlinked Product just cannot gain one.
-          const disabled = (object === 'LINK' && assessment) || (object === 'CODE' && noRepository && !checked)
+          // A stale `CODE` stays removable; a Job with no repositories just cannot gain one.
+          const disabled = (object === 'LINK' && assessment) || (object === 'CODE' && noCode && !checked)
           return (
             <label
               key={object}
@@ -62,7 +67,7 @@ export function ObjectsChooser({
                 checked={checked}
                 disabled={disabled}
                 aria-describedby={
-                  object === 'CODE' && noRepository ? `${ids}-no-repo` : object === 'LINK' && assessment ? `${ids}-assessment` : undefined
+                  object === 'CODE' && noCode ? `${ids}-no-code` : object === 'LINK' && assessment ? `${ids}-assessment` : undefined
                 }
                 onChange={(event) => toggle(object, event.target.checked)}
               />
@@ -76,21 +81,20 @@ export function ObjectsChooser({
           {t('screen.agreement.objects.assessment')}
         </p>
       )}
-      {noRepository && (
-        <p id={`${ids}-no-repo`} className="text-caption text-muted-foreground">
-          {t('screen.agreement.objects.noRepository')}
+      {noCode && (
+        <p id={`${ids}-no-code`} className="text-caption text-muted-foreground">
+          {t('screen.agreement.objects.noRepositories')}
+        </p>
+      )}
+      {newRepository && (
+        <p id={`${ids}-new-repo`} className="text-caption text-muted-foreground">
+          {t('screen.agreement.objects.newRepository')}
         </p>
       )}
       {missing && (
         <p id={`${ids}-missing`} className="flex items-center gap-1 text-caption text-destructive">
           <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
           {t('screen.agreement.objects.missing')}
-        </p>
-      )}
-      {codeUnavailable && (
-        <p id={`${ids}-code`} className="flex items-center gap-1 text-caption text-destructive">
-          <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
-          {t('screen.agreement.objects.codeUnavailable')}
         </p>
       )}
     </fieldset>

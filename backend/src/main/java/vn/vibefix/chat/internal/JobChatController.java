@@ -40,8 +40,10 @@ class JobChatController {
 	 * The Chat as a tab shows it.
 	 * @param unread whether the other side wrote since the viewer last read
 	 * @param readOnly closed by J9 or J10 (FR-46)
+	 * @param archives whether an attachment may be an archive: a Job that is no Assessment with no linked repository,
+	 * whose Customer gives the team existing code here (R87, Story 26.7)
 	 */
-	record ChatView(UUID chatId, boolean unread, boolean readOnly) {
+	record ChatView(UUID chatId, boolean unread, boolean readOnly, boolean archives) {
 	}
 
 	private final Chats chats;
@@ -62,7 +64,8 @@ class JobChatController {
 	@GetMapping("/api/v1/jobs/{jobId}/chat")
 	ChatView chat(@PathVariable UUID jobId) {
 		Viewer viewer = this.access.participant(jobId, Kind.JOB, this.callers.get());
-		return new ChatView(viewer.chat().id(), this.chats.unread(viewer.chat().id(), viewer.accountId()), viewer.readOnly());
+		return new ChatView(viewer.chat().id(), this.chats.unread(viewer.chat().id(), viewer.accountId()), viewer.readOnly(),
+				this.conversation.takesArchives(viewer));
 	}
 
 	/** The newest 50 messages, or the 50 before {@code before} (UX-DR25). */

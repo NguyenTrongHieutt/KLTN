@@ -49,7 +49,6 @@ import { CrewAgreement } from './CrewAgreement'
 import { CustomerAgreement, FreezeCommitment } from './CustomerAgreement'
 import { ChangeRequestSection } from './ChangeRequestSection'
 import { ExternalAccessSection } from './ExternalAccessSection'
-import { codeRefusal } from './handoverObjects'
 import { confirmFailed } from './confirmText'
 import { ConfirmCard, ConfirmedView, CustomerFeedback } from './MentorReview'
 import { ObjectsChooser } from './ObjectsChooser'
@@ -214,13 +213,14 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
   const save = useSaveAgreement(jobId)
   const share = useShareAgreement(jobId)
   const toasts = useToasts()
-  const problems = problemsOf({ scope, price, milestones, access }, assessment, draft.codeAllowed)
+  const problems = problemsOf({ scope, price, milestones, access }, assessment)
   const total = milestones.reduce((sum, milestone) => sum + (digits(milestone.price) ?? 0), 0)
   const agreed = digits(price)
   const pending = save.isPending || share.isPending || alone?.confirming === true
   const defaultRounds = milestones[0]?.revisionRounds ?? 2
-  // The posting's hint and whether code may be named, as the draft view gives them to whoever edits it (R90).
-  const source = { hint: draft.wantedObjects, repositoryLinked: draft.codeAllowed }
+  // The posting's hint, and whether the Agreement names a linked repository (R82, R90): code needs none (Story 26.7),
+  // but only a link makes it what a new Milestone delivers without being asked.
+  const source = { hint: draft.wantedObjects, repositoryLinked: content.repository != null }
 
   const touch = <T,>(setter: (value: T) => void) => (value: T) => {
     setter(value)
@@ -249,7 +249,7 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
     toasts.error(
       error instanceof ApiError && error.problem.code === 'STALE'
         ? t('screen.agreement.stale')
-        : (codeRefusal(error) ?? problemMessage(error, { module: 'job' }).text),
+        : problemMessage(error, { module: 'job' }).text,
     )
   const saveDraft = () => save.mutate(body(), { onSuccess: () => toasts.success(t('screen.agreement.saved')), onError: failed })
   const shareDraft = () => {
@@ -291,7 +291,7 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
       })
       toasts.success(t('screen.agreement.review.confirmed'))
     } catch (error) {
-      toasts.error(codeRefusal(error) ?? confirmFailed(error, true))
+      toasts.error(confirmFailed(error, true))
     } finally {
       alone.onAsking(false)
     }
@@ -437,7 +437,7 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
                     price: '',
                     dueOn: '',
                     revisionRounds: defaultRounds,
-                    objects: startingObjects(source.hint, source.repositoryLinked),
+                    objects: startingObjects(source.hint, true, source.repositoryLinked),
                     criteria: [{ id: crypto.randomUUID(), statement: '', checkSteps: '' }],
                   },
                 ])
@@ -511,7 +511,7 @@ function MilestoneCard({
   index: number
   milestone: DraftMilestone
   assessment: boolean
-  repositoryLinked: boolean | undefined
+  repositoryLinked: boolean
   onChange: (next: Partial<DraftMilestone>) => void
   onRemove: () => void
 }) {

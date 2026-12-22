@@ -143,13 +143,16 @@ class JobSetupController {
 	 * {@code sha} while the Setup waits for a confirmation of the head that moved
 	 * @param intermediaryRead "Xem mã trên GitHub" for the Customer viewer once J6 started the first attempt; none for
 	 * anyone else
+	 * @param seeded the Job's Product has no linked repository (R87, Story 26.7): both repositories start from one commit
+	 * of the platform's own, so the steps are "Tạo kho", the invitations and the write grant, with no Source to check,
+	 * confirm or copy, and the Customer reads N-36
 	 */
 	record SetupView(UUID jobId, String jobState, Viewer viewer, boolean assessment, UUID productId,
 			@Nullable String sourceFullName,
 			@Nullable String defaultBranch, @Nullable String sourceUrl, String status, List<SetupStepView> steps,
 			@Nullable String blockedReason, boolean canRetry, List<SetupPersonView> people, @Nullable SetupHeadView head,
 			@Nullable SetupConfirmationView confirmation, @Nullable SetupRunView run, @Nullable String exchangeReason,
-			@Nullable IntermediaryReadView intermediaryRead) {
+			@Nullable IntermediaryReadView intermediaryRead, boolean seeded) {
 	}
 
 	/**
@@ -322,14 +325,16 @@ class JobSetupController {
 		}
 		// Before the first attempt the Job's own kind says which steps there will be; after it, the attempt's row does.
 		boolean assessment = setup == null ? !job.code() : setup.assessment();
-		List<Step> order = Step.of(assessment);
+		// R87 (Story 26.7): a Working Repository with no linked repository starts from the platform's own commit.
+		boolean seeded = setup == null ? job.code() && this.sources.registered(job.productId()).isEmpty() : setup.seeded();
+		List<Step> order = Step.of(assessment, seeded);
 		if (setup == null) {
 			List<SetupStepView> pending = new ArrayList<>();
 			for (Step step : order) {
 				pending.add(new SetupStepView(step.name(), "PENDING"));
 			}
 			return new SetupView(job.jobId(), job.state(), viewer, assessment, job.productId(), sourceFullName, defaultBranch,
-					sourceUrl, "NONE", pending, null, false, List.of(), null, null, null, null, null);
+					sourceUrl, "NONE", pending, null, false, List.of(), null, null, null, null, null, seeded);
 		}
 		boolean customer = role.isCustomer();
 		// A revoked grant is nobody's access any more (Story 7.7), nor is a lapsed read (Story 23.7): it neither shows nor
@@ -351,8 +356,11 @@ class JobSetupController {
 		boolean accepted = team.stream().allMatch(Grant::ready);
 		boolean invited = done && accepted || (!assessment && active);
 		// R6: an assessment Setup makes one repository, so "Tạo kho" is done when the Intermediary was read back.
-		boolean[] finished = { setup.checkedAt() != null, setup.confirmedAt() != null,
-				setup.repositoriesAt() != null || done, setup.copiedAt() != null || done, invited, active };
+		// R87: a seeded Setup has no check, confirmation or copy, and its repositories are ready once both read back at
+		// the platform's first commit.
+		boolean[] finished = { seeded || setup.checkedAt() != null, seeded || setup.confirmedAt() != null,
+				seeded ? setup.copiedAt() != null || done : setup.repositoriesAt() != null || done,
+				setup.copiedAt() != null || done, invited, active };
 		// No step is done past the last one reached: a Setup that ended waiting shows nothing after its wait as done.
 		for (int step = 1; step < finished.length; step++) {
 			finished[step] = finished[step] && finished[step - 1];
@@ -388,7 +396,8 @@ class JobSetupController {
 				sourceUrl, setup.status(), steps, setup.block() == null ? null : setup.block().name(), canRetry,
 				people(grants, caller, customer), head, confirmation, run(setup, customer), setup.exchangeReason(),
 				customer ? this.reads.of(job).map(read -> new IntermediaryReadView(read.on(), read.available())).orElse(null)
-						: null);
+						: null,
+				seeded);
 	}
 
 	/** The copy run dispatched last, as the Setup last read it; its page for the Customer, in whose repository it ran. */

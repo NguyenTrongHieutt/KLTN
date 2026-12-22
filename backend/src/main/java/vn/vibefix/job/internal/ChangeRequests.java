@@ -274,14 +274,13 @@ class ChangeRequests {
 		}
 		items.sort((a, b) -> Integer.compare(a.number(), b.number()));
 		Content current = this.reviews.confirmed(jobId).orElseThrow().content();
-		// R88 (Story 26.3): a Job that started with no repositories gets none later; else code needs the Product's link.
-		JobReason codeRefusal = !job.repositories() ? JobReason.JOB_HAS_NO_REPOSITORIES
-				: this.agreements.codeAllowed(job) ? null : JobReason.CODE_NEEDS_REPOSITORY;
-		boolean codeAllowed = codeRefusal == null;
-		changes = withObjects(changes, current.assessment(), job.wantedObjects(), codeAllowed);
+		// R88 (Story 26.3): a Job that started with no repositories gets none later. Any other Job that is no Assessment
+		// names code with or without a linked repository (Story 26.7).
+		JobReason codeRefusal = job.repositories() ? null : JobReason.JOB_HAS_NO_REPOSITORIES;
+		changes = withObjects(changes, current.assessment(), job.wantedObjects(), codeRefusal == null, codeByDefault(job));
 		check(current, live, changes, today, codeRefusal);
 		List<Problem> problems = changes.isEmpty() ? List.of()
-				: this.agreements.problems(resulting(current, dueDates, changes), codeAllowed);
+				: this.agreements.problems(resulting(current, dueDates, changes));
 		if (!problems.isEmpty()) {
 			throw new ApiException(ErrorCode.VALIDATION, JobReason.AGREEMENT_INCOMPLETE,
 					Map.of("problems", problems.stream().map(problem -> problem.code().name()).distinct().toList()));
@@ -1118,7 +1117,8 @@ class ChangeRequests {
 	 * The changes with each added Milestone's objects decided: what was asked, or with none asked the draft editor's
 	 * default ({@link MilestoneObjects#defaulted}), an Assessment's report link (Story 26.2, review A3).
 	 */
-	private static Changes withObjects(Changes changes, boolean assessment, List<HandoverObject> hint, boolean codeAllowed) {
+	private static Changes withObjects(Changes changes, boolean assessment, List<HandoverObject> hint, boolean codeAllowed,
+			boolean codeByDefault) {
 		if (changes.addedMilestones().stream().allMatch(added -> added.objects() != null)) {
 			return changes;
 		}
@@ -1128,7 +1128,7 @@ class ChangeRequests {
 					: new AddedMilestone(milestone.id(), milestone.title(), milestone.priceVnd(), milestone.dueOn(),
 							milestone.revisionRounds(), milestone.criteria(),
 							java.util.EnumSet.copyOf(assessment ? List.of(HandoverObject.LINK)
-									: MilestoneObjects.defaulted(null, hint, codeAllowed))))
+									: MilestoneObjects.defaulted(null, hint, codeAllowed, codeByDefault))))
 			.toList();
 		return new Changes(changes.scope(), changes.milestones(), added, changes.addedCriteria(), changes.editedCriteria(),
 				changes.removedCriteria());
@@ -1138,6 +1138,14 @@ class ChangeRequests {
 	 * Objects a Milestone may name (AD-50, R90): one at least; never code for an Assessment, nor while the Job's
 	 * Product has no linked repository (Story 26.2, until Story 26.7).
 	 */
+	/**
+	 * What a Milestone a Change Request adds delivers when neither the request nor the posting's hint says: code where
+	 * the Job already has repositories, or will get them from its Product's link (Story 26.7).
+	 */
+	private boolean codeByDefault(Job job) {
+		return Boolean.TRUE.equals(job.hasRepositories()) || this.agreements.linked(job);
+	}
+
 	private static void objects(java.util.Collection<HandoverObject> objects, boolean assessment,
 			@Nullable JobReason codeRefusal) {
 		if (objects.isEmpty() || assessment && (objects.contains(HandoverObject.CODE) || !objects.contains(HandoverObject.LINK))) {

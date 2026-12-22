@@ -81,6 +81,13 @@ public interface JobPosts {
 	void hold(UUID jobId);
 
 	/**
+	 * Whether the Job's chats take an archive of code as an attachment (R87, Story 26.7): a Job that is no Assessment
+	 * whose Product has no linked repository, so the Customer gives the team existing code by a file or a link. False
+	 * for a Job that does not exist.
+	 */
+	boolean takesCodeInChat(UUID jobId);
+
+	/**
 	 * {@link #post} as a granted Administrator's read takes it (AD-24, AD-40): the bare row a Product's deletion leaves while a
 	 * split of the Job is open is found too, so a Split Resolution keeps its evidence. Every other reader treats it as gone.
 	 */

@@ -101,12 +101,6 @@ enum JobReason {
 	AGREEMENT_NOT_CONFIRMED,
 
 	/**
-	 * A Milestone names "Mã nguồn" while the Job's Product has no linked repository (Story 26.2): such a Job has no
-	 * start for code until Story 26.7.
-	 */
-	CODE_NEEDS_REPOSITORY,
-
-	/**
 	 * A Change Request names the first "Mã nguồn" of a Job that started with no repositories (R88, D6, Story 26.3):
 	 * repositories are decided before the start, so the Customer posts a follow-up Job.
 	 */

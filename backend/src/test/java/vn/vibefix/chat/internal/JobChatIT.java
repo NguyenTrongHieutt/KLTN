@@ -328,6 +328,62 @@ class JobChatIT extends IntegrationTest {
 			.andExpect(jsonPath("$.reason").value("FILE_TYPE_NOT_ALLOWED"));
 	}
 
+	/**
+	 * Story 26.7 (R87, AD-11): where the Job is no Assessment and its Product has no linked repository, the Customer
+	 * gives the team existing code in the chat, so an archive is an attachment there, and only there. Like every file
+	 * it is a download.
+	 */
+	@Test
+	void anArchiveIsAnAttachmentOnlyWhereTheJobHasNoLinkedRepositoryAndIsNoAssessment() throws Exception {
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/chat").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(jsonPath("$.archives").value(false));
+		archive("/api/v1/jobs/" + this.job + "/chat/attachments", this.lan, Role.CUSTOMER).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.reason").value("FILE_TYPE_NOT_ALLOWED"));
+
+		vn.vibefix.support.TestProducts.unlink(this.jdbc, vn.vibefix.support.TestProducts.of(this.jdbc, this.job));
+
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/chat").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(jsonPath("$.archives").value(true));
+		String sent = archive("/api/v1/jobs/" + this.job + "/chat/attachments", this.lan, Role.CUSTOMER)
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.attachment.name").value("ma-nguon.zip"))
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		this.mvc.perform(get("/api/v1/files/" + JsonPath.<String>read(sent, "$.attachment.fileId")).with(as(this.hung, Role.MENTOR)))
+			.andExpect(status().isOk())
+			.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+				.string("Content-Disposition", org.hamcrest.Matchers.startsWith("attachment")));
+		UUID crewChat = this.jdbc.sql("SELECT id FROM chat.chat WHERE job_id = :job AND kind = 'CREW'")
+			.param("job", this.job)
+			.query(UUID.class)
+			.single();
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/crew-chat").with(as(this.hung, Role.MENTOR)))
+			.andExpect(jsonPath("$.archives").value(true));
+		archive("/api/v1/crew-chats/" + crewChat + "/attachments", this.hung, Role.MENTOR).andExpect(status().isCreated());
+		// Still no picture that can run a script, and nothing else new.
+		this.mvc.perform(multipart("/api/v1/jobs/" + this.job + "/chat/attachments")
+			.file(new MockMultipartFile("file", "trang.svg", "image/svg+xml", TestFiles.svg()))
+			.with(as(this.hung, Role.MENTOR))
+			.with(csrf()))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.reason").value("FILE_TYPE_NOT_ALLOWED"));
+
+		this.jdbc.sql("UPDATE job.job SET job_types = ARRAY['ASSESSMENT']::TEXT[] WHERE id = :id").param("id", this.job).update();
+
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/chat").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(jsonPath("$.archives").value(false));
+		archive("/api/v1/jobs/" + this.job + "/chat/attachments", this.lan, Role.CUSTOMER).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.reason").value("FILE_TYPE_NOT_ALLOWED"));
+	}
+
+	private ResultActions archive(String path, UUID account, Role role) throws Exception {
+		return this.mvc.perform(multipart(path)
+			.file(new MockMultipartFile("file", "ma-nguon.zip", "application/zip", TestFiles.zip()))
+			.with(as(account, role))
+			.with(csrf()));
+	}
+
 	/** Sends {@code body} to the Job Chat, with the {@code sensitive} field an older client sent when it is not null. */
 	private ResultActions send(UUID account, Role role, String body, String sensitive) throws Exception {
 		String content = "{\"body\":\"" + body + "\"" + (sensitive == null ? "" : ",\"sensitive\":\"" + sensitive + "\"") + "}";

@@ -43,8 +43,10 @@ class CrewChatController {
 	 * @param unread whether someone else wrote since the viewer last read; never for a former member
 	 * @param readOnly closed by J9 or J10, or the viewer only reads it
 	 * @param closed closed by J9 or J10 (FR-77)
+	 * @param archives whether an attachment may be an archive: a Job that is no Assessment with no linked repository
+	 * (R87, Story 26.7); in a Self-mentored Job, which has no Job Chat, the Customer gives the team existing code here
 	 */
-	record CrewChatView(UUID chatId, String title, boolean unread, boolean readOnly, boolean closed) {
+	record CrewChatView(UUID chatId, String title, boolean unread, boolean readOnly, boolean closed, boolean archives) {
 	}
 
 	private final Chats chats;
@@ -66,7 +68,8 @@ class CrewChatController {
 	CrewChatView crewChat(@PathVariable UUID jobId) {
 		Viewer viewer = this.access.participant(jobId, Kind.CREW, this.callers.get());
 		boolean unread = viewer.windows() == null && this.chats.unread(viewer.chat().id(), viewer.accountId());
-		return new CrewChatView(viewer.chat().id(), viewer.jobTitle(), unread, viewer.readOnly(), viewer.chat().closed());
+		return new CrewChatView(viewer.chat().id(), viewer.jobTitle(), unread, viewer.readOnly(), viewer.chat().closed(),
+				this.conversation.takesArchives(viewer));
 	}
 
 	/**

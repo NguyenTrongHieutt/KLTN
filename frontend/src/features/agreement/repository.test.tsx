@@ -148,7 +148,6 @@ describe('JOB-6 names the repository link (R82, Story 26.5)', () => {
     reworkDays: 5,
     revision: 4,
     state: 'AGREEMENT',
-    codeAllowed: named,
     wantedObjects: [],
     selfMentored: false,
     versions: [{ versionNo: 1, sharedAt: '2026-10-20T09:20:00Z' }],

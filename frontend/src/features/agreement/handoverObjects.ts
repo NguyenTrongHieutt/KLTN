@@ -11,11 +11,12 @@ export function objectNames(objects: readonly HandoverObject[], separator = ' ·
 }
 
 /**
- * The sentence for a refused `CODE` (`400 VALIDATION`, reason `CODE_NEEDS_REPOSITORY`): `problemMessage` answers a
- * validation with a count of marked fields, so the screens that save objects read this reason first.
+ * The sentence for a refused `CODE` in a Change Request (`400 VALIDATION`, reason `JOB_HAS_NO_REPOSITORIES`, R88):
+ * `problemMessage` answers a validation with a count of marked fields, so the form reads this reason first. An
+ * Agreement never refuses code any more (Story 26.7).
  */
 export function codeRefusal(error: unknown): string | undefined {
-  return error instanceof ApiError && error.problem.code === 'VALIDATION' && error.problem.reason === 'CODE_NEEDS_REPOSITORY'
+  return error instanceof ApiError && error.problem.code === 'VALIDATION' && error.problem.reason === 'JOB_HAS_NO_REPOSITORIES'
     ? reasonMessage('job', error.problem.reason)
     : undefined
 }

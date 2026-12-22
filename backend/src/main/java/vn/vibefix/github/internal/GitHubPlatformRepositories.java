@@ -52,6 +52,14 @@ class GitHubPlatformRepositories implements PlatformRepositories {
 	/** A pull-request write on a private repository, which needs {@code contents} read too (Spike S6 Part C). */
 	static final Map<String, String> PULLS_WRITE = Map.of("contents", "read", "pull_requests", "write");
 
+	/**
+	 * Who the platform's first commit is by (R87, Story 26.7): the name and the address Spike S7 part A ran with. The
+	 * address is on the reserved {@code .invalid} domain, so it is nobody's mailbox and no GitHub account's.
+	 */
+	static final String SEED_NAME = "vibefix";
+
+	static final String SEED_EMAIL = "vibefix@example.invalid";
+
 	private final GitHubAppsClient apps;
 
 	private final Clock clock;
@@ -665,6 +673,115 @@ class GitHubPlatformRepositories implements PlatformRepositories {
 			throw new GitHubException(0, "The head of " + fullName + " was not a commit SHA");
 		}
 		return sha;
+	}
+
+	/**
+	 * A branch's head, or none when the repository is empty: GitHub answers 409 for a repository with no commit at all,
+	 * and 404 for a branch that does not exist.
+	 */
+	private @Nullable String headOrNone(String fullName, String branch, InstallationToken token) {
+		GitHubHttp.Answer answer = http().send("GET", "/repos/" + fullName + "/git/ref/heads/" + branch, token.value(), null);
+		if (answer.status() == 404 || answer.status() == 409) {
+			return null;
+		}
+		return sha(require(answer, "read the head of " + fullName).path("object").path("sha").asString(""),
+				"The head of " + fullName + " was not a commit SHA");
+	}
+
+	private static String sha(String value, String otherwise) {
+		if (!value.matches("[0-9a-f]{40}")) {
+			throw new GitHubException(0, otherwise);
+		}
+		return value;
+	}
+
+	@Override
+	public Seed seed(PlatformRepository repository, String readme, String message) {
+		String fullName = repository.fullName();
+		return this.apps.withToken(App.PLATFORM, List.of(repository.id()), Map.of("contents", "write"), token -> {
+			String branch = require(http().send("GET", "/repos/" + fullName, token.value(), null), "read " + fullName)
+				.path("default_branch")
+				.asString("");
+			if (branch.isEmpty()) {
+				throw new GitHubException(0, fullName + " names no default branch");
+			}
+			String head = headOrNone(fullName, branch, token);
+			if (head != null) {
+				return new Seed(branch, head);
+			}
+			// An author and a committer of the platform's own: with neither, GitHub signs an App's commit, and a signed
+			// commit cannot be made again in the other repository (Spike S7 part A).
+			Map<String, Object> person = new java.util.LinkedHashMap<>();
+			person.put("name", SEED_NAME);
+			person.put("email", SEED_EMAIL);
+			person.put("date", java.time.format.DateTimeFormatter.ISO_INSTANT
+				.format(this.clock.instant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)));
+			Map<String, Object> body = new java.util.LinkedHashMap<>();
+			body.put("message", message);
+			body.put("content", java.util.Base64.getEncoder()
+				.encodeToString(readme.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+			body.put("author", person);
+			body.put("committer", person);
+			JsonNode made = require(http().send("PUT", "/repos/" + fullName + "/contents/README.md", token.value(), body),
+					"make the first commit of " + fullName);
+			return new Seed(branch, sha(made.path("commit").path("sha").asString(""),
+					"The first commit of " + fullName + " was not a commit SHA"));
+		});
+	}
+
+	@Override
+	public String shareSeed(PlatformRepository source, Seed seed, PlatformRepository target) {
+		JsonNode original = this.apps.withToken(App.PLATFORM, List.of(source.id()), Map.of("contents", "read"),
+				token -> require(http().send("GET", "/repos/" + source.fullName() + "/git/commits/" + seed.sha(), token.value(),
+						null), "read the first commit of " + source.fullName()));
+		String tree = sha(original.path("tree").path("sha").asString(""),
+				"The first commit of " + source.fullName() + " names no tree");
+		if (!original.path("parents").isEmpty()) {
+			throw new GitHubException(0, seed.sha() + " of " + source.fullName() + " is no first commit");
+		}
+		String name = target.fullName();
+		return this.apps.withToken(App.PLATFORM, List.of(target.id()), Map.of("contents", "write"), token -> {
+			String head = headOrNone(name, seed.branch(), token);
+			if (seed.sha().equals(head)) {
+				return head;
+			}
+			if (head == null) {
+				// The Git database endpoints refuse an empty repository: the caller seeds the target first.
+				throw new GitHubException(0, name + " has no first commit to replace");
+			}
+			JsonNode current = require(http().send("GET", "/repos/" + name + "/git/commits/" + head, token.value(), null),
+					"read the head of " + name);
+			if (!current.path("parents").isEmpty() || !tree.equals(current.path("tree").path("sha").asString(""))) {
+				// Never anything but the platform's own first commit: a branch that holds more is left alone.
+				throw new GitHubException(0, name + " holds more than the platform's first commit, which is not replaced");
+			}
+			Map<String, Object> create = new java.util.LinkedHashMap<>();
+			create.put("message", original.path("message").asString(""));
+			create.put("tree", tree);
+			create.put("parents", List.of());
+			create.put("author", person(original.path("author")));
+			create.put("committer", person(original.path("committer")));
+			String made = sha(require(http().send("POST", "/repos/" + name + "/git/commits", token.value(), create),
+					"make the first commit again in " + name).path("sha").asString(""),
+					"The commit made in " + name + " was not a commit SHA");
+			if (!seed.sha().equals(made)) {
+				// GitHub changed a value (a signature, a date): the two repositories would not share a commit.
+				throw new GitHubException(0, "GitHub made " + made + " in " + name + " instead of " + seed.sha()
+						+ ", so nothing was moved");
+			}
+			require(http().send("PATCH", "/repos/" + name + "/git/refs/heads/" + seed.branch(), token.value(),
+					Map.of("sha", made, "force", true)), "move " + seed.branch() + " of " + name + " to the first commit");
+			return made;
+		});
+	}
+
+	/** A commit's author or committer as the Git database endpoints give and take it: the name, the email and the date. */
+	private static Map<String, Object> person(JsonNode person) {
+		Map<String, Object> copy = new java.util.LinkedHashMap<>();
+		copy.put("name", person.path("name").asString(""));
+		copy.put("email", person.path("email").asString(""));
+		copy.put("date", person.path("date").asString(""));
+		return copy;
 	}
 
 	@Override
