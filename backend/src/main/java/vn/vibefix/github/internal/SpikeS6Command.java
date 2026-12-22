@@ -76,7 +76,8 @@ import vn.vibefix.github.PlatformRepositories;
  * probe's own {@link OidcExchange} ({@code --exchange-url}, a cloudflared quick tunnel to
  * {@code --exchange-port} in dev) for a Platform App token narrowed to its correlation's repositories.
  * <ul>
- * <li>{@code a}: the Source App's registration (Contents and Metadata read, Actions write, no event), its
+ * <li>{@code a}: the Source App's registration (Contents and Metadata read, Actions write, no event outside
+ * AD-10's), its
  * installation on {@code --source} and its selection, a Contents-read token narrowed to the source
  * (private, default branch, head), the Customer's {@code admin} permission there (AD-13), a refused ref
  * creation, and the blob of the Customer's {@code vibefix.yml} against the published file;</li>
@@ -169,9 +170,16 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 	/** How often a dispatch answered 404 is tried again, {@code findPoll} apart. */
 	static final int DISPATCH_RETRIES = 6;
 
-	/** The Source App's registration: Contents and Metadata read, Actions write, nothing else, and no events. */
+	/** The Source App's registration: Contents and Metadata read, Actions write, and nothing else. */
 	static final Map<String, String> SOURCE_APP_PERMISSIONS = Map.of("contents", "read", "metadata", "read", "actions",
 			"write");
+
+	/**
+	 * The events the Source App's registration may hold: none, as Spike S6 ran, or any of AD-10's since Stories 24.5a
+	 * and 24.6 ({@code workflow_run}, {@code push}, {@code repository}) and of those {@code GET /app} lists either way.
+	 * An event changes nothing the probe asks of GitHub; one beyond these is a registration the design does not have.
+	 */
+	static final Set<String> SOURCE_APP_EVENTS = sourceAppEvents();
 
 	/** What the J7 copy and a handover copy get: their two repositories, contents and workflows write. */
 	static final Map<String, String> COPY_PERMISSIONS = Map.of("contents", "write", "workflows", "write");
@@ -793,13 +801,26 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 		Map<String, String> permissions = permissions(answer.body());
 		List<String> events = events(answer.body());
 		String slug = answer.body().path("slug").asString("");
-		boolean ok = answer.status() == 200 && permissions.equals(SOURCE_APP_PERMISSIONS) && events.isEmpty() && !slug.isEmpty();
+		boolean ok = answer.status() == 200 && permissions.equals(SOURCE_APP_PERMISSIONS)
+				&& SOURCE_APP_EVENTS.containsAll(events) && !slug.isEmpty();
 		if (!slug.isEmpty()) {
 			state.sourceBot = slug + "[bot]";
 		}
 		return new Check(1, "Source App registration", ok ? Outcome.OK : Outcome.FAIL, answer.status(),
 				"slug=" + (slug.isEmpty() ? "-" : slug) + " permissions=" + permissions + " events=" + events
-						+ (ok ? "" : " (expected permissions=" + new TreeMap<>(SOURCE_APP_PERMISSIONS) + " events=[])"));
+						+ (ok ? "" : expectedSourceApp()));
+	}
+
+	private static Set<String> sourceAppEvents() {
+		Set<String> events = new TreeSet<>(AppExpectations.SOURCE_EVENTS);
+		events.addAll(AppExpectations.SOURCE_EITHER_WAY);
+		events.addAll(AppExpectations.GLOBAL_EVENTS);
+		return Collections.unmodifiableSet(events);
+	}
+
+	private static String expectedSourceApp() {
+		return " (expected permissions=" + new TreeMap<>(SOURCE_APP_PERMISSIONS) + " and no event outside " + SOURCE_APP_EVENTS
+				+ ")";
 	}
 
 	private Check sourceSelection(ProbeApp app, String source, State state) {
@@ -1059,8 +1080,9 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 	}
 
 	/**
-	 * The Source App as the design needs it (exactly Contents and Metadata read and Actions write, no event,
-	 * installed on the source only), the source's head, and its {@code vibefix.yml} as published.
+	 * The Source App as the design needs it (exactly Contents and Metadata read and Actions write, no event outside
+	 * {@link #SOURCE_APP_EVENTS}, installed on the source only), the source's head, and its {@code vibefix.yml} as
+	 * published.
 	 */
 	private Check sourceAndFile(int number, Inputs inputs, String sourceName, State state) {
 		ProbeApp app = inputs.sourceApp();
@@ -1068,8 +1090,8 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 		Map<String, String> permissions = permissions(registration.body());
 		List<String> events = events(registration.body());
 		String slug = registration.body().path("slug").asString("");
-		boolean registered = registration.status() == 200 && permissions.equals(SOURCE_APP_PERMISSIONS) && events.isEmpty()
-				&& !slug.isEmpty();
+		boolean registered = registration.status() == 200 && permissions.equals(SOURCE_APP_PERMISSIONS)
+				&& SOURCE_APP_EVENTS.containsAll(events) && !slug.isEmpty();
 		Installed installed = install(app, sourceName);
 		GitHubHttp.Answer listed = listInstallation(installed);
 		List<String> names = names(listed.body().path("repositories"), "full_name");
@@ -1095,7 +1117,7 @@ class SpikeS6Command implements ApplicationRunner, ExitCodeGenerator {
 		}
 		return new Check(number, "Source App and customer file", ok ? Outcome.OK : Outcome.FAIL, registration.status(),
 				"slug=" + (slug.isEmpty() ? "-" : slug) + " permissions=" + permissions + " events=" + events
-						+ (registered ? "" : " (expected permissions=" + new TreeMap<>(SOURCE_APP_PERMISSIONS) + " events=[])")
+						+ (registered ? "" : expectedSourceApp())
 						+ "; repository_selection=" + installed.selection() + " repositories=" + names
 						+ (selected ? "" : " (it must be installed on " + installed.repository() + " only)")
 						+ (acceptedActions ? "" : "; the Source App's installation has not accepted actions write (accepted "

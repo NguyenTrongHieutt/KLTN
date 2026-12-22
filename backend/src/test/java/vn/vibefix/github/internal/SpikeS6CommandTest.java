@@ -184,6 +184,20 @@ class SpikeS6CommandTest {
 		assertThat(this.github.seen).isEmpty();
 	}
 
+	/** The stack's Source App subscribes to AD-10's events since Stories 24.5a and 24.6; an event beyond them fails. */
+	@Test
+	void partATakesTheSourceAppsEventsAD10NamesAndFailsAnyOther() throws Exception {
+		this.github.sourceAppEvents = List.of("workflow_run");
+		assertThat(run("dev,cli", partA())).as(output() + errors()).isZero();
+		assertThat(line(output(), "Source App registration")).contains(" OK ", "events=[workflow_run]");
+		this.out.reset();
+
+		this.github.sourceAppEvents = List.of("workflow_run", "issues");
+		assertThat(run("dev,cli", partA())).isOne();
+		assertThat(line(output(), "Source App registration")).contains(" FAIL ", "events=[workflow_run, issues]",
+				"and no event outside [");
+	}
+
 	@Test
 	void partAChecksTheSourceAppAndTheCustomersFileWithNarrowedRevokedTokens() throws Exception {
 		int exit = run("dev,cli", partA());
