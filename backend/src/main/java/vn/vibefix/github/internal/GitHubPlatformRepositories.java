@@ -482,6 +482,31 @@ class GitHubPlatformRepositories implements PlatformRepositories {
 	}
 
 	@Override
+	public java.net.URI archiveAddress(PlatformRepository repository, String sha) {
+		if (!sha.matches("[0-9a-f]{40}")) {
+			throw new IllegalArgumentException("An archive is asked for at a commit");
+		}
+		// The token is narrowed to this repository and revoked when the address is in hand: the address outlives it
+		// (Spike S7 part C).
+		return this.apps.withToken(App.PLATFORM, List.of(repository.id()), Map.of("contents", "read"), token -> {
+			GitHubHttp.Redirected answer = http().redirect("/repos/" + repository.fullName() + "/zipball/" + sha,
+					token.value());
+			java.net.URI address = answer.location();
+			if (address == null) {
+				throw new GitHubException(answer.status(), "GitHub named no archive address for " + repository.fullName()
+						+ ": HTTP " + answer.status() + " " + answer.body().path("message").asString(""));
+			}
+			// GitHub's own address is https. A test double of GitHub on plain http may answer in its own scheme.
+			String api = this.apps.properties().apiUrl().getScheme();
+			if (!"https".equals(address.getScheme()) && !(address.getScheme() != null && address.getScheme().equals(api))) {
+				throw new GitHubException(answer.status(), "GitHub's archive address for " + repository.fullName()
+						+ " is not https");
+			}
+			return address;
+		});
+	}
+
+	@Override
 	public PullRequestState pullRequest(PlatformRepository repository, int number) {
 		return this.apps.withToken(App.PLATFORM, List.of(repository.id()), PULLS_READ, token -> {
 			JsonNode pull = require(

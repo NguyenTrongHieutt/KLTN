@@ -129,6 +129,55 @@ final class GitHubHttp {
 		}
 	}
 
+	/**
+	 * A redirect, not followed.
+	 * @param location the address its {@code Location} names, resolved against the request; none when the answer is no
+	 * redirect or names none. It may open with no credential, so {@link #toString} never shows it.
+	 */
+	record Redirected(int status, JsonNode body, @Nullable URI location) {
+
+		@Override
+		public String toString() {
+			return "Redirected[status=" + this.status + ", location=" + (this.location == null ? "none" : "(not shown)") + "]";
+		}
+
+	}
+
+	/**
+	 * {@code GET path}, and the redirect GitHub answers with, not followed: this client follows none.
+	 * @return the answer; status 0 when GitHub could not be reached
+	 */
+	Redirected redirect(String path, String bearer) {
+		URI request = URI.create(this.apiUrl.toString().replaceAll("/+$", "") + path);
+		try {
+			HttpResponse<String> response = this.http.send(HttpRequest.newBuilder(request)
+				.timeout(Duration.ofSeconds(30))
+				.header("Accept", "application/vnd.github+json")
+				.header("X-GitHub-Api-Version", "2022-11-28")
+				.header("Authorization", "Bearer " + bearer)
+				.GET()
+				.build(), HttpResponse.BodyHandlers.ofString());
+			URI location = null;
+			String named = response.headers().firstValue("Location").orElse("");
+			if (response.statusCode() / 100 == 3 && !named.isBlank()) {
+				try {
+					location = request.resolve(named);
+				}
+				catch (IllegalArgumentException unreadable) {
+					// Left empty: the caller reads "no address".
+				}
+			}
+			return new Redirected(response.statusCode(), parse(response.body()), location);
+		}
+		catch (IOException ex) {
+			return new Redirected(0, MissingNode.getInstance(), null);
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			return new Redirected(0, MissingNode.getInstance(), null);
+		}
+	}
+
 	private static JsonNode parse(@Nullable String body) {
 		if (body == null || body.isBlank()) {
 			return MissingNode.getInstance();

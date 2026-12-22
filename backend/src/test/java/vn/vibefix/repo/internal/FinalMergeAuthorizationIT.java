@@ -138,6 +138,12 @@ class FinalMergeAuthorizationIT extends IntegrationTest {
 				    :application, :now, 5, :now, :now)
 				""").param("id", this.job).param("product", product).param("owner", this.lan).param("mentor", mentor)
 			.param("application", UUID.randomUUID()).param("now", now).update();
+		// Story 26.8 (R95): a closing choice opens only for a Job that holds accepted code, so this one holds a merged
+		// handover.
+		this.jdbc.sql("""
+				INSERT INTO repo.handover_merge (job_id, pull_number, handover_sha, head_after, merged_at)
+				VALUES (:job, 1, :sha, :sha, :now)
+				""").param("job", this.job).param("sha", "b".repeat(40)).param("now", now).update();
 	}
 
 	@Test

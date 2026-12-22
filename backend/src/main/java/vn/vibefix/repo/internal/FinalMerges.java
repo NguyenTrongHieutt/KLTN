@@ -171,8 +171,12 @@ class FinalMerges {
 	@Transactional
 	void prepare(UUID jobId) {
 		Authorization open = this.authorizations.openOf(jobId).orElse(null);
-		FinalMerge existing = open == null ? null : find(open.id()).orElse(null);
-		if (open == null || (existing != null && existing.waitingFor() != Wait.REVOCATION)) {
+		// Story 26.8: a choice with no Source Repository has nothing a Final Merge could push to, so none is checked.
+		if (open == null || !open.linked()) {
+			return;
+		}
+		FinalMerge existing = find(open.id()).orElse(null);
+		if (existing != null && existing.waitingFor() != Wait.REVOCATION) {
 			return;
 		}
 		Authorization authorization = this.authorizations.lockOpen(jobId).orElse(null);

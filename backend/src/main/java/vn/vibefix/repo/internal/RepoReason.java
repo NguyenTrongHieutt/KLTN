@@ -65,6 +65,21 @@ enum RepoReason {
 	/** The Customer has already confirmed they have the code (FR-38, Story 23.10a). */
 	CODE_RECEIPT_RECORDED,
 
+	/**
+	 * "Tải mã về máy" has nothing to hand over (R97, R98, Story 26.8): the Job is not Closing or ended, it holds no
+	 * accepted code, or its repositories were deleted.
+	 */
+	NO_CODE_TO_DOWNLOAD,
+
+	/** GitHub named no address for the archive now, so there is nothing to hand to the browser; try again (R97). */
+	DOWNLOAD_UNAVAILABLE,
+
+	/**
+	 * The Job asked for its download address too often (Story 26.8): {@code 429} with {@code Retry-After} until the
+	 * window of the first of them ends. Each request spends calls of the Platform App's shared budget on GitHub.
+	 */
+	DOWNLOAD_LIMIT,
+
 	/** The Final Merge branch was read back, so the code is already in the Customer's project (FR-37). */
 	FINAL_MERGE_DONE,
 

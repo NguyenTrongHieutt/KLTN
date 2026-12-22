@@ -4,6 +4,7 @@ import { JOBS_QUERY_KEY } from '@/features/job/jobApi'
 import { busyKey } from '@/features/job/jobBusy'
 import { NOTIFICATION_QUERY_KEY } from '@/features/notification/api'
 import { apiClient, unwrap } from '@/lib/apiClient'
+import { redirectTo } from '@/lib/redirect'
 
 export type FinalMerge = components['schemas']['FinalMergeView']
 
@@ -59,6 +60,21 @@ export function useConfirmFinalMerge(jobId: string) {
     onSuccess: async (view) => {
       queryClient.setQueryData(['final-merge', jobId], view)
       await queryClient.invalidateQueries({ queryKey: busyKey(jobId) })
+    },
+  })
+}
+
+/**
+ * "Tải mã về máy" (R97, Story 26.8): asks for GitHub's address of the archive of the accepted code and sends the
+ * browser there at once, because the address stops working after a few minutes. GitHub answers with a file, so the
+ * page stays where it is. The address opens with no sign-in, so it is kept nowhere: it is not the mutation's result
+ * and never reaches the query cache. Nothing changes in the Job, so nothing is read again.
+ */
+export function useCodeDownload(jobId: string) {
+  return useMutation({
+    mutationFn: async () => {
+      const view = await unwrap(apiClient.POST('/api/v1/jobs/{jobId}/code-download', { params: { path: { jobId } } }))
+      redirectTo(view.url)
     },
   })
 }

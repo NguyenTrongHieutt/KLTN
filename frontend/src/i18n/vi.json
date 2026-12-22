@@ -3121,25 +3121,30 @@
           "action": "Xem bước merge cuối"
         },
         "selfDownload": {
-          "lead": "Tải mã từ repo trung gian bằng nút Download ZIP của GitHub, hoặc clone, rồi xác nhận ở đây.",
+          "lead": "Bấm “Tải mã về máy” để tải bản mã cuối từ GitHub, rồi xác nhận ở đây.",
           "open": "Mở repo trung gian",
-          "stepsTitle": "Cách tải mã về:",
+          "stepsTitle": "Hoặc tải từ repo trung gian trên GitHub:",
           "step1": "Mở repo trung gian trên GitHub bằng đường dẫn ở trên.",
           "step2": "Bấm nút “Code”, rồi chọn “Download ZIP”. GitHub tải về máy bạn một tệp nén chứa toàn bộ mã.",
           "step3": "Giải nén tệp đó và lưu lại. Nếu bạn quen dùng Git, bạn có thể clone repo này thay vì tải tệp nén.",
           "step4": "Quay lại đây và bấm “Tôi đã tự tải / clone từ GitHub”.",
           "noRun": "Bạn không cần chạy lệnh nào.",
-          "invitation": "Hãy chấp nhận lời mời đọc repo trung gian trên GitHub để mở đường dẫn này.",
           "action": "Tôi đã tự tải / clone từ GitHub"
         },
+        "download": {
+          "action": "Tải mã về máy",
+          "pending": "Đang lấy địa chỉ tải…",
+          "hint": "Trình duyệt tải một tệp nén từ GitHub. Bạn không cần tài khoản GitHub.",
+          "hintUntil": "Bạn vẫn tải được mã đến {date}. Trình duyệt tải một tệp nén từ GitHub; bạn không cần tài khoản GitHub."
+        },
         "dialogTitle": "Bạn đã có bản mã cuối cùng?",
-        "dialogBody": "Repo trung gian vẫn mở cho bạn đọc và tải đến {date}; sau ngày đó mã bị xóa. Bước này không hoàn tác được.",
-        "dialogBodyUntilDeletion": "Repo trung gian vẫn mở cho bạn đọc và tải đến khi nó bị xóa, 30 ngày sau khi công việc kết thúc; sau đó mã bị xóa. Bước này không hoàn tác được.",
+        "dialogBody": "Bạn vẫn tải được mã đến {date}; sau ngày đó mã bị xóa. Bước này không hoàn tác được.",
+        "dialogBodyUntilDeletion": "Bạn vẫn tải được mã đến khi repo trung gian bị xóa, 30 ngày sau khi công việc kết thúc; sau đó mã bị xóa. Bước này không hoàn tác được.",
         "done": "Bạn đã xác nhận đã nhận mã lúc {time}.",
         "unconfirmed": {
           "title": "Bạn chưa xác nhận đã nhận mã",
-          "lead": "Công việc đã kết thúc khi bạn chưa chọn cách nhận mã. Repo trung gian vẫn mở cho bạn đọc và tải đến {date}; sau ngày đó mã bị xóa.",
-          "leadUntilDeletion": "Công việc đã kết thúc khi bạn chưa chọn cách nhận mã. Repo trung gian vẫn mở cho bạn đọc và tải đến khi nó bị xóa, 30 ngày sau khi công việc kết thúc; sau đó mã bị xóa.",
+          "lead": "Công việc đã kết thúc khi bạn chưa chọn cách nhận mã. Bạn vẫn tải được mã đến {date}; sau ngày đó mã bị xóa.",
+          "leadUntilDeletion": "Công việc đã kết thúc khi bạn chưa chọn cách nhận mã. Bạn vẫn tải được mã đến khi repo trung gian bị xóa, 30 ngày sau khi công việc kết thúc; sau đó mã bị xóa.",
           "leadDeleted": "Công việc đã kết thúc khi bạn chưa chọn cách nhận mã. Repo trung gian đã bị xóa, nên không tải mã từ vibefix được nữa."
         },
         "mentor": {
@@ -4105,11 +4110,11 @@
     },
     "closingChoice": {
       "label": "Chọn cách nhận mã",
-      "hint": "Khi công việc kết thúc, bạn chọn một trong hai cách nhận mã trước hạn. Nếu bạn chưa chọn, công việc vẫn kết thúc, và bạn vẫn tải được mã từ repo trung gian đến khi nó bị xóa."
+      "hint": "Khi công việc có repo mã kết thúc, bạn chọn cách nhận mã trước hạn: đưa mã vào repo GitHub của bạn, hoặc tự tải về. Nếu bạn chưa chọn, công việc vẫn kết thúc, và bạn vẫn tải được mã đến khi repo trung gian bị xóa."
     },
     "selfDownload": {
       "label": "Tôi đã tự tải / clone từ GitHub",
-      "hint": "Bạn tải mã về từ repo trung gian bằng nút Download ZIP của GitHub, hoặc clone, rồi xác nhận ở đây. Bạn không cần chạy lệnh nào."
+      "hint": "Bạn bấm “Tải mã về máy” để trình duyệt tải bản mã cuối từ GitHub, không cần tài khoản GitHub. Khi đang bật “Xem mã trên GitHub”, bạn cũng tải được bằng nút Download ZIP của GitHub, hoặc clone. Sau đó bạn xác nhận ở đây. Bạn không cần chạy lệnh nào."
     },
     "driftWarning": {
       "label": "Cảnh báo repo nguồn thay đổi",
@@ -4901,10 +4906,10 @@
         "title": "Còn {n} quyền chưa thu hồi cho {job}"
       },
       "code_receipt_unconfirmed": {
-        "title": "{job} đã kết thúc khi bạn chưa xác nhận đã nhận mã. Hãy tải mã về trước {date}"
+        "title": "{job} đã kết thúc khi bạn chưa xác nhận đã nhận mã. Hãy chọn Tải mã về máy trước {date}"
       },
       "download_reminder": {
-        "title": "Repo trung gian của {job} sẽ bị xóa ngày {date}. Hãy tải mã về trước ngày đó"
+        "title": "Repo trung gian của {job} sẽ bị xóa ngày {date}. Hãy chọn Tải mã về máy trước ngày đó"
       },
       "final_merge_completed": {
         "title": "Đã merge mã của {job} vào repo nguồn"
@@ -5255,6 +5260,9 @@
       "NO_ADMIN_PERMISSION": "Tài khoản GitHub của bạn không có quyền admin repo nguồn ở tên mới.",
       "NO_CLOSING_CHOICE_OPEN": "Công việc này không còn bước chọn cách nhận mã đang mở, và cũng không còn mã để tải về.",
       "CODE_RECEIPT_RECORDED": "Bạn đã xác nhận đã nhận mã rồi.",
+      "NO_CODE_TO_DOWNLOAD": "Không còn mã để tải: công việc chưa có mã được nghiệm thu, hoặc repo trung gian đã bị xóa.",
+      "DOWNLOAD_UNAVAILABLE": "GitHub chưa cấp được địa chỉ tải mã. Hãy thử lại sau ít phút.",
+      "DOWNLOAD_LIMIT": "Bạn đã bấm “Tải mã về máy” quá nhiều lần trong ít phút. Hãy thử lại sau khoảng 10 phút.",
       "FINAL_MERGE_DONE": "Mã đã được chép vào một nhánh của dự án bạn, nên không cần xác nhận gì thêm.",
       "FINAL_MERGE_NOT_READY": "Mã chưa được kiểm tra xong để merge. Hãy tải lại trang rồi thử lại.",
       "FINAL_MERGE_CONFIRMED": "Bạn đã cho chạy bước chép mã vào dự án, và bước đó đang chạy.",

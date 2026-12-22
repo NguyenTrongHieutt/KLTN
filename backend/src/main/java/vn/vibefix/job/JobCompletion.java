@@ -11,7 +11,8 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * Story 23.10b (FR-38, D10) adds the one ending that is not a receiving: the closing choice's deadline passes with
  * neither path taken, and the Job ends {@link Finish#UNCONFIRMED} with the Customer still free to fetch the code
- * from the Intermediary Repository until it is deleted.
+ * from the Intermediary Repository until it is deleted. Story 26.8 (FR-37) adds the ending with nothing to receive,
+ * {@link Finish#NO_CODE}.
  */
 public interface JobCompletion {
 
@@ -34,7 +35,14 @@ public interface JobCompletion {
 		 * {@code repo.download_before_deletion}, and the right to confirm the receipt late, until the repositories
 		 * are deleted.
 		 */
-		UNCONFIRMED
+		UNCONFIRMED,
+
+		/**
+		 * No handover that names code was merged into the Intermediary Repository, by an acceptance or by a Dispute's
+		 * decision (FR-37, FR-21, Story 26.8): there is nothing to receive, so no closing choice was offered and no
+		 * receipt is expected. The repositories are revoked and deleted on schedule all the same.
+		 */
+		NO_CODE
 
 	}
 

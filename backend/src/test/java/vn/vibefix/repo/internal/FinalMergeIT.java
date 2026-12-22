@@ -607,6 +607,16 @@ class FinalMergeIT extends IntegrationTest {
 	 */
 	@Test
 	void theCustomerMayConfirmTheyHaveTheCodeThemselvesUntilTheBranchIsReadBack() throws Exception {
+		// Story 26.8: the Intermediary's link is for a Customer who reads it on GitHub ("Xem mã trên GitHub" on and
+		// accepted), which this one does.
+		this.jdbc.sql("""
+				INSERT INTO repo.job_grant (id, job_id, product_id, account_id, role, github_login, repository_github_id,
+				    repository_name, crew_change, status, accepted_at, created_at)
+				SELECT :id, :job, product_id, :customer, 'CUSTOMER', 'lan', :repository, :name, false, 'ACCEPTED', now(), now()
+				FROM job.job WHERE id = :job
+				""").param("id", UUID.randomUUID()).param("job", this.job).param("customer", this.lan)
+			.param("repository", this.intermediaryId).param("name", GitHubStub.ORGANIZATION + "/" + this.intermediary)
+			.update();
 		check();
 		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/final-merge").with(as(this.lan, Role.CUSTOMER)))
 			.andExpect(jsonPath("$.audience").value("CUSTOMER"))
@@ -1193,6 +1203,156 @@ class FinalMergeIT extends IntegrationTest {
 			.andExpect(jsonPath("$.merge.wait.nextCheckAt").value(at.toString()));
 		assertThat(checkNextAttempt()).as("the Customer's read never wakes a dispute's wait").isEqualTo(at);
 		return at;
+	}
+
+	// Story 26.8 (R97, R98, FR-38; Spike S7 part C): "Tải mã về máy".
+
+	/**
+	 * R97: the Customer asks, the Platform App asks GitHub for the archive of the Intermediary Repository at the commit
+	 * the last recorded merge left, with a token narrowed to that repository and Contents read alone, and GitHub's
+	 * address is handed back. Nothing is downloaded, no receipt is recorded, the Job does not move, and the request is
+	 * audited without the address.
+	 */
+	@Test
+	void theCustomerIsHandedGitHubsAddressOfTheAcceptedCodesArchive() throws Exception {
+		// The Intermediary moved on after the recorded merge: the archive is the accepted code, not the branch's head.
+		GITHUB.push(GitHubStub.ORGANIZATION, this.intermediary, "main", "LATER.md", "after the merge\n", "Later",
+				"hung@example.test");
+		int before = GITHUB.seen.size();
+
+		download(this.lan, Role.CUSTOMER).andExpect(status().isOk())
+			.andExpect(jsonPath("$.url").value(GITHUB.archiveAddress(this.intermediary, this.handed)));
+
+		List<GitHubStub.Seen> asked = List.copyOf(GITHUB.seen).subList(before, GITHUB.seen.size()).stream()
+			.filter(request -> request.path().contains("/zipball/")).toList();
+		assertThat(asked).hasSize(1);
+		assertThat(asked.get(0).method() + " " + asked.get(0).path())
+			.isEqualTo("GET /repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary + "/zipball/" + this.handed);
+		var grant = GITHUB.grantOf(asked.get(0).authorization().substring("Bearer ".length()));
+		assertThat(grant.path("repository_ids").toString()).as("narrowed to the Intermediary Repository")
+			.isEqualTo("[" + this.intermediaryId + "]");
+		assertThat(grant.path("permissions").toString()).as("Contents read, and nothing else")
+			.isEqualTo("{\"contents\":\"read\"}");
+		assertThat(this.jdbc.sql("SELECT count(*) FROM repo.code_receipt WHERE job_id = :job").param("job", this.job)
+			.query(Long.class).single()).as("asking for the address is no receipt").isZero();
+		assertThat(jobState()).isEqualTo("CLOSING");
+		assertThat(authorizationStatus()).isEqualTo("REQUESTED");
+		assertThat(this.jdbc.sql("""
+				SELECT count(*) FROM audit.audit_entry WHERE action = 'repo.code_download_requested' AND job_id = :job
+				""").param("job", this.job).query(Long.class).single()).isOne();
+		assertThat(this.jdbc.sql("""
+				SELECT count(*) FROM audit.audit_entry WHERE job_id = :job AND to_jsonb(audit_entry)::text LIKE '%codeload%'
+				""").param("job", this.job).query(Long.class).single()).as("the address is in no audit entry").isZero();
+	}
+
+	/** R98: the code stays downloadable after the receipt and after the Job ended, until the repositories are deleted. */
+	@Test
+	void theDownloadStaysAfterTheReceiptUntilTheRepositoriesAreDeleted() throws Exception {
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/final-merge").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(jsonPath("$.choice.download").value(true));
+		receipt(version()).andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("SELF_DOWNLOAD"))
+			.andExpect(jsonPath("$.choice.selfDownload").value(false))
+			.andExpect(jsonPath("$.choice.download").value(true));
+		assertThat(jobState()).isEqualTo("CLOSED");
+
+		download(this.lan, Role.CUSTOMER).andExpect(status().isOk()).andExpect(jsonPath("$.url").isNotEmpty());
+
+		this.jdbc.sql("UPDATE repo.job_setup SET deleted_at = now() WHERE job_id = :job").param("job", this.job).update();
+		download(this.lan, Role.CUSTOMER).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.reason").value("NO_CODE_TO_DOWNLOAD"));
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/final-merge").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(jsonPath("$.choice.download").value(false));
+	}
+
+	/** The download belongs to Closing and after it, and to a Job that holds accepted code. */
+	@Test
+	void aRunningJobAndAJobWithNoAcceptedCodeHaveNothingToDownload() throws Exception {
+		int before = GITHUB.seen.size();
+		this.jdbc.sql("UPDATE job.job SET state = 'ACTIVE', closing_at = NULL WHERE id = :id").param("id", this.job).update();
+		download(this.lan, Role.CUSTOMER).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.reason").value("NO_CODE_TO_DOWNLOAD"));
+
+		this.jdbc.sql("UPDATE job.job SET state = 'CLOSING', closing_at = now() WHERE id = :id").param("id", this.job).update();
+		this.jdbc.sql("DELETE FROM repo.handover_merge WHERE job_id = :job").param("job", this.job).update();
+		download(this.lan, Role.CUSTOMER).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.reason").value("NO_CODE_TO_DOWNLOAD"));
+
+		assertThat(List.copyOf(GITHUB.seen).subList(before, GITHUB.seen.size()).stream()
+			.filter(request -> request.path().contains("/zipball/"))).as("GitHub is not asked").isEmpty();
+		assertThat(this.jdbc.sql("""
+				SELECT count(*) FROM audit.audit_entry WHERE action = 'repo.code_download_requested' AND job_id = :job
+				""").param("job", this.job).query(Long.class).single()).isZero();
+	}
+
+	/** AD-20: the address is the owning Customer's alone. The Mentor finds no command, and reads no such offer. */
+	@Test
+	void onlyTheCustomerIsHandedTheAddress() throws Exception {
+		download(this.hung, Role.MENTOR).andExpect(status().isNotFound());
+		UUID other = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
+		download(other, Role.CUSTOMER).andExpect(status().isNotFound());
+		this.mvc.perform(post("/api/v1/jobs/" + this.job + "/code-download").with(csrf()))
+			.andExpect(status().isUnauthorized());
+
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/final-merge").with(as(this.hung, Role.MENTOR)))
+			.andExpect(jsonPath("$.choice.download").value(false));
+	}
+
+	/**
+	 * GitHub naming no address is a refusal the Customer can retry, and no request is audited: a refusal, a redirect
+	 * with no address, and an address that is neither https nor GitHub's own scheme here.
+	 */
+	@Test
+	void anAnswerThatNamesNoUsableAddressIsRefusedAndNotAudited() throws Exception {
+		try {
+			GITHUB.archiveRefusal = 502;
+			download(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.code").value("GUARD_FAILED"))
+				.andExpect(jsonPath("$.reason").value("DOWNLOAD_UNAVAILABLE"))
+				.andExpect(jsonPath("$.url").doesNotExist());
+			GITHUB.archiveRefusal = null;
+
+			GITHUB.archiveWithoutAddress = true;
+			download(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.reason").value("DOWNLOAD_UNAVAILABLE"));
+			GITHUB.archiveWithoutAddress = false;
+
+			GITHUB.archiveAddress = "ftp://files.example.test/archive.zip";
+			download(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.reason").value("DOWNLOAD_UNAVAILABLE"))
+				.andExpect(jsonPath("$.url").doesNotExist());
+		}
+		finally {
+			GITHUB.archiveRefusal = null;
+			GITHUB.archiveWithoutAddress = false;
+			GITHUB.archiveAddress = null;
+		}
+
+		assertThat(this.jdbc.sql("""
+				SELECT count(*) FROM audit.audit_entry WHERE action = 'repo.code_download_requested' AND job_id = :job
+				""").param("job", this.job).query(Long.class).single()).isZero();
+		download(this.lan, Role.CUSTOMER).andExpect(status().isOk());
+	}
+
+	/**
+	 * Each request spends calls of the Platform App's shared budget on GitHub, so a Job gets ten addresses in ten
+	 * minutes. The eleventh is refused with the time to wait, asks GitHub nothing, and the next window starts afresh.
+	 */
+	@Test
+	void aJobIsHandedTenAddressesInTenMinutes() throws Exception {
+		for (int request = 0; request < CodeDownloads.PER_JOB; request++) {
+			download(this.lan, Role.CUSTOMER).andExpect(status().isOk());
+		}
+		int before = GITHUB.seen.size();
+
+		download(this.lan, Role.CUSTOMER).andExpect(status().isTooManyRequests())
+			.andExpect(jsonPath("$.reason").value("DOWNLOAD_LIMIT"))
+			.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().exists("Retry-After"));
+
+		assertThat(List.copyOf(GITHUB.seen).subList(before, GITHUB.seen.size()).stream()
+			.filter(request -> request.path().contains("/zipball/"))).as("GitHub is not asked").isEmpty();
+		this.clock.advance(CodeDownloads.WINDOW);
+		download(this.lan, Role.CUSTOMER).andExpect(status().isOk());
+	}
+
+	private ResultActions download(UUID account, Role role) throws Exception {
+		return this.mvc.perform(post("/api/v1/jobs/" + this.job + "/code-download").with(as(account, role)).with(csrf()));
 	}
 
 	/** The Customer opens JOB-1, which starts the check, and the check runs. */

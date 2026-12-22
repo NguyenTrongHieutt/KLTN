@@ -1,4 +1,4 @@
-import { CircleCheck } from 'lucide-react'
+import { CircleCheck, Download } from 'lucide-react'
 import { useId, useState } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { TermHint } from '@/components/TermHint'
@@ -8,7 +8,7 @@ import { OutLink } from '@/features/product/WorkflowSetup'
 import { t } from '@/i18n/t'
 import { formatDayMonth, formatDayMonthTime } from '@/lib/dates'
 import { problemMessage } from '@/lib/problemMessage'
-import { useConfirmCodeReceipt, useFinalMerge, type FinalMerge } from './finalMergeApi'
+import { useCodeDownload, useConfirmCodeReceipt, useFinalMerge, type FinalMerge } from './finalMergeApi'
 
 /** The anchor the Final Merge card points at: the Final Merge's own states, right below the cards. */
 export const FINAL_MERGE_ANCHOR = 'hop-nhat-cuoi'
@@ -17,8 +17,14 @@ export const FINAL_MERGE_ANCHOR = 'hop-nhat-cuoi'
  * The Closing choice cards on JOB-1 (FR-37, FR-38, D10, UX-DR116, Story 23.10a). From J8 the Customer reads two
  * cards under the Deadline chip "Chọn trước {date}", neither preselected and neither recommended: "Hợp nhất vào dự
  * án của bạn" first, which leads into the Final Merge's own step below, and "Tôi đã tự tải / clone từ GitHub", which
- * links the Intermediary Repository on GitHub, gives numbered plain steps for GitHub's own "Download ZIP" or a clone,
- * and asks the Customer to run nothing (FR-38). Confirming the second one records the code receipt and ends the Job.
+ * offers "Tải mã về máy" and asks the Customer to run nothing (FR-38). Confirming the second one records the code
+ * receipt and ends the Job.
+ * <p>
+ * Story 26.8 (R95, R97): "Tải mã về máy" sends the browser to GitHub's archive of the accepted code, with no GitHub
+ * account. The Intermediary Repository's link and the steps for GitHub's own "Download ZIP" or a clone show only to
+ * a Customer whose "Xem mã trên GitHub" is on and accepted, which is when the server names the link. A Job with no
+ * linked repository reads the self-download card alone; the download stays after the receipt, until the
+ * repositories are deleted.
  * <p>
  * Picking one does not close the other: the self-download stays while the Final Merge is dispatched, running, or
  * failed with its reason, and the Final Merge stays until the receipt is recorded; the server says which is open.
@@ -76,10 +82,14 @@ function Cards({ jobId, version, view }: { jobId: string; version: number; view:
   const receipt = view.receipt
   if (receipt) {
     return (
-      <p className="flex items-center gap-2 text-body-sm font-semibold">
-        <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-success" />
-        {t('screen.closure.choice.done', { time: formatDayMonthTime(receipt.confirmedAt) })}
-      </p>
+      <div className="flex flex-col gap-2">
+        <p className="flex items-center gap-2 text-body-sm font-semibold">
+          <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-success" />
+          {t('screen.closure.choice.done', { time: formatDayMonthTime(receipt.confirmedAt) })}
+        </p>
+        {/* R98: the code stays downloadable after the receipt, until the repositories are deleted. */}
+        {choice.download && <DownloadCode jobId={jobId} deletionAt={choice.deletionAt} />}
+      </div>
     )
   }
   // Story 23.10b: the deadline passed with neither path taken, so there is no choice left to offer but there is
@@ -118,7 +128,8 @@ function Cards({ jobId, version, view }: { jobId: string; version: number; view:
           )}
         </div>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
+      {/* One card alone takes the row: a Job with no linked repository, or one that ended, has no Final Merge card. */}
+      <div className={choice.finalMerge && choice.selfDownload ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}>
         {choice.finalMerge && (
           <div className="flex flex-col gap-2 rounded-md border border-border p-4">
             <h4 className="text-label">
@@ -142,8 +153,47 @@ function Cards({ jobId, version, view }: { jobId: string; version: number; view:
 }
 
 /**
- * "Tôi đã tự tải / clone từ GitHub": the link to the Intermediary Repository, the numbered steps for GitHub's own
- * "Download ZIP" or a clone, and the Confirmation dialog that records the receipt. Nothing here asks for a command.
+ * "Tải mã về máy" (R97, Story 26.8): one press asks vibefix for GitHub's address of the archive and sends the browser
+ * to it. The button says so while it waits, and a refusal is read out below it.
+ */
+function DownloadCode({ jobId, deletionAt }: { jobId: string; deletionAt?: string | null }) {
+  const download = useCodeDownload(jobId)
+  const [error, setError] = useState<string>()
+  return (
+    <div className="flex flex-col gap-1">
+      <Button
+        type="button"
+        variant="secondary"
+        className="w-fit"
+        disabled={download.isPending}
+        onClick={() => {
+          setError(undefined)
+          download.mutate(undefined, {
+            onError: (failure) => setError(problemMessage(failure, { module: 'repo' }).text),
+          })
+        }}
+      >
+        <Download aria-hidden="true" className="size-4 shrink-0" />
+        {t(download.isPending ? 'screen.closure.choice.download.pending' : 'screen.closure.choice.download.action')}
+      </Button>
+      <p className="text-caption text-muted-foreground">
+        {deletionAt
+          ? t('screen.closure.choice.download.hintUntil', { date: formatDayMonth(deletionAt) })
+          : t('screen.closure.choice.download.hint')}
+      </p>
+      {error && (
+        <p role="alert" className="text-body-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/**
+ * "Tôi đã tự tải / clone từ GitHub": "Tải mã về máy", then, for a Customer who reads the Intermediary Repository on
+ * GitHub, its link and the numbered steps for GitHub's own "Download ZIP" or a clone, and the Confirmation dialog
+ * that records the receipt. Nothing here asks for a command.
  */
 function SelfDownload({
   jobId,
@@ -164,15 +214,19 @@ function SelfDownload({
           of one name would read alike to a screen reader. */}
       <h4 className="text-label">{t('term.selfDownload.label')}</h4>
       <p className="text-body-sm">{t('screen.closure.choice.selfDownload.lead')}</p>
-      {choice.intermediaryUrl && <OutLink href={choice.intermediaryUrl}>{t('screen.closure.choice.selfDownload.open')}</OutLink>}
-      <p className="text-body-sm font-semibold">{t('screen.closure.choice.selfDownload.stepsTitle')}</p>
-      <ol className="flex list-decimal flex-col gap-1 ps-5 text-body-sm">
-        {steps.map((step) => (
-          <li key={step}>{t(`screen.closure.choice.selfDownload.${step}`)}</li>
-        ))}
-      </ol>
+      {choice.download && <DownloadCode jobId={jobId} />}
+      {choice.intermediaryUrl && (
+        <>
+          <p className="text-body-sm font-semibold">{t('screen.closure.choice.selfDownload.stepsTitle')}</p>
+          <OutLink href={choice.intermediaryUrl}>{t('screen.closure.choice.selfDownload.open')}</OutLink>
+          <ol className="flex list-decimal flex-col gap-1 ps-5 text-body-sm">
+            {steps.map((step) => (
+              <li key={step}>{t(`screen.closure.choice.selfDownload.${step}`)}</li>
+            ))}
+          </ol>
+        </>
+      )}
       <p className="text-caption text-muted-foreground">{t('screen.closure.choice.selfDownload.noRun')}</p>
-      <p className="text-caption text-muted-foreground">{t('screen.closure.choice.selfDownload.invitation')}</p>
       {error && (
         <p role="alert" className="text-body-sm text-destructive">
           {error}

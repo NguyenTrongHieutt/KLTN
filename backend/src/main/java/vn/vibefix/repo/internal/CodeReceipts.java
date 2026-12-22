@@ -67,10 +67,13 @@ class CodeReceipts {
 	 * @param near the deadline is within 48 h, so its chip warns
 	 * @param finalMerge "Hợp nhất vào dự án của bạn" may still be set going
 	 * @param selfDownload "Tôi đã tự tải / clone từ GitHub" may still be confirmed
-	 * @param intermediaryUrl the Intermediary Repository's page, which the Customer reads until it is deleted
+	 * @param download "Tải mã về máy" may be asked for (R97, Story 26.8): the Customer's alone, from Closing until
+	 * the repositories are deleted, whether or not the receipt is given
+	 * @param intermediaryUrl the Intermediary Repository's page, for a Customer whose "Xem mã trên GitHub" is on and
+	 * whose invitation is accepted (R84), until it is deleted
 	 * @param deletionAt when the repositories are deleted, once the Job has ended and the Deadline is running
 	 */
-	record Choice(@Nullable Instant deadlineAt, boolean near, boolean finalMerge, boolean selfDownload,
+	record Choice(@Nullable Instant deadlineAt, boolean near, boolean finalMerge, boolean selfDownload, boolean download,
 			@Nullable String intermediaryUrl, @Nullable Instant deletionAt) {
 	}
 
@@ -179,25 +182,19 @@ class CodeReceipts {
 	}
 
 	/**
-	 * J8 for a Job with a Working Repository that got no closing choice (R87, Story 26.7): its Product has no linked
-	 * repository, so there is nothing a Final Merge could push to, and the choice's row and Deadline never exist. The
-	 * Job still ends: {@link ClosingWithoutChoiceDeadline} is scheduled for the end of the same period, and, when no
-	 * handover was ever merged, once more for now, since there is then no code to wait for. A Customer who fetched
-	 * accepted code says so before that, as a Job with no row always could (Story 23.10b).
+	 * J8 for a Job with a Working Repository that got no closing choice (FR-37, Story 26.8): no handover that names
+	 * code was merged, so there is nothing to receive, no choice is offered and no receipt is expected. The Job still
+	 * ends: {@link ClosingWithoutChoiceDeadline} is scheduled for now, and applies J9 as soon as nothing else holds
+	 * the Job.
 	 */
 	@Transactional
-	void closingWithoutChoice(UUID jobId) {
+	void closingWithoutCode(UUID jobId) {
 		BusyJob job = this.busy.job(jobId).orElse(null);
 		if (job == null || !job.code() || !"CLOSING".equals(job.state()) || this.authorizations.openOf(jobId).isPresent()) {
 			return;
 		}
-		Instant now = this.clock.instant();
 		this.deadlines.schedule(new DeadlineRequest(ClosingWithoutChoiceDeadline.KEY, jobId,
-				ClosingWithoutChoiceDeadline.WINDOW, jobId, now.plus(this.authorizations.window(jobId))));
-		if (!acceptedWork(jobId)) {
-			this.deadlines.schedule(new DeadlineRequest(ClosingWithoutChoiceDeadline.KEY, jobId,
-					ClosingWithoutChoiceDeadline.NOTHING, jobId, now));
-		}
+				ClosingWithoutChoiceDeadline.NOTHING, jobId, this.clock.instant()));
 	}
 
 	/** The Job's receipt, which Stories 23.10b and 23.10c read as "the Customer said they have the code". */
@@ -216,22 +213,23 @@ class CodeReceipts {
 	 * had a choice row answers with the self-download alone and no deadline (Story 23.10b).
 	 * <p>
 	 * A Final Merge that was refused with its named reason leaves the row open so the deadline keeps running (Story
-	 * 23.10c), but the merge itself is over: the refusal is final for this Job, so the card is not offered again.
+	 * 23.10c), but the merge itself is over: the refusal is final for this Job, so the card is not offered again. A
+	 * row with no Source Repository never offers it (Story 26.8).
 	 */
 	@Transactional(readOnly = true)
 	Choice choice(BusyJob job, @Nullable Authorization authorization, boolean customer) {
 		FinalMerge merge = authorization == null ? null : this.merges.find(authorization.id()).orElse(null);
 		boolean spent = find(job.jobId()).isPresent() || (merge != null && "DONE".equals(merge.status()));
 		boolean refused = merge != null && merge.refusal() != null;
-		// The deadline runs while the Job is Closing: an ended Job has no date left to choose before. A Job with no
-		// choice row has its own (Story 26.7), which the self-download is offered until.
-		Instant deadline = !"CLOSING".equals(job.state()) ? null
-				: authorization != null ? authorization.deadlineAt()
-						: this.deadlines.dueAt(ClosingWithoutChoiceDeadline.KEY, job.jobId()).orElse(null);
-		String intermediary = customer ? this.branches.intermediaryUrl(job.jobId()).orElse(null) : null;
+		// The deadline runs while the Job is Closing: an ended Job has no date left to choose before.
+		Instant deadline = authorization != null && "CLOSING".equals(job.state()) ? authorization.deadlineAt() : null;
+		boolean readable = readable(job.jobId()).isPresent();
+		String intermediary = customer && reads(job.jobId()) ? this.branches.intermediaryUrl(job.jobId()).orElse(null) : null;
 		return new Choice(deadline, deadline != null && !deadline.isAfter(this.clock.instant().plus(SOON)),
-				!spent && !refused && authorization != null && authorization.open() && "CLOSING".equals(job.state()),
-				!spent && selfDownloadOpen(job, authorization) && readable(job.jobId()).isPresent(), intermediary,
+				!spent && !refused && authorization != null && authorization.open() && authorization.linked()
+						&& "CLOSING".equals(job.state()),
+				!spent && selfDownloadOpen(job, authorization) && readable, customer && downloadable(job) && readable,
+				intermediary,
 				// The deletion date belongs to the Customer's own card: the Mentor reads the outcome and no date (R15).
 				customer ? this.deadlines.dueAt(RepositoryDeletion.KEY, job.jobId()).orElse(null) : null);
 	}
@@ -286,13 +284,36 @@ class CodeReceipts {
 
 	/** Whether a handover was merged into the Intermediary default branch: the code there is the Customer's to take. */
 	boolean acceptedWork(UUID jobId) {
-		return this.jdbc.sql("SELECT EXISTS (SELECT 1 FROM repo.handover_merge WHERE job_id = :job)")
+		return this.authorizations.acceptedWork(jobId);
+	}
+
+	/**
+	 * Whether "Tải mã về máy" has an archive to name (R97, R98, Story 26.8): the Job is Closing or has ended, and it
+	 * holds accepted code. The receipt does not close it: the code stays downloadable until the repositories are
+	 * deleted, which {@link #downloadFrom} checks.
+	 */
+	boolean downloadable(BusyJob job) {
+		return ENDING.contains(job.state()) && acceptedWork(job.jobId());
+	}
+
+	/** The Setup whose Intermediary Repository still holds the Job's code, for {@link CodeDownloads}. */
+	Optional<Setup> downloadFrom(UUID jobId) {
+		return readable(jobId);
+	}
+
+	/**
+	 * Whether the Customer reads the Intermediary Repository on GitHub now (R84, Story 26.6): "Xem mã trên GitHub" is
+	 * on and its invitation accepted, which is what an accepted grant of theirs says. Turning the switch off revokes it.
+	 */
+	private boolean reads(UUID jobId) {
+		return this.jdbc
+			.sql("SELECT EXISTS (SELECT 1 FROM repo.job_grant WHERE job_id = :job AND role = 'CUSTOMER' AND status = 'ACCEPTED')")
 			.param("job", jobId)
 			.query(Boolean.class)
 			.single();
 	}
 
-	/** The Setup whose Intermediary Repository the Customer can still read, which is what they download from. */
+	/** The Setup whose Intermediary Repository still exists, which is what the Customer downloads from. */
 	private Optional<Setup> readable(UUID jobId) {
 		return this.setups.latest(jobId)
 			.filter(setup -> "DONE".equals(setup.status()) && setup.intermediary() != null)
