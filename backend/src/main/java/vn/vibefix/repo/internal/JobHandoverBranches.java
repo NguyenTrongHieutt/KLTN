@@ -135,10 +135,15 @@ class JobHandoverBranches implements HandoverBranches {
 	}
 
 	@Override
-	public boolean merged(UUID jobId, int pullNumber) {
+	public boolean merged(UUID jobId, int pullNumber, String sha) {
 		Setup setup = done(jobId).orElseThrow(() -> new IllegalStateException("Job " + jobId + " has no done Setup"));
 		try {
-			return this.repositories.pullRequestMerged(setup.intermediary(), pullNumber);
+			boolean merged = this.repositories.pullRequestMerged(setup.intermediary(), pullNumber);
+			if (merged) {
+				// A merge whose own read-back or record failed is recorded here; recording it twice changes nothing.
+				recordHead(setup, pullNumber, sha);
+			}
+			return merged;
 		}
 		catch (GitHubException failed) {
 			throw new Unavailable("Pull request " + pullNumber + " of Job " + jobId + " was not read", failed);

@@ -830,7 +830,8 @@ class ChangeRequests {
 	 * R88 where a request takes effect, and not only where it is proposed (Story 26.7): a request that names code may
 	 * be proposed before J6, while the Job's repositories are not decided yet, and J6 decides them from the Agreement
 	 * in force, which does not hold the request. Once J6 recorded that the Job has no repositories, such a request
-	 * would give the Job code it has nowhere to hand over, so it never takes effect; the proposer withdraws it.
+	 * would give the Job code it has nowhere to hand over, so it never takes effect. J6's own listener lapses it
+	 * ({@link #startedWithoutRepositories}); this refusal holds for the moments before that, and for any other path.
 	 * @return the refusal, or {@code null} when the request names no code or the Job may have repositories
 	 */
 	private static @Nullable ApiException codeWithoutRepositories(Job job, Changes changes) {
@@ -977,6 +978,25 @@ class ChangeRequests {
 		if (job.mentorId() != null) {
 			this.notifications.send(new NotificationRequest(LAPSED, request.id(), told(job), Map.of("job", job.title()),
 					"/cong-viec/" + jobId + "/thoa-thuan", jobId, null));
+		}
+	}
+
+	/**
+	 * J6 recorded that the Job has no repositories (R88, Story 26.7): an open request that names code can never take
+	 * effect any more, so it lapses, as one does whose Milestone ended. Both sides are told and may propose again;
+	 * left open, it would keep the other side's to-do unanswerable and every new request refused until its proposer
+	 * withdrew it. A request that names no code stays.
+	 */
+	@Transactional
+	void startedWithoutRepositories(UUID jobId) {
+		if (open(jobId).isEmpty()) {
+			return;
+		}
+		Job job = this.jobs.lock(jobId).orElseThrow();
+		// Read again under the Job lock: an answer or a withdrawal may have ended it since.
+		ChangeRequest request = open(jobId).orElse(null);
+		if (request != null && codeWithoutRepositories(job, request.changes()) != null) {
+			lapseNow(job, request);
 		}
 	}
 

@@ -417,6 +417,9 @@ class CodeReceiptIT extends IntegrationTest {
 	private CodeReceipts receipts;
 
 	@Autowired
+	private org.springframework.context.ApplicationContext context;
+
+	@Autowired
 	private vn.vibefix.timers.internal.DeadlinePoller poller;
 
 	/**
@@ -472,6 +475,14 @@ class CodeReceiptIT extends IntegrationTest {
 		assertThat(closingDeadlines()).containsExactly("window FIRED");
 		await().atMost(Duration.ofSeconds(15)).until(() -> downloadTodos() == 1);
 		assertThat(notifications("repo.code_receipt_unconfirmed")).isOne();
+		// Both sides read how it ended, as for a Job its closing choice's deadline ended (re-review, finding 3).
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/final-merge").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(jsonPath("$.outcome").value("UNCONFIRMED"))
+			.andExpect(jsonPath("$.choice.selfDownload").value(true))
+			.andExpect(jsonPath("$.choice.deadlineAt").doesNotExist())
+			.andExpect(jsonPath("$.choice.deletionAt").isNotEmpty());
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/final-merge").with(as(this.hung, Role.MENTOR)))
+			.andExpect(jsonPath("$.outcome").value("UNCONFIRMED"));
 		// The late receipt stays, as for any Job the deadline ended (Story 23.10b).
 		long version = this.jdbc.sql("SELECT version FROM job.job WHERE id = :id").param("id", this.job).query(Long.class)
 			.single();
@@ -499,9 +510,12 @@ class CodeReceiptIT extends IntegrationTest {
 		assertThat(notifications("repo.code_receipt_unconfirmed")).isZero();
 	}
 
-	/** Code accepted after J8 (a Dispute's decision, say) is the Customer's to fetch for the whole period. */
+	/**
+	 * A merge recorded only after J8 is the Customer's to fetch for the whole period: the daily reconciliation may read
+	 * a merge that failed as merged, and records it then ({@code HandoverBranches.merged}).
+	 */
 	@Test
-	void codeAcceptedAfterClosingLeavesTheEndingToThePeriodsDeadline() {
+	void aMergeRecordedAfterClosingLeavesTheEndingToThePeriodsDeadline() {
 		noLinkedRepository();
 		this.transactions.executeWithoutResult(status -> this.receipts.closingWithoutChoice(this.job));
 		acceptedWork();
@@ -544,6 +558,72 @@ class CodeReceiptIT extends IntegrationTest {
 		this.clock.advance(Duration.ofMinutes(10));
 		assertThat(this.poller.runDue()).isOne();
 		assertThat(jobState()).isEqualTo("CLOSED");
+	}
+
+	/**
+	 * Re-review, finding 1: a Dispute's decision applies J8 while the Job is still frozen and thaws it in its next
+	 * step. The Deadline scheduled meanwhile starts paused, and the thaw resumes it with the time it had left.
+	 */
+	@Test
+	void aJobFrozenAtJ8GetsItsDeadlinePausedAndTheThawResumesIt() {
+		acceptedWork();
+		noLinkedRepository();
+		vn.vibefix.timers.Deadlines deadlines = this.context.getBean(vn.vibefix.timers.Deadlines.class);
+		Timestamp frozen = Timestamp.from(this.clock.instant());
+		this.jdbc.sql("UPDATE job.job SET frozen_at = :at WHERE id = :id").param("at", frozen).param("id", this.job).update();
+		this.jdbc.sql("INSERT INTO timers.frozen_job (job_id, frozen_at) VALUES (:job, :at)").param("job", this.job)
+			.param("at", frozen).update();
+
+		this.transactions.executeWithoutResult(status -> this.receipts.closingWithoutChoice(this.job));
+		assertThat(closingDeadlines()).containsExactly("window PAUSED");
+
+		this.clock.advance(Duration.ofDays(2));
+		this.transactions.executeWithoutResult(status -> {
+			this.jdbc.sql("UPDATE job.job SET frozen_at = NULL WHERE id = :id").param("id", this.job).update();
+			deadlines.unfreeze(this.job);
+		});
+		assertThat(closingDeadlines()).containsExactly("window PENDING");
+		this.clock.advance(Duration.ofDays(7).minusMinutes(1));
+		assertThat(this.poller.runDue()).as("the whole period again, from the thaw").isZero();
+		this.clock.advance(Duration.ofMinutes(2));
+		assertThat(this.poller.runDue()).isOne();
+		assertThat(jobState()).isEqualTo("CLOSED");
+	}
+
+	/**
+	 * Re-review, finding 1: J8's listener schedules under the Job row lock (AD-4), so it cannot write a paused Deadline
+	 * after a thaw that holds that lock has resumed the paused ones. While another transaction holds the Job row the
+	 * listener writes nothing.
+	 */
+	@Test
+	void j8SchedulesUnderTheJobRowLock() throws Exception {
+		acceptedWork();
+		noLinkedRepository();
+		java.util.concurrent.CountDownLatch locked = new java.util.concurrent.CountDownLatch(1);
+		java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+		Thread holder = new Thread(() -> this.transactions.executeWithoutResult(status -> {
+			this.jdbc.sql("SELECT id FROM job.job WHERE id = :id FOR UPDATE").param("id", this.job).query(UUID.class).single();
+			locked.countDown();
+			try {
+				release.await(30, java.util.concurrent.TimeUnit.SECONDS);
+			}
+			catch (InterruptedException interrupted) {
+				Thread.currentThread().interrupt();
+			}
+		}));
+		holder.start();
+		try {
+			assertThat(locked.await(15, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+			this.transactions.executeWithoutResult(status -> this.events.publishEvent(new JobTransitioned(UUID.randomUUID(),
+					UUID.randomUUID(), this.job, "J8", "USER", "ACTIVE", "CLOSING", 8, 1, Map.of())));
+			Thread.sleep(2000);
+			assertThat(closingDeadlines()).as("the listener waits for the Job row").isEmpty();
+		}
+		finally {
+			release.countDown();
+			holder.join(15000);
+		}
+		await().atMost(Duration.ofSeconds(15)).until(() -> closingDeadlines().size() == 1);
 	}
 
 	/** A linked Job keeps its closing choice and gets no second Deadline. */

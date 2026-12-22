@@ -335,7 +335,7 @@ class AcceptanceMerges {
 		}
 		boolean merged;
 		try {
-			merged = this.branches.merged(acceptance.jobId(), code.pullNumber());
+			merged = this.branches.merged(acceptance.jobId(), code.pullNumber(), code.commit());
 		}
 		catch (Unavailable unavailable) {
 			log.warn("Failed merge {} was not read back: {}", operationKey, unavailable.getMessage());

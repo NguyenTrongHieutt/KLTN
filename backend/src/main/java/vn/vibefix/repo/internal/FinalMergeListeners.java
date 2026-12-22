@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 
 import vn.vibefix.job.ClosureProposalChanged;
 import vn.vibefix.job.JobBusy;
+import vn.vibefix.job.JobFreezes;
 import vn.vibefix.job.JobTransitioned;
 import vn.vibefix.shared.ProcessedEvents;
 
@@ -33,14 +34,17 @@ class FinalMergeListeners {
 
 	private final JobBusy busy;
 
+	private final JobFreezes freezes;
+
 	private final ProcessedEvents processedEvents;
 
 	FinalMergeListeners(FinalMergeAuthorizations authorizations, FinalMerges merges, CodeReceipts receipts, JobBusy busy,
-			ProcessedEvents processedEvents) {
+			JobFreezes freezes, ProcessedEvents processedEvents) {
 		this.authorizations = authorizations;
 		this.merges = merges;
 		this.receipts = receipts;
 		this.busy = busy;
+		this.freezes = freezes;
 		this.processedEvents = processedEvents;
 	}
 
@@ -64,6 +68,12 @@ class FinalMergeListeners {
 			return;
 		}
 		if ("J8".equals(event.transition())) {
+			// AD-4: the Job row lock first, as a pausable Deadline's handler takes it. A Dispute's decision applies J8
+			// while the Job is still frozen and thaws it in its next step, and a Deadline scheduled here with no lock
+			// could read "frozen" and be written paused after that thaw had resumed every paused one: nothing would
+			// ever resume it, and it is what ends the Job. Under the lock it is written before the thaw, which resumes
+			// it, or after it, pending.
+			this.freezes.lock(event.jobId());
 			this.authorizations.closing(event.jobId());
 			// The code the Customer may receive is checked as soon as the Job is Closing.
 			this.merges.prepare(event.jobId());

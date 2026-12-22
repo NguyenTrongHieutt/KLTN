@@ -1295,6 +1295,13 @@ class CodeHandoverIT extends IntegrationTest {
 				SELECT p.party_account_id FROM job.milestone_split_party p JOIN job.milestone_split s ON s.id = p.split_id
 				WHERE s.milestone_id = :id
 				""").param("id", this.milestone).query(UUID.class).list()).containsExactly(this.vy);
+		// Story 26.7 (re-review, finding 2): the merge's own call never recorded it, so the read that found it merged
+		// does. Without the record the Job would read as holding no accepted code: no self-download, no download
+		// reminder, and a Job with no closing choice would end at once.
+		assertThat(this.jdbc.sql("SELECT handover_sha FROM repo.handover_merge WHERE job_id = :job AND pull_number = :pull")
+			.param("job", this.job).param("pull", pull(handover)).query(String.class).list())
+			.containsExactly(this.jdbc.sql("SELECT handover_commit FROM delivery.handover WHERE id = :id")
+				.param("id", handover).query(String.class).single());
 	}
 
 	/**

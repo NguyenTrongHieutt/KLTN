@@ -75,7 +75,7 @@ class AcceptanceMergeOperation implements OperationHandler {
 		}
 		HandoverBranches branches = this.branches.getObject();
 		try {
-			if (!branches.merged(jobId, pull)) {
+			if (!branches.merged(jobId, pull, commit)) {
 				// The request checked this under the Job row lock and the marker has kept the Milestone there since. It
 				// is asked again at the effect that is not taken back, for a request queued before that check existed.
 				if (!this.merges.getObject().awaitsDecision(run.key())) {
@@ -106,9 +106,11 @@ class AcceptanceMergeOperation implements OperationHandler {
 	@Override
 	public Optional<Map<String, Object>> readBack(OperationRun run) {
 		UUID jobId = UUID.fromString(String.valueOf(run.payload().get("jobId")));
+		String commit = String.valueOf(run.payload().get("commit"));
 		int pull = ((Number) run.payload().get("pull")).intValue();
 		try {
-			return this.branches.getObject().merged(jobId, pull) ? Optional.of(Map.of("merged", true)) : Optional.empty();
+			return this.branches.getObject().merged(jobId, pull, commit) ? Optional.of(Map.of("merged", true))
+					: Optional.empty();
 		}
 		catch (Unavailable unavailable) {
 			return Optional.empty();
