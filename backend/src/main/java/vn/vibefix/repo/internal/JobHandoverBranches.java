@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import vn.vibefix.github.GitHubException;
 import vn.vibefix.github.PlatformRepositories;
 import vn.vibefix.github.PlatformRepositories.Comparison;
+import vn.vibefix.github.PlatformRepositories.MergedPullRequest;
 import vn.vibefix.github.PlatformRepositories.PlatformRepository;
 import vn.vibefix.github.PlatformRepositories.PullRequestState;
 import vn.vibefix.repo.HandoverBranches;
@@ -138,12 +139,13 @@ class JobHandoverBranches implements HandoverBranches {
 	public boolean merged(UUID jobId, int pullNumber, String sha) {
 		Setup setup = done(jobId).orElseThrow(() -> new IllegalStateException("Job " + jobId + " has no done Setup"));
 		try {
-			boolean merged = this.repositories.pullRequestMerged(setup.intermediary(), pullNumber);
-			if (merged) {
-				// A merge whose own read-back or record failed is recorded here; recording it twice changes nothing.
-				recordHead(setup, pullNumber, sha);
+			MergedPullRequest pull = this.repositories.mergedPullRequest(setup.intermediary(), pullNumber).orElse(null);
+			if (pull == null) {
+				return false;
 			}
-			return merged;
+			// A merge whose own read-back or record failed is recorded here; recording it twice changes nothing.
+			recordMerged(setup, pullNumber, sha, pull);
+			return true;
 		}
 		catch (GitHubException failed) {
 			throw new Unavailable("Pull request " + pullNumber + " of Job " + jobId + " was not read", failed);
@@ -200,6 +202,37 @@ class JobHandoverBranches implements HandoverBranches {
 				VALUES (:job, :pull, :sha, :head, now())
 				ON CONFLICT DO NOTHING
 				""").param("job", setup.jobId()).param("pull", pullNumber).param("sha", sha).param("head", head).update();
+	}
+
+	/**
+	 * Records a merge that a read found (Story 26.7), from the pull request's own answer: its merge commit is the
+	 * Intermediary head right after the merge, and its time is GitHub's. No second read of GitHub is made, and nothing
+	 * here changes the answer "merged": an acceptance GitHub already merged is never held back or failed because its
+	 * record could not be written (third review, finding 1).
+	 */
+	private void recordMerged(Setup setup, int pullNumber, String sha, MergedPullRequest pull) {
+		if (pull.mergeCommitSha() == null) {
+			log.warn("Pull request {} of Job {} is merged, but GitHub named no merge commit: its merge is not recorded",
+					pullNumber, setup.jobId());
+			return;
+		}
+		try {
+			this.jdbc.sql("""
+					INSERT INTO repo.handover_merge (job_id, pull_number, handover_sha, head_after, merged_at)
+					VALUES (:job, :pull, :sha, :head, COALESCE(CAST(:mergedAt AS TIMESTAMPTZ), now()))
+					ON CONFLICT DO NOTHING
+					""")
+				.param("job", setup.jobId())
+				.param("pull", pullNumber)
+				.param("sha", sha)
+				.param("head", pull.mergeCommitSha())
+				.param("mergedAt", pull.mergedAt() == null ? null : java.sql.Timestamp.from(pull.mergedAt()))
+				.update();
+		}
+		catch (org.springframework.dao.DataAccessException failed) {
+			log.warn("The merge of pull request {} of Job {} was not recorded: {}", pullNumber, setup.jobId(),
+					failed.getMessage());
+		}
 	}
 
 	private Optional<Setup> done(UUID jobId) {

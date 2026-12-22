@@ -561,8 +561,9 @@ class CodeReceiptIT extends IntegrationTest {
 	}
 
 	/**
-	 * Re-review, finding 1: a Dispute's decision applies J8 while the Job is still frozen and thaws it in its next
-	 * step. The Deadline scheduled meanwhile starts paused, and the thaw resumes it with the time it had left.
+	 * A Dispute's decision applies J8 while the Job is still frozen and thaws it in its next step. The Deadline
+	 * scheduled meanwhile starts paused, and the thaw resumes it with the time it had left. (That the listener
+	 * schedules under the Job row lock, so that it cannot land after that thaw, is the next test's.)
 	 */
 	@Test
 	void aJobFrozenAtJ8GetsItsDeadlinePausedAndTheThawResumesIt() {
@@ -616,7 +617,12 @@ class CodeReceiptIT extends IntegrationTest {
 			assertThat(locked.await(15, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
 			this.transactions.executeWithoutResult(status -> this.events.publishEvent(new JobTransitioned(UUID.randomUUID(),
 					UUID.randomUUID(), this.job, "J8", "USER", "ACTIVE", "CLOSING", 8, 1, Map.of())));
-			Thread.sleep(2000);
+			// Not a sleep: the listener's own session is seen waiting for the row, so a listener that took no lock, and
+			// so never waits, fails here instead of passing because it was slow to start.
+			await().atMost(Duration.ofSeconds(15)).until(() -> this.jdbc.sql("""
+					SELECT count(*) FROM pg_stat_activity
+					WHERE wait_event_type = 'Lock' AND query ILIKE '%job.job%' AND query ILIKE '%FOR UPDATE%'
+					""").query(Long.class).single() >= 1);
 			assertThat(closingDeadlines()).as("the listener waits for the Job row").isEmpty();
 		}
 		finally {

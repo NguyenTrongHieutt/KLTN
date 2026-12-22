@@ -1180,6 +1180,7 @@ public final class GitHubStub implements AutoCloseable {
 				update.forceUpdate();
 			}
 			this.mergedPulls.add(repository + "#" + number);
+			this.mergeCommits.put(repository + "#" + number, body.path("sha").asString());
 			this.pulls.getOrDefault(repository, new LinkedHashMap<>()).remove(number);
 			send(exchange, 200, "{\"merged\":true}");
 		}
@@ -1188,8 +1189,19 @@ public final class GitHubStub implements AutoCloseable {
 			String pull = matcher.group(1) + "#" + matcher.group(2);
 			boolean merged = this.mergedPulls.contains(pull);
 			boolean closed = merged || this.closedPulls.contains(pull);
-			send(exchange, 200, GitHubHttp.JSON.writeValueAsString(Map.of("number", Integer.parseInt(matcher.group(2)), "merged",
-					merged, "state", closed ? "closed" : "open", "title", this.pullTitles.getOrDefault(pull, ""))));
+			Map<String, Object> shown = new LinkedHashMap<>();
+			shown.put("number", Integer.parseInt(matcher.group(2)));
+			shown.put("merged", merged);
+			shown.put("state", closed ? "closed" : "open");
+			shown.put("title", this.pullTitles.getOrDefault(pull, ""));
+			if (merged) {
+				// GitHub names the commit the merge left on the base branch, and when. A pull request a test marked
+				// merged by hand, with no merge here, names the default branch's head.
+				String commit = this.mergeCommits.get(pull);
+				shown.put("merge_commit_sha", commit != null ? commit : head(ORGANIZATION, matcher.group(1), "main"));
+				shown.put("merged_at", MERGED_AT);
+			}
+			send(exchange, 200, GitHubHttp.JSON.writeValueAsString(shown));
 		}
 		else if (method.equals("PATCH")
 				&& (matcher = Pattern.compile("/repos/" + ORGANIZATION + "/([^/]+)/pulls/(\\d+)").matcher(path)).matches()) {
@@ -2027,6 +2039,12 @@ public final class GitHubStub implements AutoCloseable {
 
 	/** Merged pull requests, as {@code repository#number}. */
 	public final java.util.Set<String> mergedPulls = Collections.synchronizedSet(new java.util.LinkedHashSet<>());
+
+	/** The commit each merge left on the default branch, by {@code repository#number}. */
+	private final Map<String, String> mergeCommits = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/** When the stub says a pull request was merged: a fixed time, so a test can tell it from the time of a record. */
+	public static final String MERGED_AT = "2026-11-02T03:04:05Z";
 
 	/** Per repository: each pull request's head branch, open or closed, by number. */
 	public final Map<String, Map<Integer, String>> pullHeads = Collections.synchronizedMap(new LinkedHashMap<>());

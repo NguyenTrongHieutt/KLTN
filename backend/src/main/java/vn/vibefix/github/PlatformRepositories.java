@@ -157,6 +157,18 @@ public interface PlatformRepositories {
 
 	PullRequestState pullRequest(PlatformRepository repository, int number);
 
+	/**
+	 * A merged pull request's merge as GitHub shows it on the pull request itself.
+	 * @param mergeCommitSha the commit the merge left on the base branch, which is that branch's head right after it;
+	 * {@code null} when GitHub's answer names none
+	 * @param mergedAt when GitHub merged it; {@code null} when GitHub's answer names no time
+	 */
+	record MergedPullRequest(@Nullable String mergeCommitSha, @Nullable Instant mergedAt) {
+	}
+
+	/** The pull request's merge, in the one read that says whether it is merged; empty while it is not. */
+	Optional<MergedPullRequest> mergedPullRequest(PlatformRepository repository, int number);
+
 	/** The body of every comment on the pull request's conversation, oldest first, every page. */
 	List<String> pullRequestComments(PlatformRepository repository, int number);
 

@@ -1286,7 +1286,16 @@ class CodeHandoverIT extends IntegrationTest {
 
 		vyAsksToLeave().andExpect(jsonPath("$.code").value("JOB_BUSY"));
 
-		this.acceptanceMerges.reconcile();
+		// The Intermediary's refs cannot be read: the pull request's own answer is all the read-back needs (third
+		// review, finding 1), so a merge GitHub shows is never held back by a second read.
+		String refs = "GET /repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary + "/git/matching-refs";
+		GITHUB.unavailable.add(refs);
+		try {
+			this.acceptanceMerges.reconcile();
+		}
+		finally {
+			GITHUB.unavailable.remove(refs);
+		}
 
 		assertThat(acceptance(handover)).isEqualTo("DONE");
 		assertThat(milestoneState()).isEqualTo("ACCEPTED");
@@ -1302,6 +1311,63 @@ class CodeHandoverIT extends IntegrationTest {
 			.param("job", this.job).param("pull", pull(handover)).query(String.class).list())
 			.containsExactly(this.jdbc.sql("SELECT handover_commit FROM delivery.handover WHERE id = :id")
 				.param("id", handover).query(String.class).single());
+	}
+
+	/**
+	 * Story 26.7 (second review, finding 2; third review, finding 1): GitHub merged the pull request, but the read right
+	 * after the merge failed, so that attempt recorded nothing. The retry finds it merged, records it from the pull
+	 * request's own answer (its merge commit and GitHub's time) with no other read of GitHub, and the acceptance goes on.
+	 */
+	@Test
+	void aMergeWhoseReadBackFailedIsRecordedByTheRetryThatFindsItMerged() throws Exception {
+		UUID handover = handedOver();
+		fundForRelease();
+		int pull = pull(handover);
+		String read = "GET /repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary + "/pulls/" + pull;
+		GITHUB.beforeAnswer = request -> {
+			if (request.method().equals("PUT") && request.path().endsWith("/pulls/" + pull + "/merge")) {
+				// GitHub merges, and stops answering reads of this pull request.
+				GITHUB.unavailable.add(read);
+			}
+		};
+		try {
+			accept(handover, version()).andExpect(status().isOk());
+			this.worker.runDue(Lane.GITHUB_SHORT);
+		}
+		finally {
+			GITHUB.beforeAnswer = request -> {
+			};
+			GITHUB.unavailable.remove(read);
+		}
+		assertThat(GITHUB.mergedPulls).as("GitHub merged it").contains(this.intermediary + "#" + pull);
+		assertThat(acceptance(handover)).as("the attempt could not read its merge back").isEqualTo("MERGING");
+		assertThat(this.jdbc.sql("SELECT count(*) FROM repo.handover_merge WHERE job_id = :job").param("job", this.job)
+			.query(Long.class).single()).as("and recorded nothing").isZero();
+
+		String refs = "GET /repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary + "/git/matching-refs";
+		GITHUB.unavailable.add(refs);
+		try {
+			this.jdbc.sql("""
+					UPDATE operations.external_operation SET next_attempt_at = :now
+					WHERE type = 'delivery.acceptance_merge' AND status = 'PENDING' AND payload ->> 'handoverId' = :handover
+					""").param("now", Timestamp.from(this.clock.instant())).param("handover", handover.toString()).update();
+			this.worker.runDue(Lane.GITHUB_SHORT);
+		}
+		finally {
+			GITHUB.unavailable.remove(refs);
+		}
+
+		assertThat(acceptance(handover)).isEqualTo("DONE");
+		assertThat(milestoneState()).isEqualTo("ACCEPTED");
+		String commit = this.jdbc.sql("SELECT handover_commit FROM delivery.handover WHERE id = :id").param("id", handover)
+			.query(String.class).single();
+		assertThat(this.jdbc.sql("""
+				SELECT handover_sha || ' ' || head_after || ' ' || to_char(merged_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+				FROM repo.handover_merge WHERE job_id = :job AND pull_number = :pull
+				""").param("job", this.job).param("pull", pull).query(String.class).list())
+			.as("the Handover Commit, the merge commit GitHub names, and GitHub's own time")
+			.containsExactly(commit + " " + GITHUB.head(GitHubStub.ORGANIZATION, this.intermediary, "main") + " "
+					+ GitHubStub.MERGED_AT);
 	}
 
 	/**

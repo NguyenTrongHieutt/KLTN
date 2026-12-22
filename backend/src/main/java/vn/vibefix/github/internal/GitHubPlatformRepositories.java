@@ -460,6 +460,28 @@ class GitHubPlatformRepositories implements PlatformRepositories {
 	}
 
 	@Override
+	public Optional<MergedPullRequest> mergedPullRequest(PlatformRepository repository, int number) {
+		return this.apps.withToken(App.PLATFORM, List.of(repository.id()), PULLS_READ, token -> {
+			JsonNode pull = require(
+					http().send("GET", "/repos/" + repository.fullName() + "/pulls/" + number, token.value(), null),
+					"read pull request " + number);
+			if (!pull.path("merged").asBoolean(false)) {
+				return Optional.<MergedPullRequest>empty();
+			}
+			// "Merged" is the answer; a missing or odd detail never turns it into "not merged".
+			String commit = pull.path("merge_commit_sha").asString("");
+			java.time.Instant mergedAt = null;
+			try {
+				mergedAt = java.time.Instant.parse(pull.path("merged_at").asString(""));
+			}
+			catch (java.time.format.DateTimeParseException unreadable) {
+				// Left empty: the caller records the time it read the merge.
+			}
+			return Optional.of(new MergedPullRequest(commit.matches("[0-9a-f]{40}") ? commit : null, mergedAt));
+		});
+	}
+
+	@Override
 	public PullRequestState pullRequest(PlatformRepository repository, int number) {
 		return this.apps.withToken(App.PLATFORM, List.of(repository.id()), PULLS_READ, token -> {
 			JsonNode pull = require(
