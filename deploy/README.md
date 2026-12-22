@@ -896,7 +896,8 @@ The probe `spike-s6` runs in three parts. Only the author can run it, on GitHub,
    for the stack: "Webhooks in dev" above):
    - repository permissions: Contents **read**, Metadata **read**, and Actions **read and write**,
      nothing else;
-   - no organization permission, no event.
+   - no organization permission, no event (since Stories 24.5a and 24.6 the stack's Source App subscribes to
+     Workflow run, Push and Repository; the probe accepts those, and no event beyond them).
 
    Save its key as `deploy/secrets/github-source-app-key.pem`, and note the App ID. An App kept from the
    first probe needs Actions added; the Customer then accepts the changed permissions, or part b's check
@@ -934,7 +935,8 @@ The probe `spike-s6` runs in three parts. Only the author can run it, on GitHub,
    docker compose -f deploy/compose.yaml run --rm --no-deps -e SPRING_PROFILES_ACTIVE=dev,cli -v ./deploy/secrets/github-source-app-key.pem:/run/secrets/github-source-app-key:ro -v ./deploy/customer/vibefix.yml:/run/customer/vibefix.yml:ro backend --spring.flyway.enabled=false --vibefix.cli.command=spike-s6 --part=a --source=<Customer>/<private repository> --customer=<Customer> --source-app-id=<Source App ID> --source-app-key-file=/run/secrets/github-source-app-key --customer-workflow=/run/customer/vibefix.yml
    ```
 
-   It checks the registration (Contents and Metadata read, Actions write, no event), the installation and
+   It checks the registration (Contents and Metadata read, Actions write, no event outside AD-10's), the
+   installation and
    its selection (only `--source`), a Contents-read token narrowed to the source (`private=true`, the
    default branch and its head), the Customer's `admin` permission (AD-13), a ref creation, which must be
    refused, and the blob of the Customer's `vibefix.yml` against the published file.

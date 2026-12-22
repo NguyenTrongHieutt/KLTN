@@ -702,6 +702,40 @@ class SpikeS7CommandTest {
 		assertThat(this.github.dispatches).hasSize(dispatches);
 	}
 
+	/** Since Stories 24.5a and 24.6 the stack's Source App subscribes to AD-10's events; the Final Merge runs all the same. */
+	@Test
+	void partBTakesASourceAppSubscribedToTheEventsAD10Names() throws Exception {
+		this.github.sourceAppEvents = List.of("workflow_run", "push", "repository");
+		assertThat(run("dev,cli", partA("s7-events", false))).as(output() + errors()).isZero();
+		this.out.reset();
+		long grantsBefore = this.github.grants.size();
+
+		int exit = run("dev,cli", partB("s7-events"));
+
+		assertFinalMerge(exit, "s7-events", grantsBefore);
+		assertThat(line(output(), "Source App and customer file")).contains(" OK ", "events=[workflow_run, push, repository];");
+	}
+
+	@Test
+	void partBFailsASourceAppSubscribedToAnEventAD10DoesNotName() throws Exception {
+		assertThat(run("dev,cli", partA("s7-event", false))).as(output() + errors()).isZero();
+		this.github.sourceAppEvents = List.of("workflow_run", "issues");
+		this.out.reset();
+		int dispatches = this.github.dispatches.size();
+
+		int exit = run("dev,cli", partB("s7-event"));
+
+		String output = output();
+		assertThat(exit).isOne();
+		assertThat(line(output, "Source App and customer file")).contains(" FAIL ", "events=[workflow_run, issues]",
+				"and no event outside [installation, installation_repositories, installation_target, meta, push, repository,"
+						+ " security_advisory, workflow_run]");
+		for (String later : List.of("histories have nothing in common", "Final Merge on Customer's Actions", "GitHub's compare answer")) {
+			assertThat(line(output, later)).as(later).contains("SKIPPED");
+		}
+		assertThat(this.github.dispatches).hasSize(dispatches);
+	}
+
 	@Test
 	void partBAndCRefuseAPrefixWhosePartAHasNotRun() throws Exception {
 		assertThat(run("dev,cli", partB("s7-ghost"))).isEqualTo(2);

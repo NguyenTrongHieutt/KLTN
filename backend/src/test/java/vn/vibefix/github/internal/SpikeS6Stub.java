@@ -307,6 +307,9 @@ final class SpikeS6Stub implements AutoCloseable {
 
 	volatile boolean sourceAccepted = true;
 
+	/** The events the Source App's registration subscribes to: none as Spike S6 ran, AD-10's since Story 24.5a. */
+	volatile List<String> sourceAppEvents = List.of();
+
 	/** The organization's {@code allowed_actions}. */
 	volatile String actionsAllowed = "local_only";
 
@@ -2256,7 +2259,7 @@ final class SpikeS6Stub implements AutoCloseable {
 
 	private Map<String, Object> registration(long app) {
 		if (app == SOURCE_APP) {
-			return map("slug", SOURCE_SLUG, "permissions", registered(SOURCE_INSTALLATION), "events", List.of());
+			return map("slug", SOURCE_SLUG, "permissions", registered(SOURCE_INSTALLATION), "events", this.sourceAppEvents);
 		}
 		return map("slug", PLATFORM_SLUG, "permissions", registered(PLATFORM_INSTALLATION), "events",
 				List.copyOf(new TreeSet<>(AppExpectations.PLATFORM_EVENTS)));
