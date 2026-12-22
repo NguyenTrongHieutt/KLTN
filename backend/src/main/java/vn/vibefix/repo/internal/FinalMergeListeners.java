@@ -11,7 +11,8 @@ import vn.vibefix.shared.ProcessedEvents;
 /**
  * What moves a Job's closing choice (FR-37, FR-38, FR-67, D10): the first closure proposal opens its row and a
  * declined one ends it while the Job is still Active; J8 sets the FR-37 deadline, schedules its reminder and starts
- * the Final Merge check, and J10 ends the row {@code CANCELLED}.
+ * the Final Merge check, and J10 ends the row {@code CANCELLED}. A Job with a Working Repository and no linked
+ * repository gets no row, and J8 schedules {@link ClosingWithoutChoiceDeadline} for it instead (Story 26.7).
  * <p>
  * Since Story 23.10a {@code CANCELLED} ends the Final Merge alone. A Job Cancelled at J10 with accepted work keeps
  * the self-download path -- "Tôi đã tự tải / clone từ GitHub" and its code receipt -- until its repositories are
@@ -28,14 +29,17 @@ class FinalMergeListeners {
 
 	private final FinalMerges merges;
 
+	private final CodeReceipts receipts;
+
 	private final JobBusy busy;
 
 	private final ProcessedEvents processedEvents;
 
-	FinalMergeListeners(FinalMergeAuthorizations authorizations, FinalMerges merges, JobBusy busy,
+	FinalMergeListeners(FinalMergeAuthorizations authorizations, FinalMerges merges, CodeReceipts receipts, JobBusy busy,
 			ProcessedEvents processedEvents) {
 		this.authorizations = authorizations;
 		this.merges = merges;
+		this.receipts = receipts;
 		this.busy = busy;
 		this.processedEvents = processedEvents;
 	}
@@ -63,6 +67,8 @@ class FinalMergeListeners {
 			this.authorizations.closing(event.jobId());
 			// The code the Customer may receive is checked as soon as the Job is Closing.
 			this.merges.prepare(event.jobId());
+			// Story 26.7: a Job with no linked repository got no choice row, so its Deadline is another one.
+			this.receipts.closingWithoutChoice(event.jobId());
 		}
 		else {
 			this.authorizations.endOf(event.jobId(), "CANCELLED");

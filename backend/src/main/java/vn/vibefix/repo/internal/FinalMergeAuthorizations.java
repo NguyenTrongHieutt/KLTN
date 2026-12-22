@@ -159,8 +159,7 @@ class FinalMergeAuthorizations {
 		if (authorization == null || authorization.deadlineAt() != null) {
 			return;
 		}
-		Instant deadline = this.clock.instant()
-			.plus(Duration.ofDays(this.rules.value(jobId, RULE, DEFAULT_DAYS)));
+		Instant deadline = this.clock.instant().plus(window(jobId));
 		this.jdbc.sql("UPDATE repo.final_merge_authorization SET deadline_at = :at WHERE id = :id")
 			.param("at", Timestamp.from(deadline))
 			.param("id", authorization.id())
@@ -179,6 +178,11 @@ class FinalMergeAuthorizations {
 			this.deadlines.schedule(new DeadlineRequest(ReceiveCodeReminder.KEY, authorization.id(),
 					authorization.id().toString(), jobId, remindAt));
 		}
+	}
+
+	/** How long after J8 the closing choice lasts (FR-37): the Job's own rule, or {@value #DEFAULT_DAYS} days. */
+	Duration window(UUID jobId) {
+		return Duration.ofDays(this.rules.value(jobId, RULE, DEFAULT_DAYS));
 	}
 
 	/** Ends the Job's open row, if any. */

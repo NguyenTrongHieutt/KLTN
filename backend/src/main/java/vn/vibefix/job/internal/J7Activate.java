@@ -76,8 +76,10 @@ class J7Activate implements JobLifecycle.Step {
 	@Override
 	public void afterWrite(Applying applying) {
 		Job job = applying.job();
-		// The notice says everyone has accepted the GitHub invitations: told only where they were sent.
-		if (job.assessment() || !this.start.getObject().repositories(job)) {
+		// The notice says everyone has accepted the GitHub invitations: told only where they were sent. A Job with no
+		// repositories is Active in J6's own cascade and says so; the Agreement is not read again here, because a
+		// Change Request may have taken the code off it since J6, and the invitations were sent all the same.
+		if (job.assessment() || (applying.has(NO_REPOSITORIES) && Boolean.TRUE.equals(applying.input(NO_REPOSITORIES)))) {
 			return;
 		}
 		List<Recipient> everyone = new ArrayList<>(List.of(new Recipient(job.customerId(), Audience.CUSTOMER),

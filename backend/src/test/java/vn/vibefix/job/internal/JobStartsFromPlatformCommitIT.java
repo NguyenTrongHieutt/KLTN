@@ -136,6 +136,24 @@ class JobStartsFromPlatformCommitIT extends IntegrationTest {
 			.andExpect(jsonPath("$.reason").value("REPOSITORY_LINK_FIXED"));
 	}
 
+	/**
+	 * R86 (independent review, finding 5): an Assessment Job never starts from a platform commit, whatever its
+	 * Agreement holds. With no link it has no repository at all, and is Active at once.
+	 */
+	@Test
+	void anAssessmentJobWithNoLinkGetsNoRepositoriesWhateverItsAgreementNames() {
+		this.jdbc.sql("UPDATE job.job SET job_types = ARRAY['ASSESSMENT']::TEXT[] WHERE id = :id").param("id", this.job).update();
+
+		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID())).isPresent();
+
+		assertThat(text("SELECT has_repositories::text FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("false");
+		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("ACTIVE");
+		org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10))
+			.until(() -> count("SELECT count(*) FROM audit.audit_entry WHERE action = 'repo.setup_not_needed' AND job_id = '"
+					+ this.job + "'") == 1);
+		assertThat(count("SELECT count(*) FROM repo.job_setup WHERE job_id = '" + this.job + "'")).isZero();
+	}
+
 	private long count(String sql) {
 		return this.jdbc.sql(sql).query(Long.class).single();
 	}

@@ -5641,6 +5641,10 @@ class JobSetupIT extends IntegrationTest {
 
 		assertThat(this.busy.job(this.job).orElseThrow().state()).as("J7 at Verify, as for a copied start").isEqualTo("ACTIVE");
 		assertThat(teamGrants()).extracting(JobGrants.Grant::status).containsOnly("WRITE");
+		// The start is told because the invitations were sent, not from the Agreement as it reads at J7: this fixture
+		// has no Agreement in force that names code, as after a Change Request took the code off it since J6
+		// (independent review, finding 4).
+		assertThat(notices("job.job_started")).as("the Customer, the Mentor, and the Crew").isEqualTo(3);
 		assertThat(sweep()).as("the sweep finds the repositories as the platform left them").isEmpty();
 		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/setup").with(as(this.crew, Role.STUDENT)))
 			.andExpect(jsonPath("$.steps[2].state").value("DONE"));
@@ -5778,6 +5782,154 @@ class JobSetupIT extends IntegrationTest {
 
 		assertThat(this.setups.latest(this.job)).as("no Setup at all").isEmpty();
 		assertThat(audits("repo.setup_not_needed")).isOne();
+	}
+
+	/**
+	 * The one forced branch move the platform makes (independent review, finding 3): only over a root commit that holds
+	 * the first commit's own tree, and only to a first commit. Anything else is refused before a branch is touched.
+	 */
+	@Test
+	void thePlatformsFirstCommitIsNeverSharedOverABranchThatHoldsAnythingElse() throws Exception {
+		vn.vibefix.github.PlatformRepositories repositories = this.context.getBean(vn.vibefix.github.PlatformRepositories.class);
+		long id = REPOSITORY_IDS.incrementAndGet();
+		vn.vibefix.github.PlatformRepositories.PlatformRepository source = repositories.create("seed-source-" + id);
+		vn.vibefix.github.PlatformRepositories.Seed seed = repositories.seed(source, "# Sổ đặt bàn\n", "Khởi tạo");
+		assertThat(repositories.seed(source, "# Khác\n", "Lần hai")).as("a repository with a head is left as it is")
+			.isEqualTo(seed);
+
+		// A branch that already holds work on top of its first commit.
+		vn.vibefix.github.PlatformRepositories.PlatformRepository grown = repositories.create("seed-grown-" + id);
+		repositories.seed(grown, "# Sổ đặt bàn\n", "Khởi tạo");
+		GITHUB.push(GitHubStub.ORGANIZATION, grown.name(), "main", "src/booking.js", "export const free = true;\n");
+		// A first commit that holds another tree.
+		vn.vibefix.github.PlatformRepositories.PlatformRepository other = repositories.create("seed-other-" + id);
+		repositories.seed(other, "# Một dự án khác\n", "Khởi tạo");
+		for (vn.vibefix.github.PlatformRepositories.PlatformRepository target : List.of(grown, other)) {
+			String head = GITHUB.head(GitHubStub.ORGANIZATION, target.name(), "main");
+			int from = GITHUB.seen.size();
+
+			assertThatThrownBy(() -> repositories.shareSeed(source, seed, target)).as(target.name())
+				.isInstanceOf(vn.vibefix.github.GitHubException.class)
+				.hasMessageContaining("holds more than the platform's first commit");
+
+			assertThat(movedBranches(from)).as(target.name()).isEmpty();
+			List<GitHubStub.Seen> requests = List.copyOf(GITHUB.seen);
+			assertThat(requests.subList(from, requests.size())).as("no commit was made in it either")
+				.noneMatch(request -> request.method().equals("POST") && request.path().endsWith("/git/commits"));
+			assertThat(GITHUB.head(GitHubStub.ORGANIZATION, target.name(), "main")).as(target.name()).isEqualTo(head);
+		}
+
+		// An empty repository has no first commit to replace.
+		vn.vibefix.github.PlatformRepositories.PlatformRepository empty = repositories.create("seed-empty-" + id);
+		assertThatThrownBy(() -> repositories.shareSeed(source, seed, empty))
+			.isInstanceOf(vn.vibefix.github.GitHubException.class)
+			.hasMessageContaining("has no first commit to replace");
+		assertThat(GITHUB.head(GitHubStub.ORGANIZATION, empty.name(), "main")).isNull();
+
+		// A commit with a parent is no first commit, so it is never shared.
+		String second = GITHUB.push(GitHubStub.ORGANIZATION, source.name(), "main", "src/booking.js", "export const free = true;\n");
+		vn.vibefix.github.PlatformRepositories.PlatformRepository fresh = repositories.create("seed-fresh-" + id);
+		repositories.seed(fresh, "# Sổ đặt bàn\n", "Khởi tạo");
+		String freshHead = GITHUB.head(GitHubStub.ORGANIZATION, fresh.name(), "main");
+		int from = GITHUB.seen.size();
+		assertThatThrownBy(() -> repositories.shareSeed(source,
+				new vn.vibefix.github.PlatformRepositories.Seed("main", second), fresh))
+			.isInstanceOf(vn.vibefix.github.GitHubException.class)
+			.hasMessageContaining("is no first commit");
+		assertThat(movedBranches(from)).isEmpty();
+		assertThat(GITHUB.head(GitHubStub.ORGANIZATION, fresh.name(), "main")).isEqualTo(freshHead);
+
+		// The one case it does move: the platform's own first commit, to the same commit.
+		assertThat(repositories.shareSeed(source, seed, fresh)).isEqualTo(seed.sha());
+		assertThat(GITHUB.head(GitHubStub.ORGANIZATION, fresh.name(), "main")).isEqualTo(seed.sha());
+	}
+
+	@Test
+	void aSeedInterruptedBetweenTheTwoRepositoriesIsFinishedByTheNextTry() throws Exception {
+		noLinkedRepository();
+		j6();
+		String intermediary = JobSetups.intermediaryName(this.job);
+		String working = JobSetups.workingName(this.job);
+		int from = GITHUB.seen.size();
+		java.util.concurrent.atomic.AtomicInteger refused = new java.util.concurrent.atomic.AtomicInteger();
+		GITHUB.extra = (exchange, request, query) -> {
+			if (request.method().equals("PUT")
+					&& request.path().equals("/repos/" + GitHubStub.ORGANIZATION + "/" + working + "/contents/README.md")
+					&& refused.getAndIncrement() == 0) {
+				byte[] body = "{\"message\":\"Server Error\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+				exchange.getResponseHeaders().add("Content-Type", "application/json");
+				exchange.sendResponseHeaders(502, body.length);
+				exchange.getResponseBody().write(body);
+				exchange.close();
+				return true;
+			}
+			return false;
+		};
+		try {
+			run();
+		}
+		finally {
+			GITHUB.extra = (exchange, request, query) -> false;
+		}
+
+		Setup interrupted = this.setups.latest(this.job).orElseThrow();
+		assertThat(interrupted.status()).as("it is tried again").isEqualTo("RUNNING");
+		assertThat(interrupted.approvedSha()).isNull();
+		String seed = GITHUB.head(GitHubStub.ORGANIZATION, intermediary, "main");
+		assertThat(seed).isNotNull();
+		assertThat(GITHUB.head(GitHubStub.ORGANIZATION, working, "main")).as("the Working Repository is still empty").isNull();
+		assertThat(this.busy.job(this.job).orElseThrow().busy()).as("the marker stays with the attempt").isPresent();
+		assertThat(this.grants.ofJob(this.job)).as("nobody is invited to half a start").isEmpty();
+
+		this.clock.advance(JobSetupOperation.POLICY.delayAfter(1).plusSeconds(1));
+		run();
+
+		Setup done = this.setups.latest(this.job).orElseThrow();
+		assertThat(done.status()).isEqualTo("DONE");
+		assertThat(done.approvedSha()).as("the commit the first try made, not a second one").isEqualTo(seed);
+		assertThat(GITHUB.head(GitHubStub.ORGANIZATION, working, "main")).isEqualTo(seed);
+		assertThat(firstCommits(from).stream()
+			.filter(request -> request.path().contains("/" + intermediary + "/"))).as("the Intermediary was written once")
+			.hasSize(1);
+	}
+
+	/** AD-28: a frozen Job's start only waits; nothing is asked of GitHub meanwhile, and the marker stays. */
+	@Test
+	void aFrozenJobsSeedWaitsAndThenRuns() throws Exception {
+		noLinkedRepository();
+		j6();
+		this.jdbc.sql("UPDATE job.job SET frozen_at = :now WHERE id = :id").param("now", Timestamp.from(this.clock.instant()))
+			.param("id", this.job).update();
+		int from = GITHUB.seen.size();
+
+		run();
+
+		assertThat(GITHUB.seen.size()).as("nothing is asked of GitHub").isEqualTo(from);
+		assertThat(this.setups.latest(this.job).orElseThrow().status()).isEqualTo("RUNNING");
+		assertThat(this.busy.job(this.job).orElseThrow().busy()).isPresent();
+
+		this.jdbc.sql("UPDATE job.job SET frozen_at = NULL WHERE id = :id").param("id", this.job).update();
+		this.clock.advance(JobSetupOperation.FROZEN_WAIT.plusSeconds(1));
+		run();
+
+		assertThat(this.setups.latest(this.job).orElseThrow().status()).isEqualTo("DONE");
+	}
+
+	/** A Job that left Starting while its seed was waiting to run: the attempt fails and its marker goes. */
+	@Test
+	void aSeedOfAJobThatLeftStartingWritesNothingAndReleasesItsMarker() throws Exception {
+		noLinkedRepository();
+		j6();
+		this.jdbc.sql("UPDATE job.job SET state = 'CANCELLED' WHERE id = :id").param("id", this.job).update();
+		int from = GITHUB.seen.size();
+
+		run();
+		awaitListeners();
+
+		assertThat(firstCommits(from)).isEmpty();
+		assertThat(this.setups.latest(this.job).orElseThrow().status()).isEqualTo("FAILED");
+		assertThat(this.busy.job(this.job).orElseThrow().busy()).as("the marker is released").isEmpty();
+		assertThat(this.grants.ofJob(this.job)).isEmpty();
 	}
 
 }

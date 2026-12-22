@@ -159,6 +159,58 @@ class JobWithoutRepositoriesIT extends IntegrationTest {
 					refused -> assertThat(refused.reason()).contains("JOB_HAS_NO_REPOSITORIES"));
 	}
 
+	/**
+	 * Story 26.7 (R88; independent review, finding 2): a request that names code may be proposed before J6, while the
+	 * Job's repositories are not decided, and J6 decides them from the Agreement in force, which does not hold the
+	 * request. Once the Job started with none, that request never takes effect: neither side can agree to it.
+	 */
+	@Test
+	void aChangeRequestProposedBeforeTheStartGivesNoCodeOnceTheJobStartedWithNoRepository() {
+		ChangeRequests.ChangeRequest request = this.requests.propose(this.job, this.hung, ChangeRequests.Party.MENTOR,
+				version(), null, "Thêm mã", Map.<UUID, LocalDate>of(), codeOnTheSecondMilestone());
+		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID())).isPresent();
+		assertThat(text("SELECT has_repositories::text FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("false");
+
+		assertThatThrownBy(() -> this.requests.approve(request.id(), this.lan, version()))
+			.isInstanceOfSatisfying(ApiException.class,
+					refused -> assertThat(refused.reason()).contains("JOB_HAS_NO_REPOSITORIES"));
+		// Even a request the Customer had approved before the start is not confirmed after it.
+		this.jdbc.sql("UPDATE job.change_request SET customer_approved_at = now(), customer_account_id = :lan WHERE id = :id")
+			.param("lan", this.lan).param("id", request.id()).update();
+		assertThatThrownBy(() -> this.requests.confirm(request.id(), this.hung, version()))
+			.isInstanceOfSatisfying(ApiException.class,
+					refused -> assertThat(refused.reason()).contains("JOB_HAS_NO_REPOSITORIES"));
+
+		assertThat(text("SELECT array_to_string(handover_objects, ',') FROM job.milestone WHERE id = '" + this.second + "'"))
+			.isEqualTo("LINK");
+		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'")).isOne();
+	}
+
+	/** The same request confirmed before the start is in the Agreement in force at J6, so the Job gets repositories. */
+	@Test
+	void aChangeRequestConfirmedBeforeTheStartGivesTheJobItsRepositories() {
+		ChangeRequests.ChangeRequest request = this.requests.propose(this.job, this.hung, ChangeRequests.Party.MENTOR,
+				version(), null, "Thêm mã", Map.<UUID, LocalDate>of(), codeOnTheSecondMilestone());
+		this.requests.approve(request.id(), this.lan, version());
+		this.requests.confirm(request.id(), this.hung, version());
+		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'")).isEqualTo(2);
+
+		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID())).isPresent();
+
+		assertThat(text("SELECT has_repositories::text FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("true");
+		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).as("it waits for its repositories")
+			.isEqualTo("STARTING");
+	}
+
+	private Changes codeOnTheSecondMilestone() {
+		return new Changes(null, List.of(new MilestoneChange(this.second, null, null, false,
+				java.util.Set.of(HandoverObject.CODE, HandoverObject.LINK))), List.of(), List.of(), List.of(), List.of());
+	}
+
+	private long version() {
+		return count("SELECT version FROM job.job WHERE id = '" + this.job + "'");
+	}
+
 	private void waitFor(String sql) {
 		org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> count(sql) == 1);
 	}

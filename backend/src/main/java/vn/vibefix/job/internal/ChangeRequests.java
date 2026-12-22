@@ -489,6 +489,10 @@ class ChangeRequests {
 		if (fundedSince(request, touched)) {
 			return new Readiness(When.NEVER, new ApiException(ErrorCode.STALE, JobReason.STATE_CHANGED));
 		}
+		ApiException noRepositories = codeWithoutRepositories(job, request.changes());
+		if (noRepositories != null) {
+			return new Readiness(When.NEVER, noRepositories);
+		}
 		if (JobBusyMarkers.isBusy(this.jdbc, job.id())) {
 			return new Readiness(When.LATER, new ApiException(ErrorCode.JOB_BUSY));
 		}
@@ -698,6 +702,7 @@ class ChangeRequests {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.IMPACT_MISSING);
 		}
 		notSubmitted(request);
+		requireRepositoriesForCode(job, request.changes());
 		this.jdbc.sql("""
 				UPDATE job.change_request SET customer_approved_at = :now, customer_account_id = :customer WHERE id = :id
 				""").param("id", requestId).param("customer", customer).param("now", Timestamp.from(this.clock.instant())).update();
@@ -728,6 +733,7 @@ class ChangeRequests {
 			throw new ApiException(ErrorCode.CONFLICT, JobReason.CHANGE_REQUEST_NOT_AWAITING);
 		}
 		notSubmitted(request);
+		requireRepositoriesForCode(job, request.changes());
 		Confirmed confirmed = this.reviews.confirmed(job.id())
 			.orElseThrow(() -> new ApiException(ErrorCode.GUARD_FAILED, JobReason.NO_CONFIRMED_AGREEMENT));
 		TopUpNeed need = topUpNeed(job.id(), confirmed.content(), request.changes());
@@ -811,13 +817,46 @@ class ChangeRequests {
 		catch (ApiException submitted) {
 			return false;
 		}
+		if (codeWithoutRepositories(job, request.changes()) != null) {
+			// R88: never thrown inside the IPN's transaction; the money is booked unapplied and refunded.
+			return false;
+		}
 		this.todos.closeAll(FUND_TOP_UP, requestId);
 		apply(job, request, Objects.requireNonNull(job.mentorId()), confirmed);
 		return true;
 	}
 
+	/**
+	 * R88 where a request takes effect, and not only where it is proposed (Story 26.7): a request that names code may
+	 * be proposed before J6, while the Job's repositories are not decided yet, and J6 decides them from the Agreement
+	 * in force, which does not hold the request. Once J6 recorded that the Job has no repositories, such a request
+	 * would give the Job code it has nowhere to hand over, so it never takes effect; the proposer withdraws it.
+	 * @return the refusal, or {@code null} when the request names no code or the Job may have repositories
+	 */
+	private static @Nullable ApiException codeWithoutRepositories(Job job, Changes changes) {
+		if (job.repositories()) {
+			return null;
+		}
+		boolean assessment = Agreements.assessment(job);
+		boolean code = changes.milestones()
+			.stream()
+			.anyMatch(change -> !change.remove() && change.objects() != null && change.objects().contains(HandoverObject.CODE))
+				|| changes.addedMilestones()
+					.stream()
+					.anyMatch(added -> added.named(assessment).contains(HandoverObject.CODE));
+		return code ? new ApiException(ErrorCode.VALIDATION, JobReason.JOB_HAS_NO_REPOSITORIES) : null;
+	}
+
+	private static void requireRepositoriesForCode(Job job, Changes changes) {
+		ApiException refusal = codeWithoutRepositories(job, changes);
+		if (refusal != null) {
+			throw refusal;
+		}
+	}
+
 	/** The request takes effect: the shared step of a confirmation and of a top-up (FR-36, AD-29). */
 	private ChangeRequest apply(Job job, ChangeRequest request, UUID mentor, Confirmed confirmed) {
+		requireRepositoriesForCode(job, request.changes());
 		UUID requestId = request.id();
 		Map<UUID, LocalDate> dueDates = new HashMap<>();
 		request.items().forEach(item -> dueDates.put(item.milestoneId(), item.newDueOn()));
@@ -1135,10 +1174,6 @@ class ChangeRequests {
 	}
 
 	/**
-	 * Objects a Milestone may name (AD-50, R90): one at least; never code for an Assessment, nor while the Job's
-	 * Product has no linked repository (Story 26.2, until Story 26.7).
-	 */
-	/**
 	 * What a Milestone a Change Request adds delivers when neither the request nor the posting's hint says: code where
 	 * the Job already has repositories, or will get them from its Product's link (Story 26.7).
 	 */
@@ -1146,6 +1181,10 @@ class ChangeRequests {
 		return Boolean.TRUE.equals(job.hasRepositories()) || this.agreements.linked(job);
 	}
 
+	/**
+	 * Objects a Milestone may name (AD-50, R90): one at least; never code for an Assessment, nor in a Job that started
+	 * with no repositories ({@code codeRefusal}, R88). A linked repository is not needed (Story 26.7).
+	 */
 	private static void objects(java.util.Collection<HandoverObject> objects, boolean assessment,
 			@Nullable JobReason codeRefusal) {
 		if (objects.isEmpty() || assessment && (objects.contains(HandoverObject.CODE) || !objects.contains(HandoverObject.LINK))) {

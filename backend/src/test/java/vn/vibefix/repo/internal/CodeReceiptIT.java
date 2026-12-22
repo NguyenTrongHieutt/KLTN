@@ -410,6 +410,157 @@ class CodeReceiptIT extends IntegrationTest {
 			.andExpect(jsonPath("$.choice.near").value(false));
 	}
 
+	// Story 26.7 (R87): a Job that started from the platform's own commit has no Source Repository, so no closing choice
+	// opens for it. It ends all the same, and Story 26.8 gives it a choice of its own.
+
+	@Autowired
+	private CodeReceipts receipts;
+
+	@Autowired
+	private vn.vibefix.timers.internal.DeadlinePoller poller;
+
+	/**
+	 * The fixture's Job as one that started from the platform's own commit: its Product has no linked repository, its
+	 * Setup copied no Source, and no closing choice was ever opened for it.
+	 */
+	private void noLinkedRepository() {
+		this.jdbc.sql("DELETE FROM repo.final_merge_authorization WHERE job_id = :job").param("job", this.job).update();
+		vn.vibefix.support.TestProducts.unlink(this.jdbc, this.product);
+		this.jdbc.sql("""
+				UPDATE repo.job_setup SET seeded = TRUE, source_full_name = NULL, checked_at = NULL, confirmed_at = NULL
+				WHERE id = :id
+				""").param("id", this.setup).update();
+	}
+
+	/** The Job's Deadlines of the kind that ends a Closing Job with no closing choice, as {@code generation status}. */
+	private java.util.List<String> closingDeadlines() {
+		return this.jdbc.sql("""
+				SELECT generation || ' ' || status FROM timers.deadline WHERE kind = 'repo.closing_without_choice' AND job_id = :job
+				ORDER BY generation
+				""").param("job", this.job).query(String.class).list();
+	}
+
+	@Test
+	void aClosingJobWithNoLinkedRepositoryEndsAtTheChoicesDeadlineWhenTheCustomerConfirmsNothing() throws Exception {
+		acceptedWork();
+		noLinkedRepository();
+
+		// J8, as job publishes it: the listener finds no choice to open and schedules the Job's own Deadline.
+		this.transactions.executeWithoutResult(status -> this.events.publishEvent(new JobTransitioned(UUID.randomUUID(),
+				UUID.randomUUID(), this.job, "J8", "USER", "ACTIVE", "CLOSING", 8, 1, Map.of())));
+		await().atMost(Duration.ofSeconds(15)).until(() -> closingDeadlines().size() == 1);
+
+		assertThat(closingDeadlines()).as("code was accepted: the Customer has the whole period").containsExactly("window PENDING");
+		assertThat(this.jdbc.sql("SELECT count(*) FROM repo.final_merge_authorization WHERE job_id = :job")
+			.param("job", this.job).query(Long.class).single()).as("no Final Merge can open without a Source").isZero();
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/final-merge").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.repository").value(""))
+			.andExpect(jsonPath("$.choice.finalMerge").value(false))
+			.andExpect(jsonPath("$.choice.selfDownload").value(true))
+			.andExpect(jsonPath("$.choice.deadlineAt").isNotEmpty())
+			.andExpect(jsonPath("$.choice.near").value(false));
+
+		this.clock.advance(Duration.ofDays(7).minusMinutes(1));
+		assertThat(this.poller.runDue()).as("not before the period ends").isZero();
+		assertThat(jobState()).isEqualTo("CLOSING");
+
+		this.clock.advance(Duration.ofMinutes(2));
+		assertThat(this.poller.runDue()).isOne();
+
+		assertThat(jobState()).as("J9 applied, unconfirmed").isEqualTo("CLOSED");
+		assertThat(closingDeadlines()).containsExactly("window FIRED");
+		await().atMost(Duration.ofSeconds(15)).until(() -> downloadTodos() == 1);
+		assertThat(notifications("repo.code_receipt_unconfirmed")).isOne();
+		// The late receipt stays, as for any Job the deadline ended (Story 23.10b).
+		long version = this.jdbc.sql("SELECT version FROM job.job WHERE id = :id").param("id", this.job).query(Long.class)
+			.single();
+		receipt(this.lan, version).andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("SELF_DOWNLOAD"));
+		assertThat(downloadTodos()).isZero();
+	}
+
+	@Test
+	void aClosingJobWithNoLinkedRepositoryAndNoAcceptedCodeEndsAtOnce() throws Exception {
+		noLinkedRepository();
+
+		this.transactions.executeWithoutResult(status -> this.receipts.closingWithoutChoice(this.job));
+
+		assertThat(closingDeadlines()).containsExactly("nothing PENDING", "window PENDING");
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/final-merge").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(status().isNotFound());
+
+		assertThat(this.poller.runDue()).as("there is no code to wait for").isOne();
+
+		assertThat(jobState()).isEqualTo("CLOSED");
+		this.clock.advance(Duration.ofDays(7).plusMinutes(1));
+		assertThat(this.poller.runDue()).isOne();
+		assertThat(closingDeadlines()).as("the period's own finds the Job ended").containsExactly("nothing FIRED", "window OBSOLETE");
+		assertThat(downloadTodos()).as("nothing to fetch").isZero();
+		assertThat(notifications("repo.code_receipt_unconfirmed")).isZero();
+	}
+
+	/** Code accepted after J8 (a Dispute's decision, say) is the Customer's to fetch for the whole period. */
+	@Test
+	void codeAcceptedAfterClosingLeavesTheEndingToThePeriodsDeadline() {
+		noLinkedRepository();
+		this.transactions.executeWithoutResult(status -> this.receipts.closingWithoutChoice(this.job));
+		acceptedWork();
+
+		assertThat(this.poller.runDue()).isOne();
+
+		assertThat(jobState()).as("not ended early").isEqualTo("CLOSING");
+		assertThat(closingDeadlines()).containsExactly("nothing OBSOLETE", "window PENDING");
+	}
+
+	@Test
+	void theCustomersReceiptEndsAJobWithNoClosingChoiceBeforeItsDeadline() throws Exception {
+		acceptedWork();
+		noLinkedRepository();
+		this.transactions.executeWithoutResult(status -> this.receipts.closingWithoutChoice(this.job));
+
+		receipt(this.lan, 8).andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("SELF_DOWNLOAD"));
+
+		assertThat(jobState()).isEqualTo("CLOSED");
+		this.clock.advance(Duration.ofDays(7).plusMinutes(1));
+		assertThat(this.poller.runDue()).isOne();
+		assertThat(closingDeadlines()).as("nothing is left to end").containsExactly("window OBSOLETE");
+		assertThat(notifications("repo.code_receipt_unconfirmed")).isZero();
+	}
+
+	/** Another operation's marker holds the ending back, and the next poll finds it again (AD-28). */
+	@Test
+	void aBusyJobWithNoClosingChoiceEndsOnceItsMarkerIsReleased() {
+		noLinkedRepository();
+		this.transactions.executeWithoutResult(status -> this.receipts.closingWithoutChoice(this.job));
+		this.transactions.executeWithoutResult(
+				status -> this.busy.reserve(this.job, JobBusy.Purpose.SETTLEMENT, null, 8, "payment.settlement:test"));
+
+		assertThat(this.poller.runDue()).isOne();
+		assertThat(jobState()).isEqualTo("CLOSING");
+		assertThat(closingDeadlines()).containsExactly("nothing PENDING", "window PENDING");
+
+		this.transactions.executeWithoutResult(status -> this.busy.release(this.job, "payment.settlement:test"));
+		// A re-armed Deadline is due again one poll later.
+		this.clock.advance(Duration.ofMinutes(10));
+		assertThat(this.poller.runDue()).isOne();
+		assertThat(jobState()).isEqualTo("CLOSED");
+	}
+
+	/** A linked Job keeps its closing choice and gets no second Deadline. */
+	@Test
+	void aLinkedJobGetsNoDeadlineOfThatKind() {
+		acceptedWork();
+
+		this.transactions.executeWithoutResult(status -> {
+			this.authorizations.closing(this.job);
+			this.receipts.closingWithoutChoice(this.job);
+		});
+
+		assertThat(closingDeadlines()).isEmpty();
+		assertThat(this.jdbc.sql("SELECT count(*) FROM timers.deadline WHERE kind = 'repo.final_merge_deadline' AND job_id = :job")
+			.param("job", this.job).query(Long.class).single()).isOne();
+	}
+
 	private long receipts() {
 		return this.jdbc.sql("SELECT count(*) FROM repo.code_receipt WHERE job_id = :job")
 			.param("job", this.job)
