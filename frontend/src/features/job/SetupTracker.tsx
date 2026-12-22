@@ -1,6 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { useQueryClient } from '@tanstack/react-query'
-import { Circle, CircleAlert, CircleCheck, CircleDot, CircleX, Copy, ExternalLink, TriangleAlert } from 'lucide-react'
+import { Circle, CircleAlert, CircleCheck, CircleDot, CircleX, Copy, ExternalLink, ShieldAlert, TriangleAlert } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Sheet } from '@/components/Sheet'
@@ -56,6 +56,12 @@ const SOURCE_APP_BLOCKS = ['SOURCE_APP_MISSING', 'SOURCE_APP_WRONG_REPOSITORY']
 /** The copy run's own blocks (Story 23.6b), which its Actions run status row names. */
 const RUN_BLOCKS = ['EXCHANGE_REFUSED', 'RUN_FAILED', 'ACTIONS_QUOTA']
 
+/**
+ * A start from the platform's own commit that kept failing (R87, Story 26.7): nothing on the Customer's side is wrong,
+ * so they only try again.
+ */
+const SEED_BLOCKS = ['SEED_FAILED']
+
 /** The exchange refused a `vibefix.yml` that is no published one (AD-44): the Customer adds the file again. */
 const CHANGED_WORKFLOW = 'blob'
 
@@ -101,6 +107,10 @@ const TONES: Record<string, string> = {
  * step is announced politely. A block reads its reason in the words of the viewer's role: the Customer reads what to do
  * with the means to do it and, where it helps, "Thử lại"; the Mentor and the Crew read the same reason without the
  * Customer's actions. The Customer reads "Bạn không cần làm gì" only while the current step is not theirs.
+ *
+ * A Job that names code with no linked repository starts from a commit of the platform's own (`seeded`, R87, Story
+ * 26.7): three steps, the repositories, the invitations and the write grant, with no Source to check, confirm or
+ * copy. Under the first a line says the repositories are new, and the Customer reads N-36 and where existing code goes.
  *
  * It shows itself while the Job is Starting and, on an Assessment Job, while its read invitations are still out (R6,
  * Story 23.11b): that Job reaches J7 without waiting for a single acceptance, so the per-person rows -- the only place
@@ -190,7 +200,8 @@ function blockText(setup: Setup, customer: boolean): { text: string; retry: bool
   const reason = setup.blockedReason
   const changedWorkflow = reason === 'EXCHANGE_REFUSED' && setup.exchangeReason === CHANGED_WORKFLOW
   const key = changedWorkflow ? 'ExchangeBlob' : reason
-  const known = reason !== undefined && (SOURCE_BLOCKS.includes(reason) || RUN_BLOCKS.includes(reason))
+  const known =
+    reason !== undefined && (SOURCE_BLOCKS.includes(reason) || RUN_BLOCKS.includes(reason) || SEED_BLOCKS.includes(reason))
   if (!customer) {
     const team: MessageKey = known ? (`screen.job.setup.team${key}` as MessageKey) : 'screen.job.setup.teamUnknown'
     return { text: t(team), retry: false }
@@ -254,6 +265,9 @@ function Steps({ setup }: { setup: Setup }) {
                 {stepLabel(step.key, customer, assessment)}
               </span>
               <span className="text-caption text-muted-foreground">· {t(`screen.job.setup.state${step.state}` as MessageKey)}</span>
+              {step.key === 'REPOSITORIES' && setup.seeded && (
+                <p className="w-full pl-7 text-caption text-muted-foreground">{t('screen.job.setup.seededRepositories')}</p>
+              )}
               {step.key === 'CONFIRM' && <Confirmation setup={setup} state={step.state} customer={customer} />}
               {step.key === 'COPY' && (
                 <CopyRun
@@ -279,6 +293,17 @@ function Steps({ setup }: { setup: Setup }) {
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>
+      {/* N-36 (R87): with no linked repository, what the Customer gives the team goes outside GitHub, and cleaning it
+          is theirs. The Customer of a Self-mentored Job reads it too. */}
+      {setup.seeded && customer && (
+        <div className="flex flex-col gap-2">
+          <p className="text-body-sm">{t('screen.job.setup.seededCustomer')}</p>
+          <p role="note" className="flex gap-2 rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
+            <ShieldAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
+            {t('screen.job.form.noCodeDuty')}
+          </p>
+        </div>
+      )}
       {block && !runBlock && (
         <div className="flex flex-col gap-2">
           <p className="text-body-sm">{block.text}</p>

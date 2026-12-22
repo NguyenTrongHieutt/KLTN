@@ -329,6 +329,34 @@ describe('JOB-6 Change Requests of what a Milestone hands over (R90)', () => {
     expect(within(group).queryByRole('checkbox', { name: 'Mã nguồn' })).toBeNull()
   })
 
+  // R88: a Job that started with no repositories never gets its first code; any other names it, linked or not (26.7).
+  it('offers no code to a Milestone added to a Job that started with no repositories', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    backend({ 'GET /api/v1/boards/j1/change-requests': () => json(view({ codeAllowed: false, wantedObjects: ['CODE', 'FILE'] })) })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = await openForm(user)
+    await user.click(within(section).getByRole('button', { name: 'Thêm giai đoạn' }))
+    const group = within(section).getByRole('group', { name: 'Giai đoạn mới 3 bàn giao' })
+    expect(within(group).getByRole('checkbox', { name: 'Tệp' })).toBeChecked()
+    const code = within(group).getByRole('checkbox', { name: 'Mã nguồn' })
+    expect(code).not.toBeChecked()
+    expect(code).toBeDisabled()
+    expect(code).toHaveAccessibleDescription('Công việc này đã bắt đầu mà không có repo nên giai đoạn không bàn giao được mã nguồn.')
+  })
+
+  it('starts an added Milestone with code in a Job that has repositories and no hint', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    backend({ 'GET /api/v1/boards/j1/change-requests': () => json(view()) })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = await openForm(user)
+    await user.click(within(section).getByRole('button', { name: 'Thêm giai đoạn' }))
+    const group = within(section).getByRole('group', { name: 'Giai đoạn mới 3 bàn giao' })
+    expect(within(group).getByRole('checkbox', { name: 'Mã nguồn' })).toBeChecked()
+    expect(within(group).getByRole('checkbox', { name: 'Mã nguồn' })).toBeEnabled()
+  })
+
   it('lets an added Milestone choose what it hands over, starting from the posting hint', { timeout: 25_000 }, async () => {
     const user = userEvent.setup()
     const sent: Record<string, unknown>[] = []

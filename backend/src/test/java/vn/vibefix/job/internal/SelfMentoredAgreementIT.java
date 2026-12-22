@@ -308,20 +308,21 @@ class SelfMentoredAgreementIT extends IntegrationTest {
 	}
 
 	/**
-	 * Story 26.4 (AD-50 fact 2), until Story 26.7: the one step checks the draft's problems with the Product as it is
-	 * now, so a draft that names code is incomplete once the Product has no linked repository.
+	 * Story 26.7 (AD-50 facts 1 and 2, R87): the one step confirms a draft that names code while the Product has no
+	 * linked repository, and asks for no Freeze Commitment, which is a promise about a Source Repository. (Story 26.4
+	 * refused such a draft as incomplete until this story.)
 	 */
 	@Test
-	void theOneStepRefusesADraftThatNamesCodeWhileTheJobsProductHasNoRepository() throws Exception {
+	void theOneStepConfirmsADraftThatNamesCodeWithNoLinkedRepositoryAndAsksNoFreezeCommitment() throws Exception {
 		save(0, "Thêm bước trả tiền cọc khi đặt bàn.").andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1));
 		TestProducts.unlink(this.jdbc, TestProducts.of(this.jdbc, this.job));
 
-		confirm(jobVersion(), 0, 1, true, List.of()).andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.reason").value("AGREEMENT_INCOMPLETE"))
-			.andExpect(jsonPath("$.problems[*].code").value(org.hamcrest.Matchers.hasItem("MILESTONE_CODE_UNAVAILABLE")));
+		confirm(jobVersion(), 0, 1, false, List.of()).andExpect(status().isOk());
 
-		assertThat(this.jdbc.sql("SELECT count(*) FROM job.job WHERE id = :job AND agreement_version_no IS NULL")
-			.param("job", this.job).query(Long.class).single()).as("the Agreement is not confirmed").isOne();
+		assertThat(this.jdbc.sql("SELECT count(*) FROM job.job WHERE id = :job AND agreement_version_no = 1")
+			.param("job", this.job).query(Long.class).single()).as("the Agreement is confirmed").isOne();
+		assertThat(this.jdbc.sql("SELECT freeze_committed FROM job.confirmed_agreement WHERE job_id = :job")
+			.param("job", this.job).query(Boolean.class).single()).as("nothing to freeze").isFalse();
 	}
 
 	private ResultActions confirm(long version, long crewVersion, int revision, boolean freeze, List<UUID> live)

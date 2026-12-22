@@ -47,9 +47,14 @@ final class MilestoneObjects {
 
 	/**
 	 * The objects a save asks for, with nothing asked: a Milestone that exists keeps its own; a new one takes the
-	 * posting's hint (R90), without code where code cannot be named, or else code when it can and a link when not.
+	 * posting's hint (R90), without code where code cannot be named, or else code when the Job would deliver it
+	 * without being asked and a link when not.
+	 * @param codeAllowed whether the Milestone may name code at all: not in a Job that started with no repositories (R88)
+	 * @param codeByDefault what a Milestone with no hint delivers: code where a repository is linked or the Job already
+	 * has repositories; otherwise a link, so that no Job gets repositories without anyone naming code (Story 26.7)
 	 */
-	static List<HandoverObject> defaulted(@Nullable Set<HandoverObject> asked, List<HandoverObject> hint, boolean codeAllowed) {
+	static List<HandoverObject> defaulted(@Nullable Set<HandoverObject> asked, List<HandoverObject> hint, boolean codeAllowed,
+			boolean codeByDefault) {
 		if (asked != null) {
 			return sorted(asked);
 		}
@@ -57,7 +62,7 @@ final class MilestoneObjects {
 		if (!hinted.isEmpty()) {
 			return sorted(hinted);
 		}
-		return List.of(codeAllowed ? HandoverObject.CODE : HandoverObject.LINK);
+		return List.of(codeAllowed && codeByDefault ? HandoverObject.CODE : HandoverObject.LINK);
 	}
 
 }

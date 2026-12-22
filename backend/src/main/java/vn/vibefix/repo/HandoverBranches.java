@@ -75,8 +75,16 @@ public interface HandoverBranches {
 	 */
 	boolean merge(UUID jobId, int pullNumber, String sha, String title);
 
-	/** Whether the handover's pull request is merged, read back from GitHub. */
-	boolean merged(UUID jobId, int pullNumber);
+	/**
+	 * Whether the handover's pull request is merged, read back from GitHub in one read. A merged one is recorded,
+	 * when it is not yet, from that same answer: a merge GitHub made whose own read-back failed is found merged by the
+	 * retry, the final read-back or the daily reconciliation, and without its record the Job would read as holding no
+	 * accepted code (the self-download, the download reminders, the Final Merge's head, and how a Job with no closing
+	 * choice ends; Story 26.7). The record never changes the answer. ({@link #close} also reads a pull request as
+	 * merged, for a handover that was returned or revised after a failed acceptance, and records nothing.)
+	 * @param sha the Handover Commit the pull request was merged at
+	 */
+	boolean merged(UUID jobId, int pullNumber, String sha);
 
 	/**
 	 * Closes the pull request of a handover that M3 voided or M4 sent back (FR-33, R26), idempotently: it reads

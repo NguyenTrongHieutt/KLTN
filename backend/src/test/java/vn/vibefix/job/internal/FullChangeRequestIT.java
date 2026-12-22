@@ -275,9 +275,12 @@ class FullChangeRequestIT extends IntegrationTest {
 			.as("no version follows the refused request").isEqualTo(2);
 	}
 
-	/** Story 26.2: while the Job's Product has no linked repository, a request names no code. */
+	/**
+	 * Story 26.7: a request names code with or without a linked repository. Only a Job that started with no
+	 * repositories is refused (R88: JobWithoutRepositoriesIT). Story 26.2 refused it without a link.
+	 */
 	@Test
-	void aRequestNamesNoCodeWhileTheProductHasNoRepository() throws Exception {
+	void aRequestNamesCodeWhileTheProductHasNoRepository() throws Exception {
 		codeJob();
 		this.jdbc.sql("""
 				UPDATE product.product SET repository_github_id = NULL, repository_full_name = NULL, repository_owner_type = NULL,
@@ -288,8 +291,11 @@ class FullChangeRequestIT extends IntegrationTest {
 		propose(this.hung, Role.MENTOR, """
 				"addedMilestones":[{"title":"Báo cáo tuần","priceVnd":300000,"dueOn":"2026-12-15","revisionRounds":1,
 				  "criteria":[{"statement":"Có báo cáo số bàn","checkSteps":"1. Mở báo cáo."}],"objects":["CODE"]}]""")
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.reason").value("CODE_NEEDS_REPOSITORY"));
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.open.changes.addedMilestones[0].objects[0]").value("CODE"));
+		this.mvc.perform(get("/api/v1/boards/" + this.job + "/change-requests").with(as(this.hung, Role.MENTOR)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.codeAllowed").value(true));
 	}
 
 	/**

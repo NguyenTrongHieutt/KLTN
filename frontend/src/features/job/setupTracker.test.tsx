@@ -832,3 +832,73 @@ describe("the tracker's one line on a Job's other tabs (the layout of 2026-11-24
     expect(screen.queryByRole('link', { name: 'Xem các bước' })).toBeNull()
   })
 })
+
+// Story 26.7 (R87): a Job that names code with no linked repository starts from a commit of the platform's own.
+describe('JOB-H step tracker for a start from the platform commit (Story 26.7)', () => {
+  const SEEDED_KEYS = ['REPOSITORIES', 'INVITE', 'VERIFY']
+  const seeded = (status: string, states: string[], extra: Record<string, unknown> = {}) =>
+    setup(status, states, {
+      seeded: true,
+      sourceFullName: undefined,
+      defaultBranch: undefined,
+      sourceUrl: undefined,
+      steps: SEEDED_KEYS.map((key, index) => ({ key, state: states[index] ?? 'PENDING' })),
+      ...extra,
+    })
+  const N36 = messages.screen.job.form.noCodeDuty
+
+  it('shows the Customer three steps, N-36 and where existing code goes', async () => {
+    fakeBackend(signedInUser, { 'GET /api/v1/jobs/j1/setup': () => json(seeded('RUNNING', ['CURRENT'])) })
+    renderTracker()
+
+    expect(await screen.findByText('Tạo repo trung gian và repo làm việc (riêng tư)')).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem')).toHaveLength(3)
+    expect(screen.getByText(messages.screen.job.setup.seededRepositories)).toBeInTheDocument()
+    expect(screen.getByRole('note')).toHaveTextContent(N36)
+    expect(N36).toBe(
+      'Bạn có trách nhiệm gỡ secret, mật khẩu và dữ liệu cá nhân của người dùng cuối khỏi mọi nội dung bạn gửi cho nhóm ngoài GitHub.',
+    )
+    expect(screen.getByText(messages.screen.job.setup.seededCustomer)).toBeInTheDocument()
+    expect(screen.getByText('Bạn không cần làm gì.')).toBeInTheDocument()
+    // No Source to check, nothing to confirm, no run on the Customer's Actions.
+    expect(screen.queryByText('Kiểm tra app vibefix và file workflow')).toBeNull()
+    expect(screen.queryByText(/xác nhận repo nguồn đã sạch/)).toBeNull()
+    expect(screen.queryByText(/Sao chép trên GitHub Actions/)).toBeNull()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+
+  it('shows the Mentor the same steps without the Customer\'s notice', async () => {
+    fakeBackend(signedInUser, { 'GET /api/v1/jobs/j1/setup': () => json(seeded('DONE', ['DONE', 'CURRENT'], mentor)) })
+    renderTracker()
+
+    expect(await screen.findByText('Mời trên GitHub')).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem')).toHaveLength(3)
+    expect(screen.getByText(messages.screen.job.setup.seededRepositories)).toBeInTheDocument()
+    expect(screen.queryByRole('note')).toBeNull()
+    expect(screen.queryByText(messages.screen.job.setup.seededCustomer)).toBeNull()
+  })
+
+  it('tells the Customer of a start that kept failing, with "Thử lại"', async () => {
+    const user = userEvent.setup()
+    const seen = fakeBackend(signedInUser, {
+      'GET /api/v1/jobs/j1/setup': () =>
+        json(seeded('BLOCKED', ['BLOCKED'], { blockedReason: 'SEED_FAILED', canRetry: true })),
+      'POST /api/v1/jobs/j1/setup/retry': () => json(seeded('RUNNING', ['CURRENT'])),
+    })
+    renderTracker()
+
+    expect(await screen.findByText(messages.screen.job.setup.blockedSEED_FAILED)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Thử lại' }))
+    expect(seen.some((request) => request.method === 'POST' && request.url.endsWith('/setup/retry'))).toBe(true)
+  })
+
+  it('tells the Mentor the same reason with nothing to do', async () => {
+    fakeBackend(signedInUser, {
+      'GET /api/v1/jobs/j1/setup': () => json(seeded('BLOCKED', ['BLOCKED'], { blockedReason: 'SEED_FAILED', ...mentor })),
+    })
+    renderTracker()
+
+    expect(await screen.findByText(messages.screen.job.setup.teamSEED_FAILED)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull()
+  })
+})

@@ -344,6 +344,80 @@ class CodeHandoverIT extends IntegrationTest {
 			.andExpect(jsonPath("$.code.sensitiveChangeCount").value(1));
 	}
 
+	@Autowired
+	private vn.vibefix.github.PlatformRepositories platformRepositories;
+
+	/**
+	 * Story 26.7 (R87): the fixture's Job as one that started from the platform's own commit. Its Product has no linked
+	 * repository, and both repositories start from one first commit, made the way J7 makes it.
+	 */
+	private void startedFromThePlatformCommit() {
+		UUID product = vn.vibefix.support.TestProducts.of(this.jdbc, this.job);
+		vn.vibefix.support.TestProducts.unlink(this.jdbc, product);
+		long id = REPOSITORY_IDS.incrementAndGet();
+		this.intermediary = "job-" + id + "-intermediary";
+		this.working = "job-" + id + "-working";
+		vn.vibefix.github.PlatformRepositories.PlatformRepository intermediary = this.platformRepositories
+			.create(this.intermediary);
+		vn.vibefix.github.PlatformRepositories.PlatformRepository working = this.platformRepositories.create(this.working);
+		String readme = "# Sửa lỗi đặt bàn\n";
+		vn.vibefix.github.PlatformRepositories.Seed seed = this.platformRepositories.seed(intermediary, readme,
+				"Khởi tạo kho mã cho công việc");
+		this.platformRepositories.seed(working, readme, "Khởi tạo kho mã cho công việc");
+		this.platformRepositories.shareSeed(intermediary, seed, working);
+		this.jdbc.sql("DELETE FROM repo.job_setup WHERE job_id = :job").param("job", this.job).update();
+		this.jdbc.sql("""
+				INSERT INTO repo.job_setup (id, job_id, product_id, status, seeded, customer_read, default_branch, head_sha,
+				    head_read_at, approved_sha, intermediary_github_id, intermediary_name, working_github_id, working_name,
+				    intermediary_at, working_at, copied_at, started_at, finished_at)
+				VALUES (:id, :job, :product, 'DONE', TRUE, FALSE, :branch, :sha, :now, :sha, :intermediaryId, :intermediary,
+				    :workingId, :working, :now, :now, :now, :now, :now)
+				""").param("id", UUID.randomUUID()).param("job", this.job).param("product", product)
+			.param("branch", seed.branch()).param("sha", seed.sha()).param("intermediaryId", intermediary.id())
+			.param("intermediary", intermediary.fullName()).param("workingId", working.id())
+			.param("working", working.fullName()).param("now", Timestamp.from(this.clock.instant())).update();
+	}
+
+	/**
+	 * Story 26.7 (R87; Spike S7 part B): the first handover of a Job that started from the platform's commit. Its range
+	 * starts at that commit, which both repositories hold, so the runner copies it, the pull request opens against the
+	 * Intermediary's default branch, and the acceptance merges it, as for a Job that copied a Source Repository.
+	 */
+	@Test
+	void theFirstHandoverOfAJobStartedFromThePlatformCommitIsCopiedAndMerged() throws Exception {
+		startedFromThePlatformCommit();
+		String seed = startSha();
+		assertThat(GITHUB.head(GitHubStub.ORGANIZATION, this.intermediary, "main")).isEqualTo(seed);
+		assertThat(GITHUB.head(GitHubStub.ORGANIZATION, this.working, "main")).as("one commit in both").isEqualTo(seed);
+		preflight().andExpect(jsonPath("$.problems").value(Matchers.contains("NO_NEW_COMMITS")));
+		String head = GITHUB.push(GitHubStub.ORGANIZATION, this.working, "main", "src/booking.js", "export const free = true;\n",
+				"Sửa lỗi", "hung@example.test");
+		preflight().andExpect(jsonPath("$.problems").isEmpty()).andExpect(jsonPath("$.commitCount").value(1));
+
+		UUID handover = UUID.fromString(JsonPath.read(handOver(version()).andExpect(status().isAccepted())
+			.andReturn().getResponse().getContentAsString(), "$.id"));
+		dispatchCopy();
+		assertThat(inputs(GITHUB.runs.get(runId(correlation(handover)))))
+			.containsEntry("source_repository", GitHubStub.ORGANIZATION + "/" + this.working)
+			.containsEntry("target_repository", GitHubStub.ORGANIZATION + "/" + this.intermediary)
+			.containsEntry("sha", head)
+			.containsEntry("from_sha", seed);
+		copyRunSucceeds(handover, head, List.of("src/booking.js"));
+
+		assertThat(GITHUB.head(GitHubStub.ORGANIZATION, this.intermediary, "handover/" + handover)).isEqualTo(head);
+		int pull = pull(handover);
+		assertThat(GITHUB.pullHeads.get(this.intermediary)).containsEntry(pull, "handover/" + handover);
+		assertThat(milestoneState()).isEqualTo("SUBMITTED");
+
+		fundForRelease();
+		accept(handover, version()).andExpect(status().isOk()).andExpect(jsonPath("$.acceptance").value("MERGING"));
+		this.worker.runDue(Lane.GITHUB_SHORT);
+
+		assertThat(acceptance(handover)).isEqualTo("DONE");
+		assertThat(milestoneState()).isEqualTo("ACCEPTED");
+		assertThat(GITHUB.mergedPulls).contains(this.intermediary + "#" + pull);
+	}
+
 	/** The form's own hint: GitHub's compare shows the change, so "Gửi bàn giao" never starts a copy. */
 	@Test
 	void aChangeTheCompareShowsUnderTheWorkflowsFolderIsRefusedOnTheForm() throws Exception {
@@ -1212,7 +1286,16 @@ class CodeHandoverIT extends IntegrationTest {
 
 		vyAsksToLeave().andExpect(jsonPath("$.code").value("JOB_BUSY"));
 
-		this.acceptanceMerges.reconcile();
+		// The Intermediary's refs cannot be read: the pull request's own answer is all the read-back needs (third
+		// review, finding 1), so a merge GitHub shows is never held back by a second read.
+		String refs = "GET /repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary + "/git/matching-refs";
+		GITHUB.unavailable.add(refs);
+		try {
+			this.acceptanceMerges.reconcile();
+		}
+		finally {
+			GITHUB.unavailable.remove(refs);
+		}
 
 		assertThat(acceptance(handover)).isEqualTo("DONE");
 		assertThat(milestoneState()).isEqualTo("ACCEPTED");
@@ -1221,6 +1304,76 @@ class CodeHandoverIT extends IntegrationTest {
 				SELECT p.party_account_id FROM job.milestone_split_party p JOIN job.milestone_split s ON s.id = p.split_id
 				WHERE s.milestone_id = :id
 				""").param("id", this.milestone).query(UUID.class).list()).containsExactly(this.vy);
+		// Story 26.7 (re-review, finding 2): the merge's own call never recorded it, so the read that found it merged
+		// does. Without the record the Job would read as holding no accepted code: no self-download, no download
+		// reminder, and a Job with no closing choice would end at once.
+		String commit = this.jdbc.sql("SELECT handover_commit FROM delivery.handover WHERE id = :id").param("id", handover)
+			.query(String.class).single();
+		assertThat(this.jdbc.sql("SELECT handover_sha FROM repo.handover_merge WHERE job_id = :job AND pull_number = :pull")
+			.param("job", this.job).param("pull", pull(handover)).query(String.class).list()).containsExactly(commit);
+		// The head after the merge is the merge commit GitHub names on the pull request, not the Handover Commit: here the
+		// stub was told the pull request is merged with no merge of its own, so it names its default branch's head.
+		String head = GITHUB.head(GitHubStub.ORGANIZATION, this.intermediary, "main");
+		assertThat(head).isNotEqualTo(commit);
+		assertThat(this.jdbc.sql("SELECT head_after FROM repo.handover_merge WHERE job_id = :job AND pull_number = :pull")
+			.param("job", this.job).param("pull", pull(handover)).query(String.class).single()).isEqualTo(head);
+	}
+
+	/**
+	 * Story 26.7 (second review, finding 2; third review, finding 1): GitHub merged the pull request, but the read right
+	 * after the merge failed, so that attempt recorded nothing. The retry finds it merged, records it from the pull
+	 * request's own answer (its merge commit and GitHub's time) with no other read of GitHub, and the acceptance goes on.
+	 */
+	@Test
+	void aMergeWhoseReadBackFailedIsRecordedByTheRetryThatFindsItMerged() throws Exception {
+		UUID handover = handedOver();
+		fundForRelease();
+		int pull = pull(handover);
+		String read = "GET /repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary + "/pulls/" + pull;
+		GITHUB.beforeAnswer = request -> {
+			if (request.method().equals("PUT") && request.path().endsWith("/pulls/" + pull + "/merge")) {
+				// GitHub merges, and stops answering reads of this pull request.
+				GITHUB.unavailable.add(read);
+			}
+		};
+		try {
+			accept(handover, version()).andExpect(status().isOk());
+			this.worker.runDue(Lane.GITHUB_SHORT);
+		}
+		finally {
+			GITHUB.beforeAnswer = request -> {
+			};
+			GITHUB.unavailable.remove(read);
+		}
+		assertThat(GITHUB.mergedPulls).as("GitHub merged it").contains(this.intermediary + "#" + pull);
+		assertThat(acceptance(handover)).as("the attempt could not read its merge back").isEqualTo("MERGING");
+		assertThat(this.jdbc.sql("SELECT count(*) FROM repo.handover_merge WHERE job_id = :job").param("job", this.job)
+			.query(Long.class).single()).as("and recorded nothing").isZero();
+
+		String refs = "GET /repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary + "/git/matching-refs";
+		GITHUB.unavailable.add(refs);
+		try {
+			this.jdbc.sql("""
+					UPDATE operations.external_operation SET next_attempt_at = :now
+					WHERE type = 'delivery.acceptance_merge' AND status = 'PENDING' AND payload ->> 'handoverId' = :handover
+					""").param("now", Timestamp.from(this.clock.instant())).param("handover", handover.toString()).update();
+			this.worker.runDue(Lane.GITHUB_SHORT);
+		}
+		finally {
+			GITHUB.unavailable.remove(refs);
+		}
+
+		assertThat(acceptance(handover)).isEqualTo("DONE");
+		assertThat(milestoneState()).isEqualTo("ACCEPTED");
+		String commit = this.jdbc.sql("SELECT handover_commit FROM delivery.handover WHERE id = :id").param("id", handover)
+			.query(String.class).single();
+		assertThat(this.jdbc.sql("""
+				SELECT handover_sha || ' ' || head_after || ' ' || to_char(merged_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+				FROM repo.handover_merge WHERE job_id = :job AND pull_number = :pull
+				""").param("job", this.job).param("pull", pull).query(String.class).list())
+			.as("the Handover Commit, the merge commit GitHub names, and GitHub's own time")
+			.containsExactly(commit + " " + GITHUB.head(GitHubStub.ORGANIZATION, this.intermediary, "main") + " "
+					+ GitHubStub.MERGED_AT);
 	}
 
 	/**

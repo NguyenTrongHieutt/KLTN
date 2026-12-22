@@ -88,6 +88,15 @@ import vn.vibefix.repo.internal.JobSetups.Setup;
  * reaches a repository whose settings were not read back, and nothing is dispatched without a recorded confirmation
  * at the current head. A GitHub failure is retried by the lane policy, and the gate's own reads wait like a
  * difference; a frozen Job only waits (AD-28). The marker is released by every resolution.
+ * <p>
+ * A seeded attempt (R87, Story 26.7; Spike S7 part A) has one stage, keyed by the attempt, under the marker J6
+ * reserved: the gate, both repositories created or found and read back, then the platform's first commit. The
+ * contents endpoint makes it in each repository, and GitHub stamps its own time on each, so the Intermediary's commit
+ * is made again in the Working Repository with the Git database endpoints and the Working Repository's default branch
+ * is moved to it, before anybody is invited. Both default branches are read back at that one commit before the attempt
+ * is done. There is no Source App, no self-confirmation and no run. A GitHub failure, or a commit that does not read
+ * back, is retried by the lane policy, and every step finds what an earlier try made; retries that run out block the
+ * attempt {@code SEED_FAILED}.
  */
 @Component
 class JobSetupOperation implements OperationHandler {
@@ -105,6 +114,12 @@ class JobSetupOperation implements OperationHandler {
 
 	/** What a successful run is called when its copy does not read back at the confirmed head: it is dispatched again. */
 	static final String NOT_READ_BACK = "not_read_back";
+
+	/** The message of the platform's first commit in a seeded attempt's repositories (R87, Story 26.7). */
+	static final String SEED_MESSAGE = "Khởi tạo kho mã cho công việc";
+
+	/** A seeded attempt's repositories do not both read back at the platform's first commit yet: it is tried again. */
+	static final String SEED_NOT_READ_BACK = "SEED_NOT_READ_BACK";
 
 	private static final Logger log = LoggerFactory.getLogger(JobSetupOperation.class);
 
@@ -159,6 +174,9 @@ class JobSetupOperation implements OperationHandler {
 		Setup setup = setups().find(id).orElse(null);
 		if (setup == null) {
 			return new Outcome.Obsolete("SETUP_GONE");
+		}
+		if (setup.seeded()) {
+			return seeded(run, setup);
 		}
 		switch (setup.status()) {
 			case "DONE" -> {
@@ -303,39 +321,12 @@ class JobSetupOperation implements OperationHandler {
 		if (waiting != null) {
 			return waiting;
 		}
-		PlatformRepository intermediary = setup.intermediary();
-		if (intermediary == null) {
-			String name = JobSetups.intermediaryName(setup.jobId());
-			intermediary = repositories().find(name).orElseGet(() -> repositories().create(name));
-			setups().intermediaryCreated(setup, intermediary);
+		Made made = make(setup);
+		if (made.stopped() != null) {
+			return made.stopped();
 		}
-		if (setup.intermediaryAt() == null) {
-			Outcome differs = readBack(setup, intermediary);
-			if (differs != null) {
-				return differs;
-			}
-			if (!setups().intermediaryReadBack(setup)) {
-				return new Outcome.Obsolete("SETUP_NOT_RUNNING");
-			}
-		}
-		PlatformRepository working = null;
-		if (!setup.assessment()) {
-			working = setup.working();
-			if (working == null) {
-				String name = JobSetups.workingName(setup.jobId());
-				working = repositories().find(name).orElseGet(() -> repositories().create(name));
-				setups().workingCreated(setup, working);
-			}
-			if (setup.workingAt() == null) {
-				Outcome differs = readBack(setup, working);
-				if (differs != null) {
-					return differs;
-				}
-				if (!setups().workingReadBack(setup)) {
-					return new Outcome.Obsolete("SETUP_NOT_RUNNING");
-				}
-			}
-		}
+		PlatformRepository intermediary = Objects.requireNonNull(made.intermediary());
+		PlatformRepository working = made.working();
 		DispatchTarget target = sources().dispatchTarget(setup.productId());
 		if (target.block() != null) {
 			return block(setup, Block.valueOf(target.block().name()));
@@ -370,6 +361,156 @@ class JobSetupOperation implements OperationHandler {
 		// that came while the dispatch still looked for its run found no row to wake, so the run is read at once.
 		return new Outcome.Deferred(runs().updated(dispatched.correlation()) ? this.clock.instant()
 				: ActionsRunWakes.backstop(dispatchedAt));
+	}
+
+	/**
+	 * An attempt's repositories, created or found and their settings read back, or what stopped the step.
+	 * @param working none for an Assessment Job, which never has one (R6)
+	 */
+	private record Made(@Nullable PlatformRepository intermediary, @Nullable PlatformRepository working,
+			@Nullable Outcome stopped) {
+
+		static Made stopped(Outcome outcome) {
+			return new Made(null, null, outcome);
+		}
+
+	}
+
+	/**
+	 * Every repository of this attempt created or found by its name, and its settings read back as AD-11 sets them,
+	 * before anything is pushed or committed into it: the Intermediary, and the Working Repository unless the Job is an
+	 * Assessment (R6).
+	 */
+	private Made make(Setup setup) {
+		PlatformRepository intermediary = setup.intermediary();
+		if (intermediary == null) {
+			String name = JobSetups.intermediaryName(setup.jobId());
+			intermediary = repositories().find(name).orElseGet(() -> repositories().create(name));
+			setups().intermediaryCreated(setup, intermediary);
+		}
+		if (setup.intermediaryAt() == null) {
+			Outcome differs = readBack(setup, intermediary);
+			if (differs != null) {
+				return Made.stopped(differs);
+			}
+			if (!setups().intermediaryReadBack(setup)) {
+				return Made.stopped(new Outcome.Obsolete("SETUP_NOT_RUNNING"));
+			}
+		}
+		PlatformRepository working = null;
+		if (!setup.assessment()) {
+			working = setup.working();
+			if (working == null) {
+				String name = JobSetups.workingName(setup.jobId());
+				working = repositories().find(name).orElseGet(() -> repositories().create(name));
+				setups().workingCreated(setup, working);
+			}
+			if (setup.workingAt() == null) {
+				Outcome differs = readBack(setup, working);
+				if (differs != null) {
+					return Made.stopped(differs);
+				}
+				if (!setups().workingReadBack(setup)) {
+					return Made.stopped(new Outcome.Obsolete("SETUP_NOT_RUNNING"));
+				}
+			}
+		}
+		return new Made(intermediary, working, null);
+	}
+
+	/**
+	 * A seeded attempt's one stage (R87, Story 26.7), under the marker J6 reserved with the attempt's own key. An
+	 * attempt an Administrator retried after it failed or blocked {@code SEED_FAILED} (FR-64) runs again, when it is
+	 * still the Job's latest.
+	 */
+	private Outcome seeded(OperationRun run, Setup found) {
+		Setup setup = found;
+		switch (setup.status()) {
+			case "DONE" -> {
+				return Outcome.succeeded();
+			}
+			case "ENDED" -> {
+				return new Outcome.Obsolete("SETUP_ENDED");
+			}
+			case "BLOCKED", "FAILED" -> {
+				if (!setups().latest(setup.jobId()).map(Setup::id).filter(setup.id()::equals).isPresent()) {
+					return new Outcome.Obsolete("SETUP_REPLACED");
+				}
+				if (!setups().resume(setup)) {
+					return new Outcome.Obsolete("JOB_NOT_STARTING");
+				}
+				setup = setups().find(setup.id()).orElseThrow();
+			}
+			default -> {
+			}
+		}
+		if (!"RUNNING".equals(setup.status())) {
+			return new Outcome.Obsolete("SETUP_NOT_RUNNING");
+		}
+		BusyJob job = busy().job(setup.jobId()).orElse(null);
+		if (job == null || !"STARTING".equals(job.state())) {
+			return new Outcome.Obsolete("JOB_NOT_STARTING");
+		}
+		if (job.frozen()) {
+			return new Outcome.Deferred(this.clock.instant().plus(FROZEN_WAIT));
+		}
+		if (job.busy().filter(marker -> marker.operationKey().equals(run.key())).isEmpty()) {
+			return new Outcome.Obsolete("NOT_RESERVED");
+		}
+		try {
+			return seed(setup, job);
+		}
+		catch (GitHubException failed) {
+			// The message names the step and GitHub's status, never a token.
+			log.warn("Setup {} of Job {}: {}", setup.id(), setup.jobId(), failed.getMessage());
+			return new Outcome.Transient(failed.status() == 0 ? "GITHUB_UNAVAILABLE" : "GITHUB_HTTP_" + failed.status());
+		}
+	}
+
+	/**
+	 * The gate, both repositories, and the platform's first commit in both, read back. Each step finds what an earlier
+	 * try made: a repository by its name, a first commit by the branch's head, and a Working Repository already at the
+	 * Intermediary's commit is left as it is.
+	 */
+	private Outcome seed(Setup setup, BusyJob job) {
+		Outcome waiting = gate(setup);
+		if (waiting != null) {
+			return waiting;
+		}
+		Made made = make(setup);
+		if (made.stopped() != null) {
+			return made.stopped();
+		}
+		PlatformRepository intermediary = Objects.requireNonNull(made.intermediary());
+		PlatformRepository working = Objects.requireNonNull(made.working(), "a seeded attempt's Working Repository");
+		String readme = readme(job.title());
+		PlatformRepositories.Seed seed = repositories().seed(intermediary, readme, SEED_MESSAGE);
+		// The Git database endpoints refuse an empty repository, so the Working Repository gets a first commit of its
+		// own, which the Intermediary's then replaces: nobody is invited yet, and nothing else is ever replaced.
+		repositories().seed(working, readme, SEED_MESSAGE);
+		repositories().shareSeed(intermediary, seed, working);
+		for (PlatformRepository repository : List.of(intermediary, working)) {
+			String head = repositories().branchHead(repository, seed.branch());
+			if (!seed.sha().equals(head)) {
+				log.warn("Setup {}: {} reads back {} on {} instead of the platform's first commit {}", setup.id(),
+						repository.fullName(), head, seed.branch(), seed.sha());
+				return new Outcome.Transient(SEED_NOT_READ_BACK);
+			}
+		}
+		if (!setups().seeded(setup, seed.branch(), seed.sha())) {
+			return new Outcome.Obsolete("SETUP_NOT_RUNNING");
+		}
+		setups().done(setups().find(setup.id()).orElseThrow(), working);
+		return new Outcome.Succeeded(Map.of("intermediary", intermediary.fullName(), "working", working.fullName()));
+	}
+
+	/**
+	 * The README of the platform's first commit (R87): the Job's title, which its team reads on the Job anyway, on one
+	 * line, and one sentence. Both repositories get the same bytes, so that they share the commit's tree.
+	 */
+	static String readme(String title) {
+		return "# " + title.replaceAll("\\s+", " ").strip() + "\n\n"
+				+ "Kho mã của công việc này do vibefix tạo khi công việc bắt đầu.\n";
 	}
 
 	/**

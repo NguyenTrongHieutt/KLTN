@@ -26,6 +26,7 @@ import vn.vibefix.repo.internal.FinalMerges.FinalMerge;
 import vn.vibefix.repo.internal.JobSetups.Setup;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
+import vn.vibefix.timers.DeadlineRequest;
 import vn.vibefix.timers.Deadlines;
 
 /**
@@ -177,6 +178,28 @@ class CodeReceipts {
 		return find(job.jobId()).orElseThrow();
 	}
 
+	/**
+	 * J8 for a Job with a Working Repository that got no closing choice (R87, Story 26.7): its Product has no linked
+	 * repository, so there is nothing a Final Merge could push to, and the choice's row and Deadline never exist. The
+	 * Job still ends: {@link ClosingWithoutChoiceDeadline} is scheduled for the end of the same period, and, when no
+	 * handover was ever merged, once more for now, since there is then no code to wait for. A Customer who fetched
+	 * accepted code says so before that, as a Job with no row always could (Story 23.10b).
+	 */
+	@Transactional
+	void closingWithoutChoice(UUID jobId) {
+		BusyJob job = this.busy.job(jobId).orElse(null);
+		if (job == null || !job.code() || !"CLOSING".equals(job.state()) || this.authorizations.openOf(jobId).isPresent()) {
+			return;
+		}
+		Instant now = this.clock.instant();
+		this.deadlines.schedule(new DeadlineRequest(ClosingWithoutChoiceDeadline.KEY, jobId,
+				ClosingWithoutChoiceDeadline.WINDOW, jobId, now.plus(this.authorizations.window(jobId))));
+		if (!acceptedWork(jobId)) {
+			this.deadlines.schedule(new DeadlineRequest(ClosingWithoutChoiceDeadline.KEY, jobId,
+					ClosingWithoutChoiceDeadline.NOTHING, jobId, now));
+		}
+	}
+
 	/** The Job's receipt, which Stories 23.10b and 23.10c read as "the Customer said they have the code". */
 	@Transactional(readOnly = true)
 	Optional<CodeReceipt> find(UUID jobId) {
@@ -200,8 +223,11 @@ class CodeReceipts {
 		FinalMerge merge = authorization == null ? null : this.merges.find(authorization.id()).orElse(null);
 		boolean spent = find(job.jobId()).isPresent() || (merge != null && "DONE".equals(merge.status()));
 		boolean refused = merge != null && merge.refusal() != null;
-		// The deadline runs while the Job is Closing: an ended Job has no date left to choose before.
-		Instant deadline = authorization != null && "CLOSING".equals(job.state()) ? authorization.deadlineAt() : null;
+		// The deadline runs while the Job is Closing: an ended Job has no date left to choose before. A Job with no
+		// choice row has its own (Story 26.7), which the self-download is offered until.
+		Instant deadline = !"CLOSING".equals(job.state()) ? null
+				: authorization != null ? authorization.deadlineAt()
+						: this.deadlines.dueAt(ClosingWithoutChoiceDeadline.KEY, job.jobId()).orElse(null);
 		String intermediary = customer ? this.branches.intermediaryUrl(job.jobId()).orElse(null) : null;
 		return new Choice(deadline, deadline != null && !deadline.isAfter(this.clock.instant().plus(SOON)),
 				!spent && !refused && authorization != null && authorization.open() && "CLOSING".equals(job.state()),
@@ -259,7 +285,7 @@ class CodeReceipts {
 	}
 
 	/** Whether a handover was merged into the Intermediary default branch: the code there is the Customer's to take. */
-	private boolean acceptedWork(UUID jobId) {
+	boolean acceptedWork(UUID jobId) {
 		return this.jdbc.sql("SELECT EXISTS (SELECT 1 FROM repo.handover_merge WHERE job_id = :job)")
 			.param("job", jobId)
 			.query(Boolean.class)

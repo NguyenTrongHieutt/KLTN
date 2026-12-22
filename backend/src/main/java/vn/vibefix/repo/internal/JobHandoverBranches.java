@@ -8,10 +8,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import vn.vibefix.github.GitHubException;
 import vn.vibefix.github.PlatformRepositories;
 import vn.vibefix.github.PlatformRepositories.Comparison;
+import vn.vibefix.github.PlatformRepositories.MergedPullRequest;
 import vn.vibefix.github.PlatformRepositories.PlatformRepository;
 import vn.vibefix.github.PlatformRepositories.PullRequestState;
 import vn.vibefix.repo.HandoverBranches;
@@ -39,11 +43,17 @@ class JobHandoverBranches implements HandoverBranches {
 
 	private final GitHubLinks links;
 
-	JobHandoverBranches(JdbcClient jdbc, JobSetups setups, PlatformRepositories repositories, GitHubLinks links) {
+	/** A transaction of its own for the record of a merge a read found, whatever transaction the caller has. */
+	private final TransactionTemplate ownTransaction;
+
+	JobHandoverBranches(JdbcClient jdbc, JobSetups setups, PlatformRepositories repositories, GitHubLinks links,
+			PlatformTransactionManager transactions) {
 		this.jdbc = jdbc;
 		this.setups = setups;
 		this.repositories = repositories;
 		this.links = links;
+		this.ownTransaction = new TransactionTemplate(transactions);
+		this.ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 	}
 
 	@Override
@@ -135,10 +145,16 @@ class JobHandoverBranches implements HandoverBranches {
 	}
 
 	@Override
-	public boolean merged(UUID jobId, int pullNumber) {
+	public boolean merged(UUID jobId, int pullNumber, String sha) {
 		Setup setup = done(jobId).orElseThrow(() -> new IllegalStateException("Job " + jobId + " has no done Setup"));
 		try {
-			return this.repositories.pullRequestMerged(setup.intermediary(), pullNumber);
+			MergedPullRequest pull = this.repositories.mergedPullRequest(setup.intermediary(), pullNumber).orElse(null);
+			if (pull == null) {
+				return false;
+			}
+			// A merge whose own read-back or record failed is recorded here; recording it twice changes nothing.
+			recordMerged(setup, pullNumber, sha, pull);
+			return true;
 		}
 		catch (GitHubException failed) {
 			throw new Unavailable("Pull request " + pullNumber + " of Job " + jobId + " was not read", failed);
@@ -195,6 +211,39 @@ class JobHandoverBranches implements HandoverBranches {
 				VALUES (:job, :pull, :sha, :head, now())
 				ON CONFLICT DO NOTHING
 				""").param("job", setup.jobId()).param("pull", pullNumber).param("sha", sha).param("head", head).update();
+	}
+
+	/**
+	 * Records a merge that a read found (Story 26.7), from the pull request's own answer: its merge commit is the
+	 * Intermediary head right after the merge, and its time is GitHub's. No second read of GitHub is made, and nothing
+	 * here changes the answer "merged": an acceptance GitHub already merged is never held back or failed because its
+	 * record could not be written (third review, finding 1). The insert runs in a transaction of its own: the daily
+	 * reconciliation reads the merge inside its transaction, which a failed statement would otherwise abort, taking
+	 * the acceptance with it (fourth review, finding 1).
+	 */
+	private void recordMerged(Setup setup, int pullNumber, String sha, MergedPullRequest pull) {
+		if (pull.mergeCommitSha() == null) {
+			log.warn("Pull request {} of Job {} is merged, but GitHub named no merge commit: its merge is not recorded",
+					pullNumber, setup.jobId());
+			return;
+		}
+		try {
+			this.ownTransaction.executeWithoutResult(status -> this.jdbc.sql("""
+					INSERT INTO repo.handover_merge (job_id, pull_number, handover_sha, head_after, merged_at)
+					VALUES (:job, :pull, :sha, :head, COALESCE(CAST(:mergedAt AS TIMESTAMPTZ), now()))
+					ON CONFLICT DO NOTHING
+					""")
+				.param("job", setup.jobId())
+				.param("pull", pullNumber)
+				.param("sha", sha)
+				.param("head", pull.mergeCommitSha())
+				.param("mergedAt", pull.mergedAt() == null ? null : java.sql.Timestamp.from(pull.mergedAt()))
+				.update());
+		}
+		catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException failed) {
+			log.warn("The merge of pull request {} of Job {} was not recorded: {}", pullNumber, setup.jobId(),
+					failed.getMessage());
+		}
 	}
 
 	private Optional<Setup> done(UUID jobId) {

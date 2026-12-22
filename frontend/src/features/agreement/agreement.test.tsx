@@ -49,7 +49,6 @@ const draft = (overrides: object = {}, content: object = {}) => ({
   versions: [],
   problems: [],
   wantedObjects: [],
-  codeAllowed: true,
   content: {
     scope: 'Sửa lỗi hai khách đặt trùng bàn.',
     priceVnd: 800000,
@@ -207,21 +206,6 @@ describe('JOB-6 for the Mentor: draft the Agreement (FR-16)', () => {
 
     await waitFor(() => expect(saved?.milestones[0].objects).toEqual(['FILE', 'LINK']))
   })
-
-  it('says why a draft with code was refused while the Job has no repository', { timeout: 20_000 }, async () => {
-    const user = userEvent.setup()
-    mentorBackend(draft(), {
-      'PUT /api/v1/mentor/jobs/j1/agreement': () => json({ status: 400, code: 'VALIDATION', reason: 'CODE_NEEDS_REPOSITORY' }, 400),
-    })
-    renderAt('/cong-viec/j1/thoa-thuan')
-
-    await user.click(await screen.findByRole('checkbox', { name: 'Tệp' }))
-    await user.click(screen.getByRole('button', { name: 'Lưu bản nháp' }))
-
-    expect(
-      (await screen.findAllByText('Công việc này chưa liên kết repo GitHub nên giai đoạn chưa thể bàn giao mã nguồn.')).length,
-    ).toBeGreaterThan(0)
-  })
 })
 
 describe('JOB-6 and JOB-4 for the Customer of a Self-mentored Job (AD-47, Story 25.2a)', () => {
@@ -296,17 +280,22 @@ describe('JOB-6 and JOB-4 for the Customer of a Self-mentored Job (AD-47, Story 
     expect(screen.queryByRole('button', { name: 'Lưu bản nháp' })).toBeNull()
   })
 
-  // R90: whoever drafts reads the posting's hint and whether code may be named on the draft itself.
+  // R90: whoever drafts reads the posting's hint on the draft itself, and the Agreement names the repository link (R82).
+  // Story 26.7: code needs no link; the link only decides what a new Milestone delivers without being asked.
   describe('a Milestone added in the editor (R90)', () => {
     const own = (wantedObjects: string[], repositoryFullName?: string) =>
-      mentorBackend(draft({ wantedObjects, codeAllowed: repositoryFullName !== undefined }), inEveryJob('MENTOR'))
+      mentorBackend(
+        draft({ wantedObjects }, repositoryFullName === undefined ? {} : { repository: { fullName: repositoryFullName } }),
+        inEveryJob('MENTOR'),
+      )
     const groups = () => screen.getAllByRole('group', { name: 'Giai đoạn này bàn giao' })
     const checked = (group: HTMLElement) =>
       within(group)
         .getAllByRole('checkbox')
         .filter((box) => (box as HTMLInputElement).checked)
         .map((box) => box.parentElement?.textContent)
-    const NO_REPOSITORY = 'Công việc này chưa liên kết repo GitHub nên giai đoạn chưa thể bàn giao mã nguồn.'
+    const NEW_REPOSITORY =
+      'Công việc này chưa liên kết repo GitHub: khi công việc bắt đầu, vibefix tạo repo mới cho nhóm thực hiện. Mã nguồn đang có thì khách hàng gửi cho nhóm trong phần trò chuyện.'
 
     it('starts with what the posting asked for', { timeout: 20_000 }, async () => {
       const user = userEvent.setup()
@@ -318,47 +307,40 @@ describe('JOB-6 and JOB-4 for the Customer of a Self-mentored Job (AD-47, Story 
 
       expect(checked(groups()[1])).toEqual(['Tệp', 'Liên kết'])
       expect(within(groups()[1]).getByRole('checkbox', { name: 'Mã nguồn' })).toBeEnabled()
-      expect(screen.queryByText(NO_REPOSITORY)).toBeNull()
+      expect(screen.queryByText(NEW_REPOSITORY)).toBeNull()
     })
 
-    it('takes code from the hint and turns it off while the Product has no linked repository', { timeout: 20_000 }, async () => {
+    it('takes code from the hint with no linked repository, and says how the Job then starts (Story 26.7)', { timeout: 20_000 }, async () => {
       const user = userEvent.setup()
       own(['CODE', 'LINK'])
       renderAt('/cong-viec/j1/thoa-thuan')
 
-      expect((await screen.findAllByText(NO_REPOSITORY)).length).toBe(1)
+      // The first Milestone names code: the note is under its group, and nothing keeps the draft from being sent.
+      expect((await screen.findAllByText(NEW_REPOSITORY)).length).toBe(1)
+      expect(groups()[0]).toHaveAccessibleDescription(NEW_REPOSITORY)
+      expect(screen.queryByText(/chọn mã nguồn nhưng công việc chưa liên kết repo GitHub/)).toBeNull()
       await user.click(screen.getByRole('button', { name: 'Thêm giai đoạn' }))
 
       const second = groups()[1]
-      expect(checked(second)).toEqual(['Liên kết'])
-      const code = within(second).getByRole('checkbox', { name: 'Mã nguồn' })
-      expect(code).toBeDisabled()
-      expect(code).toHaveAccessibleDescription(NO_REPOSITORY)
-      // A Milestone that already names code can still drop it.
-      expect(within(groups()[0]).getByRole('checkbox', { name: 'Mã nguồn' })).toBeEnabled()
+      expect(checked(second)).toEqual(['Mã nguồn', 'Liên kết'])
+      expect(within(second).getByRole('checkbox', { name: 'Mã nguồn' })).toBeEnabled()
+      expect(screen.getAllByText(NEW_REPOSITORY).length).toBe(2)
+      // Without code the Milestone needs no repository, so the note goes.
+      await user.click(within(second).getByRole('checkbox', { name: 'Mã nguồn' }))
+      expect(screen.getAllByText(NEW_REPOSITORY).length).toBe(1)
     })
 
-    it('names a Milestone that still asks for code as a problem until it is dropped (Story 26.2)', { timeout: 20_000 }, async () => {
+    it('leaves nothing chosen when the posting asked for nothing and there is no repository', { timeout: 20_000 }, async () => {
       const user = userEvent.setup()
-      own(['CODE', 'LINK'])
+      own([])
       renderAt('/cong-viec/j1/thoa-thuan')
 
-      expect(await screen.findByText('Giai đoạn 1 chọn mã nguồn nhưng công việc chưa liên kết repo GitHub.')).toBeInTheDocument()
-      expect(screen.getByText('Bỏ chọn “Mã nguồn” để gửi được thỏa thuận này.')).toBeInTheDocument()
-      await user.click(within(groups()[0]).getByRole('checkbox', { name: 'Mã nguồn' }))
-      expect(screen.queryByText('Giai đoạn 1 chọn mã nguồn nhưng công việc chưa liên kết repo GitHub.')).toBeNull()
-    })
-
-    it('leaves nothing chosen when the hint wanted only code and there is no repository', { timeout: 20_000 }, async () => {
-      const user = userEvent.setup()
-      own(['CODE'])
-      renderAt('/cong-viec/j1/thoa-thuan')
-
-      await screen.findAllByText(NO_REPOSITORY)
+      await screen.findByRole('group', { name: 'Giai đoạn này bàn giao' })
       await user.click(screen.getByRole('button', { name: 'Thêm giai đoạn' }))
 
       expect(checked(groups()[1])).toEqual([])
-      expect(groups()[1]).toHaveAccessibleDescription(`${NO_REPOSITORY} Chọn ít nhất một thứ giai đoạn này bàn giao.`)
+      expect(within(groups()[1]).getByRole('checkbox', { name: 'Mã nguồn' })).toBeEnabled()
+      expect(groups()[1]).toHaveAccessibleDescription('Chọn ít nhất một thứ giai đoạn này bàn giao.')
       expect(within(screen.getByRole('alert')).getByText('Giai đoạn 2 chưa chọn thứ bàn giao.')).toBeInTheDocument()
     })
 

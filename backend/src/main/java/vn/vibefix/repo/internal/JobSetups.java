@@ -63,6 +63,12 @@ import vn.vibefix.timers.Deadlines;
  * {@code repo.source_confirmation} and audited, makes the attempt {@code RUNNING}, reserves the marker with purpose
  * {@code JOB_SETUP}, and requests the copy stage, an operation of the same type keyed by the confirmation.</li>
  * </ol>
+ * A Job with a Working Repository whose Product has no linked repository has a third shape, the seeded attempt
+ * ({@link Setup#seeded()}, R87, Story 26.7): there is no Source to check and nothing for the Customer to confirm, so
+ * J6 starts it {@code RUNNING} under the marker, and its one operation, keyed by the attempt, creates both
+ * repositories and starts them from one commit of the platform's own. From there it is a Code Job's attempt: the
+ * Invitations stage, then Verify.
+ * <p>
  * Every resolution (done, blocked, failed) releases the marker in its own transaction; a block also tells the
  * Customer and the Mentor why, and the Customer may start a new attempt. A head that moved after the confirmation
  * (the exchange's refusal {@code sha}) sends the attempt back to waiting, with the new head; the earlier confirmation
@@ -95,8 +101,15 @@ class JobSetups {
 
 		CHECK, CONFIRM, REPOSITORIES, COPY, INVITE, VERIFY;
 
-		/** The steps of one shape, in order: an assessment Setup ends at the read invitations, with no Verify. */
-		static List<Step> of(boolean assessment) {
+		/**
+		 * The steps of one shape, in order: an assessment Setup ends at the read invitations, with no Verify; a seeded
+		 * one (R87, Story 26.7) has no Source to check, confirm or copy, and its repositories step covers their first
+		 * commit.
+		 */
+		static List<Step> of(boolean assessment, boolean seeded) {
+			if (seeded) {
+				return List.of(REPOSITORIES, INVITE, VERIFY);
+			}
 			return assessment ? List.of(CHECK, CONFIRM, REPOSITORIES, COPY, INVITE) : List.of(values());
 		}
 
@@ -119,7 +132,13 @@ class JobSetups {
 		 */
 		WORKFLOW_TOO_OLD,
 
-		EXCHANGE_REFUSED, RUN_FAILED, ACTIONS_QUOTA
+		EXCHANGE_REFUSED, RUN_FAILED, ACTIONS_QUOTA,
+
+		/**
+		 * R87 (Story 26.7): a seeded attempt could not start both repositories from one commit before its retries ran
+		 * out. Only a seeded attempt ever sees it; the Customer tries again, and an Administrator's retry resumes it.
+		 */
+		SEED_FAILED
 
 	}
 
@@ -140,6 +159,9 @@ class JobSetups {
 	 * Intermediary alone for an Assessment Job
 	 * @param customerRead "Xem mã trên GitHub" (R84, Story 26.6): whether the Customer reads the Intermediary Repository;
 	 * the latest attempt's value is the Job's
+	 * @param seeded the Job's Product has no linked repository (R87, Story 26.7): both repositories start from one
+	 * commit of the platform's own, which {@code approvedSha} and {@code headSha} then name on {@code defaultBranch};
+	 * there is no Source, no confirmation and no run
 	 */
 	record Setup(UUID id, UUID jobId, UUID productId, String status, boolean assessment, @Nullable Block block,
 			@Nullable String sourceFullName, @Nullable String defaultBranch, @Nullable String headSha,
@@ -149,7 +171,7 @@ class JobSetups {
 			@Nullable Instant intermediaryAt, @Nullable Instant workingAt, @Nullable UUID correlationId,
 			@Nullable Instant dispatchedAt, @Nullable String runStatus, @Nullable String runConclusion,
 			@Nullable String exchangeReason, @Nullable Instant copiedAt, Instant startedAt, @Nullable Instant finishedAt,
-			boolean customerRead) {
+			boolean customerRead, boolean seeded) {
 
 		/** The marker's key: the copy stage's operation, keyed by the confirmation; the waiting stage's before one. */
 		String operationKey() {
@@ -212,7 +234,8 @@ class JobSetups {
 					"GitHub chưa xác nhận được lần chạy sao chép trên GitHub Actions; vibefix đã báo quản trị viên"),
 			Map.entry(Block.RUN_FAILED, "lần sao chép dự án gốc trên GitHub Actions chưa xong; vibefix đã báo quản trị viên"),
 			Map.entry(Block.ACTIONS_QUOTA,
-					"GitHub Actions của dự án gốc đã hết số phút trong tháng, nên việc sao chép chưa chạy được"));
+					"GitHub Actions của dự án gốc đã hết số phút trong tháng, nên việc sao chép chưa chạy được"),
+			Map.entry(Block.SEED_FAILED, "vibefix chưa tạo được kho mã cho công việc; vibefix đã báo quản trị viên"));
 
 	/** The exchange's refusals the Customer fixes themselves, each with its own plain reason (EXPERIENCE.md). */
 	static final Map<String, String> EXCHANGE_REASONS = Map.of("blob",
@@ -228,7 +251,7 @@ class JobSetups {
 			id, job_id, product_id, status, assessment, blocked_reason, source_full_name, default_branch, head_sha,
 			head_read_at, approved_sha, confirmation_id, confirmed_at, intermediary_github_id, intermediary_name,
 			working_github_id, working_name, checked_at, intermediary_at, working_at, correlation_id, dispatched_at,
-			run_status, run_conclusion, exchange_reason, copied_at, started_at, finished_at, customer_read
+			run_status, run_conclusion, exchange_reason, copied_at, started_at, finished_at, customer_read, seeded
 			""";
 
 	private final JdbcClient jdbc;
@@ -397,22 +420,33 @@ class JobSetups {
 	}
 
 	/**
-	 * A new attempt waiting for the Customer, with no marker, and the operation that checks and reads the head.
+	 * A new attempt, and its operation, keyed by the attempt. With a linked repository it waits for the Customer, with
+	 * no marker, and the operation checks the Source and reads the head. A Job with a Working Repository and no linked
+	 * repository gets a seeded attempt (R87, Story 26.7): nothing waits for the Customer, so it is {@code RUNNING} at
+	 * once under the {@code JOB_SETUP} marker, and the operation creates the repositories and their first commit. The
+	 * link is fixed once the Agreement is complete (R82), so every attempt of a Job has the same shape.
 	 * @param customerRead the Customer's "Xem mã trên GitHub" for this attempt (R84, Story 26.6)
 	 */
 	private Setup start(BusyJob job, boolean customerRead) {
 		UUID id = this.ids.newId();
 		Instant now = this.clock.instant();
+		boolean seeded = job.code() && this.sources.getObject().registered(job.productId()).isEmpty();
 		this.jdbc.sql("""
-				INSERT INTO repo.job_setup (id, job_id, product_id, status, assessment, self_mentored, customer_read, started_at)
-				VALUES (:id, :job, :product, 'CONFIRMING', :assessment, :selfMentored, :customerRead, :now)
+				INSERT INTO repo.job_setup (id, job_id, product_id, status, assessment, seeded, self_mentored, customer_read,
+				    started_at)
+				VALUES (:id, :job, :product, :status, :assessment, :seeded, :selfMentored, :customerRead, :now)
 				""").param("id", id).param("job", job.jobId()).param("product", job.productId())
+			.param("status", seeded ? "RUNNING" : "CONFIRMING")
 			.param("customerRead", customerRead)
 			.param("assessment", !job.code())
+			.param("seeded", seeded)
 			// D11 (AD-11, AD-47): the mode comes down with the Job, and the trigger on repo.job_grant reads it from here.
 			.param("selfMentored", job.selfMentored())
 			.param("now", Timestamp.from(now))
 			.update();
+		if (seeded) {
+			this.busy.reserve(job.jobId(), JobBusy.Purpose.JOB_SETUP, null, job.version(), OPERATION + ":" + id);
+		}
 		this.operations.request(new OperationRequest(OPERATION, id, Map.of("setupId", id.toString()), null, null, 0));
 		audit("repo.setup_started", id, job.jobId());
 		return find(id).orElseThrow();
@@ -453,6 +487,19 @@ class JobSetups {
 		BusyJob job = this.busy.job(setup.jobId()).orElse(null);
 		if (job == null || refusal(job, job.version()) != null) {
 			return false;
+		}
+		if (setup.seeded()) {
+			// R87 (Story 26.7): a seeded attempt has one stage, which runs again under its own marker.
+			int running = this.jdbc.sql("""
+					UPDATE repo.job_setup SET status = 'RUNNING', blocked_reason = NULL, finished_at = NULL
+					WHERE id = :id AND seeded AND (status = 'FAILED' OR (status = 'BLOCKED' AND blocked_reason = 'SEED_FAILED'))
+					""").param("id", setup.id()).update();
+			if (running == 0) {
+				return false;
+			}
+			this.busy.reserve(job.jobId(), JobBusy.Purpose.JOB_SETUP, null, job.version(), setup.operationKey());
+			audit("repo.setup_resumed", setup.id(), setup.jobId());
+			return true;
 		}
 		boolean confirmed = setup.confirmationId() != null;
 		int resumed = this.jdbc.sql(confirmed ? """
@@ -627,6 +674,25 @@ class JobSetups {
 	}
 
 	/**
+	 * Both repositories of a seeded attempt read back at one commit of the platform's own (R87, Story 26.7): its branch
+	 * and the commit are recorded where a copied start keeps the confirmed head, so every later step reads them alike.
+	 * @return whether the attempt was still running
+	 */
+	@Transactional
+	boolean seeded(Setup setup, String branch, String sha) {
+		int updated = this.jdbc.sql("""
+				UPDATE repo.job_setup
+				SET default_branch = :branch, approved_sha = :sha, head_sha = :sha, head_read_at = :now
+				WHERE id = :id AND seeded AND status = 'RUNNING' AND working_at IS NOT NULL
+				""").param("branch", branch).param("sha", sha).param("now", Timestamp.from(this.clock.instant()))
+			.param("id", setup.id()).update();
+		if (updated == 1) {
+			audit("repo.setup_seeded", setup.id(), setup.jobId());
+		}
+		return updated == 1;
+	}
+
+	/**
 	 * The copy run dispatched on the Customer's GitHub Actions under {@code correlation} (AD-44, AD-46), with its one
 	 * {@value ActionsRunWakes#KEY} Deadline (Story 24.5a).
 	 * @return when it was recorded dispatched, or none when the attempt was no longer copying, so the correlation is
@@ -701,7 +767,8 @@ class JobSetups {
 	}
 
 	/**
-	 * The copy read back: every repository of this attempt holds the confirmed head. The resolving transaction (AD-5)
+	 * The copy read back: every repository of this attempt holds the confirmed head, or for a seeded attempt the
+	 * platform's first commit (R87, Story 26.7), which goes on as a Code Job's. The resolving transaction (AD-5)
 	 * releases the marker, and then the two shapes part (R6).
 	 * <ul>
 	 * <li>A Code Job: the Invitations stage starts in the same transaction (Story 7.3), and J7 waits for Verify.</li>
@@ -722,7 +789,10 @@ class JobSetups {
 		if (updated != 1) {
 			return;
 		}
-		audit("repo.setup_copied", setup.id(), setup.jobId());
+		if (!setup.seeded()) {
+			// A seeded attempt copied nothing: its own step is audited as repo.setup_seeded.
+			audit("repo.setup_copied", setup.id(), setup.jobId());
+		}
 		audit("repo.setup_done", setup.id(), setup.jobId());
 		if (setup.assessment()) {
 			this.grants.getObject().grantAllRead(setup);
@@ -813,7 +883,8 @@ class JobSetups {
 	 * An attempt's operation ended without success; a block or a moved head was resolved by the attempt itself. The
 	 * waiting stage's operation names the attempt and fails it before its check; the copy stage's names the
 	 * confirmation and fails it while it copies, except when its runs kept failing (FR-64): that blocks it
-	 * {@code RUN_FAILED}, which the Customer tries again.
+	 * {@code RUN_FAILED}, which the Customer tries again. A seeded attempt's one operation names the attempt too, and
+	 * blocks it {@code SEED_FAILED} when its retries ran out (Story 26.7).
 	 */
 	@ApplicationModuleListener
 	void on(OperationCompleted completed) {
@@ -823,6 +894,19 @@ class JobSetups {
 		UUID cause = UUID.fromString(completed.key().substring(OPERATION.length() + 1));
 		Setup waiting = find(cause).orElse(null);
 		if (waiting != null) {
+			if (waiting.seeded()) {
+				// R87 (Story 26.7): its one operation is keyed by the attempt. Retries that ran out block it with a
+				// reason the Customer and the Mentor read; anything else fails it for an Administrator's retry.
+				if ("RUNNING".equals(waiting.status())) {
+					if (completed.status() == OperationStatus.FAILED) {
+						block(waiting, Block.SEED_FAILED);
+					}
+					else {
+						fail(waiting);
+					}
+				}
+				return;
+			}
 			if ("CONFIRMING".equals(waiting.status()) && waiting.checkedAt() == null) {
 				fail(waiting);
 			}
@@ -891,7 +975,7 @@ class JobSetups {
 				instant(rs, "intermediary_at"), instant(rs, "working_at"), rs.getObject("correlation_id", UUID.class),
 				instant(rs, "dispatched_at"), rs.getString("run_status"), rs.getString("run_conclusion"),
 				rs.getString("exchange_reason"), instant(rs, "copied_at"), rs.getTimestamp("started_at").toInstant(),
-				instant(rs, "finished_at"), rs.getBoolean("customer_read"));
+				instant(rs, "finished_at"), rs.getBoolean("customer_read"), rs.getBoolean("seeded"));
 	}
 
 	private static @Nullable Instant instant(ResultSet rs, String column) throws SQLException {

@@ -28,6 +28,7 @@ import vn.vibefix.identity.MentorDirectory;
 import vn.vibefix.identity.MentorDirectory.MentorCard;
 import vn.vibefix.identity.PersonDirectory;
 import vn.vibefix.identity.PersonDirectory.PersonCard;
+import vn.vibefix.job.JobPosts;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 
@@ -43,6 +44,14 @@ class ChatConversation {
 
 	/** What an attachment may be (AD-21): images, PDFs, and plain text, at most 10 MB each. */
 	static final Set<FileKind> ATTACHMENT_KINDS = Set.of(FileKind.IMAGE, FileKind.PDF, FileKind.TEXT);
+
+	/**
+	 * What an attachment may be in the chats of a Job that is no Assessment and has no linked repository (R87, AD-11,
+	 * Story 26.7): an archive too, at most 10 MB, so the Customer can give the team existing code, which the team
+	 * pushes to the Working Repository. Larger code goes by link. Like every file it is served as a download only, and
+	 * the platform scans nothing.
+	 */
+	static final Set<FileKind> CODE_ATTACHMENT_KINDS = Set.of(FileKind.IMAGE, FileKind.PDF, FileKind.TEXT, FileKind.ARCHIVE);
 
 	/** A message to send; any other field an older client still sends is ignored. */
 	record SendRequest(@NotNull @Size(max = Chats.MAX_BODY) String body) {
@@ -79,8 +88,12 @@ class ChatConversation {
 
 	private final PersonDirectory people;
 
+	/** Whether the Job's chats take an archive (Story 26.7). */
+	private final JobPosts posts;
+
 	ChatConversation(Chats chats, StoredFiles files, CustomerNames customers, MentorDirectory mentors,
-			PersonDirectory people) {
+			PersonDirectory people, JobPosts posts) {
+		this.posts = posts;
 		this.chats = chats;
 		this.files = files;
 		this.customers = customers;
@@ -111,6 +124,14 @@ class ChatConversation {
 		return view(this.chats.post(viewer.chat(), viewer.accountId(), text, null), viewer, names(viewer));
 	}
 
+	/**
+	 * Whether the Chat takes an archive as an attachment: its Job is no Assessment and has no linked repository (R87,
+	 * Story 26.7), read when asked, since the Customer may link one until the Agreement is complete.
+	 */
+	boolean takesArchives(Viewer viewer) {
+		return this.posts.takesCodeInChat(viewer.chat().jobId());
+	}
+
 	/** Sends one attachment with an optional caption, the file checked first (FR-46, NFR-3, AD-21). */
 	MessageView attach(Viewer viewer, MultipartFile file, String body) {
 		ChatAccess.writing(viewer);
@@ -123,7 +144,7 @@ class ChatConversation {
 		}
 		String name = file.getOriginalFilename() == null ? "" : file.getOriginalFilename();
 		PreparedFile checked = this.files.prepare(new FileUpload(Chats.ATTACHMENT_PURPOSE, viewer.accountId(), name,
-				content, ATTACHMENT_KINDS));
+				content, takesArchives(viewer) ? CODE_ATTACHMENT_KINDS : ATTACHMENT_KINDS));
 		return view(this.chats.post(viewer.chat(), viewer.accountId(), body.strip(), checked), viewer, names(viewer));
 	}
 

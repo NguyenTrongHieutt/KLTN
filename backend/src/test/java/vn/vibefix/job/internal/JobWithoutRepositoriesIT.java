@@ -159,6 +159,94 @@ class JobWithoutRepositoriesIT extends IntegrationTest {
 					refused -> assertThat(refused.reason()).contains("JOB_HAS_NO_REPOSITORIES"));
 	}
 
+	/**
+	 * Story 26.7 (R88; independent review, finding 2): a request that names code may be proposed before J6, while the
+	 * Job's repositories are not decided, and J6 decides them from the Agreement in force, which does not hold the
+	 * request. Once the Job is recorded as having none, that request never takes effect: neither side can agree to it.
+	 * The fact is set here as J6 records it, with no event, so that the refusal is read on its own (J6's listener lapses
+	 * the request: the next test).
+	 */
+	@Test
+	void aChangeRequestThatNamesCodeNeverTakesEffectOnceTheJobHasNoRepository() {
+		ChangeRequests.ChangeRequest request = this.requests.propose(this.job, this.hung, ChangeRequests.Party.MENTOR,
+				version(), null, "Thêm mã", Map.<UUID, LocalDate>of(), codeOnTheSecondMilestone());
+		this.jdbc.sql("UPDATE job.job SET has_repositories = FALSE WHERE id = :id").param("id", this.job).update();
+
+		assertThatThrownBy(() -> this.requests.approve(request.id(), this.lan, version()))
+			.isInstanceOfSatisfying(ApiException.class,
+					refused -> assertThat(refused.reason()).contains("JOB_HAS_NO_REPOSITORIES"));
+		// Even a request the Customer had approved before the start is not confirmed after it.
+		this.jdbc.sql("UPDATE job.change_request SET customer_approved_at = now(), customer_account_id = :lan WHERE id = :id")
+			.param("lan", this.lan).param("id", request.id()).update();
+		assertThatThrownBy(() -> this.requests.confirm(request.id(), this.hung, version()))
+			.isInstanceOfSatisfying(ApiException.class,
+					refused -> assertThat(refused.reason()).contains("JOB_HAS_NO_REPOSITORIES"));
+
+		assertThat(text("SELECT array_to_string(handover_objects, ',') FROM job.milestone WHERE id = '" + this.second + "'"))
+			.isEqualTo("LINK");
+		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'")).isOne();
+	}
+
+	/**
+	 * Re-review, finding 4: such a request lapses when J6 records that the Job has no repositories, so nobody is left
+	 * with a to-do that cannot be answered and a new request can be proposed. A Milestone a request adds counts too.
+	 */
+	@Test
+	void anOpenRequestThatNamesCodeLapsesWhenTheJobStartsWithNoRepository() {
+		Changes added = new Changes(null, List.of(), List.of(new ChangeRequests.AddedMilestone(UUID.randomUUID(), "Thêm trang",
+				500000, LocalDate.parse("2026-12-28"), 2,
+				List.of(new ChangeRequests.NewCriterion(UUID.randomUUID(), "Có trang mới", "1. Mở trang.")),
+				java.util.Set.of(HandoverObject.CODE))), List.of(), List.of(), List.of());
+		ChangeRequests.ChangeRequest request = this.requests.propose(this.job, this.hung, ChangeRequests.Party.MENTOR,
+				version(), null, "Thêm mã", Map.<UUID, LocalDate>of(), added);
+		assertThat(count("SELECT count(*) FROM notification.todo WHERE todo_key = 'job.answer_change_request'"
+				+ " AND closed_at IS NULL AND account_id = '" + this.lan + "'")).as("the Customer is asked").isOne();
+
+		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID())).isPresent();
+		assertThat(text("SELECT has_repositories::text FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("false");
+
+		org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10))
+			.until(() -> "LAPSED".equals(text("SELECT status FROM job.change_request WHERE id = '" + request.id() + "'")));
+		assertThat(count("SELECT count(*) FROM notification.todo WHERE todo_key = 'job.answer_change_request'"
+				+ " AND closed_at IS NULL AND account_id = '" + this.lan + "'")).as("nothing is left to answer").isZero();
+		assertThat(count("SELECT count(*) FROM notification.notification WHERE type = 'job.change_request_lapsed'"
+				+ " AND job_id = '" + this.job + "'")).as("both sides are told").isEqualTo(2);
+		assertThat(count("SELECT count(*) FROM job.milestone WHERE job_id = '" + this.job + "' AND removed_at IS NULL"))
+			.as("nothing was added").isEqualTo(2);
+		// A request that names no code is proposed and stays.
+		Changes files = new Changes(null, List.of(new MilestoneChange(this.second, null, null, false,
+				java.util.Set.of(HandoverObject.FILE, HandoverObject.LINK))), List.of(), List.of(), List.of(), List.of());
+		this.requests.propose(this.job, this.hung, ChangeRequests.Party.MENTOR, version(), null, "Thêm tệp",
+				Map.<UUID, LocalDate>of(), files);
+		assertThat(count("SELECT count(*) FROM job.change_request WHERE job_id = '" + this.job + "' AND status = 'OPEN'"))
+			.isOne();
+	}
+
+	/** The same request confirmed before the start is in the Agreement in force at J6, so the Job gets repositories. */
+	@Test
+	void aChangeRequestConfirmedBeforeTheStartGivesTheJobItsRepositories() {
+		ChangeRequests.ChangeRequest request = this.requests.propose(this.job, this.hung, ChangeRequests.Party.MENTOR,
+				version(), null, "Thêm mã", Map.<UUID, LocalDate>of(), codeOnTheSecondMilestone());
+		this.requests.approve(request.id(), this.lan, version());
+		this.requests.confirm(request.id(), this.hung, version());
+		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'")).isEqualTo(2);
+
+		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID())).isPresent();
+
+		assertThat(text("SELECT has_repositories::text FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("true");
+		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).as("it waits for its repositories")
+			.isEqualTo("STARTING");
+	}
+
+	private Changes codeOnTheSecondMilestone() {
+		return new Changes(null, List.of(new MilestoneChange(this.second, null, null, false,
+				java.util.Set.of(HandoverObject.CODE, HandoverObject.LINK))), List.of(), List.of(), List.of(), List.of());
+	}
+
+	private long version() {
+		return count("SELECT version FROM job.job WHERE id = '" + this.job + "'");
+	}
+
 	private void waitFor(String sql) {
 		org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> count(sql) == 1);
 	}

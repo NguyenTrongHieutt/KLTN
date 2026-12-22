@@ -1180,6 +1180,7 @@ public final class GitHubStub implements AutoCloseable {
 				update.forceUpdate();
 			}
 			this.mergedPulls.add(repository + "#" + number);
+			this.mergeCommits.put(repository + "#" + number, body.path("sha").asString());
 			this.pulls.getOrDefault(repository, new LinkedHashMap<>()).remove(number);
 			send(exchange, 200, "{\"merged\":true}");
 		}
@@ -1188,8 +1189,19 @@ public final class GitHubStub implements AutoCloseable {
 			String pull = matcher.group(1) + "#" + matcher.group(2);
 			boolean merged = this.mergedPulls.contains(pull);
 			boolean closed = merged || this.closedPulls.contains(pull);
-			send(exchange, 200, GitHubHttp.JSON.writeValueAsString(Map.of("number", Integer.parseInt(matcher.group(2)), "merged",
-					merged, "state", closed ? "closed" : "open", "title", this.pullTitles.getOrDefault(pull, ""))));
+			Map<String, Object> shown = new LinkedHashMap<>();
+			shown.put("number", Integer.parseInt(matcher.group(2)));
+			shown.put("merged", merged);
+			shown.put("state", closed ? "closed" : "open");
+			shown.put("title", this.pullTitles.getOrDefault(pull, ""));
+			if (merged) {
+				// GitHub names the commit the merge left on the base branch, and when. A pull request a test marked
+				// merged by hand, with no merge here, names the default branch's head.
+				String commit = this.mergeCommits.get(pull);
+				shown.put("merge_commit_sha", commit != null ? commit : head(ORGANIZATION, matcher.group(1), "main"));
+				shown.put("merged_at", MERGED_AT);
+			}
+			send(exchange, 200, GitHubHttp.JSON.writeValueAsString(shown));
 		}
 		else if (method.equals("PATCH")
 				&& (matcher = Pattern.compile("/repos/" + ORGANIZATION + "/([^/]+)/pulls/(\\d+)").matcher(path)).matches()) {
@@ -1291,6 +1303,133 @@ public final class GitHubStub implements AutoCloseable {
 				// As GitHub does, the list stops at 300 files, in path order: what sorts later is not shown.
 				send(exchange, 200, GitHubHttp.JSON.writeValueAsString(Map.of("ahead_by", commits.size(), "total_commits",
 						commits.size(), "commits", commits, "files", files.subList(0, Math.min(files.size(), COMPARE_FILES)))));
+			}
+		}
+		else if (method.equals("PUT")
+				&& (matcher = Pattern.compile("/repos/" + ORGANIZATION + "/([^/]+)/contents/([^/]+)").matcher(path)).matches()) {
+			// The first commit of an empty platform repository (R87, Story 26.7), by the contents endpoint: GitHub stamps
+			// its own time on it, whatever date is asked (Spike S7 part A), so two repositories seeded alike hold two
+			// commits. A repository that already has a commit needs the file's sha, which the platform never sends.
+			String name = matcher.group(1);
+			Long id = this.repositories.get(name);
+			if (id == null || !reaches(exchange, id) || !writesContents(exchange)) {
+				send(exchange, 404, "{\"message\":\"Not Found\"}");
+				return;
+			}
+			try (Repository git = repository(ORGANIZATION, name)) {
+				if (git.resolve("refs/heads/main") != null) {
+					send(exchange, 422, "{\"message\":\"Invalid request.\\n\\n\\\"sha\\\" wasn't supplied.\"}");
+					return;
+				}
+				java.time.Instant stamped = this.contentsHonourDates
+						? java.time.Instant.parse(body.path("committer").path("date").asString())
+						: SEED_EPOCH.plusSeconds(this.contentCommits.incrementAndGet());
+				org.eclipse.jgit.lib.ObjectId made;
+				org.eclipse.jgit.lib.ObjectId tree;
+				try (org.eclipse.jgit.lib.ObjectInserter inserter = git.newObjectInserter()) {
+					org.eclipse.jgit.lib.ObjectId blob = inserter.insert(org.eclipse.jgit.lib.Constants.OBJ_BLOB,
+							java.util.Base64.getDecoder().decode(body.path("content").asString()));
+					org.eclipse.jgit.lib.TreeFormatter entries = new org.eclipse.jgit.lib.TreeFormatter();
+					entries.append(matcher.group(2), org.eclipse.jgit.lib.FileMode.REGULAR_FILE, blob);
+					tree = inserter.insert(entries);
+					org.eclipse.jgit.lib.CommitBuilder commit = new org.eclipse.jgit.lib.CommitBuilder();
+					commit.setTreeId(tree);
+					commit.setAuthor(person(body.path("author"), stamped));
+					commit.setCommitter(person(body.path("committer"), stamped));
+					commit.setMessage(body.path("message").asString());
+					made = inserter.insert(commit);
+					inserter.flush();
+				}
+				org.eclipse.jgit.lib.RefUpdate update = git.updateRef("refs/heads/main");
+				update.setNewObjectId(made);
+				update.update();
+				send(exchange, 201, GitHubHttp.JSON.writeValueAsString(Map.of("content", Map.of("path", matcher.group(2)),
+						"commit", commitJson(git, made))));
+			}
+		}
+		else if (method.equals("GET") && (matcher = Pattern.compile("/repos/" + ORGANIZATION + "/([^/]+)/git/commits/([0-9a-f]{40})")
+			.matcher(path)).matches()) {
+			String name = matcher.group(1);
+			Long id = this.repositories.get(name);
+			if (id == null || !reaches(exchange, id) || !readsContents(exchange)) {
+				send(exchange, 404, "{\"message\":\"Not Found\"}");
+				return;
+			}
+			try (Repository git = repository(ORGANIZATION, name)) {
+				org.eclipse.jgit.lib.ObjectId commit = org.eclipse.jgit.lib.ObjectId.fromString(matcher.group(2));
+				if (!git.getObjectDatabase().has(commit)) {
+					send(exchange, 404, "{\"message\":\"Not Found\"}");
+					return;
+				}
+				send(exchange, 200, GitHubHttp.JSON.writeValueAsString(commitJson(git, commit)));
+			}
+		}
+		else if (method.equals("POST")
+				&& (matcher = Pattern.compile("/repos/" + ORGANIZATION + "/([^/]+)/git/commits").matcher(path)).matches()) {
+			// The Git database's commit: every value as asked, so the same values give the same commit in another
+			// repository; an empty repository is refused, as GitHub refuses it (Spike S7 part A).
+			String name = matcher.group(1);
+			Long id = this.repositories.get(name);
+			if (id == null || !reaches(exchange, id) || !writesContents(exchange)) {
+				send(exchange, 404, "{\"message\":\"Not Found\"}");
+				return;
+			}
+			try (Repository git = repository(ORGANIZATION, name)) {
+				if (git.getRefDatabase().getRefsByPrefix("refs/").isEmpty()) {
+					send(exchange, 409, "{\"message\":\"Git Repository is empty.\"}");
+					return;
+				}
+				org.eclipse.jgit.lib.ObjectId tree = org.eclipse.jgit.lib.ObjectId.fromString(body.path("tree").asString());
+				if (!git.getObjectDatabase().has(tree)) {
+					send(exchange, 422, "{\"message\":\"Tree SHA does not exist\"}");
+					return;
+				}
+				org.eclipse.jgit.lib.CommitBuilder commit = new org.eclipse.jgit.lib.CommitBuilder();
+				commit.setTreeId(tree);
+				for (JsonNode parent : body.path("parents")) {
+					commit.addParentId(org.eclipse.jgit.lib.ObjectId.fromString(parent.asString()));
+				}
+				// A GitHub that changes a value, as a signature would: the commit made is another one.
+				long shift = this.gitCommitsDiffer ? 1 : 0;
+				commit.setAuthor(person(body.path("author"),
+						java.time.Instant.parse(body.path("author").path("date").asString())));
+				commit.setCommitter(person(body.path("committer"),
+						java.time.Instant.parse(body.path("committer").path("date").asString()).plusSeconds(shift)));
+				commit.setMessage(body.path("message").asString());
+				org.eclipse.jgit.lib.ObjectId made;
+				try (org.eclipse.jgit.lib.ObjectInserter inserter = git.newObjectInserter()) {
+					made = inserter.insert(commit);
+					inserter.flush();
+				}
+				send(exchange, 201, GitHubHttp.JSON.writeValueAsString(commitJson(git, made)));
+			}
+		}
+		else if (method.equals("PATCH") && (matcher = Pattern.compile("/repos/" + ORGANIZATION + "/([^/]+)/git/refs/heads/(.+)")
+			.matcher(path)).matches()) {
+			// A branch moved to a commit: only forward, unless forced.
+			String name = matcher.group(1);
+			Long id = this.repositories.get(name);
+			if (id == null || !reaches(exchange, id) || !writesContents(exchange)) {
+				send(exchange, 404, "{\"message\":\"Not Found\"}");
+				return;
+			}
+			try (Repository git = repository(ORGANIZATION, name)) {
+				org.eclipse.jgit.lib.ObjectId target = org.eclipse.jgit.lib.ObjectId.fromString(body.path("sha").asString());
+				if (git.resolve("refs/heads/" + matcher.group(2)) == null || !git.getObjectDatabase().has(target)) {
+					send(exchange, 422, "{\"message\":\"Reference does not exist\"}");
+					return;
+				}
+				org.eclipse.jgit.lib.RefUpdate update = git.updateRef("refs/heads/" + matcher.group(2));
+				update.setNewObjectId(target);
+				update.setForceUpdate(body.path("force").asBoolean(false));
+				org.eclipse.jgit.lib.RefUpdate.Result result = update.update();
+				boolean moved = result == org.eclipse.jgit.lib.RefUpdate.Result.FORCED
+						|| result == org.eclipse.jgit.lib.RefUpdate.Result.FAST_FORWARD
+						|| result == org.eclipse.jgit.lib.RefUpdate.Result.NO_CHANGE;
+				send(exchange, moved ? 200 : 422, moved
+						? "{\"ref\":\"refs/heads/" + matcher.group(2) + "\",\"object\":{\"type\":\"commit\",\"sha\":\""
+								+ target.getName() + "\"}}"
+						: "{\"message\":\"Update is not a fast forward\"}");
 			}
 		}
 		else if (method.equals("GET")
@@ -1901,6 +2040,12 @@ public final class GitHubStub implements AutoCloseable {
 	/** Merged pull requests, as {@code repository#number}. */
 	public final java.util.Set<String> mergedPulls = Collections.synchronizedSet(new java.util.LinkedHashSet<>());
 
+	/** The commit each merge left on the default branch, by {@code repository#number}. */
+	private final Map<String, String> mergeCommits = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/** When the stub says a pull request was merged: a fixed time, so a test can tell it from the time of a record. */
+	public static final String MERGED_AT = "2026-11-02T03:04:05Z";
+
 	/** Per repository: each pull request's head branch, open or closed, by number. */
 	public final Map<String, Map<Integer, String>> pullHeads = Collections.synchronizedMap(new LinkedHashMap<>());
 
@@ -2044,6 +2189,55 @@ public final class GitHubStub implements AutoCloseable {
 	private boolean readsContents(HttpExchange exchange) {
 		String contents = grant(exchange).path("permissions").path("contents").asString("");
 		return contents.equals("read") || contents.equals("write");
+	}
+
+	/** Whether the request's token writes contents, as a commit or a moved branch needs. */
+	private boolean writesContents(HttpExchange exchange) {
+		return grant(exchange).path("permissions").path("contents").asString("").equals("write");
+	}
+
+	/**
+	 * The time the contents endpoint stamps on the first commit it makes, one second later for each (Story 26.7): GitHub
+	 * keeps no date it is asked for (Spike S7 part A), so two repositories seeded alike hold two commits.
+	 */
+	static final java.time.Instant SEED_EPOCH = java.time.Instant.parse("2026-12-22T00:00:00Z");
+
+	private final AtomicInteger contentCommits = new AtomicInteger();
+
+	/** Whether the contents endpoint keeps the date it is asked for, which GitHub does not: both seeds are then one commit. */
+	public volatile boolean contentsHonourDates;
+
+	/** Whether the Git database makes another commit than asked, as it would if GitHub signed it or changed a date. */
+	public volatile boolean gitCommitsDiffer;
+
+	private static org.eclipse.jgit.lib.PersonIdent person(JsonNode person, java.time.Instant when) {
+		return new org.eclipse.jgit.lib.PersonIdent(person.path("name").asString(), person.path("email").asString(), when,
+				java.time.ZoneOffset.UTC);
+	}
+
+	/** A commit as the contents and the Git database endpoints show it. */
+	private static Map<String, Object> commitJson(Repository git, org.eclipse.jgit.lib.ObjectId id) throws IOException {
+		try (RevWalk walk = new RevWalk(git)) {
+			RevCommit commit = walk.parseCommit(id);
+			Map<String, Object> shown = new LinkedHashMap<>();
+			shown.put("sha", commit.getName());
+			shown.put("tree", Map.of("sha", commit.getTree().getName()));
+			List<Map<String, Object>> parents = new ArrayList<>();
+			for (RevCommit parent : commit.getParents()) {
+				parents.add(Map.of("sha", parent.getName()));
+			}
+			shown.put("parents", parents);
+			shown.put("message", commit.getFullMessage());
+			shown.put("author", personJson(commit.getAuthorIdent()));
+			shown.put("committer", personJson(commit.getCommitterIdent()));
+			shown.put("verification", Map.of("verified", false, "reason", "unsigned"));
+			return shown;
+		}
+	}
+
+	private static Map<String, Object> personJson(org.eclipse.jgit.lib.PersonIdent person) {
+		return Map.of("name", person.getName(), "email", person.getEmailAddress(), "date",
+				java.time.format.DateTimeFormatter.ISO_INSTANT.format(person.getWhenAsInstant()));
 	}
 
 	/** Whether the request's token reads metadata or contents, as reading a private repository needs. */

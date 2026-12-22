@@ -6,9 +6,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import vn.vibefix.job.AgreementCriteria;
 import vn.vibefix.job.internal.JobLifecycle.Applying;
 import vn.vibefix.job.internal.Jobs.Job;
 import vn.vibefix.notification.Audience;
@@ -39,7 +41,12 @@ class J6Start implements JobLifecycle.Step {
 
 	private final ProductDirectory products;
 
-	J6Start(JdbcClient jdbc, CrewService crews, Notifications notifications, ProductDirectory products) {
+	/** Looked up on use: the Agreement in force, whose Milestones say whether the Job delivers code (AD-50 fact 3). */
+	private final ObjectProvider<ConfirmedCriteria> criteria;
+
+	J6Start(JdbcClient jdbc, CrewService crews, Notifications notifications, ProductDirectory products,
+			ObjectProvider<ConfirmedCriteria> criteria) {
+		this.criteria = criteria;
 		this.products = products;
 		this.jdbc = jdbc;
 		this.crews = crews;
@@ -89,8 +96,9 @@ class J6Start implements JobLifecycle.Step {
 	@Override
 	public void apply(Applying applying) {
 		// AD-50 fact 2, R86 (Story 26.3): J6 decides once whether the Job has repositories, and every repository step
-		// reads it. Until Story 26.7 a Milestone names code only when the Product has a linked repository, so the link
-		// decides; an Assessment with a link has its read-only copy. repo sets them up on J6 (Story 7.2).
+		// reads it: a linked repository gives them (an Assessment its read-only copy), and since Story 26.7 so does an
+		// Agreement that names code with no link, which starts from the platform's own commit (R87). repo sets them up
+		// on J6 (Story 7.2).
 		boolean repositories = repositories(applying.job());
 		applying.fact("repositories", String.valueOf(repositories));
 		this.jdbc.sql("UPDATE job.job SET has_repositories = :repositories WHERE id = :id")
@@ -105,9 +113,18 @@ class J6Start implements JobLifecycle.Step {
 			.update();
 	}
 
-	/** Whether the Job gets repositories at its start (Story 26.3): its Product has a linked repository. */
+	/**
+	 * Whether the Job gets repositories at its start (AD-50 fact 2, R86): its Product has a linked repository, or it is
+	 * no Assessment and a Milestone of the Agreement in force names code (Story 26.7; the link alone decided before).
+	 */
 	boolean repositories(Job job) {
-		return this.products.find(job.productId()).map(ProductDirectory.ProductInfo::linked).orElse(false);
+		if (this.products.find(job.productId()).map(ProductDirectory.ProductInfo::linked).orElse(false)) {
+			return true;
+		}
+		return !job.assessment() && this.criteria.getObject()
+			.inForce(job.id())
+			.map(inForce -> inForce.milestones().stream().anyMatch(AgreementCriteria.MilestoneInForce::namesCode))
+			.orElse(false);
 	}
 
 	@Override

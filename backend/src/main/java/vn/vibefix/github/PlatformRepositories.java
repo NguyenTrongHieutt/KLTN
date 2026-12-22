@@ -157,6 +157,18 @@ public interface PlatformRepositories {
 
 	PullRequestState pullRequest(PlatformRepository repository, int number);
 
+	/**
+	 * A merged pull request's merge as GitHub shows it on the pull request itself.
+	 * @param mergeCommitSha the commit the merge left on the base branch, which is that branch's head right after it;
+	 * {@code null} when GitHub's answer names none
+	 * @param mergedAt when GitHub merged it; {@code null} when GitHub's answer names no time
+	 */
+	record MergedPullRequest(@Nullable String mergeCommitSha, @Nullable Instant mergedAt) {
+	}
+
+	/** The pull request's merge, in the one read that says whether it is merged; empty while it is not. */
+	Optional<MergedPullRequest> mergedPullRequest(PlatformRepository repository, int number);
+
 	/** The body of every comment on the pull request's conversation, oldest first, every page. */
 	List<String> pullRequestComments(PlatformRepository repository, int number);
 
@@ -234,6 +246,37 @@ public interface PlatformRepositories {
 	 * {@code contents} read.
 	 */
 	String branchHead(PlatformRepository repository, String branch);
+
+	/**
+	 * The first commit of a platform repository that copies no Source Repository (R87, Story 26.7).
+	 * @param branch the repository's default branch, which holds the commit
+	 * @param sha the commit
+	 */
+	record Seed(String branch, String sha) {
+	}
+
+	/**
+	 * Starts an empty repository of the organization from the platform's own commit (R87, Spike S7 part A):
+	 * {@code README.md} holding {@code readme}, on the default branch, made by the contents endpoint with an author and
+	 * a committer of the platform's own, so that GitHub does not sign it. A repository whose default branch already has
+	 * a head is left as it is and that head is answered, so a step tried again writes nothing twice.
+	 */
+	Seed seed(PlatformRepository repository, String readme, String message);
+
+	/**
+	 * Makes {@code target} start from the very commit {@code source} starts from (R87, Spike S7 part A). GitHub stamps
+	 * its own dates on a commit the contents endpoint makes, so two repositories seeded alike hold two commits; this
+	 * reads {@code seed} in {@code source}, creates it again in {@code target} with the Git database endpoints (the same
+	 * tree, message, author, committer and dates, no parent), and moves {@code target}'s branch to it by force. A branch
+	 * already at {@code seed} changes nothing.
+	 * <p>
+	 * The one forced move the platform makes, and only over its own first commit: {@code target}'s branch must hold a
+	 * root commit with the seed's tree, in a repository nobody was invited to yet.
+	 * @return the head of {@code target}'s branch, which is {@code seed}'s commit
+	 * @throws GitHubException with status 0 when {@code target}'s branch holds anything else, or when GitHub made
+	 * another commit than {@code seed}'s (it signed it, say): nothing is moved then
+	 */
+	String shareSeed(PlatformRepository source, Seed seed, PlatformRepository target);
 
 	/** Removes {@code login}'s pending invitation, if any (FR-21). */
 	void removeInvitation(PlatformRepository repository, String login);

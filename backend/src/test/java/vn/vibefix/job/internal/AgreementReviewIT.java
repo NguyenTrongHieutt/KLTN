@@ -168,11 +168,9 @@ class AgreementReviewIT extends IntegrationTest {
 		assertThat(openTodos("job.revise_agreement", this.hung)).isOne();
 		confirm(jobVersion(), crewVersion()).andExpect(status().is(422)).andExpect(jsonPath("$.reason").value("DRAFT_CHANGED"));
 		save(1, "Sửa lỗi hai khách đặt trùng bàn.").andExpect(status().isConflict());
-		// The Milestone named code, which a Job with no linked repository cannot have (Story 26.2).
-		share(2).andExpect(status().isBadRequest()).andExpect(jsonPath("$.reason").value("AGREEMENT_INCOMPLETE"));
-		saveObjects(2, "FILE").andExpect(status().isOk());
-		share(3).andExpect(status().isOk());
-		approve(jobVersion(), 2, false, List.of()).andExpect(status().isNoContent());
+		// Story 26.7 (R87): the Milestone names code, which needs no linked repository, and nothing is left to freeze.
+		share(2).andExpect(status().isOk());
+		approve(jobVersion(), 2, false, List.of(ACCESS)).andExpect(status().isNoContent());
 		// A second removal changes nothing and clears nothing.
 		this.mvc.perform(delete("/api/v1/jobs/" + this.job + "/repository").with(as(this.lan, Role.CUSTOMER)).with(csrf()))
 			.andExpect(status().isNoContent());
@@ -333,14 +331,14 @@ class AgreementReviewIT extends IntegrationTest {
 	}
 
 	/**
-	 * Story 26.4 (AD-50 fact 2), until Story 26.7: J6 gives a Job repositories from its Product's link, so an Agreement
-	 * that names code is never confirmed without one, whenever its version was shared. Since Story 26.5 the version
-	 * names the link, so the draft no longer matches it ({@code DRAFT_CHANGED}); {@code CODE_NEEDS_REPOSITORY} stays for a
-	 * version shared before that story, which names none. (A Job with no link whose Agreement names files and links
-	 * confirms and starts with no repositories: JobWithoutRepositoriesIT.)
+	 * Story 26.5 (R82): the version names the Product's link, so one approved with a link is not confirmed once the link
+	 * is gone: the draft no longer matches it ({@code DRAFT_CHANGED}). Since Story 26.7 that is the only reason; an
+	 * Agreement that names code and names no link confirms, and the Job starts from the platform's own commit
+	 * (SeededSetupIT). (A Job with no link whose Agreement names files and links confirms and starts with no
+	 * repositories: JobWithoutRepositoriesIT.)
 	 */
 	@Test
-	void anAgreementThatNamesCodeIsNotConfirmedWhileTheProductHasNoRepository() throws Exception {
+	void anAgreementApprovedWithALinkIsNotConfirmedOnceTheLinkIsGone() throws Exception {
 		approve(jobVersion(), 1, true, List.of()).andExpect(status().isNoContent());
 		TestProducts.unlink(this.jdbc, TestProducts.of(this.jdbc, this.job));
 
@@ -883,18 +881,6 @@ class AgreementReviewIT extends IntegrationTest {
 					 "externalAccess":[{"id":"%s","system":"Supabase","purpose":"Đọc bảng đặt bàn","environment":"NON_PRODUCTION",
 					   "accessLevel":"READ"}]}
 					""".formatted(revision, scope, MILESTONE, CRITERION, ACCESS)));
-	}
-
-	private ResultActions saveObjects(int revision, String object) throws Exception {
-		return this.mvc.perform(put("/api/v1/mentor/jobs/" + this.job + "/agreement").with(as(this.hung, Role.MENTOR)).with(csrf())
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("""
-					{"revision":%d,"scope":"Sửa lỗi hai khách đặt trùng bàn.","priceVnd":800000,"skillIds":[],
-					 "milestones":[{"id":"%s","title":"Sửa lỗi trùng giờ","priceVnd":800000,"dueOn":"2026-11-20","revisionRounds":2,
-					   "criteria":[{"id":"%s","statement":"Hai khách không đặt trùng bàn","checkSteps":"1. Mở. 2. Đặt."}],
-					   "objects":["%s"]}],
-					 "externalAccess":[]}
-					""".formatted(revision, MILESTONE, CRITERION, object)));
 	}
 
 	private ResultActions share(int revision) throws Exception {

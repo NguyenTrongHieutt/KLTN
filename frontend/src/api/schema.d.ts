@@ -4358,7 +4358,6 @@ export interface components {
             version: number;
         };
         AgreementDraftView: {
-            codeAllowed: boolean;
             confirmed?: components["schemas"]["ConfirmedAgreementView"];
             content: components["schemas"]["Content"];
             problems: components["schemas"]["Problem"][];
@@ -4837,6 +4836,7 @@ export interface components {
             version: number;
         };
         ChatView: {
+            archives: boolean;
             /** Format: uuid */
             chatId: string;
             readOnly: boolean;
@@ -5119,6 +5119,7 @@ export interface components {
             skillIds?: string[];
         };
         CrewChatView: {
+            archives: boolean;
             /** Format: uuid */
             chatId: string;
             closed: boolean;
@@ -6861,7 +6862,7 @@ export interface components {
         };
         Problem: {
             /** @enum {string} */
-            code: "SCOPE_MISSING" | "PRICE_MISSING" | "MILESTONE_MISSING" | "MILESTONE_INCOMPLETE" | "MILESTONE_WITHOUT_CRITERION" | "CRITERION_WITHOUT_STEPS" | "PRICE_SUM_MISMATCH" | "EXTERNAL_ACCESS_INCOMPLETE" | "MILESTONE_WITHOUT_OBJECT" | "MILESTONE_CODE_UNAVAILABLE";
+            code: "SCOPE_MISSING" | "PRICE_MISSING" | "MILESTONE_MISSING" | "MILESTONE_INCOMPLETE" | "MILESTONE_WITHOUT_CRITERION" | "CRITERION_WITHOUT_STEPS" | "PRICE_SUM_MISMATCH" | "EXTERNAL_ACCESS_INCOMPLETE" | "MILESTONE_WITHOUT_OBJECT";
             /** Format: uuid */
             criterionId?: string;
             /** Format: uuid */
@@ -7354,6 +7355,7 @@ export interface components {
             /** Format: uuid */
             productId: string;
             run?: components["schemas"]["SetupRunView"];
+            seeded: boolean;
             sourceFullName?: string;
             sourceUrl?: string;
             status: string;

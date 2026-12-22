@@ -28,6 +28,7 @@ import vn.vibefix.job.JobPhase;
 import vn.vibefix.job.JobPosts;
 import vn.vibefix.job.JobPosts.JobPostState;
 import vn.vibefix.job.internal.Jobs.Job;
+import vn.vibefix.product.ProductDirectory;
 import vn.vibefix.shared.KeywordQuery;
 
 /**
@@ -150,9 +151,25 @@ class JobPostQueries implements JobPosts {
 
 	private final Capabilities capabilities;
 
-	JobPostQueries(JdbcClient jdbc, Capabilities capabilities) {
+	/** The Product's link, which decides whether the chats take code (Story 26.7). */
+	private final ProductDirectory products;
+
+	JobPostQueries(JdbcClient jdbc, Capabilities capabilities, ProductDirectory products) {
 		this.jdbc = jdbc;
 		this.capabilities = capabilities;
+		this.products = products;
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public boolean takesCodeInChat(UUID jobId) {
+		return this.jdbc.sql("SELECT " + Jobs.COLUMNS + " FROM job.job WHERE id = :id AND " + Jobs.LIVE)
+			.param("id", jobId)
+			.query(Jobs::job)
+			.optional()
+			.filter(job -> !job.assessment())
+			.map(job -> !this.products.find(job.productId()).map(ProductDirectory.ProductInfo::linked).orElse(false))
+			.orElse(false);
 	}
 
 	@Override

@@ -89,8 +89,7 @@ class Agreements {
 	/** Why a draft cannot be shared yet (FR-16). */
 	enum ProblemCode {
 		SCOPE_MISSING, PRICE_MISSING, MILESTONE_MISSING, MILESTONE_INCOMPLETE, MILESTONE_WITHOUT_CRITERION,
-		CRITERION_WITHOUT_STEPS, PRICE_SUM_MISMATCH, EXTERNAL_ACCESS_INCOMPLETE, MILESTONE_WITHOUT_OBJECT,
-		MILESTONE_CODE_UNAVAILABLE
+		CRITERION_WITHOUT_STEPS, PRICE_SUM_MISMATCH, EXTERNAL_ACCESS_INCOMPLETE, MILESTONE_WITHOUT_OBJECT
 	}
 
 	/** A problem, naming the entity it is about when there is one. */
@@ -291,9 +290,9 @@ class Agreements {
 			saveAssessment(locked, current, command);
 		}
 		else {
-			// A Milestone that names code while the Product has no linked repository saves, like any gap of a draft
-			// (AD-23), and keeps the draft from being shared (MILESTONE_CODE_UNAVAILABLE).
-			saveEntities(locked.id(), command, now, locked.wantedObjects(), codeAllowed(locked));
+			// Story 26.7: a Milestone names code with or without a linked repository; the link only decides what a new
+			// Milestone delivers when neither the save nor the posting's hint says.
+			saveEntities(locked.id(), command, now, locked.wantedObjects(), linked(locked));
 		}
 		List<Skill> skills = current.content().assessment() ? List.of() : this.catalog.byIds(command.skillIds());
 		if (!current.content().assessment()) {
@@ -327,11 +326,10 @@ class Agreements {
 	}
 
 	/**
-	 * What keeps the draft from being shared, in the order the editor lists them.
-	 * @param codeAllowed whether a Milestone may name code ({@link #codeAllowed}): a Milestone that names it otherwise is
-	 * a problem (Story 26.2)
+	 * What keeps the draft from being shared, in the order the editor lists them. A Milestone that names code is no
+	 * problem without a linked repository any more (Story 26.7): such a Job starts from the platform's own commit.
 	 */
-	List<Problem> problems(Content content, boolean codeAllowed) {
+	List<Problem> problems(Content content) {
 		List<Problem> problems = new ArrayList<>();
 		if (!content.assessment() && content.scope().isBlank()) {
 			problems.add(new Problem(ProblemCode.SCOPE_MISSING, null, null, null));
@@ -357,9 +355,6 @@ class Agreements {
 			}
 			if (milestone.objects() == null || milestone.objects().isEmpty()) {
 				problems.add(new Problem(ProblemCode.MILESTONE_WITHOUT_OBJECT, milestone.id(), null, null));
-			}
-			else if (!codeAllowed && milestone.objects().contains(HandoverObject.CODE)) {
-				problems.add(new Problem(ProblemCode.MILESTONE_CODE_UNAVAILABLE, milestone.id(), null, null));
 			}
 			sum += milestone.priceVnd() == null ? 0 : milestone.priceVnd();
 		}
@@ -394,7 +389,7 @@ class Agreements {
 		if (draft.revision() != revision) {
 			throw new ApiException(ErrorCode.STALE);
 		}
-		List<Problem> problems = problems(draft.content(), codeAllowed(locked));
+		List<Problem> problems = problems(draft.content());
 		if (!problems.isEmpty()) {
 			throw new ApiException(ErrorCode.VALIDATION, JobReason.AGREEMENT_INCOMPLETE, Map.of("problems", problems));
 		}
@@ -487,10 +482,16 @@ class Agreements {
 	}
 
 	/**
-	 * Whether a Milestone of the Job may name "Mã nguồn": while Story 26.7 is not built, only when the Job's Product
-	 * has a linked repository (Story 26.2).
+	 * Whether a Milestone of the Job may name "Mã nguồn" in its Agreement: any Job that is no Assessment (Story 26.7).
+	 * With a linked repository the Job starts from a copy of it; without one, from the platform's own commit (R87).
+	 * Until Story 26.7 only a linked repository allowed it (Story 26.2).
 	 */
-	boolean codeAllowed(Job job) {
+	static boolean codeAllowed(Job job) {
+		return !assessment(job);
+	}
+
+	/** Whether the Job's Product has a linked repository now (R82): fixed once the Agreement is complete. */
+	boolean linked(Job job) {
 		return this.products.find(job.productId()).map(ProductDirectory.ProductInfo::linked).orElse(false);
 	}
 
@@ -553,10 +554,11 @@ class Agreements {
 
 	/**
 	 * Whether the Customer commits to freeze the Source while the Job runs (FR-8, the Freeze Commitment): a Job that is
-	 * no Assessment, whose Product has a linked repository to freeze (Story 26.3; it was {@code code()}).
+	 * no Assessment, whose Product has a linked repository to freeze (Story 26.3; it was {@code code()}). A Job that
+	 * names code with no link has no Source Repository, so nothing is asked (Story 26.7, AD-50 fact 1).
 	 */
 	boolean sourceToFreeze(Job job) {
-		return !assessment(job) && codeAllowed(job);
+		return !assessment(job) && linked(job);
 	}
 
 	private void saveAssessment(Job job, Draft current, SaveCommand command) {
@@ -582,7 +584,7 @@ class Agreements {
 			.update();
 	}
 
-	private void saveEntities(UUID jobId, SaveCommand command, Instant now, List<HandoverObject> hint, boolean codeAllowed) {
+	private void saveEntities(UUID jobId, SaveCommand command, Instant now, List<HandoverObject> hint, boolean codeByDefault) {
 		if (command.milestones().size() > MAX_MILESTONES || command.externalAccess().size() > MAX_EXTERNAL_ACCESS
 				|| command.milestones().stream().anyMatch(milestone -> milestone.criteria().size() > MAX_CRITERIA)) {
 			throw new ApiException(ErrorCode.VALIDATION);
@@ -624,7 +626,7 @@ class Agreements {
 			else {
 				insertMilestone(jobId, new MilestoneInput(milestone.id(), milestone.title(), milestone.priceVnd(),
 						milestone.dueOn(), milestone.revisionRounds(), milestone.criteria(),
-						Set.copyOf(MilestoneObjects.defaulted(milestone.objects(), hint, codeAllowed))), m, now);
+						Set.copyOf(MilestoneObjects.defaulted(milestone.objects(), hint, true, codeByDefault))), m, now);
 			}
 			for (int c = 0; c < milestone.criteria().size(); c++) {
 				CriterionInput criterion = milestone.criteria().get(c);

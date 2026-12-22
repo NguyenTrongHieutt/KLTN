@@ -107,6 +107,7 @@ function CrewThread({ jobId, chat }: { jobId: string; chat: CrewChat }) {
       placeholder={t('screen.crewChat.placeholder')}
       empty={t('screen.crewChat.empty')}
       readOnlyNote={note}
+      archives={chat.archives}
     />
   )
 }

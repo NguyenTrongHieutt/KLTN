@@ -145,12 +145,11 @@ class AgreementController {
 	 * @param reworkDays the Job's copied {@code REWORK_DAYS}, for the note on due dates (FR-87)
 	 * @param selfMentored a Self-mentored Job (FR-85): the editor's one reader confirms alone, with no share and no review
 	 * @param wantedObjects the posting's hint (R90), which a new Milestone starts from; it binds nobody
-	 * @param codeAllowed whether a Milestone may name code: the Job's Product has a linked repository (Story 26.2)
 	 */
 	record AgreementDraftView(int revision, Content content, List<Problem> problems, @Nullable QuoteView quote,
 			List<VersionSummary> versions, JobState state, AgreementReviewView review,
 			@Nullable ConfirmedAgreementView confirmed, int reworkDays, boolean selfMentored,
-			List<HandoverObject> wantedObjects, boolean codeAllowed) {
+			List<HandoverObject> wantedObjects) {
 	}
 
 	/**
@@ -295,11 +294,10 @@ class AgreementController {
 				this.reviews.openChangeRequest(job.id()).map(this::changeRequestView).orElse(null),
 				latest == null ? null : this.reviews.approval(job.id(), latest).map(Approval::approvedAt).orElse(null),
 				shared != null && this.reviews.draftMatchesShared(job, shared));
-		boolean codeAllowed = this.agreements.codeAllowed(job);
-		return new AgreementDraftView(draft.revision(), draft.content(), this.agreements.problems(draft.content(), codeAllowed),
+		return new AgreementDraftView(draft.revision(), draft.content(), this.agreements.problems(draft.content()),
 				quote(job.id()), this.agreements.versions(job.id()), job.state(), review,
 				this.reviews.confirmed(job.id()).map(this::confirmedView).orElse(null), reworkDays(job.id()),
-				job.selfMentored(), job.wantedObjects(), codeAllowed);
+				job.selfMentored(), job.wantedObjects());
 	}
 
 	/** The days a rework gets at least (FR-87), as the Job was published with them. */

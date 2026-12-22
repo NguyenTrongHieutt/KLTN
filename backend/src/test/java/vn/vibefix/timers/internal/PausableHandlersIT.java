@@ -45,7 +45,7 @@ class PausableHandlersIT extends IntegrationTest {
 			"job.agreement_deadline", "job.starting_deadline", "job.cancellation_answer", "job.change_request_answer",
 			"job.closure_answer",
 			"job.closure_auto_confirm", "job.milestone_due_soon", "job.milestone_overdue", "job.milestone_unfunded",
-			"repo.final_merge_deadline", "repo.receive_code_reminder");
+			"repo.closing_without_choice", "repo.final_merge_deadline", "repo.receive_code_reminder");
 
 	/** These two take the Job as their subject (FR-40). */
 	private static final Set<String> SUBJECT_IS_THE_JOB = Set.of("job.agreement_deadline", "job.starting_deadline");

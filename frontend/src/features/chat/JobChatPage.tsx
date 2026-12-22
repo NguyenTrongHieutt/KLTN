@@ -111,6 +111,7 @@ function JobChatPanel({ jobId, side }: { jobId: string; side: 'customer' | 'ment
       audience={t(side === 'customer' ? 'screen.chat.onlyMentor' : 'screen.chat.onlyCustomer')}
       placeholder={t(side === 'customer' ? 'screen.chat.placeholderMentor' : 'screen.chat.placeholderCustomer')}
       readOnlyNote={chat.data?.readOnly ? t('screen.chat.readOnly') : undefined}
+      archives={chat.data?.archives}
     />
   )
 }

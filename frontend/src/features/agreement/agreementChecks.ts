@@ -24,16 +24,18 @@ export function sameObjects(a: readonly HandoverObject[], b: readonly HandoverOb
 }
 
 /**
- * What a Milestone added in the editor or in a Change Request starts with: the Job's posting hint without `CODE` while
- * the Product has no linked repository; when that leaves nothing, `CODE` if a repository is linked (or not yet known),
- * else nothing chosen. `repositoryLinked` is `undefined` when the reader cannot see the Product: the server then decides.
+ * What a Milestone added in the editor or in a Change Request starts with: the Job's posting hint, without `CODE`
+ * where code cannot be named (`codeAllowed`: a Job that started with no repositories never gets one, R88); when that
+ * leaves nothing, `CODE` if the Job delivers code without being asked (`codeByDefault`: a repository is linked, or the
+ * Job already has repositories), else nothing chosen. Since Story 26.7 a hint that holds `CODE` gives it with or
+ * without a linked repository: such a Job starts from a new repository of the platform's.
  */
-export function startingObjects(hint: readonly HandoverObject[], repositoryLinked: boolean | undefined): HandoverObject[] {
-  const allowed = repositoryLinked === false ? hint.filter((object) => object !== 'CODE') : hint
+export function startingObjects(hint: readonly HandoverObject[], codeAllowed: boolean, codeByDefault: boolean): HandoverObject[] {
+  const allowed = codeAllowed ? hint : hint.filter((object) => object !== 'CODE')
   if (allowed.length > 0) {
     return orderedObjects(allowed)
   }
-  return repositoryLinked === false ? [] : ['CODE']
+  return codeAllowed && codeByDefault ? ['CODE'] : []
 }
 
 export interface DraftMilestone {
@@ -61,7 +63,6 @@ export type ProblemCode =
   | 'MILESTONE_INCOMPLETE'
   | 'MILESTONE_WITHOUT_CRITERION'
   | 'MILESTONE_WITHOUT_OBJECT'
-  | 'MILESTONE_CODE_UNAVAILABLE'
   | 'CRITERION_WITHOUT_STEPS'
   | 'PRICE_SUM_MISMATCH'
   | 'EXTERNAL_ACCESS_INCOMPLETE'
@@ -82,7 +83,6 @@ export function digits(text: string): number | undefined {
 export function problemsOf(
   draft: { scope: string; price: string; milestones: DraftMilestone[]; access: DraftAccess[] },
   assessment: boolean,
-  codeAllowed = true,
 ): DraftProblem[] {
   const problems: DraftProblem[] = []
   if (!assessment && draft.scope.trim() === '') {
@@ -105,9 +105,6 @@ export function problemsOf(
     }
     if (milestone.objects.length === 0) {
       problems.push({ code: 'MILESTONE_WITHOUT_OBJECT', milestone: m + 1 })
-    } else if (!assessment && !codeAllowed && milestone.objects.includes('CODE')) {
-      // Story 26.2: code waits for a linked repository; the server refuses to share it the same way.
-      problems.push({ code: 'MILESTONE_CODE_UNAVAILABLE', milestone: m + 1 })
     }
     milestone.criteria.forEach((criterion, c) => {
       if (criterion.statement.trim() === '' || criterion.checkSteps.trim() === '') {

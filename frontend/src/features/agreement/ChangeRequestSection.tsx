@@ -449,8 +449,8 @@ function initialDrafts(data: ChangeRequests): Record<string, MilestoneDraft> {
 const objectsChangeable = (milestone: ChangeRequests['milestones'][number]) => milestone.changeable && milestone.state === 'PLANNED'
 
 /**
- * A chooser left empty, or code still ticked while it cannot be named (Story 26.2): the request names a Milestone the
- * server would refuse.
+ * A chooser left empty, or code ticked in a Job that started with no repositories (R88): the request names a
+ * Milestone the server would refuse.
  */
 function objectsMissing(data: ChangeRequests, drafts: Record<string, MilestoneDraft>, added: AddedDraft[]): boolean {
   const unusable = (objects: readonly HandoverObject[]) => objects.length === 0 || (!data.codeAllowed && objects.includes('CODE'))
@@ -572,8 +572,9 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
   const [impact, setImpact] = useState('')
   const [error, setError] = useState<string>()
   const customer = data.audience === 'CUSTOMER'
-  // The posting's hint and whether code may be named, as the Change Requests view gives them to both sides (R90).
-  const source = { hint: data.wantedObjects, repositoryLinked: data.codeAllowed }
+  // The posting's hint and whether code may be named, as the Change Requests view gives them to both sides (R90): a Job
+  // that has repositories names code, with or without a linked one (Story 26.7); one that started with none never does.
+  const source = { hint: data.wantedObjects, codeAllowed: data.codeAllowed }
   const items = Object.entries(dates)
     .filter(([, date]) => date !== '')
     .map(([milestoneId, newDueOn]) => ({ milestoneId, newDueOn }))
@@ -692,7 +693,7 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
                           value={draft.objects}
                           onChange={(objects) => update(milestone.id, (current) => ({ ...current, objects }))}
                           legend={t('screen.changeRequest.full.objects', { n: milestone.number })}
-                          repositoryLinked={source.repositoryLinked}
+                          codeAllowed={source.codeAllowed}
                           assessment={data.assessment}
                         />
                       ) : (
@@ -832,7 +833,7 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
                 setAdded((current) => current.map((found) => (found.key === milestone.key ? { ...found, objects } : found)))
               }
               legend={t('screen.changeRequest.full.newObjects', { n: data.milestones.length + index + 1 })}
-              repositoryLinked={source.repositoryLinked}
+              codeAllowed={source.codeAllowed}
               assessment={data.assessment}
             />
             {milestone.criteria.map((criterion) => (
@@ -895,7 +896,7 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
                 dueOn: '',
                 rounds: '2',
                 // An Assessment's added Milestone hands over a report link too (R90).
-                objects: data.assessment ? ['LINK'] : startingObjects(source.hint, source.repositoryLinked),
+                objects: data.assessment ? ['LINK'] : startingObjects(source.hint, source.codeAllowed, source.codeAllowed),
                 criteria: [{ key: nextKey(), statement: '', steps: '' }],
               },
             ])

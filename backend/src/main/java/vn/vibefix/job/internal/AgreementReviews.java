@@ -288,11 +288,9 @@ class AgreementReviews {
 	 * @param alone what the one step carries in a Self-mentored Job; a normal Job reads none of it
 	 * @throws ApiException {@code STALE} past Agreement, for a moved {@code Job.version} or
 	 * {@code crewVersion}, or once confirmed; {@code GUARD_FAILED AGREEMENT_NOT_APPROVED}, or
-	 * {@code DRAFT_CHANGED} when the live draft differs from the approved version; {@code GUARD_FAILED
-	 * CODE_NEEDS_REPOSITORY} when the approved version names code while the Product has no linked repository (Story 26.4,
-	 * until Story 26.7). A Job with no linked repository confirms an Agreement that names no code and starts with no
-	 * repositories (Stories 26.3 and 26.4). In a Self-mentored Job, where a draft that names code without a link is
-	 * incomplete ({@code MILESTONE_CODE_UNAVAILABLE}, Story 26.2):
+	 * {@code DRAFT_CHANGED} when the live draft differs from the approved version. A Job with no linked repository
+	 * confirms an Agreement that names no code and starts with no repositories (Stories 26.3 and 26.4), or one that names
+	 * code and starts from the platform's own commit (Story 26.7). In a Self-mentored Job:
 	 * {@code STALE} for another draft revision too; {@code VALIDATION} without a revision, with
 	 * {@code AGREEMENT_INCOMPLETE} and its {@code problems}, with {@code FREEZE_COMMITMENT_REQUIRED} for a Code Job, or
 	 * for an ID that is not one of the draft's External Access entries
@@ -308,7 +306,7 @@ class AgreementReviews {
 			throw new ApiException(ErrorCode.STALE);
 		}
 		// Story 26.4 retired the stop of Stories 26.1 and 26.3 for a Job with no linked repository: its Milestones deliver
-		// files and links, and one that names code is a problem of the draft until Story 26.7.
+		// files and links, and since Story 26.7 code too.
 		if (job.selfMentored()) {
 			return confirmAlone(job, alone);
 		}
@@ -319,14 +317,8 @@ class AgreementReviews {
 		if (!draftMatchesShared(job, latest)) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.DRAFT_CHANGED);
 		}
-		// AD-50 fact 2 (Story 26.4): J6 gives a Job repositories from its Product's link, so a confirmed Agreement never
-		// names code without one, whenever the version was shared; the one step of a Self-mentored Job checks its draft's
-		// problems, MILESTONE_CODE_UNAVAILABLE among them. Story 26.7 lifts this.
-		if (!this.agreements.codeAllowed(job)
-				&& latest.content().milestones().stream().anyMatch(milestone -> milestone.objects() != null
-						&& milestone.objects().contains(HandoverObject.CODE))) {
-			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.CODE_NEEDS_REPOSITORY);
-		}
+		// AD-50 fact 2 (Story 26.7): an Agreement that names code is confirmed with or without a linked repository, and
+		// J6 gives the Job repositories from either: a copy of the linked one, or the platform's own first commit (R87).
 		Instant now = this.clock.instant();
 		this.jdbc.sql("""
 				INSERT INTO job.confirmed_agreement (job_id, version_no, draft_version_no, content, crew_usernames, live_access_ids,
@@ -378,7 +370,7 @@ class AgreementReviews {
 			throw new ApiException(ErrorCode.STALE);
 		}
 		Content content = draft.content();
-		List<Agreements.Problem> problems = this.agreements.problems(content, this.agreements.codeAllowed(job));
+		List<Agreements.Problem> problems = this.agreements.problems(content);
 		if (!problems.isEmpty()) {
 			throw new ApiException(ErrorCode.VALIDATION, JobReason.AGREEMENT_INCOMPLETE, Map.of("problems", problems));
 		}

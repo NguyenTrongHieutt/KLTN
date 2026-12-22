@@ -269,7 +269,7 @@ class FinalMergeController {
 				authorization == null ? null : authorization.endReason(), viewer.customer() ? "CUSTOMER" : "MENTOR",
 				new ChoiceView(choice.deadlineAt(), choice.near(), choice.finalMerge(), choice.selfDownload(),
 						choice.intermediaryUrl(), choice.deletionAt()),
-				outcome(authorization, receipt), viewer.customer() && receipt != null
+				outcome(viewer.job(), authorization, receipt), viewer.customer() && receipt != null
 						? new ReceiptView(receipt.confirmedBy(), receipt.confirmedAt()) : null,
 				merge, viewer.job().productId());
 	}
@@ -278,9 +278,16 @@ class FinalMergeController {
 	 * How the code reached the Customer, which the Mentor reads too: the branch read back, or their own receipt.
 	 * Neither, on a row the closing choice's deadline ended, is the third outcome: {@code UNCONFIRMED}, derived from
 	 * {@code end_reason = 'DEADLINE'} and no evidence of either path, which no column of its own records (D10). A
-	 * Job that never had a row never had a choice to miss, so it has no outcome at all.
+	 * Job Cancelled with no row never had a choice to miss, so it has no outcome at all.
+	 * <p>
+	 * A Job with a Working Repository that is Closed with no row and no receipt is the one
+	 * {@link ClosingWithoutChoiceDeadline} ended (Story 26.7): a linked Job always has a row, and without one only the
+	 * Customer's receipt or that Deadline applies J9. It reads {@code UNCONFIRMED} too, so the Customer is told the
+	 * Job ended without their confirmation and until when the code can be fetched. One that such a Deadline ended as
+	 * Cancelled, after an agreed cancellation, cannot be told from a cancellation at J10 here and keeps no outcome;
+	 * its notice and its download to-do are sent all the same.
 	 */
-	private @Nullable String outcome(@Nullable Authorization authorization, @Nullable CodeReceipt receipt) {
+	private @Nullable String outcome(BusyJob job, @Nullable Authorization authorization, @Nullable CodeReceipt receipt) {
 		if (authorization != null
 				&& this.merges.find(authorization.id()).filter(found -> "DONE".equals(found.status())).isPresent()) {
 			return "MERGED";
@@ -288,7 +295,10 @@ class FinalMergeController {
 		if (receipt != null) {
 			return "SELF_DOWNLOAD";
 		}
-		return authorization != null && "DEADLINE".equals(authorization.endReason()) ? "UNCONFIRMED" : null;
+		if (authorization == null) {
+			return job.code() && "CLOSED".equals(job.state()) ? "UNCONFIRMED" : null;
+		}
+		return "DEADLINE".equals(authorization.endReason()) ? "UNCONFIRMED" : null;
 	}
 
 	/** The Final Merge as the closure section reads it; the branch's links only once vibefix read it back. */

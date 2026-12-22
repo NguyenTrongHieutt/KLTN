@@ -245,9 +245,13 @@ class AgreementDraftIT extends IntegrationTest {
 				+ " WHERE job_id = '" + job + "' AND version_no = 1")).isEqualTo(2);
 	}
 
-	/** Story 26.2: while Story 26.7 is not built, "Mã nguồn" needs the Job's Product to have a linked repository. */
+	/**
+	 * Story 26.7 (R87): "Mã nguồn" needs no linked repository; such a Job starts from the platform's own commit. The link
+	 * only decides what a new Milestone delivers when neither the save nor the posting's hint says: a link, so that no
+	 * Job gets repositories without anyone naming code. (Story 26.2 refused the code until this story.)
+	 */
 	@Test
-	void codeIsRefusedWhileTheJobsProductHasNoRepository() throws Exception {
+	void codeNeedsNoLinkedRepository() throws Exception {
 		UUID job = agreement("BUG_FIX");
 		this.jdbc.sql("""
 				UPDATE product.product SET repository_github_id = NULL, repository_full_name = NULL, repository_owner_type = NULL,
@@ -259,14 +263,11 @@ class AgreementDraftIT extends IntegrationTest {
 		List<String> criteria = List.of(criterion(UUID.randomUUID(), "Khách chọn giờ đã qua thì không đặt được", "1. Mở."));
 
 		UUID access = UUID.randomUUID();
-		// The draft saves, and its problem keeps it from being shared (AD-23).
 		save(job, 0, milestone, 800000, criteria, access, "[\"CODE\"]").andExpect(status().isOk())
-			.andExpect(jsonPath("$.problems[0].code").value("MILESTONE_CODE_UNAVAILABLE"))
-			.andExpect(jsonPath("$.problems[0].milestoneId").value(milestone.toString()))
-			.andExpect(jsonPath("$.codeAllowed").value(false));
-		share(job, 1).andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.reason").value("AGREEMENT_INCOMPLETE"))
-			.andExpect(jsonPath("$.problems[0].code").value("MILESTONE_CODE_UNAVAILABLE"));
+			.andExpect(jsonPath("$.content.milestones[0].objects[0]").value("CODE"))
+			.andExpect(jsonPath("$.problems.length()").value(0))
+			.andExpect(jsonPath("$.codeAllowed").doesNotExist());
+		share(job, 1).andExpect(status().isOk());
 		UUID second = UUID.randomUUID();
 		save(job, 1, second, 800000, criteria, access).andExpect(status().isOk())
 			.andExpect(jsonPath("$.content.milestones[0].objects.length()").value(1))

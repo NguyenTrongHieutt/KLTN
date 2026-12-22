@@ -24,6 +24,16 @@ import { Card } from '@/components/ui/card'
 /** The upload rules an attachment is pre-checked against (AD-21, NFR-3). */
 const MAX_FILE_BYTES = 10 * 1024 * 1024
 const ACCEPTED = ['image/jpeg', 'image/png', 'image/gif', 'image/bmp', 'application/pdf', 'text/plain']
+/**
+ * The archives a Chat takes where its Job has no linked repository (R87, Story 26.7), by the file's name: a browser
+ * often reports no type for one. The server reads the file's own bytes and decides.
+ */
+const ARCHIVE_EXTENSIONS = ['.zip', '.7z', '.rar', '.tar', '.gz', '.tgz', '.bz2', '.xz']
+
+function isArchive(file: File): boolean {
+  const name = file.name.toLowerCase()
+  return ARCHIVE_EXTENSIONS.some((extension) => name.endsWith(extension))
+}
 const MAX_LINES = 6
 
 /** On a phone Enter adds a line; on a fine pointer it sends (UX-DR40). */
@@ -45,6 +55,7 @@ export function ChatPanel({
   placeholder,
   empty = t('screen.chat.empty'),
   readOnlyNote,
+  archives = false,
 }: {
   target: ChatTarget
   heading: string
@@ -54,6 +65,8 @@ export function ChatPanel({
   empty?: string
   /** Shown in place of the composer when the Chat is read-only. */
   readOnlyNote?: string
+  /** Whether an attachment may be an archive: the Job has no linked repository, so code comes this way (Story 26.7). */
+  archives?: boolean
 }) {
   const messages = useChatMessages(target)
   const markRead = useMarkRead(target)
@@ -134,7 +147,7 @@ export function ChatPanel({
       {readOnlyNote ? (
         <p className="rounded-md bg-muted px-3 py-2.5 text-body-sm text-muted-foreground">{readOnlyNote}</p>
       ) : (
-        <Composer target={target} placeholder={placeholder} />
+        <Composer target={target} placeholder={placeholder} archives={archives} />
       )}
     </Card>
   )
@@ -194,7 +207,7 @@ function Bubble({ message, kind }: { message: ChatMessage; kind: 'JOB_CHAT_MESSA
 }
 
 /** The composer (UX-DR40): 1 to 6 lines, Enter per pointer, the attach pre-check, and the icon send button. */
-function Composer({ target, placeholder }: { target: ChatTarget; placeholder: string }) {
+function Composer({ target, placeholder, archives }: { target: ChatTarget; placeholder: string; archives: boolean }) {
   const ids = useId()
   const text = useRef<HTMLTextAreaElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -249,8 +262,8 @@ function Composer({ target, placeholder }: { target: ChatTarget; placeholder: st
       toasts.error(t('screen.chat.fileTooLarge'))
       return
     }
-    if (!ACCEPTED.includes(chosen.type)) {
-      toasts.error(t('screen.chat.fileType'))
+    if (!ACCEPTED.includes(chosen.type) && !(archives && isArchive(chosen))) {
+      toasts.error(t(archives ? 'screen.chat.fileTypeArchives' : 'screen.chat.fileType'))
       return
     }
     setFile(chosen)
@@ -283,7 +296,14 @@ function Composer({ target, placeholder }: { target: ChatTarget; placeholder: st
         >
           <Paperclip aria-hidden="true" />
         </Button>
-        <input ref={fileInput} type="file" accept={ACCEPTED.join(',')} className="hidden" onChange={pick} tabIndex={-1} />
+        <input
+          ref={fileInput}
+          type="file"
+          accept={(archives ? [...ACCEPTED, ...ARCHIVE_EXTENSIONS] : ACCEPTED).join(',')}
+          className="hidden"
+          onChange={pick}
+          tabIndex={-1}
+        />
         <textarea
           ref={text}
           id={`${ids}-message`}
@@ -309,6 +329,7 @@ function Composer({ target, placeholder }: { target: ChatTarget; placeholder: st
       </div>
       <p id={`${ids}-hint`} className="text-caption text-muted-foreground">
         {t(touch ? 'screen.chat.hintTouch' : 'screen.chat.hintDesktop')}
+        {archives && ` ${t('screen.chat.hintArchives')}`}
       </p>
     </div>
   )
