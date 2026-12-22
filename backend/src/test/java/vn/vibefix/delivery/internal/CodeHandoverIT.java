@@ -1307,10 +1307,16 @@ class CodeHandoverIT extends IntegrationTest {
 		// Story 26.7 (re-review, finding 2): the merge's own call never recorded it, so the read that found it merged
 		// does. Without the record the Job would read as holding no accepted code: no self-download, no download
 		// reminder, and a Job with no closing choice would end at once.
+		String commit = this.jdbc.sql("SELECT handover_commit FROM delivery.handover WHERE id = :id").param("id", handover)
+			.query(String.class).single();
 		assertThat(this.jdbc.sql("SELECT handover_sha FROM repo.handover_merge WHERE job_id = :job AND pull_number = :pull")
-			.param("job", this.job).param("pull", pull(handover)).query(String.class).list())
-			.containsExactly(this.jdbc.sql("SELECT handover_commit FROM delivery.handover WHERE id = :id")
-				.param("id", handover).query(String.class).single());
+			.param("job", this.job).param("pull", pull(handover)).query(String.class).list()).containsExactly(commit);
+		// The head after the merge is the merge commit GitHub names on the pull request, not the Handover Commit: here the
+		// stub was told the pull request is merged with no merge of its own, so it names its default branch's head.
+		String head = GITHUB.head(GitHubStub.ORGANIZATION, this.intermediary, "main");
+		assertThat(head).isNotEqualTo(commit);
+		assertThat(this.jdbc.sql("SELECT head_after FROM repo.handover_merge WHERE job_id = :job AND pull_number = :pull")
+			.param("job", this.job).param("pull", pull(handover)).query(String.class).single()).isEqualTo(head);
 	}
 
 	/**

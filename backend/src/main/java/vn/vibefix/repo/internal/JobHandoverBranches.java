@@ -8,6 +8,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import vn.vibefix.github.GitHubException;
 import vn.vibefix.github.PlatformRepositories;
@@ -40,11 +43,17 @@ class JobHandoverBranches implements HandoverBranches {
 
 	private final GitHubLinks links;
 
-	JobHandoverBranches(JdbcClient jdbc, JobSetups setups, PlatformRepositories repositories, GitHubLinks links) {
+	/** A transaction of its own for the record of a merge a read found, whatever transaction the caller has. */
+	private final TransactionTemplate ownTransaction;
+
+	JobHandoverBranches(JdbcClient jdbc, JobSetups setups, PlatformRepositories repositories, GitHubLinks links,
+			PlatformTransactionManager transactions) {
 		this.jdbc = jdbc;
 		this.setups = setups;
 		this.repositories = repositories;
 		this.links = links;
+		this.ownTransaction = new TransactionTemplate(transactions);
+		this.ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 	}
 
 	@Override
@@ -208,7 +217,9 @@ class JobHandoverBranches implements HandoverBranches {
 	 * Records a merge that a read found (Story 26.7), from the pull request's own answer: its merge commit is the
 	 * Intermediary head right after the merge, and its time is GitHub's. No second read of GitHub is made, and nothing
 	 * here changes the answer "merged": an acceptance GitHub already merged is never held back or failed because its
-	 * record could not be written (third review, finding 1).
+	 * record could not be written (third review, finding 1). The insert runs in a transaction of its own: the daily
+	 * reconciliation reads the merge inside its transaction, which a failed statement would otherwise abort, taking
+	 * the acceptance with it (fourth review, finding 1).
 	 */
 	private void recordMerged(Setup setup, int pullNumber, String sha, MergedPullRequest pull) {
 		if (pull.mergeCommitSha() == null) {
@@ -217,7 +228,7 @@ class JobHandoverBranches implements HandoverBranches {
 			return;
 		}
 		try {
-			this.jdbc.sql("""
+			this.ownTransaction.executeWithoutResult(status -> this.jdbc.sql("""
 					INSERT INTO repo.handover_merge (job_id, pull_number, handover_sha, head_after, merged_at)
 					VALUES (:job, :pull, :sha, :head, COALESCE(CAST(:mergedAt AS TIMESTAMPTZ), now()))
 					ON CONFLICT DO NOTHING
@@ -227,9 +238,9 @@ class JobHandoverBranches implements HandoverBranches {
 				.param("sha", sha)
 				.param("head", pull.mergeCommitSha())
 				.param("mergedAt", pull.mergedAt() == null ? null : java.sql.Timestamp.from(pull.mergedAt()))
-				.update();
+				.update());
 		}
-		catch (org.springframework.dao.DataAccessException failed) {
+		catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException failed) {
 			log.warn("The merge of pull request {} of Job {} was not recorded: {}", pullNumber, setup.jobId(),
 					failed.getMessage());
 		}
