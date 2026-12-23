@@ -35,12 +35,17 @@ import vn.vibefix.timers.DeadlineRequest;
 import vn.vibefix.timers.Deadlines;
 
 /**
- * A Code Job's closing choice (FR-37, FR-38, FR-67, D10), one row per Job and Source Repository: its identity, and
- * the anchor of the FR-37 deadline. It opens {@code REQUESTED} at the first closure proposal or at J8, with the
- * to-do {@value #TODO}; J8 sets the FR-37 deadline from the Job's copied {@code FINAL_MERGE_AUTHORIZATION_DAYS},
- * schedules it, and schedules {@link ReceiveCodeReminder} two days before it. It becomes {@code USED} once the
- * choice is spent -- the run's branch read back (Story 23.9a), or the Customer's own code receipt (Story 23.10a) --
- * and {@code ENDED} when its proposal ends without J8, at J10, or at the deadline.
+ * A Code Job's closing choice (FR-37, FR-38, FR-67, D10), one row per Job: its identity, and the anchor of the FR-37
+ * deadline. It opens {@code REQUESTED} at the first closure proposal or at J8, with the to-do {@value #TODO}; J8
+ * sets the FR-37 deadline from the Job's copied {@code FINAL_MERGE_AUTHORIZATION_DAYS}, schedules it, and schedules
+ * {@link ReceiveCodeReminder} two days before it. It becomes {@code USED} once the choice is spent -- the run's
+ * branch read back (Story 23.9a), or the Customer's own code receipt (Story 23.10a) -- and {@code ENDED} when its
+ * proposal ends without J8, at J10, or at the deadline.
+ * <p>
+ * Story 26.8 (R95): the row opens only for a Job that holds accepted code, since there is otherwise nothing to
+ * receive and no choice to offer; and it names the Source Repository only when the Job's Product is linked to one. A
+ * Job with repositories and no link gets the row with no repository: the same deadline, to-do and reminder, the
+ * self-download and "Tải mã về máy", and no Final Merge.
  * <p>
  * Story 23.9a retired the Merge App (R1, D7): there is no app to install at the end, so the {@code BOUND} state, the
  * install link's single-use {@code state}, the installation, the organization's install request and its refusal are
@@ -64,13 +69,22 @@ class FinalMergeAuthorizations {
 			requested_at, ended_at, end_reason
 			""";
 
-	/** One Final Merge row. */
-	record Authorization(UUID id, UUID jobId, UUID productId, @Nullable UUID customerId, long repositoryId,
-			String repositoryName, String status, @Nullable Instant deadlineAt, Instant requestedAt,
+	/**
+	 * One closing-choice row.
+	 * @param repositoryId the Source Repository the Final Merge would push to; none for a Job with no linked repository
+	 * @param repositoryName its full name, set and empty together with {@code repositoryId}
+	 */
+	record Authorization(UUID id, UUID jobId, UUID productId, @Nullable UUID customerId, @Nullable Long repositoryId,
+			@Nullable String repositoryName, String status, @Nullable Instant deadlineAt, Instant requestedAt,
 			@Nullable Instant endedAt, @Nullable String endReason) {
 
 		boolean open() {
 			return "REQUESTED".equals(this.status);
+		}
+
+		/** Whether a Final Merge has somewhere to push to (Story 26.8). */
+		boolean linked() {
+			return this.repositoryName != null;
 		}
 
 	}
@@ -107,8 +121,9 @@ class FinalMergeAuthorizations {
 	}
 
 	/**
-	 * Opens the Job's row {@code REQUESTED}, unless one is open: a Code Job that is Active or Closing, whose Source
-	 * Repository has no other open row (AD-13 keeps one live Product per repository).
+	 * Opens the Job's row {@code REQUESTED}, unless one is open: a Job with a Working Repository that is Active or
+	 * Closing and holds accepted code (Story 26.8). It names the Product's Source Repository when there is one, which
+	 * has no other open row (AD-13 keeps one live Product per repository), and none otherwise.
 	 */
 	@Transactional
 	Optional<Authorization> open(UUID jobId) {
@@ -117,13 +132,11 @@ class FinalMergeAuthorizations {
 			return existing;
 		}
 		BusyJob job = this.busy.job(jobId).orElse(null);
-		if (job == null || !job.code() || !("ACTIVE".equals(job.state()) || "CLOSING".equals(job.state()))) {
+		if (job == null || !job.code() || !("ACTIVE".equals(job.state()) || "CLOSING".equals(job.state()))
+				|| !acceptedWork(jobId)) {
 			return Optional.empty();
 		}
 		Registered source = this.sources.registered(job.productId()).orElse(null);
-		if (source == null) {
-			return Optional.empty();
-		}
 		UUID id = this.ids.newId();
 		int inserted = this.jdbc.sql("""
 				INSERT INTO repo.final_merge_authorization (id, job_id, product_id, customer_account_id, repository_github_id,
@@ -135,8 +148,8 @@ class FinalMergeAuthorizations {
 			.param("job", jobId)
 			.param("product", job.productId())
 			.param("customer", job.customerId())
-			.param("repository", source.repositoryGithubId())
-			.param("name", source.repositoryFullName())
+			.param("repository", source == null ? null : source.repositoryGithubId())
+			.param("name", source == null ? null : source.repositoryFullName())
 			.param("now", Timestamp.from(this.clock.instant()))
 			.update();
 		if (inserted == 0) {
@@ -152,12 +165,22 @@ class FinalMergeAuthorizations {
 	 * J8: the FR-37 deadline runs from now. The deadline and the reminder two days before it (AD-7) are scheduled
 	 * whatever else this transaction can read, because they decide how the Job ends; a deadline already inside those
 	 * two days gets no reminder. The to-do names the Job, so it waits for a title to name it with.
+	 * @return whether the Job has an open row with its deadline now; without one, the caller ends the Job another way
 	 */
 	@Transactional
-	void closing(UUID jobId) {
+	boolean closing(UUID jobId) {
 		Authorization authorization = open(jobId).orElse(null);
-		if (authorization == null || authorization.deadlineAt() != null) {
-			return;
+		if (authorization == null) {
+			return false;
+		}
+		if (!acceptedWork(jobId)) {
+			// A row the rule before Story 26.8 opened, at the closure proposal of a Job that holds no accepted code:
+			// there is nothing to choose, so it ends here and the Job ends as one with no code.
+			end(authorization.id(), "NO_CODE");
+			return false;
+		}
+		if (authorization.deadlineAt() != null) {
+			return true;
 		}
 		Instant deadline = this.clock.instant().plus(window(jobId));
 		this.jdbc.sql("UPDATE repo.final_merge_authorization SET deadline_at = :at WHERE id = :id")
@@ -178,6 +201,19 @@ class FinalMergeAuthorizations {
 			this.deadlines.schedule(new DeadlineRequest(ReceiveCodeReminder.KEY, authorization.id(),
 					authorization.id().toString(), jobId, remindAt));
 		}
+		return true;
+	}
+
+	/**
+	 * Whether a handover was merged into the Intermediary default branch, by an acceptance or by a Dispute's decision:
+	 * the code there is the Customer's to take, and without it there is nothing to receive and no choice to offer.
+	 */
+	@Transactional(readOnly = true)
+	boolean acceptedWork(UUID jobId) {
+		return this.jdbc.sql("SELECT EXISTS (SELECT 1 FROM repo.handover_merge WHERE job_id = :job)")
+			.param("job", jobId)
+			.query(Boolean.class)
+			.single();
 	}
 
 	/** How long after J8 the closing choice lasts (FR-37): the Job's own rule, or {@value #DEFAULT_DAYS} days. */
@@ -192,7 +228,7 @@ class FinalMergeAuthorizations {
 	}
 
 	/**
-	 * Ends an open row ({@code PROPOSAL_ENDED}, {@code CANCELLED}, {@code DEADLINE}): the to-do closes. Nothing is
+	 * Ends an open row ({@code PROPOSAL_ENDED}, {@code CANCELLED}, {@code DEADLINE}, {@code NO_CODE}): the to-do closes. Nothing is
 	 * published: Story 23.10c deleted the event and its only listener, and a Job in {@code CLOSING} whose row ends
 	 * has already been closed by J9 (Story 23.10b).
 	 * @return whether it ended it
@@ -288,7 +324,7 @@ class FinalMergeAuthorizations {
 	private static Authorization authorization(ResultSet rs, int n) throws SQLException {
 		return new Authorization(rs.getObject("id", UUID.class), rs.getObject("job_id", UUID.class),
 				rs.getObject("product_id", UUID.class), rs.getObject("customer_account_id", UUID.class),
-				rs.getLong("repository_github_id"), rs.getString("repository_name"), rs.getString("status"),
+				rs.getObject("repository_github_id", Long.class), rs.getString("repository_name"), rs.getString("status"),
 				instant(rs, "deadline_at"), java.util.Objects.requireNonNull(instant(rs, "requested_at")),
 				instant(rs, "ended_at"), rs.getString("end_reason"));
 	}

@@ -60,11 +60,15 @@ class FinalMergeCheckOperation implements OperationHandler {
 
 	private final ObjectProvider<JobBusy> busy;
 
+	private final ObjectProvider<CodeReceipts> receipts;
+
 	private final Clock clock;
 
 	FinalMergeCheckOperation(ObjectProvider<FinalMerges> merges, ObjectProvider<FinalMergePreconditions> preconditions,
 			ObjectProvider<ProductSources> sources, ObjectProvider<PlatformRepositories> repositories,
-			ObjectProvider<SensitiveChanges> sensitive, ObjectProvider<JobBusy> busy, Clock clock) {
+			ObjectProvider<SensitiveChanges> sensitive, ObjectProvider<JobBusy> busy, ObjectProvider<CodeReceipts> receipts,
+			Clock clock) {
+		this.receipts = receipts;
 		this.merges = merges;
 		this.preconditions = preconditions;
 		this.sources = sources;
@@ -97,6 +101,11 @@ class FinalMergeCheckOperation implements OperationHandler {
 			return defer(merges, authorizationId, Wait.FROZEN, SHORT_WAIT);
 		}
 		try {
+			// Story 26.8: J9's guard below compares the Intermediary's head with the last recorded merge, and a record
+			// that was lost would refuse it for good. A pull request with no recorded merge is read back first.
+			if (!this.receipts.getObject().mergesReadBack(merge.jobId())) {
+				return new Outcome.Transient("MERGES_NOT_READ_BACK");
+			}
 			Read read = this.preconditions.getObject().read(merge.jobId(), merge.productId());
 			switch (read.verdict()) {
 				case WAIT_FOR_CUSTOMER -> {

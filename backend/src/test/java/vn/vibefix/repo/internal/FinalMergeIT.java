@@ -132,6 +132,12 @@ class FinalMergeIT extends IntegrationTest {
 	private FinalMerges merges;
 
 	@Autowired
+	private CodeReceipts receipts;
+
+	@Autowired
+	private org.springframework.context.ApplicationContext context;
+
+	@Autowired
 	private Revocations revocations;
 
 	@Autowired
@@ -607,6 +613,16 @@ class FinalMergeIT extends IntegrationTest {
 	 */
 	@Test
 	void theCustomerMayConfirmTheyHaveTheCodeThemselvesUntilTheBranchIsReadBack() throws Exception {
+		// Story 26.8: the Intermediary's link is for a Customer who reads it on GitHub ("Xem mã trên GitHub" on and
+		// accepted), which this one does.
+		this.jdbc.sql("""
+				INSERT INTO repo.job_grant (id, job_id, product_id, account_id, role, github_login, repository_github_id,
+				    repository_name, crew_change, status, accepted_at, created_at)
+				SELECT :id, :job, product_id, :customer, 'CUSTOMER', 'lan', :repository, :name, false, 'ACCEPTED', now(), now()
+				FROM job.job WHERE id = :job
+				""").param("id", UUID.randomUUID()).param("job", this.job).param("customer", this.lan)
+			.param("repository", this.intermediaryId).param("name", GitHubStub.ORGANIZATION + "/" + this.intermediary)
+			.update();
 		check();
 		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/final-merge").with(as(this.lan, Role.CUSTOMER)))
 			.andExpect(jsonPath("$.audience").value("CUSTOMER"))
@@ -1193,6 +1209,479 @@ class FinalMergeIT extends IntegrationTest {
 			.andExpect(jsonPath("$.merge.wait.nextCheckAt").value(at.toString()));
 		assertThat(checkNextAttempt()).as("the Customer's read never wakes a dispute's wait").isEqualTo(at);
 		return at;
+	}
+
+	// Story 26.8 (R97, R98, FR-38; Spike S7 part C): "Tải mã về máy".
+
+	/**
+	 * R97: the Customer asks, the Platform App asks GitHub for the archive of the Intermediary Repository at the commit
+	 * the last recorded merge left, with a token narrowed to that repository and Contents read alone, and GitHub's
+	 * address is handed back. Nothing is downloaded, no receipt is recorded, the Job does not move, and the request is
+	 * audited without the address.
+	 */
+	@Test
+	void theCustomerIsHandedGitHubsAddressOfTheAcceptedCodesArchive() throws Exception {
+		// The Intermediary moved on after the recorded merge: the archive is the accepted code, not the branch's head.
+		GITHUB.push(GitHubStub.ORGANIZATION, this.intermediary, "main", "LATER.md", "after the merge\n", "Later",
+				"hung@example.test");
+		int before = GITHUB.seen.size();
+
+		download(this.lan, Role.CUSTOMER).andExpect(status().isOk())
+			.andExpect(jsonPath("$.url").value(GITHUB.archiveAddress(this.intermediary, this.handed)));
+
+		List<GitHubStub.Seen> asked = List.copyOf(GITHUB.seen).subList(before, GITHUB.seen.size()).stream()
+			.filter(request -> request.path().contains("/zipball/")).toList();
+		assertThat(asked).hasSize(1);
+		assertThat(asked.get(0).method() + " " + asked.get(0).path())
+			.isEqualTo("GET /repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary + "/zipball/" + this.handed);
+		var grant = GITHUB.grantOf(asked.get(0).authorization().substring("Bearer ".length()));
+		assertThat(grant.path("repository_ids").toString()).as("narrowed to the Intermediary Repository")
+			.isEqualTo("[" + this.intermediaryId + "]");
+		assertThat(grant.path("permissions").toString()).as("Contents read, and nothing else")
+			.isEqualTo("{\"contents\":\"read\"}");
+		assertThat(this.jdbc.sql("SELECT count(*) FROM repo.code_receipt WHERE job_id = :job").param("job", this.job)
+			.query(Long.class).single()).as("asking for the address is no receipt").isZero();
+		assertThat(jobState()).isEqualTo("CLOSING");
+		assertThat(authorizationStatus()).isEqualTo("REQUESTED");
+		assertThat(this.jdbc.sql("""
+				SELECT count(*) FROM audit.audit_entry WHERE action = 'repo.code_download_requested' AND job_id = :job
+				""").param("job", this.job).query(Long.class).single()).isOne();
+		assertThat(this.jdbc.sql("""
+				SELECT count(*) FROM audit.audit_entry WHERE job_id = :job AND to_jsonb(audit_entry)::text LIKE '%codeload%'
+				""").param("job", this.job).query(Long.class).single()).as("the address is in no audit entry").isZero();
+	}
+
+	/** R98: the code stays downloadable after the receipt and after the Job ended, until the repositories are deleted. */
+	@Test
+	void theDownloadStaysAfterTheReceiptUntilTheRepositoriesAreDeleted() throws Exception {
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/final-merge").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(jsonPath("$.choice.download").value(true));
+		receipt(version()).andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("SELF_DOWNLOAD"))
+			.andExpect(jsonPath("$.choice.selfDownload").value(false))
+			.andExpect(jsonPath("$.choice.download").value(true));
+		assertThat(jobState()).isEqualTo("CLOSED");
+
+		download(this.lan, Role.CUSTOMER).andExpect(status().isOk()).andExpect(jsonPath("$.url").isNotEmpty());
+
+		this.jdbc.sql("UPDATE repo.job_setup SET deleted_at = now() WHERE job_id = :job").param("job", this.job).update();
+		download(this.lan, Role.CUSTOMER).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.reason").value("NO_CODE_TO_DOWNLOAD"));
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/final-merge").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(jsonPath("$.choice.download").value(false));
+	}
+
+	/** The download belongs to Closing and after it, and to a Job that holds accepted code. */
+	@Test
+	void aRunningJobAndAJobWithNoAcceptedCodeHaveNothingToDownload() throws Exception {
+		int before = GITHUB.seen.size();
+		this.jdbc.sql("UPDATE job.job SET state = 'ACTIVE', closing_at = NULL WHERE id = :id").param("id", this.job).update();
+		download(this.lan, Role.CUSTOMER).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.reason").value("NO_CODE_TO_DOWNLOAD"));
+
+		this.jdbc.sql("UPDATE job.job SET state = 'CLOSING', closing_at = now() WHERE id = :id").param("id", this.job).update();
+		this.jdbc.sql("DELETE FROM repo.handover_merge WHERE job_id = :job").param("job", this.job).update();
+		download(this.lan, Role.CUSTOMER).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.reason").value("NO_CODE_TO_DOWNLOAD"));
+
+		assertThat(List.copyOf(GITHUB.seen).subList(before, GITHUB.seen.size()).stream()
+			.filter(request -> request.path().contains("/zipball/"))).as("GitHub is not asked").isEmpty();
+		assertThat(this.jdbc.sql("""
+				SELECT count(*) FROM audit.audit_entry WHERE action = 'repo.code_download_requested' AND job_id = :job
+				""").param("job", this.job).query(Long.class).single()).isZero();
+	}
+
+	/** AD-20: the address is the owning Customer's alone. The Mentor finds no command, and reads no such offer. */
+	@Test
+	void onlyTheCustomerIsHandedTheAddress() throws Exception {
+		download(this.hung, Role.MENTOR).andExpect(status().isNotFound());
+		UUID other = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
+		download(other, Role.CUSTOMER).andExpect(status().isNotFound());
+		this.mvc.perform(post("/api/v1/jobs/" + this.job + "/code-download").with(csrf()))
+			.andExpect(status().isUnauthorized());
+
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/final-merge").with(as(this.hung, Role.MENTOR)))
+			.andExpect(jsonPath("$.choice.download").value(false));
+	}
+
+	/**
+	 * GitHub naming no address is a refusal the Customer can retry, and no request is audited: a refusal, a redirect
+	 * with no address, and an address that is neither https nor GitHub's own scheme here.
+	 */
+	@Test
+	void anAnswerThatNamesNoUsableAddressIsRefusedAndNotAudited() throws Exception {
+		try {
+			GITHUB.archiveRefusal = 502;
+			download(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.code").value("GUARD_FAILED"))
+				.andExpect(jsonPath("$.reason").value("DOWNLOAD_UNAVAILABLE"))
+				.andExpect(jsonPath("$.url").doesNotExist());
+			GITHUB.archiveRefusal = null;
+
+			GITHUB.archiveWithoutAddress = true;
+			download(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.reason").value("DOWNLOAD_UNAVAILABLE"));
+			GITHUB.archiveWithoutAddress = false;
+
+			GITHUB.archiveAddress = "ftp://files.example.test/archive.zip";
+			download(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.reason").value("DOWNLOAD_UNAVAILABLE"))
+				.andExpect(jsonPath("$.url").doesNotExist());
+		}
+		finally {
+			GITHUB.archiveRefusal = null;
+			GITHUB.archiveWithoutAddress = false;
+			GITHUB.archiveAddress = null;
+		}
+
+		assertThat(this.jdbc.sql("""
+				SELECT count(*) FROM audit.audit_entry WHERE action = 'repo.code_download_requested' AND job_id = :job
+				""").param("job", this.job).query(Long.class).single()).isZero();
+		download(this.lan, Role.CUSTOMER).andExpect(status().isOk());
+	}
+
+	/**
+	 * Each request spends calls of the Platform App's shared budget on GitHub, so a Job gets ten addresses in ten
+	 * minutes. The eleventh is refused with the time to wait, asks GitHub nothing, and the next window starts afresh.
+	 */
+	@Test
+	void aJobIsHandedTenAddressesInTenMinutes() throws Exception {
+		for (int request = 0; request < CodeDownloads.PER_JOB; request++) {
+			download(this.lan, Role.CUSTOMER).andExpect(status().isOk());
+		}
+		int before = GITHUB.seen.size();
+
+		download(this.lan, Role.CUSTOMER).andExpect(status().isTooManyRequests())
+			.andExpect(jsonPath("$.reason").value("DOWNLOAD_LIMIT"))
+			.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().exists("Retry-After"));
+
+		assertThat(List.copyOf(GITHUB.seen).subList(before, GITHUB.seen.size()).stream()
+			.filter(request -> request.path().contains("/zipball/"))).as("GitHub is not asked").isEmpty();
+		this.clock.advance(CodeDownloads.WINDOW);
+		download(this.lan, Role.CUSTOMER).andExpect(status().isOk());
+	}
+
+	/** GitHub answers an archive with 302. Another redirect, such as a moved repository's 301, names no archive. */
+	@Test
+	void aRedirectThatIsNotTheArchivesOwnIsRefused() throws Exception {
+		try {
+			GITHUB.archiveRedirect = 301;
+			download(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.reason").value("DOWNLOAD_UNAVAILABLE"))
+				.andExpect(jsonPath("$.url").doesNotExist());
+		}
+		finally {
+			GITHUB.archiveRedirect = 302;
+		}
+		download(this.lan, Role.CUSTOMER).andExpect(status().isOk());
+	}
+
+	/**
+	 * First review of Story 26.8: the record of a merge can be lost, and the archive would then be the code from before
+	 * that merge. A pull request of the Job's with no recorded merge is read back first; GitHub shows this one merged,
+	 * so it is recorded and the archive is taken at the commit it left.
+	 */
+	@Test
+	void theDownloadReadsBackAMergeThatWasNeverRecorded() throws Exception {
+		// The fixture's merge, recorded earlier than GitHub says the second one was made.
+		this.jdbc.sql("DELETE FROM repo.handover_merge WHERE job_id = :job").param("job", this.job).update();
+		this.jdbc.sql("""
+				INSERT INTO repo.handover_merge (job_id, pull_number, handover_sha, head_after, merged_at)
+				VALUES (:job, 1, :sha, :sha, TIMESTAMPTZ '2026-10-01T00:00:00Z')
+				""").param("job", this.job).param("sha", this.handed).update();
+		String second = GITHUB.push(GitHubStub.ORGANIZATION, this.intermediary, "main", "src/app.js", "console.log(2)\n",
+				"Bàn giao Giai đoạn 2", "hung@example.test");
+		unrecordedPull(2, second);
+		GITHUB.mergedPulls.add(this.intermediary + "#2");
+
+		download(this.lan, Role.CUSTOMER).andExpect(status().isOk())
+			.andExpect(jsonPath("$.url").value(GITHUB.archiveAddress(this.intermediary, second)));
+
+		assertThat(this.jdbc.sql("SELECT head_after FROM repo.handover_merge WHERE job_id = :job AND pull_number = 2")
+			.param("job", this.job).query(String.class).single()).as("the merge is recorded now").isEqualTo(second);
+	}
+
+	/** While GitHub does not say whether a pull request with no record is merged, no address is handed out. */
+	@Test
+	void noAddressIsHandedOutWhileAnUnrecordedPullRequestCannotBeRead() throws Exception {
+		unrecordedPull(2, "c".repeat(40));
+		String read = "GET /repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary + "/pulls/2";
+		GITHUB.unavailable.add(read);
+		try {
+			download(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.reason").value("DOWNLOAD_UNAVAILABLE"))
+				.andExpect(jsonPath("$.url").doesNotExist());
+		}
+		finally {
+			GITHUB.unavailable.remove(read);
+		}
+		// GitHub answers: the pull request was never merged (a handover that was revised), so the archive is as recorded.
+		download(this.lan, Role.CUSTOMER).andExpect(status().isOk())
+			.andExpect(jsonPath("$.url").value(GITHUB.archiveAddress(this.intermediary, this.handed)));
+	}
+
+	/**
+	 * The reviews of Story 26.8: a Job whose only merge was never recorded must not end as holding no code. J8 finds a
+	 * pull request nobody read back, so it ends nothing and asks for the read of GitHub. The pull request is merged: it
+	 * is recorded, and the closing choice opens with its whole period.
+	 */
+	@Test
+	void aMergeGitHubShowsWithNoRecordOpensTheChoiceInsteadOfEndingTheJobAsNoCode() {
+		noRecordAndNoChoice();
+		unrecordedPull(1, this.handed);
+		GITHUB.mergedPulls.add(this.intermediary + "#1");
+
+		this.transactions.executeWithoutResult(status -> this.receipts.closing(this.job, UUID.randomUUID()));
+
+		assertThat(closingDeadlines()).as("nothing ends the Job before GitHub was read").containsExactly("read-again PENDING");
+		assertThat(this.deadlines.runDue()).isZero();
+		this.worker.runDue(Lane.GITHUB_SHORT);
+
+		assertThat(jobState()).as("not ended").isEqualTo("CLOSING");
+		assertThat(this.jdbc.sql("SELECT handover_sha FROM repo.handover_merge WHERE job_id = :job AND pull_number = 1")
+			.param("job", this.job).query(String.class).single()).isEqualTo(this.handed);
+		assertThat(this.jdbc.sql("""
+				SELECT count(*) FROM repo.final_merge_authorization
+				WHERE job_id = :job AND status = 'REQUESTED' AND deadline_at IS NOT NULL
+				""").param("job", this.job).query(Long.class).single()).isOne();
+
+		// The look a day later finds the choice open and does nothing.
+		this.clock.advance(ClosingWithoutChoiceDeadline.READ_AGAIN_AFTER);
+		assertThat(this.deadlines.runDue()).isOne();
+		assertThat(closingDeadlines()).containsExactly("read-again OBSOLETE");
+		assertThat(readBacks()).isOne();
+		assertThat(jobState()).isEqualTo("CLOSING");
+	}
+
+	/**
+	 * The same Job while GitHub does not answer: nothing is concluded and the Job is still Closing, with the read
+	 * waiting for its next attempt. Once GitHub shows the pull request unmerged (its handover was revised), that
+	 * answer is kept, the Deadline is scheduled, and the Job ends with no code. The Deadline's own run reads nothing.
+	 */
+	@Test
+	void theJobDoesNotEndAsNoCodeOnAGitHubThatDidNotAnswer() {
+		noRecordAndNoChoice();
+		unrecordedPull(1, this.handed);
+		String read = "GET /repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary + "/pulls/1";
+		GITHUB.unavailable.add(read);
+		this.transactions.executeWithoutResult(status -> this.receipts.closing(this.job, UUID.randomUUID()));
+		try {
+			this.worker.runDue(Lane.GITHUB_SHORT);
+		}
+		finally {
+			GITHUB.unavailable.remove(read);
+		}
+		assertThat(jobState()).isEqualTo("CLOSING");
+		assertThat(closingDeadlines()).as("nothing that ends the Job was scheduled on an answer GitHub did not give")
+			.containsExactly("read-again PENDING");
+		assertThat(readBackStatus()).as("the read ran, failed, and waits for its next attempt")
+			.isEqualTo("PENDING 1 MERGES_NOT_READ_BACK");
+
+		readBackNow();
+		this.worker.runDue(Lane.GITHUB_SHORT);
+
+		assertThat(this.jdbc.sql("SELECT unmerged_read_at IS NOT NULL FROM repo.handover_copy WHERE job_id = :job")
+			.param("job", this.job).query(Boolean.class).single()).as("GitHub's answer is kept").isTrue();
+		assertThat(closingDeadlines()).containsExactly("nothing PENDING", "read-again PENDING");
+		int before = GITHUB.seen.size();
+		assertThat(this.deadlines.runDue()).isOne();
+		assertThat(jobState()).isEqualTo("CLOSED");
+		assertThat(List.copyOf(GITHUB.seen).subList(before, GITHUB.seen.size())).as("the Deadline reads nothing of GitHub")
+			.isEmpty();
+		assertThat(this.jdbc.sql("SELECT count(*) FROM repo.handover_merge WHERE job_id = :job").param("job", this.job)
+			.query(Long.class).single()).isZero();
+	}
+
+	/**
+	 * Second review of Story 26.8: "merged" with no record is not a read. GitHub shows the pull request merged and names
+	 * no merge commit, so its merge cannot be recorded: the Job does not end as holding no code, and no archive of the
+	 * code from before that merge is handed out.
+	 */
+	@Test
+	void aMergeThatCannotBeRecordedEndsNothingAndHandsOutNoOlderArchive() throws Exception {
+		unrecordedPull(2, "c".repeat(40));
+		GITHUB.mergedPulls.add(this.intermediary + "#2");
+		GITHUB.mergedWithoutCommit.add(this.intermediary + "#2");
+		try {
+			download(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.reason").value("DOWNLOAD_UNAVAILABLE"))
+				.andExpect(jsonPath("$.url").doesNotExist());
+
+			noRecordAndNoChoice();
+			this.transactions.executeWithoutResult(status -> this.receipts.closing(this.job, UUID.randomUUID()));
+			this.worker.runDue(Lane.GITHUB_SHORT);
+
+			assertThat(jobState()).isEqualTo("CLOSING");
+			assertThat(closingDeadlines()).containsExactly("read-again PENDING");
+			assertThat(readBackStatus()).isEqualTo("PENDING 1 MERGES_NOT_READ_BACK");
+			assertThat(this.jdbc.sql("SELECT count(*) FROM repo.handover_copy WHERE job_id = :job AND unmerged_read_at IS NOT NULL")
+				.param("job", this.job).query(Long.class).single()).as("a merged pull request is never kept as unmerged")
+				.isZero();
+		}
+		finally {
+			GITHUB.mergedWithoutCommit.remove(this.intermediary + "#2");
+		}
+	}
+
+	/** A pull request GitHub showed unmerged is asked for once: the next download reads the archive alone. */
+	@Test
+	void aPullRequestReadUnmergedIsNotReadAgainOnTheNextDownload() throws Exception {
+		unrecordedPull(2, "c".repeat(40));
+		String pull = "/repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary + "/pulls/2";
+
+		download(this.lan, Role.CUSTOMER).andExpect(status().isOk());
+		download(this.lan, Role.CUSTOMER).andExpect(status().isOk());
+
+		assertThat(List.copyOf(GITHUB.seen).stream().filter(request -> request.path().equals(pull))).hasSize(1);
+	}
+
+	/**
+	 * A Deadline of this kind that was scheduled with no read-back (before Story 26.8, or by hand) ends nothing while a
+	 * pull request is unread: it hands the Job to the read of GitHub.
+	 */
+	@Test
+	void aDeadlineThatFindsAnUnreadPullRequestAsksForTheReadBackInsteadOfEndingTheJob() {
+		noRecordAndNoChoice();
+		unrecordedPull(1, this.handed);
+		GITHUB.mergedPulls.add(this.intermediary + "#1");
+		this.transactions.executeWithoutResult(status -> this.context.getBean(vn.vibefix.timers.Deadlines.class)
+			.schedule(new vn.vibefix.timers.DeadlineRequest(ClosingWithoutChoiceDeadline.KEY, this.job, "nothing", this.job,
+					this.clock.instant())));
+
+		assertThat(this.deadlines.runDue()).isOne();
+
+		assertThat(jobState()).isEqualTo("CLOSING");
+		assertThat(readBackStatus()).as("asked for, not run yet").isEqualTo("PENDING 0 null");
+		assertThat(closingDeadlines()).containsExactly("nothing FIRED", "read-again PENDING");
+		this.worker.runDue(Lane.GITHUB_SHORT);
+		assertThat(this.jdbc.sql("SELECT count(*) FROM repo.handover_merge WHERE job_id = :job").param("job", this.job)
+			.query(Long.class).single()).isOne();
+		assertThat(openChoices()).as("the Job is not left with nothing to move it: its choice is open").isOne();
+		assertThat(jobState()).isEqualTo("CLOSING");
+	}
+
+	/**
+	 * Third review of Story 26.8: a read that exhausted its attempts waits for an Administrator's retry, and the Job
+	 * must not wait with it. A day after the read was asked for the Job is looked at again: it is still Closing with
+	 * an unread pull request, so a new read is asked for, under a key of its own, and this one finds the merge.
+	 */
+	@Test
+	void aReadThatFailedForGoodIsAskedForAgainADayLater() {
+		noRecordAndNoChoice();
+		unrecordedPull(1, this.handed);
+		this.transactions.executeWithoutResult(status -> this.receipts.closing(this.job, UUID.randomUUID()));
+		// The first read ran out of attempts while GitHub was away.
+		this.jdbc.sql("""
+				UPDATE operations.external_operation
+				SET status = 'FAILED', attempt_count = 8, error_code = 'MERGES_NOT_READ_BACK', completed_at = :now
+				WHERE type = 'repo.closing_read_back' AND payload ->> 'jobId' = :job
+				""").param("now", Timestamp.from(this.clock.instant())).param("job", this.job.toString()).update();
+		assertThat(this.worker.runDue(Lane.GITHUB_SHORT)).as("a failed read is not run again by itself").isZero();
+		assertThat(this.deadlines.runDue()).as("nothing is due before the day is over").isZero();
+		assertThat(jobState()).isEqualTo("CLOSING");
+
+		GITHUB.mergedPulls.add(this.intermediary + "#1");
+		this.clock.advance(ClosingWithoutChoiceDeadline.READ_AGAIN_AFTER);
+		assertThat(this.deadlines.runDue()).isOne();
+
+		assertThat(readBacks()).as("a second read, under the Deadline's own id").isEqualTo(2);
+		assertThat(closingDeadlines()).containsExactly("read-again FIRED", "read-again PENDING");
+		this.worker.runDue(Lane.GITHUB_SHORT);
+		assertThat(openChoices()).isOne();
+		assertThat(jobState()).isEqualTo("CLOSING");
+	}
+
+	/**
+	 * J8 itself, as the transition publishes it, for a Job whose only merge has no record: the listener asks for the
+	 * read of GitHub, and the Job gets its closing choice in place of an ending with no code.
+	 */
+	@Test
+	void j8OfAJobWhoseMergeHasNoRecordReadsGitHubAndOpensTheChoice() {
+		noRecordAndNoChoice();
+		unrecordedPull(1, this.handed);
+		GITHUB.mergedPulls.add(this.intermediary + "#1");
+
+		this.transactions.executeWithoutResult(status -> this.context.publishEvent(new vn.vibefix.job.JobTransitioned(
+				UUID.randomUUID(), UUID.randomUUID(), this.job, "J8", "USER", "ACTIVE", "CLOSING", 8, 1, Map.of())));
+		org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(15)).until(() -> readBacks() == 1);
+
+		assertThat(closingDeadlines()).containsExactly("read-again PENDING");
+		this.worker.runDue(Lane.GITHUB_SHORT);
+		assertThat(openChoices()).isOne();
+		assertThat(jobState()).isEqualTo("CLOSING");
+		assertThat(closingDeadlines()).as("nothing that ends the Job with no code").containsExactly("read-again PENDING");
+	}
+
+	/** The Job's open closing choices that have their deadline. */
+	private long openChoices() {
+		return this.jdbc.sql("""
+				SELECT count(*) FROM repo.final_merge_authorization
+				WHERE job_id = :job AND status = 'REQUESTED' AND deadline_at IS NOT NULL
+				""").param("job", this.job).query(Long.class).single();
+	}
+
+	/** How many reads of GitHub were asked for the Job's ending. */
+	private long readBacks() {
+		return this.jdbc.sql("""
+				SELECT count(*) FROM operations.external_operation
+				WHERE type = 'repo.closing_read_back' AND payload ->> 'jobId' = :job
+				""").param("job", this.job.toString()).query(Long.class).single();
+	}
+
+	/**
+	 * The Final Merge's check reads back too: J9's guard compares the Intermediary's head with the last recorded merge,
+	 * and a merge whose record was lost would refuse it for good.
+	 */
+	@Test
+	void theFinalMergesCheckReadsBackAMergeThatWasNeverRecorded() throws Exception {
+		this.jdbc.sql("DELETE FROM repo.handover_merge WHERE job_id = :job").param("job", this.job).update();
+		unrecordedPull(1, this.handed);
+		GITHUB.mergedPulls.add(this.intermediary + "#1");
+
+		check();
+
+		assertThat(mergeStatus()).as("not refused by J9's guard").isEqualTo("READY");
+		assertThat(this.jdbc.sql("SELECT head_after FROM repo.handover_merge WHERE job_id = :job AND pull_number = 1")
+			.param("job", this.job).query(String.class).single()).isEqualTo(this.handed);
+	}
+
+	/** The Job's Deadlines of the kind that ends a Closing Job with no closing choice, as {@code generation status}. */
+	private List<String> closingDeadlines() {
+		return this.jdbc.sql("""
+				SELECT generation || ' ' || status FROM timers.deadline WHERE kind = 'repo.closing_without_choice' AND job_id = :job
+				ORDER BY generation, status
+				""").param("job", this.job).query(String.class).list();
+	}
+
+	/** The Job's one read-back operation, as {@code status attempts error}. */
+	private String readBackStatus() {
+		return this.jdbc.sql("""
+				SELECT status || ' ' || attempt_count || ' ' || COALESCE(error_code, 'null') FROM operations.external_operation
+				WHERE type = 'repo.closing_read_back' AND payload ->> 'jobId' = :job
+				""").param("job", this.job.toString()).query(String.class).single();
+	}
+
+	/** The Job's read-back operation is due now, as its next attempt would be after the wait. */
+	private void readBackNow() {
+		this.jdbc.sql("""
+				UPDATE operations.external_operation SET next_attempt_at = :now
+				WHERE type = 'repo.closing_read_back' AND status = 'PENDING' AND payload ->> 'jobId' = :job
+				""").param("now", Timestamp.from(this.clock.instant())).param("job", this.job.toString()).update();
+	}
+
+	/** The fixture's Job with its merge unrecorded and no closing choice, as J8 finds a Job whose record was lost. */
+	private void noRecordAndNoChoice() {
+		this.authorizations.endOf(this.job, "PROPOSAL_ENDED");
+		this.jdbc.sql("DELETE FROM repo.final_merge_authorization WHERE job_id = :job").param("job", this.job).update();
+		this.jdbc.sql("DELETE FROM repo.handover_merge WHERE job_id = :job").param("job", this.job).update();
+	}
+
+	/** A handover's pull request that {@code repo} opened in the Intermediary Repository, with no merge recorded. */
+	private void unrecordedPull(int number, String commit) {
+		UUID submission = UUID.randomUUID();
+		this.jdbc.sql("""
+				INSERT INTO repo.handover_copy (operation_key, submission_id, job_id, from_sha, handover_commit, pull_title,
+				    pull_body, status, pull_number, requested_at, finished_at)
+				VALUES (:key, :submission, :job, :from, :commit, 'Bàn giao', 'Nội dung', 'DONE', :number, now(), now())
+				""").param("key", "repo.handover_copy:" + submission).param("submission", submission).param("job", this.job)
+			.param("from", "1f".repeat(20)).param("commit", commit).param("number", number).update();
+	}
+
+	private ResultActions download(UUID account, Role role) throws Exception {
+		return this.mvc.perform(post("/api/v1/jobs/" + this.job + "/code-download").with(as(account, role)).with(csrf()));
 	}
 
 	/** The Customer opens JOB-1, which starts the check, and the check runs. */

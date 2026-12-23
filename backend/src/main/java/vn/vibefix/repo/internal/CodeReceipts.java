@@ -5,10 +5,13 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,7 +23,12 @@ import vn.vibefix.audit.AuditObject;
 import vn.vibefix.job.JobBusy;
 import vn.vibefix.job.JobBusy.BusyJob;
 import vn.vibefix.job.JobCompletion;
+import vn.vibefix.job.JobFreezes;
 import vn.vibefix.notification.Todos;
+import vn.vibefix.operations.ExternalOperations;
+import vn.vibefix.operations.OperationRequest;
+import vn.vibefix.operations.OperationTicket;
+import vn.vibefix.repo.HandoverBranches;
 import vn.vibefix.repo.internal.FinalMergeAuthorizations.Authorization;
 import vn.vibefix.repo.internal.FinalMerges.FinalMerge;
 import vn.vibefix.repo.internal.JobSetups.Setup;
@@ -51,6 +59,8 @@ import vn.vibefix.timers.Deadlines;
 @Component
 class CodeReceipts {
 
+	private static final Logger log = LoggerFactory.getLogger(CodeReceipts.class);
+
 	/** How long before the closing-choice deadline its chip warns (EXPERIENCE.md, Deadline chip). */
 	static final Duration SOON = Duration.ofHours(48);
 
@@ -67,10 +77,13 @@ class CodeReceipts {
 	 * @param near the deadline is within 48 h, so its chip warns
 	 * @param finalMerge "Hợp nhất vào dự án của bạn" may still be set going
 	 * @param selfDownload "Tôi đã tự tải / clone từ GitHub" may still be confirmed
-	 * @param intermediaryUrl the Intermediary Repository's page, which the Customer reads until it is deleted
+	 * @param download "Tải mã về máy" may be asked for (R97, Story 26.8): the Customer's alone, from Closing until
+	 * the repositories are deleted, whether or not the receipt is given
+	 * @param intermediaryUrl the Intermediary Repository's page, for a Customer whose "Xem mã trên GitHub" is on and
+	 * whose invitation is accepted (R84), until it is deleted
 	 * @param deletionAt when the repositories are deleted, once the Job has ended and the Deadline is running
 	 */
-	record Choice(@Nullable Instant deadlineAt, boolean near, boolean finalMerge, boolean selfDownload,
+	record Choice(@Nullable Instant deadlineAt, boolean near, boolean finalMerge, boolean selfDownload, boolean download,
 			@Nullable String intermediaryUrl, @Nullable Instant deletionAt) {
 	}
 
@@ -96,9 +109,15 @@ class CodeReceipts {
 
 	private final Clock clock;
 
+	private final JobFreezes freezes;
+
+	private final ExternalOperations operations;
+
 	CodeReceipts(JdbcClient jdbc, FinalMergeAuthorizations authorizations, FinalMerges merges, JobSetups setups,
 			JobHandoverBranches branches, JobBusy busy, JobCompletion completion, Deadlines deadlines, Todos todos,
-			AuditLog auditLog, Clock clock) {
+			AuditLog auditLog, Clock clock, JobFreezes freezes, ExternalOperations operations) {
+		this.freezes = freezes;
+		this.operations = operations;
 		this.jdbc = jdbc;
 		this.authorizations = authorizations;
 		this.merges = merges;
@@ -179,25 +198,57 @@ class CodeReceipts {
 	}
 
 	/**
-	 * J8 for a Job with a Working Repository that got no closing choice (R87, Story 26.7): its Product has no linked
-	 * repository, so there is nothing a Final Merge could push to, and the choice's row and Deadline never exist. The
-	 * Job still ends: {@link ClosingWithoutChoiceDeadline} is scheduled for the end of the same period, and, when no
-	 * handover was ever merged, once more for now, since there is then no code to wait for. A Customer who fetched
-	 * accepted code says so before that, as a Job with no row always could (Story 23.10b).
+	 * J8 (FR-37, FR-38, Story 26.8), under the Job row lock: what the Job's code decides about its ending.
+	 * <ul>
+	 * <li>It holds accepted code: the closing choice gets its deadline, and the Final Merge is checked when there is
+	 * a Source Repository.</li>
+	 * <li>It holds none, and some pull request of its handovers was never read back: the records may be short of a
+	 * merge, so {@link ClosingReadBackOperation} is requested, which reads GitHub and comes back to
+	 * {@link #closingReadBack}. Nothing ends the Job before that. Should that read never come back, the Job is
+	 * looked at again a day later ({@link ClosingWithoutChoiceDeadline#READ_AGAIN}), and the read asked for anew.</li>
+	 * <li>It holds none and there is nothing left to read: nothing to receive, no choice and no receipt.
+	 * {@link ClosingWithoutChoiceDeadline} is scheduled for now, and applies J9 as soon as nothing else holds the
+	 * Job.</li>
+	 * </ul>
+	 * The lock comes first (AD-4), as a pausable Deadline's handler takes it: a Dispute's decision applies J8 while the
+	 * Job is still frozen and thaws it in its next step, and a Deadline scheduled with no lock could be written paused
+	 * after that thaw had resumed every paused one.
+	 * @param cause the record that caused it: J8's transition, or the Deadline that found the Job with no choice
 	 */
 	@Transactional
-	void closingWithoutChoice(UUID jobId) {
+	void closing(UUID jobId, UUID cause) {
+		close(jobId, cause);
+	}
+
+	/** After {@link ClosingReadBackOperation} read every pull request back: the same decision, with nothing left to read. */
+	@Transactional
+	void closingReadBack(UUID jobId) {
+		close(jobId, null);
+	}
+
+	private void close(UUID jobId, @Nullable UUID cause) {
+		this.freezes.lock(jobId);
+		if (this.authorizations.closing(jobId)) {
+			// The code the Customer may receive is checked as soon as the Job is Closing.
+			this.merges.prepare(jobId);
+			return;
+		}
 		BusyJob job = this.busy.job(jobId).orElse(null);
 		if (job == null || !job.code() || !"CLOSING".equals(job.state()) || this.authorizations.openOf(jobId).isPresent()) {
 			return;
 		}
-		Instant now = this.clock.instant();
-		this.deadlines.schedule(new DeadlineRequest(ClosingWithoutChoiceDeadline.KEY, jobId,
-				ClosingWithoutChoiceDeadline.WINDOW, jobId, now.plus(this.authorizations.window(jobId))));
-		if (!acceptedWork(jobId)) {
+		if (cause != null && unread(jobId)) {
+			OperationTicket ticket = this.operations.request(new OperationRequest(ClosingReadBackOperation.TYPE, cause,
+					Map.of("jobId", jobId.toString()), null, null, 0));
+			this.operations.wake(ticket.id());
+			// A read that exhausts its attempts waits for an Administrator's retry; the Job does not wait with it.
 			this.deadlines.schedule(new DeadlineRequest(ClosingWithoutChoiceDeadline.KEY, jobId,
-					ClosingWithoutChoiceDeadline.NOTHING, jobId, now));
+					ClosingWithoutChoiceDeadline.READ_AGAIN, jobId,
+					this.clock.instant().plus(ClosingWithoutChoiceDeadline.READ_AGAIN_AFTER)));
+			return;
 		}
+		this.deadlines.schedule(new DeadlineRequest(ClosingWithoutChoiceDeadline.KEY, jobId,
+				ClosingWithoutChoiceDeadline.NOTHING, jobId, this.clock.instant()));
 	}
 
 	/** The Job's receipt, which Stories 23.10b and 23.10c read as "the Customer said they have the code". */
@@ -216,22 +267,23 @@ class CodeReceipts {
 	 * had a choice row answers with the self-download alone and no deadline (Story 23.10b).
 	 * <p>
 	 * A Final Merge that was refused with its named reason leaves the row open so the deadline keeps running (Story
-	 * 23.10c), but the merge itself is over: the refusal is final for this Job, so the card is not offered again.
+	 * 23.10c), but the merge itself is over: the refusal is final for this Job, so the card is not offered again. A
+	 * row with no Source Repository never offers it (Story 26.8).
 	 */
 	@Transactional(readOnly = true)
 	Choice choice(BusyJob job, @Nullable Authorization authorization, boolean customer) {
 		FinalMerge merge = authorization == null ? null : this.merges.find(authorization.id()).orElse(null);
 		boolean spent = find(job.jobId()).isPresent() || (merge != null && "DONE".equals(merge.status()));
 		boolean refused = merge != null && merge.refusal() != null;
-		// The deadline runs while the Job is Closing: an ended Job has no date left to choose before. A Job with no
-		// choice row has its own (Story 26.7), which the self-download is offered until.
-		Instant deadline = !"CLOSING".equals(job.state()) ? null
-				: authorization != null ? authorization.deadlineAt()
-						: this.deadlines.dueAt(ClosingWithoutChoiceDeadline.KEY, job.jobId()).orElse(null);
-		String intermediary = customer ? this.branches.intermediaryUrl(job.jobId()).orElse(null) : null;
+		// The deadline runs while the Job is Closing: an ended Job has no date left to choose before.
+		Instant deadline = authorization != null && "CLOSING".equals(job.state()) ? authorization.deadlineAt() : null;
+		boolean readable = readable(job.jobId()).isPresent();
+		String intermediary = customer && reads(job.jobId()) ? this.branches.intermediaryUrl(job.jobId()).orElse(null) : null;
 		return new Choice(deadline, deadline != null && !deadline.isAfter(this.clock.instant().plus(SOON)),
-				!spent && !refused && authorization != null && authorization.open() && "CLOSING".equals(job.state()),
-				!spent && selfDownloadOpen(job, authorization) && readable(job.jobId()).isPresent(), intermediary,
+				!spent && !refused && authorization != null && authorization.open() && authorization.linked()
+						&& "CLOSING".equals(job.state()),
+				!spent && selfDownloadOpen(job, authorization) && readable, customer && downloadable(job) && readable,
+				intermediary,
 				// The deletion date belongs to the Customer's own card: the Mentor reads the outcome and no date (R15).
 				customer ? this.deadlines.dueAt(RepositoryDeletion.KEY, job.jobId()).orElse(null) : null);
 	}
@@ -286,13 +338,122 @@ class CodeReceipts {
 
 	/** Whether a handover was merged into the Intermediary default branch: the code there is the Customer's to take. */
 	boolean acceptedWork(UUID jobId) {
-		return this.jdbc.sql("SELECT EXISTS (SELECT 1 FROM repo.handover_merge WHERE job_id = :job)")
+		return this.authorizations.acceptedWork(jobId);
+	}
+
+	/**
+	 * Whether "Tải mã về máy" has an archive to name (R97, R98, Story 26.8): the Job is Closing or has ended, and it
+	 * holds accepted code. The receipt does not close it: the code stays downloadable until the repositories are
+	 * deleted, which {@link #downloadFrom} checks.
+	 */
+	boolean downloadable(BusyJob job) {
+		return ending(job) && acceptedWork(job.jobId());
+	}
+
+	/** Whether the Job is Closing or has ended, which is when its code is received. */
+	static boolean ending(BusyJob job) {
+		return ENDING.contains(job.state());
+	}
+
+	/** A handover's pull request with no recorded merge that GitHub was not asked about yet. */
+	private record UnreadPull(int number, String commit) {
+	}
+
+	/**
+	 * The pull requests {@code repo} opened for the Job's handovers that hold no recorded merge and were never read
+	 * back as unmerged. None for a Job whose repositories are gone: nothing is left there to read or to receive.
+	 */
+	private List<UnreadPull> unreadPulls(UUID jobId) {
+		if (readable(jobId).isEmpty()) {
+			return List.of();
+		}
+		return this.jdbc.sql("""
+				SELECT c.pull_number, c.handover_commit FROM repo.handover_copy c
+				WHERE c.job_id = :job AND c.status = 'DONE' AND c.pull_number IS NOT NULL AND c.unmerged_read_at IS NULL
+				    AND NOT EXISTS (SELECT 1 FROM repo.handover_merge m
+				                    WHERE m.job_id = c.job_id AND m.pull_number = c.pull_number)
+				ORDER BY c.pull_number
+				""").param("job", jobId)
+			.query((rs, n) -> new UnreadPull(rs.getInt("pull_number"), rs.getString("handover_commit")))
+			.list();
+	}
+
+	/** Whether the records of the Job's merges may be short of one: a pull request of its own was never read back. */
+	boolean unread(UUID jobId) {
+		return !unreadPulls(jobId).isEmpty();
+	}
+
+	/**
+	 * Reads back from GitHub every pull request of the Job's handovers that has no recorded merge (Story 26.8, its
+	 * reviews). The record of a merge ({@code repo.handover_merge}) is what says that the Job holds accepted code, and
+	 * which commit that code is; but it is written beside the merge, never with it, and a record that was lost would
+	 * end the Job as holding no code, or hand the Customer an archive from before that merge. So, before either is
+	 * concluded, each pull request {@code repo} opened for the Job that holds no merge is asked for, once:
+	 * <ul>
+	 * <li>one GitHub shows merged is recorded, in a transaction of its own ({@link JobHandoverBranches#merged}), and
+	 * counts as read only once its record is there: "merged" with no record is not a read;</li>
+	 * <li>one it shows unmerged belongs to a handover that was returned, revised or never accepted. The time of that
+	 * answer is kept ({@code repo.handover_copy.unmerged_read_at}), so it is not asked for again. This is only ever
+	 * read for a Job that is Closing or has ended, when no handover is merged any more.</li>
+	 * </ul>
+	 * Not transactional, and never called by a Deadline's handler or under a Job row lock: it reads GitHub.
+	 * @return whether every such pull request was read; {@code false} when GitHub did not answer for one or a merge
+	 * could not be recorded, so nothing may be concluded from the records yet
+	 */
+	boolean mergesReadBack(UUID jobId) {
+		for (UnreadPull pull : unreadPulls(jobId)) {
+			boolean merged;
+			try {
+				merged = this.branches.merged(jobId, pull.number(), pull.commit());
+			}
+			catch (HandoverBranches.Unavailable unavailable) {
+				log.warn("Pull request {} of Job {} could not be read back: {}", pull.number(), jobId,
+						unavailable.getMessage());
+				return false;
+			}
+			if (!merged) {
+				this.jdbc.sql("""
+						UPDATE repo.handover_copy SET unmerged_read_at = :now
+						WHERE job_id = :job AND pull_number = :pull AND unmerged_read_at IS NULL
+						""").param("now", Timestamp.from(this.clock.instant())).param("job", jobId).param("pull", pull.number())
+					.update();
+				continue;
+			}
+			// The port answers "merged" whether or not its record could be written, so the record is looked for.
+			boolean recorded = this.jdbc
+				.sql("SELECT EXISTS (SELECT 1 FROM repo.handover_merge WHERE job_id = :job AND pull_number = :pull)")
+				.param("job", jobId)
+				.param("pull", pull.number())
+				.query(Boolean.class)
+				.single();
+			if (!recorded) {
+				log.error("Pull request {} of Job {} is merged on GitHub and its merge could not be recorded", pull.number(),
+						jobId);
+				return false;
+			}
+			log.warn("Pull request {} of Job {} was merged with no record of it; recorded now", pull.number(), jobId);
+		}
+		return true;
+	}
+
+	/** The Setup whose Intermediary Repository still holds the Job's code, for {@link CodeDownloads}. */
+	Optional<Setup> downloadFrom(UUID jobId) {
+		return readable(jobId);
+	}
+
+	/**
+	 * Whether the Customer reads the Intermediary Repository on GitHub now (R84, Story 26.6): "Xem mã trên GitHub" is
+	 * on and its invitation accepted, which is what an accepted grant of theirs says. Turning the switch off revokes it.
+	 */
+	private boolean reads(UUID jobId) {
+		return this.jdbc
+			.sql("SELECT EXISTS (SELECT 1 FROM repo.job_grant WHERE job_id = :job AND role = 'CUSTOMER' AND status = 'ACCEPTED')")
 			.param("job", jobId)
 			.query(Boolean.class)
 			.single();
 	}
 
-	/** The Setup whose Intermediary Repository the Customer can still read, which is what they download from. */
+	/** The Setup whose Intermediary Repository still exists, which is what the Customer downloads from. */
 	private Optional<Setup> readable(UUID jobId) {
 		return this.setups.latest(jobId)
 			.filter(setup -> "DONE".equals(setup.status()) && setup.intermediary() != null)

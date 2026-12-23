@@ -169,6 +169,16 @@ public interface PlatformRepositories {
 	/** The pull request's merge, in the one read that says whether it is merged; empty while it is not. */
 	Optional<MergedPullRequest> mergedPullRequest(PlatformRepository repository, int number);
 
+	/**
+	 * The address of the repository's archive at one commit, as a ZIP (R97, Story 26.8; Spike S7 part C): GitHub
+	 * answers the archive request with a redirect, and its address is returned, not followed. The address opens with
+	 * no credential for a few minutes, also after the token that asked for it is gone, so it is handed to the person
+	 * it is for and to nobody else: never logged, audited or stored. Nothing is downloaded here.
+	 * @param sha the commit whose tree the archive holds
+	 * @throws GitHubException when GitHub names no address
+	 */
+	java.net.URI archiveAddress(PlatformRepository repository, String sha);
+
 	/** The body of every comment on the pull request's conversation, oldest first, every page. */
 	List<String> pullRequestComments(PlatformRepository repository, int number);
 

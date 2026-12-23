@@ -4,6 +4,7 @@ import { JOBS_QUERY_KEY } from '@/features/job/jobApi'
 import { busyKey } from '@/features/job/jobBusy'
 import { NOTIFICATION_QUERY_KEY } from '@/features/notification/api'
 import { apiClient, unwrap } from '@/lib/apiClient'
+import { redirectTo } from '@/lib/redirect'
 
 export type FinalMerge = components['schemas']['FinalMergeView']
 
@@ -18,6 +19,12 @@ const RUNNING_POLL_MS = 5_000
 
 /** How often it reads again while a run is on the Customer's own Actions (EXPERIENCE.md, Polling). */
 const RUN_POLL_MS = 3_000
+
+/**
+ * How long after the receipt the step is read once more: the receipt ends the Job, and the date the code is deleted
+ * is set right after that, so the receipt's own answer does not hold it yet.
+ */
+const DELETION_DATE_MS = 2_000
 
 /**
  * The closure step of the Job's Customer or its Mentor (FR-37, FR-38, UX-DR116); everyone else, and an Assessment
@@ -64,6 +71,21 @@ export function useConfirmFinalMerge(jobId: string) {
 }
 
 /**
+ * "Tải mã về máy" (R97, Story 26.8): asks for GitHub's address of the archive of the accepted code and sends the
+ * browser there at once, because the address stops working after a few minutes. GitHub answers with a file, so the
+ * page stays where it is. The address opens with no sign-in, so it is kept nowhere: it is not the mutation's result
+ * and never reaches the query cache. Nothing changes in the Job, so nothing is read again.
+ */
+export function useCodeDownload(jobId: string) {
+  return useMutation({
+    mutationFn: async () => {
+      const view = await unwrap(apiClient.POST('/api/v1/jobs/{jobId}/code-download', { params: { path: { jobId } } }))
+      redirectTo(view.url)
+    },
+  })
+}
+
+/**
  * "Tôi đã tự tải / clone từ GitHub" (FR-38, D10): the code receipt is recorded, the choice is spent, and the Job
  * ends. It cannot be undone.
  */
@@ -88,6 +110,9 @@ export function useConfirmCodeReceipt(jobId: string, version: number) {
         queryClient.invalidateQueries({ queryKey: NOTIFICATION_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: busyKey(jobId) }),
       ])
+      window.setTimeout(() => {
+        void queryClient.invalidateQueries({ queryKey: ['final-merge', jobId] })
+      }, DELETION_DATE_MS)
     },
   })
 }

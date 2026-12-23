@@ -61,7 +61,7 @@ class FinalMergeController {
 	 * @param id the closing choice's row, or the Job itself when the Job never had one (Story 23.10b)
 	 * @param status {@code REQUESTED}, {@code USED} (the choice is spent), or {@code ENDED}, which a Job with no row
 	 * reads as too
-	 * @param repository the Source Repository's full name
+	 * @param repository the Source Repository's full name; empty for a Job with no linked repository (Story 26.8)
 	 * @param deadlineAt the FR-37 deadline, from J8 on
 	 * @param audience {@code CUSTOMER} or {@code MENTOR}
 	 * @param choice the closing choice: its deadline, and which of the two paths is open
@@ -82,11 +82,29 @@ class FinalMergeController {
 	 * @param near the deadline is within 48 h, so the chip warns
 	 * @param finalMerge "Hợp nhất vào dự án của bạn" may still be set going
 	 * @param selfDownload "Tôi đã tự tải / clone từ GitHub" may still be confirmed
-	 * @param intermediaryUrl "Mở kho trung gian ↗", the Customer's own read until the repositories are deleted
+	 * @param download "Tải mã về máy" may be asked for (R97, Story 26.8): from Closing until the repositories are
+	 * deleted, also after the receipt; never the Mentor's
+	 * @param intermediaryUrl "Mở kho trung gian ↗", for a Customer whose "Xem mã trên GitHub" is on and accepted, until
+	 * the repositories are deleted
 	 * @param deletionAt when the repositories are deleted, once the Job has ended
 	 */
 	record ChoiceView(@Nullable Instant deadlineAt, boolean near, boolean finalMerge, boolean selfDownload,
-			@Nullable String intermediaryUrl, @Nullable Instant deletionAt) {
+			boolean download, @Nullable String intermediaryUrl, @Nullable Instant deletionAt) {
+	}
+
+	/**
+	 * "Tải mã về máy" (R97, Story 26.8).
+	 * @param url GitHub's address of the archive of the accepted code, which the browser opens at once: it opens with
+	 * no GitHub account, and stops working after a few minutes
+	 */
+	record CodeDownloadView(String url) {
+
+		/** The address opens with no credential, so nothing that prints this record shows it. */
+		@Override
+		public String toString() {
+			return "CodeDownloadView[url=(not shown)]";
+		}
+
 	}
 
 	/** The code receipt: who confirmed they have the code, and when (FR-38, Story 23.10a). */
@@ -159,6 +177,8 @@ class FinalMergeController {
 
 	private final CodeReceipts receipts;
 
+	private final CodeDownloads downloads;
+
 	private final ActionsRuns runs;
 
 	private final GitHubLinks links;
@@ -173,7 +193,9 @@ class FinalMergeController {
 	private final Clock clock;
 
 	FinalMergeController(FinalMergeAuthorizations authorizations, FinalMerges merges, CodeReceipts receipts,
-			ActionsRuns runs, GitHubLinks links, JobBusy busy, CurrentCaller callers, JobRoles roles, Clock clock) {
+			CodeDownloads downloads, ActionsRuns runs, GitHubLinks links, JobBusy busy, CurrentCaller callers,
+			JobRoles roles, Clock clock) {
+		this.downloads = downloads;
 		this.roles = roles;
 		this.clock = clock;
 		this.authorizations = authorizations;
@@ -230,6 +252,20 @@ class FinalMergeController {
 		return view(customer(jobId), this.authorizations.latest(jobId).orElse(null));
 	}
 
+	/**
+	 * "Tải mã về máy" (R97, R98, FR-38, Story 26.8): GitHub's address of the archive of the accepted code, for the
+	 * Customer's browser to download from. It works with no GitHub account, from Closing until the repositories are
+	 * deleted. Nothing changes in the Job, and no receipt is recorded: the Customer confirms that separately.
+	 * @throws ApiException {@code CONFLICT NO_CODE_TO_DOWNLOAD}; {@code GUARD_FAILED DOWNLOAD_UNAVAILABLE};
+	 * {@code RATE_LIMITED DOWNLOAD_LIMIT}
+	 */
+	@PostMapping("/api/v1/jobs/{jobId}/code-download")
+	CodeDownloadView codeDownload(@PathVariable UUID jobId) {
+		Viewer viewer = customer(jobId);
+		return new CodeDownloadView(
+				this.downloads.address(viewer.job(), this.callers.get().requireAccountId()).toString());
+	}
+
 	/** The Job's Customer or its Mentor, the two who read the closing choice; a Code Job only. */
 	private Viewer viewer(UUID jobId) {
 		Caller caller = this.callers.get();
@@ -260,15 +296,16 @@ class FinalMergeController {
 		UUID jobId = viewer.job().jobId();
 		CodeReceipts.Choice choice = this.receipts.choice(viewer.job(), authorization, viewer.customer());
 		CodeReceipt receipt = this.receipts.find(jobId).orElse(null);
-		MergeView merge = viewer.customer() && authorization != null
+		MergeView merge = viewer.customer() && authorization != null && authorization.linked()
 				? this.merges.find(authorization.id()).map(found -> merge(authorization, found)).orElse(null) : null;
+		String repository = authorization == null ? this.receipts.source(jobId).orElse(null)
+				: authorization.repositoryName();
 		return new FinalMergeView(authorization == null ? jobId : authorization.id(),
-				authorization == null ? "ENDED" : authorization.status(),
-				authorization == null ? this.receipts.source(jobId).orElse("") : authorization.repositoryName(),
+				authorization == null ? "ENDED" : authorization.status(), repository == null ? "" : repository,
 				authorization == null ? null : authorization.deadlineAt(),
 				authorization == null ? null : authorization.endReason(), viewer.customer() ? "CUSTOMER" : "MENTOR",
 				new ChoiceView(choice.deadlineAt(), choice.near(), choice.finalMerge(), choice.selfDownload(),
-						choice.intermediaryUrl(), choice.deletionAt()),
+						choice.download(), choice.intermediaryUrl(), choice.deletionAt()),
 				outcome(viewer.job(), authorization, receipt), viewer.customer() && receipt != null
 						? new ReceiptView(receipt.confirmedBy(), receipt.confirmedAt()) : null,
 				merge, viewer.job().productId());
@@ -280,12 +317,11 @@ class FinalMergeController {
 	 * {@code end_reason = 'DEADLINE'} and no evidence of either path, which no column of its own records (D10). A
 	 * Job Cancelled with no row never had a choice to miss, so it has no outcome at all.
 	 * <p>
-	 * A Job with a Working Repository that is Closed with no row and no receipt is the one
-	 * {@link ClosingWithoutChoiceDeadline} ended (Story 26.7): a linked Job always has a row, and without one only the
-	 * Customer's receipt or that Deadline applies J9. It reads {@code UNCONFIRMED} too, so the Customer is told the
-	 * Job ended without their confirmation and until when the code can be fetched. One that such a Deadline ended as
-	 * Cancelled, after an agreed cancellation, cannot be told from a cancellation at J10 here and keeps no outcome;
-	 * its notice and its download to-do are sent all the same.
+	 * A Job with a Working Repository that is Closed with no row and no receipt, and with accepted code still to
+	 * fetch (without it this step is not read at all), is one that Story 26.7's own Deadline ended before Story 26.8
+	 * gave every such Job a row. It reads {@code UNCONFIRMED} too, so the Customer is told the Job ended without their
+	 * confirmation and until when the code can be fetched. One that Deadline ended as Cancelled, after an agreed
+	 * cancellation, cannot be told from a cancellation at J10 here and keeps no outcome.
 	 */
 	private @Nullable String outcome(BusyJob job, @Nullable Authorization authorization, @Nullable CodeReceipt receipt) {
 		if (authorization != null
@@ -305,7 +341,7 @@ class FinalMergeController {
 	private MergeView merge(Authorization authorization, FinalMerge found) {
 		boolean done = "DONE".equals(found.status());
 		String branch = found.branch();
-		String repository = this.links.repository(authorization.repositoryName());
+		String repository = this.links.repository(java.util.Objects.requireNonNull(authorization.repositoryName()));
 		String base = found.sourceBranch();
 		// A wait whose time has passed is over: the check is due, or retrying after a GitHub error.
 		Instant next = found.nextCheckAt();

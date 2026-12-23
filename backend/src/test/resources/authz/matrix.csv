@@ -2654,6 +2654,21 @@ POST /api/v1/jobs/{jobId}/code-receipt,CREW_ACTIVE,job=crew,code-receipt.json,40
 POST /api/v1/jobs/{jobId}/code-receipt,CREW_FORMER,job=crew,code-receipt.json,404 NOT_FOUND
 POST /api/v1/jobs/{jobId}/code-receipt,CROSS_ROLE,job=crew,code-receipt.json,404 NOT_FOUND
 POST /api/v1/jobs/{jobId}/code-receipt,ADMINISTRATOR,job=crew,code-receipt.json,404 NOT_FOUND
+# Story 26.8 (R97, FR-38, AD-20): "Tải mã về máy" hands GitHub's address of the accepted code's archive to the
+# Customer's browser. It is the owning Customer's alone, the combined role included, from Closing until the
+# repositories are deleted; the crew Job is Active with no accepted code, so it answers NO_CODE_TO_DOWNLOAD.
+POST /api/v1/jobs/{jobId}/code-download,ANONYMOUS,,,401
+POST /api/v1/jobs/{jobId}/code-download,USER_UNVERIFIED,job=crew,,404 NOT_FOUND
+POST /api/v1/jobs/{jobId}/code-download,USER,job=crew,,404 NOT_FOUND
+POST /api/v1/jobs/{jobId}/code-download,LOCKED,job=crew,,401
+POST /api/v1/jobs/{jobId}/code-download,CUSTOMER,job=crew,,409 CONFLICT NO_CODE_TO_DOWNLOAD
+POST /api/v1/jobs/{jobId}/code-download,MENTOR,job=crew,,404 NOT_FOUND
+POST /api/v1/jobs/{jobId}/code-download,BIDDER,job=crew,,404 NOT_FOUND
+POST /api/v1/jobs/{jobId}/code-download,CREW_ASSIGNED,job=crew,,404 NOT_FOUND
+POST /api/v1/jobs/{jobId}/code-download,CREW_ACTIVE,job=crew,,404 NOT_FOUND
+POST /api/v1/jobs/{jobId}/code-download,CREW_FORMER,job=crew,,404 NOT_FOUND
+POST /api/v1/jobs/{jobId}/code-download,CROSS_ROLE,job=crew,,404 NOT_FOUND
+POST /api/v1/jobs/{jobId}/code-download,ADMINISTRATOR,job=crew,,404 NOT_FOUND
 # Team Issues (FR-79, AD-40, AD-20): any unlocked user reads the STU-4 panel (Story 20.3), empty unless they
 # were ever active on a Crew; only a Crew member who was ever active raises one, about the Mentor's Rating of them:
 # the former and the cross-role member raise one about their own (rating=former, rating=cross), and the ACTIVE member,
@@ -3659,6 +3674,7 @@ POST /api/v1/jobs/{jobId}/source/reconfirm,CUSTOMER_MENTOR,job=self,,409 CONFLIC
 GET /api/v1/jobs/{jobId}/final-merge,CUSTOMER_MENTOR,job=self,,404 NOT_FOUND
 POST /api/v1/jobs/{jobId}/final-merge/confirm,CUSTOMER_MENTOR,job=self,final-merge-confirm.json,409 CONFLICT FINAL_MERGE_NOT_READY
 POST /api/v1/jobs/{jobId}/code-receipt,CUSTOMER_MENTOR,job=self,code-receipt.json,409 CONFLICT NO_CLOSING_CHOICE_OPEN
+POST /api/v1/jobs/{jobId}/code-download,CUSTOMER_MENTOR,job=self,,409 CONFLICT NO_CODE_TO_DOWNLOAD
 POST /api/v1/team-issues,CUSTOMER_MENTOR,job=self,team-issue.json,404 NOT_FOUND
 GET /api/v1/boards/{boardId}/team-issues,CUSTOMER_MENTOR,job=self,,200
 POST /api/v1/boards/{boardId}/team-issues/{teamIssueId}/answer,CUSTOMER_MENTOR,job=self,team-issue-answer.json,200

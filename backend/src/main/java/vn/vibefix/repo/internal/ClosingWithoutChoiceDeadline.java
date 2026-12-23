@@ -18,25 +18,33 @@ import vn.vibefix.timers.DeadlineOutcome;
 import vn.vibefix.timers.DueDeadline;
 
 /**
- * {@value #KEY} (FR-37, FR-38, R87, Story 26.7): the way out of {@code CLOSING} for a Job with a Working Repository
- * that has no closing choice. Its Product has no linked repository, so no Final Merge can open and
- * {@link FinalMergeDeadline}, which hangs off the choice's row, is never scheduled; yet J9 for such a Job is only
- * ever applied by {@code repo}. Without this Deadline a Job that started from the platform's own commit would stay
- * Closing for good whenever its Customer confirmed nothing, or had nothing to confirm. Story 26.8 gives that Job a
- * closing choice of its own (the download, and a repository linked at the end), which takes this over.
+ * {@value #KEY} (FR-37, FR-21, Stories 26.7 and 26.8): the way out of {@code CLOSING} for a Job with a Working
+ * Repository that has no closing choice, because no handover that names code was merged into its Intermediary
+ * Repository. There is nothing to receive, so no choice is offered and no receipt is expected; yet J9 for such a Job
+ * is only ever applied by {@code repo}. {@link CodeReceipts#closing} schedules it at J8 for now, with the Job as its
+ * subject, and it ends the Job {@link JobCompletion.Finish#NO_CODE}; the repositories are then revoked and deleted
+ * on schedule ({@link Revocations}).
  * <p>
- * {@link CodeReceipts#closingWithoutChoice} schedules it at J8, with the Job as its subject:
- * <ul>
- * <li>{@value #WINDOW}, at the end of the closing choice's period: the Customer had as long as with a choice to say
- * they fetched the code, and the Job ends {@link JobCompletion.Finish#UNCONFIRMED} as it does there, keeping the
- * late receipt and the download reminders until the repositories are deleted ({@link Revocations}).</li>
- * <li>{@value #NOTHING}, at once, when no handover was merged: there is no code to receive, so nothing is waited
- * for. Code accepted since then leaves the ending to the other Deadline.</li>
- * </ul>
- * {@code OBSOLETE} once the Job is no longer Closing (the Customer's receipt applied J9) or a choice opened after
- * all, whose own Deadline ends the Job. Pausable: it takes the Job row lock first, so a frozen Job pauses it
- * (AD-4); another operation's busy marker answers {@code REARM} with nothing written (AD-28). Collaborators are
- * looked up on use.
+ * A Job that holds accepted code when it fires has a choice to make after all -- a merge that was recorded after J8,
+ * or a row of Story 26.7, which scheduled this Deadline for a Job with no linked repository and which Story 26.8's
+ * migration made due. Its closing choice is opened here as J8 opens one, with the whole period from now, and that
+ * choice's own Deadline ends the Job.
+ * <p>
+ * "No accepted code" is concluded from the records of merges, and a record can be lost. This handler never reads
+ * GitHub: it runs on the Deadline poller, inside its transaction. A Job that still has a pull request nobody read
+ * back -- a Deadline scheduled before Story 26.8, or one scheduled by hand -- is handed to
+ * {@link ClosingReadBackOperation} instead of being ended, which schedules this Deadline again once every pull
+ * request was read ({@link CodeReceipts#closing}).
+ * <p>
+ * That read can fail for good: GitHub away for longer than the operation's attempts last. So each request of it
+ * schedules this Deadline once more, {@link #READ_AGAIN_AFTER} later ({@link #READ_AGAIN}). A Job that is still
+ * Closing with an unread pull request then gets a new read, under that Deadline's own id, and so on once a day; a
+ * Job that ended, or whose choice opened, makes it obsolete. A Job never waits in Closing on an Administrator's
+ * retry alone (third review of Story 26.8).
+ * <p>
+ * {@code OBSOLETE} once the Job is no longer Closing or a choice is open. Pausable: it takes the Job row lock first,
+ * so a frozen Job pauses it (AD-4); another operation's busy marker answers {@code REARM} with nothing written
+ * (AD-28). Collaborators are looked up on use.
  */
 @Component
 class ClosingWithoutChoiceDeadline implements DeadlineHandler {
@@ -45,27 +53,37 @@ class ClosingWithoutChoiceDeadline implements DeadlineHandler {
 
 	static final DeadlineKind KIND = new DeadlineKind(KEY, true, true);
 
-	/** The generation of the Deadline at the end of the closing choice's period. */
-	static final String WINDOW = "window";
-
 	/** The generation of the Deadline due at once, for a Job with no merged handover at J8. */
 	static final String NOTHING = "nothing";
 
+	/** The generation of the Deadline that looks at the Job again after a read of GitHub was asked for. */
+	static final String READ_AGAIN = "read-again";
+
+	/**
+	 * How long after a read of GitHub was asked for the Job is looked at again. The read's own attempts last about an
+	 * hour; one more read a day costs GitHub little and, when it fails again, alerts the Administrators once a day.
+	 */
+	static final java.time.Duration READ_AGAIN_AFTER = java.time.Duration.ofDays(1);
+
 	private final ObjectProvider<FinalMergeAuthorizations> authorizations;
 
-	private final ObjectProvider<JobFreezes> freezes;
+	private final ObjectProvider<FinalMerges> merges;
 
 	private final ObjectProvider<CodeReceipts> receipts;
+
+	private final ObjectProvider<JobFreezes> freezes;
 
 	private final ObjectProvider<JobBusy> busy;
 
 	private final ObjectProvider<JobCompletion> completion;
 
-	ClosingWithoutChoiceDeadline(ObjectProvider<FinalMergeAuthorizations> authorizations, ObjectProvider<JobFreezes> freezes,
-			ObjectProvider<CodeReceipts> receipts, ObjectProvider<JobBusy> busy, ObjectProvider<JobCompletion> completion) {
+	ClosingWithoutChoiceDeadline(ObjectProvider<FinalMergeAuthorizations> authorizations, ObjectProvider<FinalMerges> merges,
+			ObjectProvider<CodeReceipts> receipts, ObjectProvider<JobFreezes> freezes, ObjectProvider<JobBusy> busy,
+			ObjectProvider<JobCompletion> completion) {
 		this.authorizations = authorizations;
-		this.freezes = freezes;
+		this.merges = merges;
 		this.receipts = receipts;
+		this.freezes = freezes;
 		this.busy = busy;
 		this.completion = completion;
 	}
@@ -83,19 +101,31 @@ class ClosingWithoutChoiceDeadline implements DeadlineHandler {
 		if (disputed != null && disputed.frozen()) {
 			return DeadlineOutcome.REPAUSE;
 		}
+		FinalMergeAuthorizations authorizations = this.authorizations.getObject();
 		BusyJob job = this.busy.getObject().job(jobId).orElse(null);
 		// J9 is the only transition out of Closing: a Job that left it has no J9 left to apply.
-		if (job == null || !"CLOSING".equals(job.state()) || this.authorizations.getObject().openOf(jobId).isPresent()) {
+		if (job == null || !"CLOSING".equals(job.state()) || authorizations.openOf(jobId).isPresent()) {
 			return DeadlineOutcome.OBSOLETE;
 		}
-		if (NOTHING.equals(deadline.generation()) && this.receipts.getObject().acceptedWork(jobId)) {
-			// Code was accepted after J8: the Customer has the whole period to fetch it.
-			return DeadlineOutcome.OBSOLETE;
+		CodeReceipts receipts = this.receipts.getObject();
+		// Read before the records of merges are: a download reads GitHub back with no Job row lock, and a merge it
+		// records between the two reads is then seen by one of them, never by neither (third review, finding 3).
+		boolean unread = receipts.unread(jobId);
+		if (authorizations.closing(jobId)) {
+			// There is accepted code: the Customer gets the closing choice and its whole period, as at J8.
+			this.merges.getObject().prepare(jobId);
+			return DeadlineOutcome.FIRED;
+		}
+		if (unread) {
+			// A pull request of the Job's was never read back, so the records may be short of a merge: the read of
+			// GitHub is requested, and it schedules this Deadline again when it is done.
+			receipts.closing(jobId, deadline.id());
+			return DeadlineOutcome.FIRED;
 		}
 		if (job.busy().isPresent()) {
 			return DeadlineOutcome.REARM;
 		}
-		return this.completion.getObject().finish(jobId, JobCompletion.Finish.UNCONFIRMED, null) ? DeadlineOutcome.FIRED
+		return this.completion.getObject().finish(jobId, JobCompletion.Finish.NO_CODE, null) ? DeadlineOutcome.FIRED
 				: DeadlineOutcome.REARM;
 	}
 

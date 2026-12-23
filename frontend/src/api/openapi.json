@@ -4894,6 +4894,33 @@
         "tags" : [ "job-chat-controller" ]
       }
     },
+    "/api/v1/jobs/{jobId}/code-download" : {
+      "post" : {
+        "operationId" : "codeDownload",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "jobId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodeDownloadView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "final-merge-controller" ]
+      }
+    },
     "/api/v1/jobs/{jobId}/code-receipt" : {
       "post" : {
         "operationId" : "codeReceipt",
@@ -10911,6 +10938,9 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "download" : {
+            "type" : "boolean"
+          },
           "finalMerge" : {
             "type" : "boolean"
           },
@@ -10924,7 +10954,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "finalMerge", "near", "selfDownload" ]
+        "required" : [ "download", "finalMerge", "near", "selfDownload" ]
       },
       "ClosureCommandRequest" : {
         "type" : "object",
@@ -11030,6 +11060,15 @@
           }
         },
         "required" : [ "audience", "canPropose", "disputable", "jobId", "selfMentored", "state", "steps", "version" ]
+      },
+      "CodeDownloadView" : {
+        "type" : "object",
+        "properties" : {
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "url" ]
       },
       "CodeReceiptRequest" : {
         "type" : "object",

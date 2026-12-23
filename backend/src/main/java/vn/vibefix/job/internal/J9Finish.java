@@ -18,8 +18,9 @@ import vn.vibefix.shared.ErrorCode;
 /**
  * J9 (FR-10, FR-38, FR-75, AD-30, AD-41): a Closing Job closes. An Assessment Job closes in J8's apply
  * with no repository step; a Code Job closes only with {@value #FINISH}, which {@code repo} gives once
- * the Final Merge was read back, the Customer confirmed they have the code themselves, or the closing
- * choice's deadline passed with neither path taken (Stories 8.8, 23.10a and 23.10b). It records
+ * the Final Merge was read back, the Customer confirmed they have the code themselves, the closing
+ * choice's deadline passed with neither path taken, or the Job holds no accepted code to receive (Stories
+ * 8.8, 23.10a, 23.10b and 26.8). It records
  * when and tells the Customer, the Mentor, and the active Crew ({@code job.job_closed}) while they are
  * still active; then the Mentor's contact visibility ends, the Product pin is released, and every Crew
  * row not yet released is released as {@code JOB_ENDED}, freeing its Student, before any {@code payment}
@@ -35,9 +36,10 @@ class J9Finish implements JobLifecycle.Step {
 
 	/**
 	 * How a Code Job's code reached the Customer: {@code MERGED} (the Final Merge branch read back),
-	 * {@code SELF_DOWNLOAD} (the Customer's own code receipt, Story 23.10a), or {@code UNCONFIRMED} (the closing
+	 * {@code SELF_DOWNLOAD} (the Customer's own code receipt, Story 23.10a), {@code UNCONFIRMED} (the closing
 	 * choice's deadline passed with neither path taken, so nothing says the code reached the Customer: Story
-	 * 23.10b). It reaches {@link vn.vibefix.job.JobTransitioned} as a fact and is stored in no column;
+	 * 23.10b), or {@code NO_CODE} (no handover that names code was merged, so there was nothing to receive: Story
+	 * 26.8). It reaches {@link vn.vibefix.job.JobTransitioned} as a fact and is stored in no column;
 	 * {@code repo}'s own rows are the record.
 	 */
 	static final String FINISH = "finish";

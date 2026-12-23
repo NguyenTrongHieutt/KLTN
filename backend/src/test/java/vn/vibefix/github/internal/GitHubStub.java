@@ -218,6 +218,23 @@ public final class GitHubStub implements AutoCloseable {
 		return URI.create("http://127.0.0.1:" + this.server.getAddress().getPort());
 	}
 
+	/** The address the stub answers an archive request with: its own host, as GitHub answers one of its download host. */
+	public String archiveAddress(String repository, String sha) {
+		return apiUrl() + "/codeload/" + ORGANIZATION + "/" + repository + "/legacy.zip/" + sha + "?token=signed-by-the-stub";
+	}
+
+	/** An HTTP status the stub answers an archive request with, in place of the redirect. */
+	public volatile Integer archiveRefusal;
+
+	/** The stub answers an archive request with a redirect that names no address. */
+	public volatile boolean archiveWithoutAddress;
+
+	/** An address the stub names in place of its own, for example one that is not https. */
+	public volatile String archiveAddress;
+
+	/** The status of the stub's redirect for an archive: GitHub answers 302, and 301 for a repository that moved. */
+	public volatile int archiveRedirect = 302;
+
 	public URI gitUrl() {
 		return this.gitRoot.toUri();
 	}
@@ -1198,7 +1215,9 @@ public final class GitHubStub implements AutoCloseable {
 				// GitHub names the commit the merge left on the base branch, and when. A pull request a test marked
 				// merged by hand, with no merge here, names the default branch's head.
 				String commit = this.mergeCommits.get(pull);
-				shown.put("merge_commit_sha", commit != null ? commit : head(ORGANIZATION, matcher.group(1), "main"));
+				if (!this.mergedWithoutCommit.contains(pull)) {
+					shown.put("merge_commit_sha", commit != null ? commit : head(ORGANIZATION, matcher.group(1), "main"));
+				}
 				shown.put("merged_at", MERGED_AT);
 			}
 			send(exchange, 200, GitHubHttp.JSON.writeValueAsString(shown));
@@ -1346,6 +1365,33 @@ public final class GitHubStub implements AutoCloseable {
 				send(exchange, 201, GitHubHttp.JSON.writeValueAsString(Map.of("content", Map.of("path", matcher.group(2)),
 						"commit", commitJson(git, made))));
 			}
+		}
+		else if (method.equals("GET")
+				&& (matcher = Pattern.compile("/repos/" + ORGANIZATION + "/([^/]+)/zipball/([0-9a-f]{40})").matcher(path)).matches()) {
+			// The archive of a repository at a commit: GitHub answers a redirect to an address of its download host,
+			// which opens with no credential for a few minutes (Spike S7 part C). Nothing is served at that address here.
+			String name = matcher.group(1);
+			Long id = this.repositories.get(name);
+			if (id == null || !reaches(exchange, id) || !readsContents(exchange)) {
+				send(exchange, 404, "{\"message\":\"Not Found\"}");
+				return;
+			}
+			try (Repository git = repository(ORGANIZATION, name)) {
+				if (!git.getObjectDatabase().has(org.eclipse.jgit.lib.ObjectId.fromString(matcher.group(2)))) {
+					send(exchange, 404, "{\"message\":\"Not Found\"}");
+					return;
+				}
+			}
+			Integer refusal = this.archiveRefusal;
+			if (refusal != null) {
+				send(exchange, refusal, "{\"message\":\"Server Error\"}");
+				return;
+			}
+			if (!this.archiveWithoutAddress) {
+				exchange.getResponseHeaders().add("Location", this.archiveAddress != null ? this.archiveAddress
+						: archiveAddress(name, matcher.group(2)));
+			}
+			send(exchange, this.archiveRedirect, "");
 		}
 		else if (method.equals("GET") && (matcher = Pattern.compile("/repos/" + ORGANIZATION + "/([^/]+)/git/commits/([0-9a-f]{40})")
 			.matcher(path)).matches()) {
@@ -2039,6 +2085,9 @@ public final class GitHubStub implements AutoCloseable {
 
 	/** Merged pull requests, as {@code repository#number}. */
 	public final java.util.Set<String> mergedPulls = Collections.synchronizedSet(new java.util.LinkedHashSet<>());
+
+	/** Merged pull requests the stub shows with no merge commit, as {@code repository#number}. */
+	public final java.util.Set<String> mergedWithoutCommit = Collections.synchronizedSet(new java.util.HashSet<>());
 
 	/** The commit each merge left on the default branch, by {@code repository#number}. */
 	private final Map<String, String> mergeCommits = new java.util.concurrent.ConcurrentHashMap<>();
