@@ -1427,7 +1427,7 @@ class FinalMergeIT extends IntegrationTest {
 
 		this.transactions.executeWithoutResult(status -> this.receipts.closing(this.job, UUID.randomUUID()));
 
-		assertThat(closingDeadlines()).as("nothing ends the Job before GitHub was read").isEmpty();
+		assertThat(closingDeadlines()).as("nothing ends the Job before GitHub was read").containsExactly("read-again PENDING");
 		assertThat(this.deadlines.runDue()).isZero();
 		this.worker.runDue(Lane.GITHUB_SHORT);
 
@@ -1438,7 +1438,13 @@ class FinalMergeIT extends IntegrationTest {
 				SELECT count(*) FROM repo.final_merge_authorization
 				WHERE job_id = :job AND status = 'REQUESTED' AND deadline_at IS NOT NULL
 				""").param("job", this.job).query(Long.class).single()).isOne();
-		assertThat(closingDeadlines()).isEmpty();
+
+		// The look a day later finds the choice open and does nothing.
+		this.clock.advance(ClosingWithoutChoiceDeadline.READ_AGAIN_AFTER);
+		assertThat(this.deadlines.runDue()).isOne();
+		assertThat(closingDeadlines()).containsExactly("read-again OBSOLETE");
+		assertThat(readBacks()).isOne();
+		assertThat(jobState()).isEqualTo("CLOSING");
 	}
 
 	/**
@@ -1460,15 +1466,17 @@ class FinalMergeIT extends IntegrationTest {
 			GITHUB.unavailable.remove(read);
 		}
 		assertThat(jobState()).isEqualTo("CLOSING");
-		assertThat(closingDeadlines()).as("nothing was scheduled on an answer GitHub did not give").isEmpty();
-		assertThat(readBackStatus()).as("the read waits for its next attempt").isEqualTo("PENDING");
+		assertThat(closingDeadlines()).as("nothing that ends the Job was scheduled on an answer GitHub did not give")
+			.containsExactly("read-again PENDING");
+		assertThat(readBackStatus()).as("the read ran, failed, and waits for its next attempt")
+			.isEqualTo("PENDING 1 MERGES_NOT_READ_BACK");
 
 		readBackNow();
 		this.worker.runDue(Lane.GITHUB_SHORT);
 
 		assertThat(this.jdbc.sql("SELECT unmerged_read_at IS NOT NULL FROM repo.handover_copy WHERE job_id = :job")
 			.param("job", this.job).query(Boolean.class).single()).as("GitHub's answer is kept").isTrue();
-		assertThat(closingDeadlines()).containsExactly("nothing PENDING");
+		assertThat(closingDeadlines()).containsExactly("nothing PENDING", "read-again PENDING");
 		int before = GITHUB.seen.size();
 		assertThat(this.deadlines.runDue()).isOne();
 		assertThat(jobState()).isEqualTo("CLOSED");
@@ -1497,8 +1505,8 @@ class FinalMergeIT extends IntegrationTest {
 			this.worker.runDue(Lane.GITHUB_SHORT);
 
 			assertThat(jobState()).isEqualTo("CLOSING");
-			assertThat(closingDeadlines()).isEmpty();
-			assertThat(readBackStatus()).isEqualTo("PENDING");
+			assertThat(closingDeadlines()).containsExactly("read-again PENDING");
+			assertThat(readBackStatus()).isEqualTo("PENDING 1 MERGES_NOT_READ_BACK");
 			assertThat(this.jdbc.sql("SELECT count(*) FROM repo.handover_copy WHERE job_id = :job AND unmerged_read_at IS NOT NULL")
 				.param("job", this.job).query(Long.class).single()).as("a merged pull request is never kept as unmerged")
 				.isZero();
@@ -1536,11 +1544,81 @@ class FinalMergeIT extends IntegrationTest {
 		assertThat(this.deadlines.runDue()).isOne();
 
 		assertThat(jobState()).isEqualTo("CLOSING");
-		assertThat(readBackStatus()).isEqualTo("PENDING");
+		assertThat(readBackStatus()).as("asked for, not run yet").isEqualTo("PENDING 0 null");
+		assertThat(closingDeadlines()).containsExactly("nothing FIRED", "read-again PENDING");
 		this.worker.runDue(Lane.GITHUB_SHORT);
 		assertThat(this.jdbc.sql("SELECT count(*) FROM repo.handover_merge WHERE job_id = :job").param("job", this.job)
 			.query(Long.class).single()).isOne();
+		assertThat(openChoices()).as("the Job is not left with nothing to move it: its choice is open").isOne();
 		assertThat(jobState()).isEqualTo("CLOSING");
+	}
+
+	/**
+	 * Third review of Story 26.8: a read that exhausted its attempts waits for an Administrator's retry, and the Job
+	 * must not wait with it. A day after the read was asked for the Job is looked at again: it is still Closing with
+	 * an unread pull request, so a new read is asked for, under a key of its own, and this one finds the merge.
+	 */
+	@Test
+	void aReadThatFailedForGoodIsAskedForAgainADayLater() {
+		noRecordAndNoChoice();
+		unrecordedPull(1, this.handed);
+		this.transactions.executeWithoutResult(status -> this.receipts.closing(this.job, UUID.randomUUID()));
+		// The first read ran out of attempts while GitHub was away.
+		this.jdbc.sql("""
+				UPDATE operations.external_operation
+				SET status = 'FAILED', attempt_count = 8, error_code = 'MERGES_NOT_READ_BACK', completed_at = :now
+				WHERE type = 'repo.closing_read_back' AND payload ->> 'jobId' = :job
+				""").param("now", Timestamp.from(this.clock.instant())).param("job", this.job.toString()).update();
+		assertThat(this.worker.runDue(Lane.GITHUB_SHORT)).as("a failed read is not run again by itself").isZero();
+		assertThat(this.deadlines.runDue()).as("nothing is due before the day is over").isZero();
+		assertThat(jobState()).isEqualTo("CLOSING");
+
+		GITHUB.mergedPulls.add(this.intermediary + "#1");
+		this.clock.advance(ClosingWithoutChoiceDeadline.READ_AGAIN_AFTER);
+		assertThat(this.deadlines.runDue()).isOne();
+
+		assertThat(readBacks()).as("a second read, under the Deadline's own id").isEqualTo(2);
+		assertThat(closingDeadlines()).containsExactly("read-again FIRED", "read-again PENDING");
+		this.worker.runDue(Lane.GITHUB_SHORT);
+		assertThat(openChoices()).isOne();
+		assertThat(jobState()).isEqualTo("CLOSING");
+	}
+
+	/**
+	 * J8 itself, as the transition publishes it, for a Job whose only merge has no record: the listener asks for the
+	 * read of GitHub, and the Job gets its closing choice in place of an ending with no code.
+	 */
+	@Test
+	void j8OfAJobWhoseMergeHasNoRecordReadsGitHubAndOpensTheChoice() {
+		noRecordAndNoChoice();
+		unrecordedPull(1, this.handed);
+		GITHUB.mergedPulls.add(this.intermediary + "#1");
+
+		this.transactions.executeWithoutResult(status -> this.context.publishEvent(new vn.vibefix.job.JobTransitioned(
+				UUID.randomUUID(), UUID.randomUUID(), this.job, "J8", "USER", "ACTIVE", "CLOSING", 8, 1, Map.of())));
+		org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(15)).until(() -> readBacks() == 1);
+
+		assertThat(closingDeadlines()).containsExactly("read-again PENDING");
+		this.worker.runDue(Lane.GITHUB_SHORT);
+		assertThat(openChoices()).isOne();
+		assertThat(jobState()).isEqualTo("CLOSING");
+		assertThat(closingDeadlines()).as("nothing that ends the Job with no code").containsExactly("read-again PENDING");
+	}
+
+	/** The Job's open closing choices that have their deadline. */
+	private long openChoices() {
+		return this.jdbc.sql("""
+				SELECT count(*) FROM repo.final_merge_authorization
+				WHERE job_id = :job AND status = 'REQUESTED' AND deadline_at IS NOT NULL
+				""").param("job", this.job).query(Long.class).single();
+	}
+
+	/** How many reads of GitHub were asked for the Job's ending. */
+	private long readBacks() {
+		return this.jdbc.sql("""
+				SELECT count(*) FROM operations.external_operation
+				WHERE type = 'repo.closing_read_back' AND payload ->> 'jobId' = :job
+				""").param("job", this.job.toString()).query(Long.class).single();
 	}
 
 	/**
@@ -1564,14 +1642,14 @@ class FinalMergeIT extends IntegrationTest {
 	private List<String> closingDeadlines() {
 		return this.jdbc.sql("""
 				SELECT generation || ' ' || status FROM timers.deadline WHERE kind = 'repo.closing_without_choice' AND job_id = :job
-				ORDER BY generation
+				ORDER BY generation, status
 				""").param("job", this.job).query(String.class).list();
 	}
 
-	/** The status of the Job's read-back operation. */
+	/** The Job's one read-back operation, as {@code status attempts error}. */
 	private String readBackStatus() {
 		return this.jdbc.sql("""
-				SELECT status FROM operations.external_operation
+				SELECT status || ' ' || attempt_count || ' ' || COALESCE(error_code, 'null') FROM operations.external_operation
 				WHERE type = 'repo.closing_read_back' AND payload ->> 'jobId' = :job
 				""").param("job", this.job.toString()).query(String.class).single();
 	}

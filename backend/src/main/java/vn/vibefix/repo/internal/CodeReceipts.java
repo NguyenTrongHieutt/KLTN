@@ -204,7 +204,8 @@ class CodeReceipts {
 	 * a Source Repository.</li>
 	 * <li>It holds none, and some pull request of its handovers was never read back: the records may be short of a
 	 * merge, so {@link ClosingReadBackOperation} is requested, which reads GitHub and comes back to
-	 * {@link #closingReadBack}. Nothing ends the Job before that.</li>
+	 * {@link #closingReadBack}. Nothing ends the Job before that. Should that read never come back, the Job is
+	 * looked at again a day later ({@link ClosingWithoutChoiceDeadline#READ_AGAIN}), and the read asked for anew.</li>
 	 * <li>It holds none and there is nothing left to read: nothing to receive, no choice and no receipt.
 	 * {@link ClosingWithoutChoiceDeadline} is scheduled for now, and applies J9 as soon as nothing else holds the
 	 * Job.</li>
@@ -240,6 +241,10 @@ class CodeReceipts {
 			OperationTicket ticket = this.operations.request(new OperationRequest(ClosingReadBackOperation.TYPE, cause,
 					Map.of("jobId", jobId.toString()), null, null, 0));
 			this.operations.wake(ticket.id());
+			// A read that exhausts its attempts waits for an Administrator's retry; the Job does not wait with it.
+			this.deadlines.schedule(new DeadlineRequest(ClosingWithoutChoiceDeadline.KEY, jobId,
+					ClosingWithoutChoiceDeadline.READ_AGAIN, jobId,
+					this.clock.instant().plus(ClosingWithoutChoiceDeadline.READ_AGAIN_AFTER)));
 			return;
 		}
 		this.deadlines.schedule(new DeadlineRequest(ClosingWithoutChoiceDeadline.KEY, jobId,

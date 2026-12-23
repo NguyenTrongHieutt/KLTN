@@ -21,9 +21,11 @@ import vn.vibefix.operations.Outcome;
  * <p>
  * It only reads, and what it records is recorded once, so trying it again is safe. While GitHub does not answer, or a
  * merge it shows cannot be recorded, the attempt is {@code Transient}: it is retried under the default policy, and
- * one that exhausts it lands in the Administrators' failed queue (FR-64), where it can be tried again. Until it
- * succeeds the Job stays Closing: it never ends as holding no code on what GitHub was not asked. A Job that is no
- * longer Closing is obsolete. It never takes the busy marker.
+ * one that exhausts it lands in the Administrators' failed queue (FR-64), where it can be tried again. Until a read
+ * succeeds the Job stays Closing: it never ends as holding no code on what GitHub was not asked. It does not wait on
+ * that retry alone: a day after each request the Job is looked at again and a new read is asked for
+ * ({@link ClosingWithoutChoiceDeadline#READ_AGAIN}). A Job that is no longer Closing is obsolete. It never takes the
+ * busy marker.
  */
 @Component
 class ClosingReadBackOperation implements OperationHandler {
