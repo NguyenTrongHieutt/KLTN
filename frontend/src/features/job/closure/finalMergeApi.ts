@@ -21,6 +21,12 @@ const RUNNING_POLL_MS = 5_000
 const RUN_POLL_MS = 3_000
 
 /**
+ * How long after the receipt the step is read once more: the receipt ends the Job, and the date the code is deleted
+ * is set right after that, so the receipt's own answer does not hold it yet.
+ */
+const DELETION_DATE_MS = 2_000
+
+/**
  * The closure step of the Job's Customer or its Mentor (FR-37, FR-38, UX-DR116); everyone else, and an Assessment
  * Job, finds nothing. For the Customer it reads again while the Final Merge is checked and while its run is on
  * their own GitHub Actions; the Mentor's read holds the choice and its outcome alone, with no run to wait for, so
@@ -104,6 +110,9 @@ export function useConfirmCodeReceipt(jobId: string, version: number) {
         queryClient.invalidateQueries({ queryKey: NOTIFICATION_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: busyKey(jobId) }),
       ])
+      window.setTimeout(() => {
+        void queryClient.invalidateQueries({ queryKey: ['final-merge', jobId] })
+      }, DELETION_DATE_MS)
     },
   })
 }

@@ -98,6 +98,13 @@ class FinalMergeController {
 	 * no GitHub account, and stops working after a few minutes
 	 */
 	record CodeDownloadView(String url) {
+
+		/** The address opens with no credential, so nothing that prints this record shows it. */
+		@Override
+		public String toString() {
+			return "CodeDownloadView[url=(not shown)]";
+		}
+
 	}
 
 	/** The code receipt: who confirmed they have the code, and when (FR-38, Story 23.10a). */

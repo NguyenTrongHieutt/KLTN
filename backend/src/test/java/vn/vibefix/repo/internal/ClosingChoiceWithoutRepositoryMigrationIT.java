@@ -80,6 +80,16 @@ class ClosingChoiceWithoutRepositoryMigrationIT {
 				VALUES (gen_random_uuid(), gen_random_uuid(), '%s', 4712, 'REQUESTED', now())
 				""".formatted(PRODUCT))).as("an ID with no name is refused")
 			.hasMessageContaining("final_merge_authorization_repository_check");
+		execute(db, """
+				UPDATE repo.final_merge_authorization SET status = 'ENDED', end_reason = 'NO_CODE', ended_at = now()
+				WHERE repository_github_id = 4711
+				""");
+		assertThat(rows(db, "SELECT end_reason FROM repo.final_merge_authorization WHERE repository_github_id = 4711"))
+			.as("a row may end as one with no code to receive").containsExactly("NO_CODE");
+		assertThatThrownBy(() -> execute(db, """
+				UPDATE repo.final_merge_authorization SET status = 'ENDED', end_reason = 'SOMETHING_ELSE', ended_at = now()
+				WHERE repository_github_id IS NULL
+				""")).hasMessageContaining("final_merge_authorization_end_reason_check");
 		assertThatThrownBy(() -> execute(db, """
 				INSERT INTO repo.final_merge_authorization (id, job_id, product_id, repository_name, status, requested_at)
 				VALUES (gen_random_uuid(), gen_random_uuid(), '%s', 'quan-may/khac', 'REQUESTED', now())

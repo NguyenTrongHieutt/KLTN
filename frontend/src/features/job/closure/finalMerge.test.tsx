@@ -162,7 +162,7 @@ describe('The Final Merge on the Customer’s own Actions (FR-37, UX-DR116, Stor
     renderStep()
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Chưa chép được mã vào dự án của bạn: GitHub Actions của repo nguồn đã hết số phút trong tháng. Bạn vẫn có thể tự tải mã về từ repo trung gian',
+      'Chưa chép được mã vào dự án của bạn: GitHub Actions của repo nguồn đã hết số phút trong tháng. Bạn vẫn có thể bấm “Tải mã về máy” để nhận mã',
     )
     expect(screen.getByRole('group', { name: 'Merge cuối' })).toHaveTextContent('Không chạy được')
   })

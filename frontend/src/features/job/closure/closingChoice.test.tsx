@@ -156,6 +156,112 @@ describe('The Closing choice cards (FR-37, FR-38, D10, UX-DR116, Stories 23.10a 
     expect(screen.getByRole('button', { name: 'Tải mã về máy' })).toBeEnabled()
   })
 
+  /** Ten addresses in ten minutes: the eleventh press reads the download's own sentence, with the time to wait. */
+  it('says from when the download can be asked for again once the limit is reached', async () => {
+    const user = userEvent.setup()
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/final-merge': () => json(open),
+      'POST /api/v1/jobs/j1/code-download': () =>
+        new Response(JSON.stringify({ status: 429, code: 'RATE_LIMITED', reason: 'DOWNLOAD_LIMIT' }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '300' },
+        }),
+    })
+    renderChoice()
+
+    await user.click(await screen.findByRole('button', { name: 'Tải mã về máy' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(/Bạn đã bấm “Tải mã về máy” quá nhiều lần trong ít phút\. Bạn bấm lại được từ \d{2}:\d{2} \d{1,2}\/\d{1,2}\./)
+    expect(alert).not.toHaveTextContent('Hãy thử lại sau .')
+    expect(redirectTo).not.toHaveBeenCalled()
+  })
+
+  it('says there is no code left to download when the server finds none', async () => {
+    const user = userEvent.setup()
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/final-merge': () => json(open),
+      'POST /api/v1/jobs/j1/code-download': () =>
+        json({ status: 409, code: 'CONFLICT', reason: 'NO_CODE_TO_DOWNLOAD' }, 409),
+    })
+    renderChoice()
+
+    await user.click(await screen.findByRole('button', { name: 'Tải mã về máy' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Không còn mã để tải')
+    expect(redirectTo).not.toHaveBeenCalled()
+  })
+
+  /** While the address is asked for, the button says so and a second press asks nothing. */
+  it('asks once while the address is on its way, and says it is waiting', async () => {
+    const user = userEvent.setup()
+    let asked = 0
+    let answer: (response: Response) => void = () => {}
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/final-merge': () => json(open),
+      'POST /api/v1/jobs/j1/code-download': () => {
+        asked += 1
+        return new Promise<Response>((resolve) => {
+          answer = resolve
+        })
+      },
+    })
+    renderChoice()
+
+    await user.click(await screen.findByRole('button', { name: 'Tải mã về máy' }))
+    const waiting = await screen.findByRole('button', { name: 'Đang lấy địa chỉ tải…' })
+    expect(waiting).toHaveAttribute('aria-disabled', 'true')
+    await user.click(waiting)
+    expect(asked).toBe(1)
+
+    answer(json({ url: 'https://codeload.github.com/x.zip' }))
+    await vi.waitFor(() => expect(redirectTo).toHaveBeenCalledTimes(1))
+    expect(await screen.findByRole('button', { name: 'Tải mã về máy' })).not.toHaveAttribute('aria-disabled', 'true')
+  })
+
+  /** A choice the earlier rule opened for a Job with no accepted code: nothing to download, and the card says so. */
+  it('does not tell the Customer to press a download that is not offered', async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/final-merge': () =>
+        json({ ...open, choice: { ...open.choice, finalMerge: false, download: false, intermediaryUrl: null } }),
+    })
+    renderChoice()
+
+    expect(await screen.findByText(/chưa có mã nào được nghiệm thu/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Tải mã về máy' })).toBeNull()
+    expect(screen.queryByText(/Bấm “Tải mã về máy” để tải bản mã cuối/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Tôi đã tự tải / clone từ GitHub' })).toBeInTheDocument()
+  })
+
+  /** A Job that ended another way, such as a cancellation with accepted code: the hint names the deletion date. */
+  it('names the date the code is deleted under the download of a Job that has ended', async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/final-merge': () =>
+        json({
+          ...open,
+          status: 'ENDED',
+          endReason: 'CANCELLED',
+          deadlineAt: null,
+          choice: {
+            ...open.choice,
+            deadlineAt: null,
+            finalMerge: false,
+            intermediaryUrl: null,
+            deletionAt: '2026-12-10T03:00:00Z',
+          },
+        }),
+    })
+    renderChoice()
+
+    expect(await screen.findByRole('button', { name: 'Tải mã về máy' })).toBeInTheDocument()
+    expect(screen.getByText(/Bạn vẫn tải được mã đến 10\/12/)).toBeInTheDocument()
+  })
+
   /**
    * R95: a Job with repositories and no linked repository reads the self-download card alone under the deadline chip.
    * The Customer does not read the Intermediary Repository on GitHub, so there is no link to it and no GitHub steps.

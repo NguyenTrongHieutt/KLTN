@@ -492,18 +492,36 @@ class GitHubPlatformRepositories implements PlatformRepositories {
 			GitHubHttp.Redirected answer = http().redirect("/repos/" + repository.fullName() + "/zipball/" + sha,
 					token.value());
 			java.net.URI address = answer.location();
-			if (address == null) {
+			// The archive's own answer is 302. Another redirect is not one to an archive: a renamed repository answers
+			// 301 to an address of the API itself, which the browser could not open.
+			if (answer.status() != 302 || address == null) {
 				throw new GitHubException(answer.status(), "GitHub named no archive address for " + repository.fullName()
 						+ ": HTTP " + answer.status() + " " + answer.body().path("message").asString(""));
 			}
-			// GitHub's own address is https. A test double of GitHub on plain http may answer in its own scheme.
-			String api = this.apps.properties().apiUrl().getScheme();
-			if (!"https".equals(address.getScheme()) && !(address.getScheme() != null && address.getScheme().equals(api))) {
+			if (!archiveHost(address, this.apps.properties().apiUrl())) {
 				throw new GitHubException(answer.status(), "GitHub's archive address for " + repository.fullName()
-						+ " is not https");
+						+ " is not one of its download hosts");
 			}
 			return address;
 		});
+	}
+
+	/**
+	 * Whether an address is one GitHub serves archives from. For github.com that is https on a host of
+	 * {@code github.com} or {@code githubusercontent.com} other than the API's own ({@code codeload.github.com} on
+	 * 2026-12-22, Spike S7 part C). Another API address is a test double of GitHub, which answers in its own scheme.
+	 */
+	static boolean archiveHost(java.net.URI address, java.net.URI api) {
+		String host = address.getHost();
+		if (host == null || address.getScheme() == null) {
+			return false;
+		}
+		if ("api.github.com".equalsIgnoreCase(api.getHost())) {
+			String name = host.toLowerCase(java.util.Locale.ROOT);
+			return "https".equals(address.getScheme()) && !name.equals("api.github.com")
+					&& (name.endsWith(".github.com") || name.endsWith(".githubusercontent.com"));
+		}
+		return "https".equals(address.getScheme()) || address.getScheme().equals(api.getScheme());
 	}
 
 	@Override

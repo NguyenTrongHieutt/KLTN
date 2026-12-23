@@ -768,6 +768,34 @@ class CodeReceiptIT extends IntegrationTest {
 		await().atMost(Duration.ofSeconds(15)).until(() -> closingDeadlines().size() == 1);
 	}
 
+	/**
+	 * A row the rule before Story 26.8 opened at the closure proposal of a Job that holds no accepted code: J8 ends it,
+	 * with its to-do, and the Job ends as one with no code, with no seven days of a choice that offers nothing.
+	 */
+	@Test
+	void aRowOfTheEarlierRuleWithNoAcceptedCodeEndsAtJ8() throws Exception {
+		noAcceptedWork();
+		assertThat(authorizationStatus()).as("the fixture's row is open").isEqualTo("REQUESTED");
+
+		j8();
+		await().atMost(Duration.ofSeconds(15)).until(() -> closingDeadlines().size() == 1);
+
+		assertThat(this.jdbc.sql("SELECT status || ' ' || end_reason FROM repo.final_merge_authorization WHERE job_id = :job")
+			.param("job", this.job).query(String.class).single()).isEqualTo("ENDED NO_CODE");
+		assertThat(deadlines(FinalMergeDeadline.KEY, "PENDING")).isZero();
+		assertThat(this.jdbc.sql("""
+				SELECT count(*) FROM notification.todo WHERE todo_key = 'repo.receive_code' AND account_id = :id
+				    AND closed_at IS NULL
+				""").param("id", this.lan).query(Long.class).single()).isZero();
+		assertThat(this.poller.runDue()).isOne();
+		assertThat(jobState()).isEqualTo("CLOSED");
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/final-merge").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(jsonPath("$.outcome").doesNotExist())
+			.andExpect(jsonPath("$.choice.finalMerge").value(false))
+			.andExpect(jsonPath("$.choice.selfDownload").value(false))
+			.andExpect(jsonPath("$.choice.download").value(false));
+	}
+
 	/** A Job with accepted code keeps its closing choice and gets no Deadline of the other kind. */
 	@Test
 	void aJobWithAcceptedCodeGetsNoDeadlineOfThatKind() {

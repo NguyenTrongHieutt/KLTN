@@ -9,6 +9,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +23,7 @@ import vn.vibefix.job.JobBusy;
 import vn.vibefix.job.JobBusy.BusyJob;
 import vn.vibefix.job.JobCompletion;
 import vn.vibefix.notification.Todos;
+import vn.vibefix.repo.HandoverBranches;
 import vn.vibefix.repo.internal.FinalMergeAuthorizations.Authorization;
 import vn.vibefix.repo.internal.FinalMerges.FinalMerge;
 import vn.vibefix.repo.internal.JobSetups.Setup;
@@ -50,6 +53,8 @@ import vn.vibefix.timers.Deadlines;
  */
 @Component
 class CodeReceipts {
+
+	private static final Logger log = LoggerFactory.getLogger(CodeReceipts.class);
 
 	/** How long before the closing-choice deadline its chip warns (EXPERIENCE.md, Deadline chip). */
 	static final Duration SOON = Duration.ofHours(48);
@@ -293,7 +298,54 @@ class CodeReceipts {
 	 * deleted, which {@link #downloadFrom} checks.
 	 */
 	boolean downloadable(BusyJob job) {
-		return ENDING.contains(job.state()) && acceptedWork(job.jobId());
+		return ending(job) && acceptedWork(job.jobId());
+	}
+
+	/** Whether the Job is Closing or has ended, which is when its code is received. */
+	static boolean ending(BusyJob job) {
+		return ENDING.contains(job.state());
+	}
+
+	/**
+	 * Reads back from GitHub every pull request of the Job's handovers that has no recorded merge (Story 26.8, first
+	 * review). The record of a merge ({@code repo.handover_merge}) is what says that the Job holds accepted code, and
+	 * which commit that code is; but it is written beside the merge, never with it, and a record that was lost would
+	 * end the Job as holding no code, or hand the Customer an archive from before that merge. So, before either is
+	 * concluded, each pull request {@code repo} opened for the Job and holds no merge of is asked for: one GitHub
+	 * shows merged is recorded, in a transaction of its own ({@link JobHandoverBranches#merged}); one it shows
+	 * unmerged belongs to a handover that was returned or revised, and stays as it is.
+	 * <p>
+	 * Not transactional: it reads GitHub. A Job whose repositories are gone has nothing left to read.
+	 * @return whether every such pull request was read; {@code false} when GitHub did not answer for one, so nothing
+	 * may be concluded from the records yet
+	 */
+	boolean mergesReadBack(UUID jobId) {
+		if (readable(jobId).isEmpty()) {
+			return true;
+		}
+		record Pull(int number, String commit) {
+		}
+		List<Pull> unrecorded = this.jdbc.sql("""
+				SELECT c.pull_number, c.handover_commit FROM repo.handover_copy c
+				WHERE c.job_id = :job AND c.status = 'DONE' AND c.pull_number IS NOT NULL
+				    AND NOT EXISTS (SELECT 1 FROM repo.handover_merge m
+				                    WHERE m.job_id = c.job_id AND m.pull_number = c.pull_number)
+				ORDER BY c.pull_number
+				""").param("job", jobId).query((rs, n) -> new Pull(rs.getInt("pull_number"), rs.getString("handover_commit")))
+			.list();
+		for (Pull pull : unrecorded) {
+			try {
+				if (this.branches.merged(jobId, pull.number(), pull.commit())) {
+					log.warn("Pull request {} of Job {} was merged with no record of it; recorded now", pull.number(), jobId);
+				}
+			}
+			catch (HandoverBranches.Unavailable unavailable) {
+				log.warn("Pull request {} of Job {} could not be read back: {}", pull.number(), jobId,
+						unavailable.getMessage());
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/** The Setup whose Intermediary Repository still holds the Job's code, for {@link CodeDownloads}. */

@@ -8,6 +8,7 @@ import { OutLink } from '@/features/product/WorkflowSetup'
 import { t } from '@/i18n/t'
 import { formatDayMonth, formatDayMonthTime } from '@/lib/dates'
 import { problemMessage } from '@/lib/problemMessage'
+import { downloadProblem } from './downloadProblem'
 import { useCodeDownload, useConfirmCodeReceipt, useFinalMerge, type FinalMerge } from './finalMergeApi'
 
 /** The anchor the Final Merge card points at: the Final Merge's own states, right below the cards. */
@@ -146,7 +147,10 @@ function Cards({ jobId, version, view }: { jobId: string; version: number; view:
             </a>
           </div>
         )}
-        {choice.selfDownload && <SelfDownload jobId={jobId} version={version} choice={choice} />}
+        {choice.selfDownload && (
+          // The unconfirmed lead above already names the date the code is deleted.
+          <SelfDownload jobId={jobId} version={version} choice={choice} datedDownload={!unconfirmed} />
+        )}
       </div>
     </section>
   )
@@ -154,7 +158,7 @@ function Cards({ jobId, version, view }: { jobId: string; version: number; view:
 
 /**
  * "Tải mã về máy" (R97, Story 26.8): one press asks vibefix for GitHub's address of the archive and sends the browser
- * to it. The button says so while it waits, and a refusal is read out below it.
+ * to it. The button says so while it waits and keeps the keyboard's focus, and a refusal is read out below it.
  */
 function DownloadCode({ jobId, deletionAt }: { jobId: string; deletionAt?: string | null }) {
   const download = useCodeDownload(jobId)
@@ -166,11 +170,10 @@ function DownloadCode({ jobId, deletionAt }: { jobId: string; deletionAt?: strin
         variant="secondary"
         className="w-fit"
         disabled={download.isPending}
+        focusableWhenDisabled
         onClick={() => {
           setError(undefined)
-          download.mutate(undefined, {
-            onError: (failure) => setError(problemMessage(failure, { module: 'repo' }).text),
-          })
+          download.mutate(undefined, { onError: (failure) => setError(downloadProblem(failure).text) })
         }}
       >
         <Download aria-hidden="true" className="size-4 shrink-0" />
@@ -199,10 +202,13 @@ function SelfDownload({
   jobId,
   version,
   choice,
+  datedDownload,
 }: {
   jobId: string
   version: number
   choice: FinalMerge['choice']
+  /** Whether the download's hint names the date the code is deleted, once the Job has ended. */
+  datedDownload: boolean
 }) {
   const confirm = useConfirmCodeReceipt(jobId, version)
   const [asking, setAsking] = useState(false)
@@ -213,8 +219,11 @@ function SelfDownload({
       {/* The Plain-Term List's own label, as plain text: the action below carries the same words, and two buttons
           of one name would read alike to a screen reader. */}
       <h4 className="text-label">{t('term.selfDownload.label')}</h4>
-      <p className="text-body-sm">{t('screen.closure.choice.selfDownload.lead')}</p>
-      {choice.download && <DownloadCode jobId={jobId} />}
+      {/* A choice the earlier rule opened for a Job with no accepted code has nothing to download. */}
+      <p className="text-body-sm">
+        {t(choice.download ? 'screen.closure.choice.selfDownload.lead' : 'screen.closure.choice.selfDownload.leadNoCode')}
+      </p>
+      {choice.download && <DownloadCode jobId={jobId} deletionAt={datedDownload ? choice.deletionAt : undefined} />}
       {choice.intermediaryUrl && (
         <>
           <p className="text-body-sm font-semibold">{t('screen.closure.choice.selfDownload.stepsTitle')}</p>

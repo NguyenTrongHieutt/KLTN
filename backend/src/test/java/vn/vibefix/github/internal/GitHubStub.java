@@ -232,6 +232,9 @@ public final class GitHubStub implements AutoCloseable {
 	/** An address the stub names in place of its own, for example one that is not https. */
 	public volatile String archiveAddress;
 
+	/** The status of the stub's redirect for an archive: GitHub answers 302, and 301 for a repository that moved. */
+	public volatile int archiveRedirect = 302;
+
 	public URI gitUrl() {
 		return this.gitRoot.toUri();
 	}
@@ -1386,7 +1389,7 @@ public final class GitHubStub implements AutoCloseable {
 				exchange.getResponseHeaders().add("Location", this.archiveAddress != null ? this.archiveAddress
 						: archiveAddress(name, matcher.group(2)));
 			}
-			send(exchange, 302, "");
+			send(exchange, this.archiveRedirect, "");
 		}
 		else if (method.equals("GET") && (matcher = Pattern.compile("/repos/" + ORGANIZATION + "/([^/]+)/git/commits/([0-9a-f]{40})")
 			.matcher(path)).matches()) {

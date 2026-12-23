@@ -173,6 +173,12 @@ class FinalMergeAuthorizations {
 		if (authorization == null) {
 			return false;
 		}
+		if (!acceptedWork(jobId)) {
+			// A row the rule before Story 26.8 opened, at the closure proposal of a Job that holds no accepted code:
+			// there is nothing to choose, so it ends here and the Job ends as one with no code.
+			end(authorization.id(), "NO_CODE");
+			return false;
+		}
 		if (authorization.deadlineAt() != null) {
 			return true;
 		}
@@ -222,7 +228,7 @@ class FinalMergeAuthorizations {
 	}
 
 	/**
-	 * Ends an open row ({@code PROPOSAL_ENDED}, {@code CANCELLED}, {@code DEADLINE}): the to-do closes. Nothing is
+	 * Ends an open row ({@code PROPOSAL_ENDED}, {@code CANCELLED}, {@code DEADLINE}, {@code NO_CODE}): the to-do closes. Nothing is
 	 * published: Story 23.10c deleted the event and its only listener, and a Job in {@code CLOSING} whose row ends
 	 * has already been closed by J9 (Story 23.10b).
 	 * @return whether it ended it

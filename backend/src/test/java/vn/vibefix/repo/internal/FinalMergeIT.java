@@ -132,6 +132,9 @@ class FinalMergeIT extends IntegrationTest {
 	private FinalMerges merges;
 
 	@Autowired
+	private CodeReceipts receipts;
+
+	@Autowired
 	private Revocations revocations;
 
 	@Autowired
@@ -1349,6 +1352,133 @@ class FinalMergeIT extends IntegrationTest {
 			.filter(request -> request.path().contains("/zipball/"))).as("GitHub is not asked").isEmpty();
 		this.clock.advance(CodeDownloads.WINDOW);
 		download(this.lan, Role.CUSTOMER).andExpect(status().isOk());
+	}
+
+	/** GitHub answers an archive with 302. Another redirect, such as a moved repository's 301, names no archive. */
+	@Test
+	void aRedirectThatIsNotTheArchivesOwnIsRefused() throws Exception {
+		try {
+			GITHUB.archiveRedirect = 301;
+			download(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.reason").value("DOWNLOAD_UNAVAILABLE"))
+				.andExpect(jsonPath("$.url").doesNotExist());
+		}
+		finally {
+			GITHUB.archiveRedirect = 302;
+		}
+		download(this.lan, Role.CUSTOMER).andExpect(status().isOk());
+	}
+
+	/**
+	 * First review of Story 26.8: the record of a merge can be lost, and the archive would then be the code from before
+	 * that merge. A pull request of the Job's with no recorded merge is read back first; GitHub shows this one merged,
+	 * so it is recorded and the archive is taken at the commit it left.
+	 */
+	@Test
+	void theDownloadReadsBackAMergeThatWasNeverRecorded() throws Exception {
+		// The fixture's merge, recorded earlier than GitHub says the second one was made.
+		this.jdbc.sql("DELETE FROM repo.handover_merge WHERE job_id = :job").param("job", this.job).update();
+		this.jdbc.sql("""
+				INSERT INTO repo.handover_merge (job_id, pull_number, handover_sha, head_after, merged_at)
+				VALUES (:job, 1, :sha, :sha, TIMESTAMPTZ '2026-10-01T00:00:00Z')
+				""").param("job", this.job).param("sha", this.handed).update();
+		String second = GITHUB.push(GitHubStub.ORGANIZATION, this.intermediary, "main", "src/app.js", "console.log(2)\n",
+				"Bàn giao Giai đoạn 2", "hung@example.test");
+		unrecordedPull(2, second);
+		GITHUB.mergedPulls.add(this.intermediary + "#2");
+
+		download(this.lan, Role.CUSTOMER).andExpect(status().isOk())
+			.andExpect(jsonPath("$.url").value(GITHUB.archiveAddress(this.intermediary, second)));
+
+		assertThat(this.jdbc.sql("SELECT head_after FROM repo.handover_merge WHERE job_id = :job AND pull_number = 2")
+			.param("job", this.job).query(String.class).single()).as("the merge is recorded now").isEqualTo(second);
+	}
+
+	/** While GitHub does not say whether a pull request with no record is merged, no address is handed out. */
+	@Test
+	void noAddressIsHandedOutWhileAnUnrecordedPullRequestCannotBeRead() throws Exception {
+		unrecordedPull(2, "c".repeat(40));
+		String read = "GET /repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary + "/pulls/2";
+		GITHUB.unavailable.add(read);
+		try {
+			download(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.reason").value("DOWNLOAD_UNAVAILABLE"))
+				.andExpect(jsonPath("$.url").doesNotExist());
+		}
+		finally {
+			GITHUB.unavailable.remove(read);
+		}
+		// GitHub answers: the pull request was never merged (a handover that was revised), so the archive is as recorded.
+		download(this.lan, Role.CUSTOMER).andExpect(status().isOk())
+			.andExpect(jsonPath("$.url").value(GITHUB.archiveAddress(this.intermediary, this.handed)));
+	}
+
+	/**
+	 * First review of Story 26.8: a Job whose only merge was never recorded must not end as holding no code. The
+	 * Deadline that would end it reads GitHub back first: the pull request is merged, so it is recorded and the closing
+	 * choice opens with its whole period.
+	 */
+	@Test
+	void aMergeGitHubShowsWithNoRecordOpensTheChoiceInsteadOfEndingTheJobAsNoCode() {
+		noRecordAndNoChoice();
+		unrecordedPull(1, this.handed);
+		GITHUB.mergedPulls.add(this.intermediary + "#1");
+		this.transactions.executeWithoutResult(status -> this.receipts.closingWithoutCode(this.job));
+
+		assertThat(this.deadlines.runDue()).isOne();
+
+		assertThat(jobState()).as("not ended").isEqualTo("CLOSING");
+		assertThat(this.jdbc.sql("SELECT handover_sha FROM repo.handover_merge WHERE job_id = :job AND pull_number = 1")
+			.param("job", this.job).query(String.class).single()).isEqualTo(this.handed);
+		assertThat(this.jdbc.sql("""
+				SELECT count(*) FROM repo.final_merge_authorization
+				WHERE job_id = :job AND status = 'REQUESTED' AND deadline_at IS NOT NULL
+				""").param("job", this.job).query(Long.class).single()).isOne();
+	}
+
+	/**
+	 * The same Job while GitHub does not answer: nothing is concluded, the Deadline comes back, and the Job is still
+	 * Closing. Once GitHub shows the pull request unmerged (its handover was revised), the Job ends with no code.
+	 */
+	@Test
+	void theJobDoesNotEndAsNoCodeOnAGitHubThatDidNotAnswer() {
+		noRecordAndNoChoice();
+		unrecordedPull(1, this.handed);
+		String read = "GET /repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary + "/pulls/1";
+		GITHUB.unavailable.add(read);
+		this.transactions.executeWithoutResult(status -> this.receipts.closingWithoutCode(this.job));
+		try {
+			assertThat(this.deadlines.runDue()).isOne();
+		}
+		finally {
+			GITHUB.unavailable.remove(read);
+		}
+		assertThat(jobState()).isEqualTo("CLOSING");
+		assertThat(this.jdbc.sql("""
+				SELECT status FROM timers.deadline WHERE kind = 'repo.closing_without_choice' AND job_id = :job
+				""").param("job", this.job).query(String.class).single()).as("it comes back").isEqualTo("PENDING");
+
+		this.clock.advance(Duration.ofMinutes(10));
+		assertThat(this.deadlines.runDue()).isOne();
+		assertThat(jobState()).isEqualTo("CLOSED");
+		assertThat(this.jdbc.sql("SELECT count(*) FROM repo.handover_merge WHERE job_id = :job").param("job", this.job)
+			.query(Long.class).single()).isZero();
+	}
+
+	/** The fixture's Job with its merge unrecorded and no closing choice, as J8 finds a Job whose record was lost. */
+	private void noRecordAndNoChoice() {
+		this.authorizations.endOf(this.job, "PROPOSAL_ENDED");
+		this.jdbc.sql("DELETE FROM repo.final_merge_authorization WHERE job_id = :job").param("job", this.job).update();
+		this.jdbc.sql("DELETE FROM repo.handover_merge WHERE job_id = :job").param("job", this.job).update();
+	}
+
+	/** A handover's pull request that {@code repo} opened in the Intermediary Repository, with no merge recorded. */
+	private void unrecordedPull(int number, String commit) {
+		UUID submission = UUID.randomUUID();
+		this.jdbc.sql("""
+				INSERT INTO repo.handover_copy (operation_key, submission_id, job_id, from_sha, handover_commit, pull_title,
+				    pull_body, status, pull_number, requested_at, finished_at)
+				VALUES (:key, :submission, :job, :from, :commit, 'Bàn giao', 'Nội dung', 'DONE', :number, now(), now())
+				""").param("key", "repo.handover_copy:" + submission).param("submission", submission).param("job", this.job)
+			.param("from", "1f".repeat(20)).param("commit", commit).param("number", number).update();
 	}
 
 	private ResultActions download(UUID account, Role role) throws Exception {

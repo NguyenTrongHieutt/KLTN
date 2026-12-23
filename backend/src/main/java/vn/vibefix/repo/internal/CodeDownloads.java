@@ -34,6 +34,9 @@ import vn.vibefix.shared.RateLimitedException;
  * <p>
  * The archive is taken at the commit the last recorded merge left on the Intermediary default branch, the head J9's
  * guard expects (SG-9): it is the accepted code and nothing else, whatever the branch holds when the Customer asks.
+ * A record can be lost, and the archive would then be the code from before that merge, so the pull requests with no
+ * recorded merge are read back first ({@link CodeReceipts#mergesReadBack}); while GitHub does not answer for one, no
+ * address is handed out.
  * <p>
  * The address opens with no credential for a few minutes. It is asked for only when the Customer asks, returned to
  * them alone, and never logged, audited or stored; the request itself is audited before the address leaves. It
@@ -94,6 +97,14 @@ class CodeDownloads {
 	 * @throws RateLimitedException {@code DOWNLOAD_LIMIT} past {@value #PER_JOB} requests of the Job in {@link #WINDOW}
 	 */
 	URI address(BusyJob job, UUID customerId) {
+		if (!CodeReceipts.ending(job)) {
+			throw new ApiException(ErrorCode.CONFLICT, RepoReason.NO_CODE_TO_DOWNLOAD);
+		}
+		// Counted before GitHub is asked: a request GitHub refuses has spent its calls too.
+		count(job.jobId());
+		if (!this.receipts.mergesReadBack(job.jobId())) {
+			throw new ApiException(ErrorCode.GUARD_FAILED, RepoReason.DOWNLOAD_UNAVAILABLE);
+		}
 		Setup setup = this.receipts.downloadable(job) ? this.receipts.downloadFrom(job.jobId()).orElse(null) : null;
 		PlatformRepository intermediary = setup == null ? null : setup.intermediary();
 		String approved = setup == null ? null : setup.approvedSha();
@@ -101,8 +112,6 @@ class CodeDownloads {
 			throw new ApiException(ErrorCode.CONFLICT, RepoReason.NO_CODE_TO_DOWNLOAD);
 		}
 		String sha = this.merges.expectedHead(job.jobId(), approved);
-		// Counted before GitHub is asked: a request GitHub refuses has spent its calls too.
-		count(job.jobId());
 		URI address;
 		try {
 			address = this.repositories.archiveAddress(intermediary, sha);
