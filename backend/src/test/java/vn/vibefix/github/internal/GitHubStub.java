@@ -1215,7 +1215,9 @@ public final class GitHubStub implements AutoCloseable {
 				// GitHub names the commit the merge left on the base branch, and when. A pull request a test marked
 				// merged by hand, with no merge here, names the default branch's head.
 				String commit = this.mergeCommits.get(pull);
-				shown.put("merge_commit_sha", commit != null ? commit : head(ORGANIZATION, matcher.group(1), "main"));
+				if (!this.mergedWithoutCommit.contains(pull)) {
+					shown.put("merge_commit_sha", commit != null ? commit : head(ORGANIZATION, matcher.group(1), "main"));
+				}
 				shown.put("merged_at", MERGED_AT);
 			}
 			send(exchange, 200, GitHubHttp.JSON.writeValueAsString(shown));
@@ -2083,6 +2085,9 @@ public final class GitHubStub implements AutoCloseable {
 
 	/** Merged pull requests, as {@code repository#number}. */
 	public final java.util.Set<String> mergedPulls = Collections.synchronizedSet(new java.util.LinkedHashSet<>());
+
+	/** Merged pull requests the stub shows with no merge commit, as {@code repository#number}. */
+	public final java.util.Set<String> mergedWithoutCommit = Collections.synchronizedSet(new java.util.HashSet<>());
 
 	/** The commit each merge left on the default branch, by {@code repository#number}. */
 	private final Map<String, String> mergeCommits = new java.util.concurrent.ConcurrentHashMap<>();

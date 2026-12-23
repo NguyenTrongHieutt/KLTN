@@ -135,6 +135,9 @@ class FinalMergeIT extends IntegrationTest {
 	private CodeReceipts receipts;
 
 	@Autowired
+	private org.springframework.context.ApplicationContext context;
+
+	@Autowired
 	private Revocations revocations;
 
 	@Autowired
@@ -1412,18 +1415,21 @@ class FinalMergeIT extends IntegrationTest {
 	}
 
 	/**
-	 * First review of Story 26.8: a Job whose only merge was never recorded must not end as holding no code. The
-	 * Deadline that would end it reads GitHub back first: the pull request is merged, so it is recorded and the closing
-	 * choice opens with its whole period.
+	 * The reviews of Story 26.8: a Job whose only merge was never recorded must not end as holding no code. J8 finds a
+	 * pull request nobody read back, so it ends nothing and asks for the read of GitHub. The pull request is merged: it
+	 * is recorded, and the closing choice opens with its whole period.
 	 */
 	@Test
 	void aMergeGitHubShowsWithNoRecordOpensTheChoiceInsteadOfEndingTheJobAsNoCode() {
 		noRecordAndNoChoice();
 		unrecordedPull(1, this.handed);
 		GITHUB.mergedPulls.add(this.intermediary + "#1");
-		this.transactions.executeWithoutResult(status -> this.receipts.closingWithoutCode(this.job));
 
-		assertThat(this.deadlines.runDue()).isOne();
+		this.transactions.executeWithoutResult(status -> this.receipts.closing(this.job, UUID.randomUUID()));
+
+		assertThat(closingDeadlines()).as("nothing ends the Job before GitHub was read").isEmpty();
+		assertThat(this.deadlines.runDue()).isZero();
+		this.worker.runDue(Lane.GITHUB_SHORT);
 
 		assertThat(jobState()).as("not ended").isEqualTo("CLOSING");
 		assertThat(this.jdbc.sql("SELECT handover_sha FROM repo.handover_merge WHERE job_id = :job AND pull_number = 1")
@@ -1432,11 +1438,13 @@ class FinalMergeIT extends IntegrationTest {
 				SELECT count(*) FROM repo.final_merge_authorization
 				WHERE job_id = :job AND status = 'REQUESTED' AND deadline_at IS NOT NULL
 				""").param("job", this.job).query(Long.class).single()).isOne();
+		assertThat(closingDeadlines()).isEmpty();
 	}
 
 	/**
-	 * The same Job while GitHub does not answer: nothing is concluded, the Deadline comes back, and the Job is still
-	 * Closing. Once GitHub shows the pull request unmerged (its handover was revised), the Job ends with no code.
+	 * The same Job while GitHub does not answer: nothing is concluded and the Job is still Closing, with the read
+	 * waiting for its next attempt. Once GitHub shows the pull request unmerged (its handover was revised), that
+	 * answer is kept, the Deadline is scheduled, and the Job ends with no code. The Deadline's own run reads nothing.
 	 */
 	@Test
 	void theJobDoesNotEndAsNoCodeOnAGitHubThatDidNotAnswer() {
@@ -1444,23 +1452,136 @@ class FinalMergeIT extends IntegrationTest {
 		unrecordedPull(1, this.handed);
 		String read = "GET /repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary + "/pulls/1";
 		GITHUB.unavailable.add(read);
-		this.transactions.executeWithoutResult(status -> this.receipts.closingWithoutCode(this.job));
+		this.transactions.executeWithoutResult(status -> this.receipts.closing(this.job, UUID.randomUUID()));
 		try {
-			assertThat(this.deadlines.runDue()).isOne();
+			this.worker.runDue(Lane.GITHUB_SHORT);
 		}
 		finally {
 			GITHUB.unavailable.remove(read);
 		}
 		assertThat(jobState()).isEqualTo("CLOSING");
-		assertThat(this.jdbc.sql("""
-				SELECT status FROM timers.deadline WHERE kind = 'repo.closing_without_choice' AND job_id = :job
-				""").param("job", this.job).query(String.class).single()).as("it comes back").isEqualTo("PENDING");
+		assertThat(closingDeadlines()).as("nothing was scheduled on an answer GitHub did not give").isEmpty();
+		assertThat(readBackStatus()).as("the read waits for its next attempt").isEqualTo("PENDING");
 
-		this.clock.advance(Duration.ofMinutes(10));
+		readBackNow();
+		this.worker.runDue(Lane.GITHUB_SHORT);
+
+		assertThat(this.jdbc.sql("SELECT unmerged_read_at IS NOT NULL FROM repo.handover_copy WHERE job_id = :job")
+			.param("job", this.job).query(Boolean.class).single()).as("GitHub's answer is kept").isTrue();
+		assertThat(closingDeadlines()).containsExactly("nothing PENDING");
+		int before = GITHUB.seen.size();
 		assertThat(this.deadlines.runDue()).isOne();
 		assertThat(jobState()).isEqualTo("CLOSED");
+		assertThat(List.copyOf(GITHUB.seen).subList(before, GITHUB.seen.size())).as("the Deadline reads nothing of GitHub")
+			.isEmpty();
 		assertThat(this.jdbc.sql("SELECT count(*) FROM repo.handover_merge WHERE job_id = :job").param("job", this.job)
 			.query(Long.class).single()).isZero();
+	}
+
+	/**
+	 * Second review of Story 26.8: "merged" with no record is not a read. GitHub shows the pull request merged and names
+	 * no merge commit, so its merge cannot be recorded: the Job does not end as holding no code, and no archive of the
+	 * code from before that merge is handed out.
+	 */
+	@Test
+	void aMergeThatCannotBeRecordedEndsNothingAndHandsOutNoOlderArchive() throws Exception {
+		unrecordedPull(2, "c".repeat(40));
+		GITHUB.mergedPulls.add(this.intermediary + "#2");
+		GITHUB.mergedWithoutCommit.add(this.intermediary + "#2");
+		try {
+			download(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.reason").value("DOWNLOAD_UNAVAILABLE"))
+				.andExpect(jsonPath("$.url").doesNotExist());
+
+			noRecordAndNoChoice();
+			this.transactions.executeWithoutResult(status -> this.receipts.closing(this.job, UUID.randomUUID()));
+			this.worker.runDue(Lane.GITHUB_SHORT);
+
+			assertThat(jobState()).isEqualTo("CLOSING");
+			assertThat(closingDeadlines()).isEmpty();
+			assertThat(readBackStatus()).isEqualTo("PENDING");
+			assertThat(this.jdbc.sql("SELECT count(*) FROM repo.handover_copy WHERE job_id = :job AND unmerged_read_at IS NOT NULL")
+				.param("job", this.job).query(Long.class).single()).as("a merged pull request is never kept as unmerged")
+				.isZero();
+		}
+		finally {
+			GITHUB.mergedWithoutCommit.remove(this.intermediary + "#2");
+		}
+	}
+
+	/** A pull request GitHub showed unmerged is asked for once: the next download reads the archive alone. */
+	@Test
+	void aPullRequestReadUnmergedIsNotReadAgainOnTheNextDownload() throws Exception {
+		unrecordedPull(2, "c".repeat(40));
+		String pull = "/repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary + "/pulls/2";
+
+		download(this.lan, Role.CUSTOMER).andExpect(status().isOk());
+		download(this.lan, Role.CUSTOMER).andExpect(status().isOk());
+
+		assertThat(List.copyOf(GITHUB.seen).stream().filter(request -> request.path().equals(pull))).hasSize(1);
+	}
+
+	/**
+	 * A Deadline of this kind that was scheduled with no read-back (before Story 26.8, or by hand) ends nothing while a
+	 * pull request is unread: it hands the Job to the read of GitHub.
+	 */
+	@Test
+	void aDeadlineThatFindsAnUnreadPullRequestAsksForTheReadBackInsteadOfEndingTheJob() {
+		noRecordAndNoChoice();
+		unrecordedPull(1, this.handed);
+		GITHUB.mergedPulls.add(this.intermediary + "#1");
+		this.transactions.executeWithoutResult(status -> this.context.getBean(vn.vibefix.timers.Deadlines.class)
+			.schedule(new vn.vibefix.timers.DeadlineRequest(ClosingWithoutChoiceDeadline.KEY, this.job, "nothing", this.job,
+					this.clock.instant())));
+
+		assertThat(this.deadlines.runDue()).isOne();
+
+		assertThat(jobState()).isEqualTo("CLOSING");
+		assertThat(readBackStatus()).isEqualTo("PENDING");
+		this.worker.runDue(Lane.GITHUB_SHORT);
+		assertThat(this.jdbc.sql("SELECT count(*) FROM repo.handover_merge WHERE job_id = :job").param("job", this.job)
+			.query(Long.class).single()).isOne();
+		assertThat(jobState()).isEqualTo("CLOSING");
+	}
+
+	/**
+	 * The Final Merge's check reads back too: J9's guard compares the Intermediary's head with the last recorded merge,
+	 * and a merge whose record was lost would refuse it for good.
+	 */
+	@Test
+	void theFinalMergesCheckReadsBackAMergeThatWasNeverRecorded() throws Exception {
+		this.jdbc.sql("DELETE FROM repo.handover_merge WHERE job_id = :job").param("job", this.job).update();
+		unrecordedPull(1, this.handed);
+		GITHUB.mergedPulls.add(this.intermediary + "#1");
+
+		check();
+
+		assertThat(mergeStatus()).as("not refused by J9's guard").isEqualTo("READY");
+		assertThat(this.jdbc.sql("SELECT head_after FROM repo.handover_merge WHERE job_id = :job AND pull_number = 1")
+			.param("job", this.job).query(String.class).single()).isEqualTo(this.handed);
+	}
+
+	/** The Job's Deadlines of the kind that ends a Closing Job with no closing choice, as {@code generation status}. */
+	private List<String> closingDeadlines() {
+		return this.jdbc.sql("""
+				SELECT generation || ' ' || status FROM timers.deadline WHERE kind = 'repo.closing_without_choice' AND job_id = :job
+				ORDER BY generation
+				""").param("job", this.job).query(String.class).list();
+	}
+
+	/** The status of the Job's read-back operation. */
+	private String readBackStatus() {
+		return this.jdbc.sql("""
+				SELECT status FROM operations.external_operation
+				WHERE type = 'repo.closing_read_back' AND payload ->> 'jobId' = :job
+				""").param("job", this.job.toString()).query(String.class).single();
+	}
+
+	/** The Job's read-back operation is due now, as its next attempt would be after the wait. */
+	private void readBackNow() {
+		this.jdbc.sql("""
+				UPDATE operations.external_operation SET next_attempt_at = :now
+				WHERE type = 'repo.closing_read_back' AND status = 'PENDING' AND payload ->> 'jobId' = :job
+				""").param("now", Timestamp.from(this.clock.instant())).param("job", this.job.toString()).update();
 	}
 
 	/** The fixture's Job with its merge unrecorded and no closing choice, as J8 finds a Job whose record was lost. */

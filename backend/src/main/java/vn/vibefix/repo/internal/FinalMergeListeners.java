@@ -5,7 +5,6 @@ import org.springframework.stereotype.Component;
 
 import vn.vibefix.job.ClosureProposalChanged;
 import vn.vibefix.job.JobBusy;
-import vn.vibefix.job.JobFreezes;
 import vn.vibefix.job.JobTransitioned;
 import vn.vibefix.shared.ProcessedEvents;
 
@@ -14,7 +13,8 @@ import vn.vibefix.shared.ProcessedEvents;
  * declined one ends it while the Job is still Active; J8 sets the FR-37 deadline, schedules its reminder and starts
  * the Final Merge check, and J10 ends the row {@code CANCELLED}. The row opens only for a Job that holds accepted
  * code, with or without a linked repository; a Job with a Working Repository and none has nothing to receive, and J8
- * schedules {@link ClosingWithoutChoiceDeadline} for it instead (Story 26.8).
+ * ends it by {@link ClosingWithoutChoiceDeadline} instead, once its pull requests were read back
+ * ({@link CodeReceipts#closing}, Story 26.8).
  * <p>
  * Since Story 23.10a {@code CANCELLED} ends the Final Merge alone. A Job Cancelled at J10 with accepted work keeps
  * the self-download path -- "Tôi đã tự tải / clone từ GitHub" and its code receipt -- until its repositories are
@@ -29,23 +29,17 @@ class FinalMergeListeners {
 
 	private final FinalMergeAuthorizations authorizations;
 
-	private final FinalMerges merges;
-
 	private final CodeReceipts receipts;
 
 	private final JobBusy busy;
 
-	private final JobFreezes freezes;
-
 	private final ProcessedEvents processedEvents;
 
-	FinalMergeListeners(FinalMergeAuthorizations authorizations, FinalMerges merges, CodeReceipts receipts, JobBusy busy,
-			JobFreezes freezes, ProcessedEvents processedEvents) {
+	FinalMergeListeners(FinalMergeAuthorizations authorizations, CodeReceipts receipts, JobBusy busy,
+			ProcessedEvents processedEvents) {
 		this.authorizations = authorizations;
-		this.merges = merges;
 		this.receipts = receipts;
 		this.busy = busy;
-		this.freezes = freezes;
 		this.processedEvents = processedEvents;
 	}
 
@@ -69,20 +63,10 @@ class FinalMergeListeners {
 			return;
 		}
 		if ("J8".equals(event.transition())) {
-			// AD-4: the Job row lock first, as a pausable Deadline's handler takes it. A Dispute's decision applies J8
-			// while the Job is still frozen and thaws it in its next step, and a Deadline scheduled here with no lock
-			// could read "frozen" and be written paused after that thaw had resumed every paused one: nothing would
-			// ever resume it, and it is what ends the Job. Under the lock it is written before the thaw, which resumes
-			// it, or after it, pending.
-			this.freezes.lock(event.jobId());
-			if (this.authorizations.closing(event.jobId())) {
-				// The code the Customer may receive is checked as soon as the Job is Closing.
-				this.merges.prepare(event.jobId());
-			}
-			else {
-				// Story 26.8: no accepted code, so no choice and no row. The Job ends by a Deadline of its own.
-				this.receipts.closingWithoutCode(event.jobId());
-			}
+			// Story 26.8: the closing choice with its deadline for a Job that holds accepted code; for one with none,
+			// the read-back of its pull requests, or the Deadline that ends it with nothing to receive. All of it under
+			// the Job row lock, which that method takes first (AD-4).
+			this.receipts.closing(event.jobId(), event.transitionId());
 		}
 		else {
 			this.authorizations.endOf(event.jobId(), "CANCELLED");

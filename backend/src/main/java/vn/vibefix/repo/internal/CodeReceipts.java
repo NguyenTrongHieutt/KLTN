@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,7 +23,11 @@ import vn.vibefix.audit.AuditObject;
 import vn.vibefix.job.JobBusy;
 import vn.vibefix.job.JobBusy.BusyJob;
 import vn.vibefix.job.JobCompletion;
+import vn.vibefix.job.JobFreezes;
 import vn.vibefix.notification.Todos;
+import vn.vibefix.operations.ExternalOperations;
+import vn.vibefix.operations.OperationRequest;
+import vn.vibefix.operations.OperationTicket;
 import vn.vibefix.repo.HandoverBranches;
 import vn.vibefix.repo.internal.FinalMergeAuthorizations.Authorization;
 import vn.vibefix.repo.internal.FinalMerges.FinalMerge;
@@ -104,9 +109,15 @@ class CodeReceipts {
 
 	private final Clock clock;
 
+	private final JobFreezes freezes;
+
+	private final ExternalOperations operations;
+
 	CodeReceipts(JdbcClient jdbc, FinalMergeAuthorizations authorizations, FinalMerges merges, JobSetups setups,
 			JobHandoverBranches branches, JobBusy busy, JobCompletion completion, Deadlines deadlines, Todos todos,
-			AuditLog auditLog, Clock clock) {
+			AuditLog auditLog, Clock clock, JobFreezes freezes, ExternalOperations operations) {
+		this.freezes = freezes;
+		this.operations = operations;
 		this.jdbc = jdbc;
 		this.authorizations = authorizations;
 		this.merges = merges;
@@ -187,15 +198,48 @@ class CodeReceipts {
 	}
 
 	/**
-	 * J8 for a Job with a Working Repository that got no closing choice (FR-37, Story 26.8): no handover that names
-	 * code was merged, so there is nothing to receive, no choice is offered and no receipt is expected. The Job still
-	 * ends: {@link ClosingWithoutChoiceDeadline} is scheduled for now, and applies J9 as soon as nothing else holds
-	 * the Job.
+	 * J8 (FR-37, FR-38, Story 26.8), under the Job row lock: what the Job's code decides about its ending.
+	 * <ul>
+	 * <li>It holds accepted code: the closing choice gets its deadline, and the Final Merge is checked when there is
+	 * a Source Repository.</li>
+	 * <li>It holds none, and some pull request of its handovers was never read back: the records may be short of a
+	 * merge, so {@link ClosingReadBackOperation} is requested, which reads GitHub and comes back to
+	 * {@link #closingReadBack}. Nothing ends the Job before that.</li>
+	 * <li>It holds none and there is nothing left to read: nothing to receive, no choice and no receipt.
+	 * {@link ClosingWithoutChoiceDeadline} is scheduled for now, and applies J9 as soon as nothing else holds the
+	 * Job.</li>
+	 * </ul>
+	 * The lock comes first (AD-4), as a pausable Deadline's handler takes it: a Dispute's decision applies J8 while the
+	 * Job is still frozen and thaws it in its next step, and a Deadline scheduled with no lock could be written paused
+	 * after that thaw had resumed every paused one.
+	 * @param cause the record that caused it: J8's transition, or the Deadline that found the Job with no choice
 	 */
 	@Transactional
-	void closingWithoutCode(UUID jobId) {
+	void closing(UUID jobId, UUID cause) {
+		close(jobId, cause);
+	}
+
+	/** After {@link ClosingReadBackOperation} read every pull request back: the same decision, with nothing left to read. */
+	@Transactional
+	void closingReadBack(UUID jobId) {
+		close(jobId, null);
+	}
+
+	private void close(UUID jobId, @Nullable UUID cause) {
+		this.freezes.lock(jobId);
+		if (this.authorizations.closing(jobId)) {
+			// The code the Customer may receive is checked as soon as the Job is Closing.
+			this.merges.prepare(jobId);
+			return;
+		}
 		BusyJob job = this.busy.job(jobId).orElse(null);
 		if (job == null || !job.code() || !"CLOSING".equals(job.state()) || this.authorizations.openOf(jobId).isPresent()) {
+			return;
+		}
+		if (cause != null && unread(jobId)) {
+			OperationTicket ticket = this.operations.request(new OperationRequest(ClosingReadBackOperation.TYPE, cause,
+					Map.of("jobId", jobId.toString()), null, null, 0));
+			this.operations.wake(ticket.id());
 			return;
 		}
 		this.deadlines.schedule(new DeadlineRequest(ClosingWithoutChoiceDeadline.KEY, jobId,
@@ -306,44 +350,83 @@ class CodeReceipts {
 		return ENDING.contains(job.state());
 	}
 
+	/** A handover's pull request with no recorded merge that GitHub was not asked about yet. */
+	private record UnreadPull(int number, String commit) {
+	}
+
 	/**
-	 * Reads back from GitHub every pull request of the Job's handovers that has no recorded merge (Story 26.8, first
-	 * review). The record of a merge ({@code repo.handover_merge}) is what says that the Job holds accepted code, and
-	 * which commit that code is; but it is written beside the merge, never with it, and a record that was lost would
-	 * end the Job as holding no code, or hand the Customer an archive from before that merge. So, before either is
-	 * concluded, each pull request {@code repo} opened for the Job and holds no merge of is asked for: one GitHub
-	 * shows merged is recorded, in a transaction of its own ({@link JobHandoverBranches#merged}); one it shows
-	 * unmerged belongs to a handover that was returned or revised, and stays as it is.
-	 * <p>
-	 * Not transactional: it reads GitHub. A Job whose repositories are gone has nothing left to read.
-	 * @return whether every such pull request was read; {@code false} when GitHub did not answer for one, so nothing
-	 * may be concluded from the records yet
+	 * The pull requests {@code repo} opened for the Job's handovers that hold no recorded merge and were never read
+	 * back as unmerged. None for a Job whose repositories are gone: nothing is left there to read or to receive.
 	 */
-	boolean mergesReadBack(UUID jobId) {
+	private List<UnreadPull> unreadPulls(UUID jobId) {
 		if (readable(jobId).isEmpty()) {
-			return true;
+			return List.of();
 		}
-		record Pull(int number, String commit) {
-		}
-		List<Pull> unrecorded = this.jdbc.sql("""
+		return this.jdbc.sql("""
 				SELECT c.pull_number, c.handover_commit FROM repo.handover_copy c
-				WHERE c.job_id = :job AND c.status = 'DONE' AND c.pull_number IS NOT NULL
+				WHERE c.job_id = :job AND c.status = 'DONE' AND c.pull_number IS NOT NULL AND c.unmerged_read_at IS NULL
 				    AND NOT EXISTS (SELECT 1 FROM repo.handover_merge m
 				                    WHERE m.job_id = c.job_id AND m.pull_number = c.pull_number)
 				ORDER BY c.pull_number
-				""").param("job", jobId).query((rs, n) -> new Pull(rs.getInt("pull_number"), rs.getString("handover_commit")))
+				""").param("job", jobId)
+			.query((rs, n) -> new UnreadPull(rs.getInt("pull_number"), rs.getString("handover_commit")))
 			.list();
-		for (Pull pull : unrecorded) {
+	}
+
+	/** Whether the records of the Job's merges may be short of one: a pull request of its own was never read back. */
+	boolean unread(UUID jobId) {
+		return !unreadPulls(jobId).isEmpty();
+	}
+
+	/**
+	 * Reads back from GitHub every pull request of the Job's handovers that has no recorded merge (Story 26.8, its
+	 * reviews). The record of a merge ({@code repo.handover_merge}) is what says that the Job holds accepted code, and
+	 * which commit that code is; but it is written beside the merge, never with it, and a record that was lost would
+	 * end the Job as holding no code, or hand the Customer an archive from before that merge. So, before either is
+	 * concluded, each pull request {@code repo} opened for the Job that holds no merge is asked for, once:
+	 * <ul>
+	 * <li>one GitHub shows merged is recorded, in a transaction of its own ({@link JobHandoverBranches#merged}), and
+	 * counts as read only once its record is there: "merged" with no record is not a read;</li>
+	 * <li>one it shows unmerged belongs to a handover that was returned, revised or never accepted. The time of that
+	 * answer is kept ({@code repo.handover_copy.unmerged_read_at}), so it is not asked for again. This is only ever
+	 * read for a Job that is Closing or has ended, when no handover is merged any more.</li>
+	 * </ul>
+	 * Not transactional, and never called by a Deadline's handler or under a Job row lock: it reads GitHub.
+	 * @return whether every such pull request was read; {@code false} when GitHub did not answer for one or a merge
+	 * could not be recorded, so nothing may be concluded from the records yet
+	 */
+	boolean mergesReadBack(UUID jobId) {
+		for (UnreadPull pull : unreadPulls(jobId)) {
+			boolean merged;
 			try {
-				if (this.branches.merged(jobId, pull.number(), pull.commit())) {
-					log.warn("Pull request {} of Job {} was merged with no record of it; recorded now", pull.number(), jobId);
-				}
+				merged = this.branches.merged(jobId, pull.number(), pull.commit());
 			}
 			catch (HandoverBranches.Unavailable unavailable) {
 				log.warn("Pull request {} of Job {} could not be read back: {}", pull.number(), jobId,
 						unavailable.getMessage());
 				return false;
 			}
+			if (!merged) {
+				this.jdbc.sql("""
+						UPDATE repo.handover_copy SET unmerged_read_at = :now
+						WHERE job_id = :job AND pull_number = :pull AND unmerged_read_at IS NULL
+						""").param("now", Timestamp.from(this.clock.instant())).param("job", jobId).param("pull", pull.number())
+					.update();
+				continue;
+			}
+			// The port answers "merged" whether or not its record could be written, so the record is looked for.
+			boolean recorded = this.jdbc
+				.sql("SELECT EXISTS (SELECT 1 FROM repo.handover_merge WHERE job_id = :job AND pull_number = :pull)")
+				.param("job", jobId)
+				.param("pull", pull.number())
+				.query(Boolean.class)
+				.single();
+			if (!recorded) {
+				log.error("Pull request {} of Job {} is merged on GitHub and its merge could not be recorded", pull.number(),
+						jobId);
+				return false;
+			}
+			log.warn("Pull request {} of Job {} was merged with no record of it; recorded now", pull.number(), jobId);
 		}
 		return true;
 	}

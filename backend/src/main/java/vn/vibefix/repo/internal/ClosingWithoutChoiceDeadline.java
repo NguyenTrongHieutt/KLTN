@@ -30,10 +30,11 @@ import vn.vibefix.timers.DueDeadline;
  * migration made due. Its closing choice is opened here as J8 opens one, with the whole period from now, and that
  * choice's own Deadline ends the Job.
  * <p>
- * "No accepted code" is concluded from the records of merges, and a record can be lost. So before the Job row is
- * locked, every pull request of the Job's handovers that has no recorded merge is read back from GitHub
- * ({@link CodeReceipts#mergesReadBack}), which records the merged ones; while GitHub does not answer the Deadline
- * answers {@code REARM}, and the Job never ends as holding no code on what GitHub was not asked.
+ * "No accepted code" is concluded from the records of merges, and a record can be lost. This handler never reads
+ * GitHub: it runs on the Deadline poller, inside its transaction. A Job that still has a pull request nobody read
+ * back -- a Deadline scheduled before Story 26.8, or one scheduled by hand -- is handed to
+ * {@link ClosingReadBackOperation} instead of being ended, which schedules this Deadline again once every pull
+ * request was read ({@link CodeReceipts#closing}).
  * <p>
  * {@code OBSOLETE} once the Job is no longer Closing or a choice is open. Pausable: it takes the Job row lock first,
  * so a frozen Job pauses it (AD-4); another operation's busy marker answers {@code REARM} with nothing written
@@ -81,10 +82,6 @@ class ClosingWithoutChoiceDeadline implements DeadlineHandler {
 	@Transactional
 	public DeadlineOutcome handle(DueDeadline deadline) {
 		UUID jobId = Objects.requireNonNull(deadline.jobId());
-		// Before the lock, so that no Job row is held while GitHub is read: a merge GitHub shows and nothing recorded
-		// is recorded now. A Job that already left Closing is not read for.
-		boolean read = this.busy.getObject().job(jobId).filter(found -> "CLOSING".equals(found.state())).isEmpty()
-				|| this.receipts.getObject().mergesReadBack(jobId);
 		DisputedJob disputed = this.freezes.getObject().lock(jobId).orElse(null);
 		if (disputed != null && disputed.frozen()) {
 			return DeadlineOutcome.REPAUSE;
@@ -100,8 +97,14 @@ class ClosingWithoutChoiceDeadline implements DeadlineHandler {
 			this.merges.getObject().prepare(jobId);
 			return DeadlineOutcome.FIRED;
 		}
-		if (!read || job.busy().isPresent()) {
-			// GitHub did not say whether a pull request with no record is merged, or another operation holds the Job.
+		CodeReceipts receipts = this.receipts.getObject();
+		if (receipts.unread(jobId)) {
+			// A pull request of the Job's was never read back, so the records may be short of a merge: the read of
+			// GitHub is requested, and it schedules this Deadline again when it is done.
+			receipts.closing(jobId, deadline.id());
+			return DeadlineOutcome.FIRED;
+		}
+		if (job.busy().isPresent()) {
 			return DeadlineOutcome.REARM;
 		}
 		return this.completion.getObject().finish(jobId, JobCompletion.Finish.NO_CODE, null) ? DeadlineOutcome.FIRED

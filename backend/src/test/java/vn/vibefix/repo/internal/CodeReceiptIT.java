@@ -570,7 +570,7 @@ class CodeReceiptIT extends IntegrationTest {
 	void codeRecordedAfterJ8OpensTheChoiceInsteadOfEndingTheJob() {
 		noAcceptedWork();
 		noChoiceRow();
-		this.transactions.executeWithoutResult(status -> this.receipts.closingWithoutCode(this.job));
+		this.transactions.executeWithoutResult(status -> this.receipts.closing(this.job, UUID.randomUUID()));
 		acceptedWork();
 
 		assertThat(this.poller.runDue()).isOne();
@@ -684,7 +684,7 @@ class CodeReceiptIT extends IntegrationTest {
 	void aBusyJobWithNoCodeEndsOnceItsMarkerIsReleased() {
 		noAcceptedWork();
 		noChoiceRow();
-		this.transactions.executeWithoutResult(status -> this.receipts.closingWithoutCode(this.job));
+		this.transactions.executeWithoutResult(status -> this.receipts.closing(this.job, UUID.randomUUID()));
 		this.transactions.executeWithoutResult(
 				status -> this.busy.reserve(this.job, JobBusy.Purpose.SETTLEMENT, null, 8, "payment.settlement:test"));
 
@@ -714,7 +714,7 @@ class CodeReceiptIT extends IntegrationTest {
 		this.jdbc.sql("INSERT INTO timers.frozen_job (job_id, frozen_at) VALUES (:job, :at)").param("job", this.job)
 			.param("at", frozen).update();
 
-		this.transactions.executeWithoutResult(status -> this.receipts.closingWithoutCode(this.job));
+		this.transactions.executeWithoutResult(status -> this.receipts.closing(this.job, UUID.randomUUID()));
 		assertThat(closingDeadlines()).containsExactly("nothing PAUSED");
 		assertThat(this.poller.runDue()).as("a paused Deadline is not due").isZero();
 
@@ -801,7 +801,7 @@ class CodeReceiptIT extends IntegrationTest {
 	void aJobWithAcceptedCodeGetsNoDeadlineOfThatKind() {
 		this.transactions.executeWithoutResult(status -> {
 			assertThat(this.authorizations.closing(this.job)).isTrue();
-			this.receipts.closingWithoutCode(this.job);
+			this.receipts.closing(this.job, UUID.randomUUID());
 		});
 
 		assertThat(closingDeadlines()).isEmpty();
