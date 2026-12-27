@@ -6,6 +6,7 @@ import { PRODUCTS_QUERY_KEY } from '@/features/product/productApi'
 import vi from '@/i18n/vi.json'
 import { apiClient, unwrap } from '@/lib/apiClient'
 import { JOBS_QUERY_KEY, type Job, type JobType } from '../jobApi'
+import { reasonOf } from './linkText'
 
 export type LinkRepositoryRequest = components['schemas']['JobRepositoryRequest']
 
@@ -60,9 +61,13 @@ function refreshAfterChange(queryClient: QueryClient, jobId: string) {
   ])
 }
 
+/** The refusals at the closing choice after which the choice on screen may no longer stand (Story 26.8). */
+const CHOICE_CHANGED = ['REPOSITORY_LINK_FIXED', 'WORKFLOW_FILES_CHANGED', 'REPOSITORY_HAS_RUNNING_JOB']
+
 /**
  * "Liên kết": links the repository to the Job's Product, or replaces the link it had (`PUT`; no unlink first). The
- * command runs every check again and answers the repository it linked.
+ * command runs every check again and answers the repository it linked. At the closing choice a link gives the choice
+ * its repository and moves the Job's version, so the choice and the closure step are read again (Story 26.8).
  */
 export function useLinkRepository(jobId: string) {
   const queryClient = useQueryClient()
@@ -70,10 +75,17 @@ export function useLinkRepository(jobId: string) {
     mutationFn: (body: LinkRepositoryRequest) =>
       unwrap(apiClient.PUT('/api/v1/jobs/{jobId}/repository', { params: { path: { jobId } }, body })),
     // A refusal may mean the window closed or GitHub is no longer linked: those reads are fresh too.
-    onSettled: () =>
+    onSettled: (_linked, error) =>
       Promise.all([
         refreshAfterChange(queryClient, jobId),
         queryClient.invalidateQueries({ queryKey: GITHUB_LINK_QUERY_KEY }),
+        // Neither is read while the link window is open, so these cost nothing there.
+        ...(!error || CHOICE_CHANGED.includes(reasonOf(error))
+          ? [
+              queryClient.invalidateQueries({ queryKey: ['final-merge', jobId] }),
+              queryClient.invalidateQueries({ queryKey: ['closure', jobId] }),
+            ]
+          : []),
       ]),
   })
 }

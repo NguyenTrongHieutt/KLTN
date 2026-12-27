@@ -24,7 +24,9 @@ afterEach(() => {
 })
 
 describe('ACC-1 "Bạn tự nhập" (Story 19.3, FR-3, FR-4, UX-DR44)', () => {
-  it('saves a first profile with no role, says so, and sends exactly the typed fields', async () => {
+  // It types into every field of the form, which takes about four seconds alone: the default five are too few
+  // beside the rest of the suite.
+  it('saves a first profile with no role, says so, and sends exactly the typed fields', { timeout: 20_000 }, async () => {
     const user = userEvent.setup()
     const seen = fakeBackend(signedInWithGoogle, {
       'PUT /api/v1/profile': () => new Response(null, { status: 204 }),

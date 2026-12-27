@@ -1,5 +1,6 @@
 import { Check, CircleAlert, CircleCheck, ExternalLink, TriangleAlert, X, GitFork } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { FormField } from '@/components/FormField'
 import { fieldProps, inputClass } from '@/components/formField-props'
 import { RegionState } from '@/components/RegionState'
@@ -23,6 +24,7 @@ import { SecretGuidance, WorkflowFileActions } from '@/features/product/Workflow
 import { rich } from '@/i18n/rich'
 import { t, type MessageKey } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
+import { formatDayMonth } from '@/lib/dates'
 import { redirectTo } from '@/lib/redirect'
 import { cn } from '@/lib/utils'
 import type { Job } from '../jobApi'
@@ -33,6 +35,7 @@ import {
   GATE_REASON,
   SOURCE_APP_REASONS,
   WORKFLOW_REASONS,
+  closingLinkProblem,
   linkProblem,
   reasonOf,
   repositoryOf,
@@ -53,11 +56,16 @@ type WorkflowOutcome = { kind: 'MATCHES' } | { kind: 'REFUSED'; reason: string; 
  *
  * The address lives in the parent, so it survives the GitHub gate and the trip to GitHub; the install keeps the page
  * and the address in `sessionStorage` before the browser leaves (`/lien-ket-repo` returns to them).
+ *
+ * At the closing choice (R95, R96, Story 26.8) the step says first that the branch has its own history and that the
+ * link is made once, leaves out the secrets guidance (nobody reads the repository at the end), and sends the command
+ * only after a Confirmation dialog.
  * @param urlHint a line about the address in the field, tied to it with `aria-describedby`
  * @param returned what GitHub did on the return, from the Setup URL's marker
  * @param autoCheck the step came back from GitHub with this address: "Kiểm tra" runs again at once
  * @param beforeLeave what the page does before the install takes the browser away, such as saving the Draft
  * @param onGate the backend said GitHub is not linked: back to the gate (FR-80)
+ * @param closing the step stands in the closing choice; `deadlineAt` is the date the dialog names
  */
 export function LinkStep({
   job,
@@ -71,8 +79,9 @@ export function LinkStep({
   onGate,
   onLinked,
   onClose,
+  closing,
 }: {
-  job: Job
+  job: Pick<Job, 'id'>
   returnTo: string
   url: string
   /** A line about the address that stands with the field and describes it, such as the earlier Job's repository offered there. */
@@ -85,6 +94,7 @@ export function LinkStep({
   onGate: () => void
   onLinked: () => void
   onClose: () => void
+  closing?: { deadlineAt?: string }
 }) {
   const ids = useId()
   const toasts = useToasts()
@@ -98,6 +108,8 @@ export function LinkStep({
   const [limited, setLimited] = useState<string>()
   const [installError, setInstallError] = useState<string>()
   const [error, setError] = useState<string>()
+  // At the closing choice the link cannot be taken back, so "Liên kết" asks first.
+  const [asking, setAsking] = useState(false)
   // The Setup URL's marker holds until the next check says what is true now.
   const [marker, setMarker] = useState(returned)
   const [ticked, setTicked] = useState({ public: false, copy: false, detection: false })
@@ -237,6 +249,14 @@ export function LinkStep({
     if (!ready || !all || link.isPending) {
       return
     }
+    if (closing) {
+      setAsking(true)
+      return
+    }
+    send()
+  }
+
+  function send() {
     setError(undefined)
     link.mutate(
       {
@@ -247,12 +267,15 @@ export function LinkStep({
       },
       {
         onSuccess: (linked) => {
-          toasts.success(t('screen.job.link.linkedToast', { repo: linked.repositoryFullName }))
+          setAsking(false)
+          const done = closing ? 'screen.job.link.closing.linkedToast' : 'screen.job.link.linkedToast'
+          toasts.success(t(done, { repo: linked.repositoryFullName }))
           onLinked()
         },
         onError: (failure) => {
+          setAsking(false)
           const reason = reasonOf(failure)
-          const message = linkProblem(failure)
+          const message = closing ? closingLinkProblem(failure) : linkProblem(failure)
           if (reason === 'REPOSITORY_LINK_FIXED') {
             // The Job left the window while the step was open: the panel is about to become the fixed link or vanish
             // with this step, so the refusal is said where it stays.
@@ -293,6 +316,12 @@ export function LinkStep({
   const urlProps = fieldProps(urlId, fieldError, t('screen.job.link.urlHelper'))
   return (
     <div className="flex flex-col gap-5" aria-busy={busy}>
+      {closing && (
+        <Alert tone="warning">
+          <p>{t('screen.job.link.closing.history')}</p>
+          <p className="font-semibold">{t('screen.job.link.closing.once')}</p>
+        </Alert>
+      )}
       <FormField id={urlId} label={t('screen.job.link.urlLabel')} helper={t('screen.job.link.urlHelper')} error={fieldError}>
         <div className="flex flex-wrap gap-2">
           <input
@@ -405,7 +434,7 @@ export function LinkStep({
           onCheck={() => checkWorkflow(url.trim())}
         />
       )}
-      {passed && (
+      {passed && !closing && (
         <Card as="section" aria-labelledby={`${ids}-secrets`} className="flex flex-col gap-2">
           <h3 id={`${ids}-secrets`} className="text-h3">
             {t('screen.job.link.secretsHeading')}
@@ -441,6 +470,22 @@ export function LinkStep({
           </Button>
         </div>
       </div>
+      {closing && (
+        <ConfirmDialog
+          open={asking}
+          title={t('screen.job.link.closing.confirmTitle', { repo })}
+          body={[
+            t('screen.job.link.closing.confirmBody', { repo }),
+            ...(closing.deadlineAt
+              ? [t('screen.job.link.closing.confirmBefore', { date: formatDayMonth(closing.deadlineAt) })]
+              : []),
+          ].join(' ')}
+          confirmLabel={t(link.isPending ? 'screen.job.link.submitting' : 'screen.job.link.submit')}
+          pending={link.isPending}
+          onClose={() => setAsking(false)}
+          onConfirm={send}
+        />
+      )}
     </div>
   )
 }

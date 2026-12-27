@@ -250,6 +250,37 @@ describe('JOB-1 closure section (FR-37, FR-67, UX-DR55)', () => {
     )
   })
 
+  it('shows an active Crew member the read-only line of the closing choice (Story 26.8)', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () => json({ ...crewMe, state: 'CLOSING', canLeave: false }),
+      'GET /api/v1/boards/j1/progress': () => json({ ...progress, audience: 'CREW', state: 'CLOSING' }),
+      'GET /api/v1/boards/j1/closure': () =>
+        json(
+          closure({
+            state: 'CLOSING',
+            audience: 'CREW',
+            proposal: { ...closure().proposal, status: 'CONFIRMED', answerable: false },
+          }),
+        ),
+      'GET /api/v1/jobs/j1/final-merge': () =>
+        json({
+          id: 'a1',
+          status: 'REQUESTED',
+          repository: 'quan-may/so-dat-ban',
+          productId: 'pr1',
+          audience: 'CREW',
+          linkedAtClosing: false,
+          choice: { deadlineAt: '2026-11-13T03:00:00Z', near: false, finalMerge: true, selfDownload: true },
+        }),
+    })
+    renderAt('/cong-viec/j1')
+
+    expect(await screen.findByText('Khách hàng đang chọn cách nhận mã (hạn 13/11)')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Tôi đã tự tải / clone từ GitHub' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Chép mã vào dự án của tôi' })).toBeNull()
+  })
+
   it('keeps the post-Job duties for a Crew member the closed Job released (AD-41)', { timeout: 20_000 }, async () => {
     fakeBackend(signedInUser, {
       ...inEveryJob('CREW', 'FORMER'),

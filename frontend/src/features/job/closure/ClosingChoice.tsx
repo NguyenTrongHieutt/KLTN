@@ -1,15 +1,21 @@
-import { CircleCheck, Download } from 'lucide-react'
-import { useId, useState } from 'react'
+import { CircleCheck } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type RefObject } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { TermHint } from '@/components/TermHint'
 import { Button } from '@/components/ui/button'
+import { GitHubGate } from '@/features/identity/GitHubGate'
+import { GITHUB_LINK_QUERY_KEY } from '@/features/identity/githubApi'
+import { LinkStep } from '@/features/job/link/LinkStep'
+import { rememberLinkStart } from '@/features/job/link/linkReturn'
+import { useLinkReturn } from '@/features/job/link/useLinkReturn'
 import { DeadlineChip } from '@/features/notification/DeadlineChip'
 import { OutLink } from '@/features/product/WorkflowSetup'
 import { t } from '@/i18n/t'
 import { formatDayMonth, formatDayMonthTime } from '@/lib/dates'
 import { problemMessage } from '@/lib/problemMessage'
-import { downloadProblem } from './downloadProblem'
-import { useCodeDownload, useConfirmCodeReceipt, useFinalMerge, type FinalMerge } from './finalMergeApi'
+import { DownloadCode } from './DownloadCode'
+import { readsOutcomeOnly, useConfirmCodeReceipt, useFinalMerge, type FinalMerge } from './finalMergeApi'
 
 /** The anchor the Final Merge card points at: the Final Merge's own states, right below the cards. */
 export const FINAL_MERGE_ANCHOR = 'hop-nhat-cuoi'
@@ -35,15 +41,20 @@ export const FINAL_MERGE_ANCHOR = 'hop-nhat-cuoi'
  * Story 23.10b: a deadline that passed with neither path taken ends the Job anyway, and the Customer reads that
  * above the self-download card, with the date the repositories are deleted; the card stays open until then.
  * <p>
- * The Mentor reads one line instead -- the Customer's choice with its deadline, then the outcome, which may be that
- * the Customer never confirmed -- and never the Customer's own actions, link or date.
+ * Story 26.8 Tier 2 (R95, R96): a Job that has repositories and no linked repository offers "Liên kết kho GitHub để
+ * nhận mã" first, beside the self-download card; its button opens the link step below the cards, and the return from
+ * GitHub reopens it there. When the accepted code can be pushed into no repository, a note says why in the card's
+ * place.
+ * <p>
+ * The Mentor and an active Crew member read one line instead -- the Customer's choice with its deadline, then the
+ * outcome, which may be that the Customer never confirmed -- and never the Customer's own actions, link or date.
  */
 export function ClosingChoice({ jobId, version }: { jobId: string; version: number }) {
   const view = useFinalMerge(jobId)
   if (!view.data) {
     return null
   }
-  return view.data.audience === 'MENTOR' ? (
+  return readsOutcomeOnly(view.data.audience) ? (
     <MentorLine view={view.data} />
   ) : (
     <Cards jobId={jobId} version={version} view={view.data} />
@@ -81,6 +92,11 @@ function Cards({ jobId, version, view }: { jobId: string; version: number; view:
   const ids = useId()
   const choice = view.choice
   const receipt = view.receipt
+  // Where the focus goes as the link step opens and closes.
+  const heading = useRef<HTMLHeadingElement>(null)
+  const linkButton = useRef<HTMLButtonElement>(null)
+  const region = useRef<HTMLElement>(null)
+  const link = useClosingLink(jobId, choice.link, { heading, button: linkButton, region })
   if (receipt) {
     return (
       <div className="flex flex-col gap-2">
@@ -96,9 +112,12 @@ function Cards({ jobId, version, view }: { jobId: string; version: number; view:
   // Story 23.10b: the deadline passed with neither path taken, so there is no choice left to offer but there is
   // still something to say -- and, while the repositories stand, still something to download.
   const unconfirmed = view.outcome === 'UNCONFIRMED'
-  if (!unconfirmed && !choice.finalMerge && !choice.selfDownload) {
+  // An open step stays, with what it was refused, even when the choice read again no longer offers the link.
+  if (!unconfirmed && !choice.finalMerge && !choice.selfDownload && !choice.link && !link.open) {
     return null
   }
+  const repositoryAction = choice.link || choice.finalMerge
+  const linkTitle = t('screen.closure.choice.link.title')
   return (
     <section aria-labelledby={`${ids}-choice`} className="flex flex-col gap-3">
       {unconfirmed ? (
@@ -117,7 +136,7 @@ function Cards({ jobId, version, view }: { jobId: string; version: number; view:
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <h3 id={`${ids}-choice`} className="text-label font-semibold">
+          <h3 id={`${ids}-choice`} ref={heading} tabIndex={-1} className="text-label font-semibold">
             <TermHint term="closingChoice" />
           </h3>
           {choice.deadlineAt && (
@@ -129,15 +148,43 @@ function Cards({ jobId, version, view }: { jobId: string; version: number; view:
           )}
         </div>
       )}
-      {/* One card alone takes the row: a Job with no linked repository, or one that ended, has no Final Merge card. */}
-      <div className={choice.finalMerge && choice.selfDownload ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}>
+      {choice.linkRefusal === 'WORKFLOW_FILES_CHANGED' && (
+        <div className="flex flex-col gap-1 rounded-md bg-muted p-4">
+          <h4 className="text-label">{linkTitle}</h4>
+          <p className="text-body-sm">{t('screen.closure.choice.link.workflowFiles')}</p>
+        </div>
+      )}
+      {/* One card alone takes the row: a Job that takes no repository, or one that ended, has no repository card. */}
+      <div className={repositoryAction && choice.selfDownload ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}>
+        {choice.link && (
+          <div className="flex flex-col gap-2 rounded-md border border-border p-4">
+            <h4 className="text-label">{linkTitle}</h4>
+            <p className="text-body-sm">{t('screen.closure.choice.link.lead')}</p>
+            <Button
+              ref={linkButton}
+              type="button"
+              variant="secondary"
+              className="w-fit"
+              aria-expanded={link.open}
+              aria-controls={link.open ? `${ids}-link` : undefined}
+              onClick={link.open ? link.close : link.show}
+            >
+              {t('screen.closure.choice.link.action')}
+            </Button>
+          </div>
+        )}
         {choice.finalMerge && (
           <div className="flex flex-col gap-2 rounded-md border border-border p-4">
             <h4 className="text-label">
               <TermHint term="finalMerge" />
             </h4>
             <p className="text-body-sm">
-              {t('screen.closure.choice.finalMerge.lead', { repo: view.repository })}
+              {t(
+                view.linkedAtClosing
+                  ? 'screen.closure.choice.finalMerge.leadAtClosing'
+                  : 'screen.closure.choice.finalMerge.lead',
+                { repo: view.repository },
+              )}
             </p>
             <a
               href={`#${FINAL_MERGE_ANCHOR}`}
@@ -152,44 +199,119 @@ function Cards({ jobId, version, view }: { jobId: string; version: number; view:
           <SelfDownload jobId={jobId} version={version} choice={choice} datedDownload={!unconfirmed} />
         )}
       </div>
+      {link.open && (
+        // Below the sticky header when the return from GitHub scrolls it into view.
+        <section
+          id={`${ids}-link`}
+          ref={region}
+          tabIndex={-1}
+          aria-label={linkTitle}
+          className="flex scroll-mt-24 flex-col gap-4 border-t border-border pt-4"
+        >
+          <ClosingLinkStep jobId={jobId} deadlineAt={choice.deadlineAt} link={link} />
+        </section>
+      )}
     </section>
   )
 }
 
 /**
- * "Tải mã về máy" (R97, Story 26.8): one press asks vibefix for GitHub's address of the archive and sends the browser
- * to it. The button says so while it waits and keeps the keyboard's focus, and a refusal is read out below it.
+ * The link step of the closing choice (R95, Story 26.8 Tier 2): whether it is open, the address, what a return from
+ * GitHub brought, and where the focus goes. The return is taken once the choice is read: with the link still offered
+ * the step reopens with the kept address, checks it again and scrolls into view; otherwise the kept start is forgotten
+ * and nothing opens.
  */
-function DownloadCode({ jobId, deletionAt }: { jobId: string; deletionAt?: string | null }) {
-  const download = useCodeDownload(jobId)
-  const [error, setError] = useState<string>()
+function useClosingLink(
+  jobId: string,
+  offered: boolean,
+  {
+    heading,
+    button,
+    region,
+  }: {
+    heading: RefObject<HTMLHeadingElement | null>
+    button: RefObject<HTMLButtonElement | null>
+    region: RefObject<HTMLElement | null>
+  },
+) {
+  const { start, returned } = useLinkReturn(jobId, true, true)
+  const [url, setUrl] = useState(start?.url ?? '')
+  const [open, setOpen] = useState(start !== undefined && offered)
+  // What GitHub's return brought holds for the step it reopened, not for one opened again by hand.
+  const [arrival, setArrival] = useState(() =>
+    start && offered ? { returned, autoCheck: start.url.trim() !== '' } : undefined,
+  )
+
+  // What just opened takes the focus; the step's own first field takes it over once it is there.
+  useEffect(() => {
+    if (open && !region.current?.contains(document.activeElement)) {
+      region.current?.focus()
+    }
+  }, [open, region])
+  // Open as the choice appears: only a return from GitHub does that.
+  useEffect(() => {
+    region.current?.scrollIntoView?.({ block: 'start' })
+  }, [region])
+
+  function hide() {
+    setOpen(false)
+    setArrival(undefined)
+  }
+
+  return {
+    url,
+    setUrl,
+    open,
+    arrival,
+    show: () => setOpen(true),
+    close: () => {
+      hide()
+      // The card that opened the step takes the focus back; once it is gone, the choice's heading does.
+      ;(button.current ?? heading.current)?.focus()
+    },
+    linked: () => {
+      hide()
+      setUrl('')
+      // The link card gives way to the Final Merge's: the heading of the choice is what stays.
+      heading.current?.focus()
+    },
+  }
+}
+
+/** The Job page's own link step, behind the same GitHub gate, in its closing form. */
+function ClosingLinkStep({
+  jobId,
+  deadlineAt,
+  link,
+}: {
+  jobId: string
+  deadlineAt?: string
+  link: ReturnType<typeof useClosingLink>
+}) {
+  const queryClient = useQueryClient()
+  // The page the closing choice is on: the GitHub gate and the Source App's install return here.
+  const returnTo = `/cong-viec/${jobId}`
   return (
-    <div className="flex flex-col gap-1">
-      <Button
-        type="button"
-        variant="secondary"
-        className="w-fit"
-        disabled={download.isPending}
-        focusableWhenDisabled
-        onClick={() => {
-          setError(undefined)
-          download.mutate(undefined, { onError: (failure) => setError(downloadProblem(failure).text) })
-        }}
-      >
-        <Download aria-hidden="true" className="size-4 shrink-0" />
-        {t(download.isPending ? 'screen.closure.choice.download.pending' : 'screen.closure.choice.download.action')}
-      </Button>
-      <p className="text-caption text-muted-foreground">
-        {deletionAt
-          ? t('screen.closure.choice.download.hintUntil', { date: formatDayMonth(deletionAt) })
-          : t('screen.closure.choice.download.hint')}
-      </p>
-      {error && (
-        <p role="alert" className="text-body-sm text-destructive">
-          {error}
-        </p>
-      )}
-    </div>
+    <GitHubGate
+      action={t('screen.githubGate.action.linkRepository')}
+      returnTo={returnTo}
+      keepsInput={false}
+      headingAs="h4"
+      onLeave={() => rememberLinkStart({ path: returnTo, jobId, url: link.url, returned: true })}
+    >
+      <LinkStep
+        job={{ id: jobId }}
+        returnTo={returnTo}
+        url={link.url}
+        onUrl={link.setUrl}
+        returned={link.arrival?.returned}
+        autoCheck={link.arrival?.autoCheck ?? false}
+        onGate={() => void queryClient.invalidateQueries({ queryKey: GITHUB_LINK_QUERY_KEY })}
+        onLinked={link.linked}
+        onClose={link.close}
+        closing={{ deadlineAt }}
+      />
+    </GitHubGate>
   )
 }
 

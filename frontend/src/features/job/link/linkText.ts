@@ -1,4 +1,4 @@
-import type { MessageKey } from '@/i18n/t'
+import { t, type MessageKey } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
 import { problemMessage } from '@/lib/problemMessage'
 import { checkProblem } from '@/features/product/productText'
@@ -39,6 +39,24 @@ const JOB_REASONS = ['REPOSITORY_LINK_FIXED', 'TEAM_MEMBER_IS_CONTRIBUTOR', 'REP
  */
 export function linkProblem(error: unknown): string {
   return JOB_REASONS.includes(reasonOf(error)) ? problemMessage(error, { module: 'job' }).text : checkProblem(error)
+}
+
+/** The Job's own refusals of a link at the closing choice that no other link gives (R95, R96, Story 26.8). */
+const CLOSING_REASONS = ['WORKFLOW_FILES_CHANGED', 'GITHUB_UNAVAILABLE']
+
+/**
+ * A refused "Liên kết" at the closing choice: the refusals of that step in its own words, every other as
+ * {@link linkProblem} words it. Only the link command is worded here: "Kiểm tra" answers as `product` does.
+ */
+export function closingLinkProblem(error: unknown): string {
+  const reason = reasonOf(error)
+  if (reason === 'REPOSITORY_LINK_FIXED') {
+    return t('screen.job.link.closing.fixed')
+  }
+  if (reason === 'REPOSITORY_HAS_RUNNING_JOB') {
+    return t('screen.job.link.closing.runningJob')
+  }
+  return CLOSING_REASONS.includes(reason) ? problemMessage(error, { module: 'job' }).text : linkProblem(error)
 }
 
 /** The pasted address's `owner/name`, as the copy names it; empty for an address that is not GitHub's. */

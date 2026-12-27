@@ -391,3 +391,102 @@ describe('A Final Merge that could not run (FR-38, D10, Story 23.10c)', () => {
     expect(screen.queryByRole('link', { name: 'Đăng công việc ghép mã' })).toBeNull()
   })
 })
+
+describe('A Final Merge into a repository linked at the closing choice (R96, Story 26.8 Tier 2)', () => {
+  const linkedAtClosing = {
+    ...ready,
+    linkedAtClosing: true,
+    choice: { ...ready.choice, download: true, link: false },
+  }
+  const branch = 'vibefix/final-j1'
+  const branchUrl = 'https://github.com/quan-may/so-dat-ban/tree/vibefix/final-j1'
+
+  function reading(view: object) {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/final-merge': () => json(view),
+    })
+    renderStep()
+  }
+
+  it('shows the branch, how to use it, the merge Job and the download, and no compare link', async () => {
+    reading({
+      ...linkedAtClosing,
+      status: 'USED',
+      deadlineAt: null,
+      outcome: 'MERGED',
+      merge: { ...ready.merge, status: 'DONE', branch, branchUrl, run: { state: 'COMPLETED', conclusion: 'success' } },
+      choice: {
+        deadlineAt: null,
+        near: false,
+        finalMerge: false,
+        selfDownload: false,
+        download: true,
+        link: false,
+        deletionAt: '2026-12-10T03:00:00Z',
+      },
+    })
+
+    expect(await screen.findByText('Nhánh vibefix/final-j1 đã sẵn sàng')).toBeInTheDocument()
+    expect(screen.getByText(/nên GitHub không mở được pull request từ nó vào nhánh chính của repo\./)).toBeInTheDocument()
+    expect(screen.queryByText(/hãy mở trang merge trên GitHub/)).toBeNull()
+    expect(screen.queryByRole('link', { name: /Mở trang merge trên GitHub/ })).toBeNull()
+    expect(screen.getByRole('link', { name: /Xem nhánh/ })).toHaveAttribute('href', branchUrl)
+    const ways = screen.getByRole('list', { name: 'Cách dùng nhánh này' })
+    const items = within(ways).getAllByRole('listitem')
+    expect(items).toHaveLength(3)
+    expect(items[0]).toHaveTextContent('đổi nhánh mặc định sang vibefix/final-j1.')
+    expect(items[1]).toHaveTextContent('nhánh cũ vẫn còn nguyên')
+    expect(within(items[2]).getByText('git merge --allow-unrelated-histories origin/vibefix/final-j1').tagName).toBe('CODE')
+    expect(screen.getByRole('link', { name: 'Đăng công việc ghép mã' })).toHaveAttribute(
+      'href',
+      '/cong-viec/moi?tu-san-pham=pr1&ghep-ma=j1',
+    )
+    expect(screen.getByRole('button', { name: 'Tải mã về máy' })).toBeInTheDocument()
+    expect(screen.getByText(/Bạn vẫn tải được mã đến 10\/12/)).toBeInTheDocument()
+  })
+
+  it('reviews the code for a separate branch, and says a cut list may be short', async () => {
+    reading({ ...linkedAtClosing, merge: { ...ready.merge, sensitiveTruncated: true } })
+
+    expect(
+      await screen.findByText(
+        /Mã sẽ vào nhánh riêng vibefix\/final-… trong quan-may\/so-dat-ban; công cụ tự động và dịch vụ lưu trữ của bạn chỉ chạy mã mới khi bạn dùng nhánh đó\./,
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Sau khi bạn merge nhánh/)).toBeNull()
+    expect(screen.getByRole('note')).toHaveTextContent('Danh sách này có thể chưa đầy đủ')
+  })
+
+  it('says a cut list may be short under a refusal, and names a run the project never allowed', async () => {
+    reading({
+      ...linkedAtClosing,
+      merge: { ...ready.merge, status: 'REFUSED', refusal: 'SOURCE_BLOCKED', sensitiveTruncated: true, run: null },
+    })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Chưa chép được mã vào dự án của bạn: vibefix không hoàn tất được bước này trong repo của bạn trước khi hết hạn, vì ứng dụng vibefix hoặc tệp vibefix.yml không còn ở đó',
+    )
+    expect(screen.getByRole('note')).toHaveTextContent('Danh sách này có thể chưa đầy đủ')
+  })
+
+  it.each(['CONFIRMED', 'RUNNING'])('says what a %s run waits for on the Customer’s side', async (status) => {
+    reading({
+      ...linkedAtClosing,
+      merge: {
+        ...ready.merge,
+        status,
+        run: { state: 'DISPATCHED' },
+        wait: { reason: 'CUSTOMER', nextCheckAt: '2026-10-28T03:30:00Z' },
+      },
+    })
+
+    const wait = await screen.findByText(/Đang chờ bạn sửa repo: ứng dụng vibefix hoặc tệp vibefix\.yml không còn dùng được trong repo/)
+    expect(wait).toHaveTextContent('Nếu đến hạn chọn cách nhận mã mà repo chưa được sửa, công việc kết thúc mà chưa chép mã.')
+    expect(wait).toHaveTextContent('vibefix kiểm tra lại lúc 10:30 28/10.')
+    // The check's own sentence is not the run's.
+    expect(screen.queryByText(/vibefix chưa đọc được repo nguồn trên GitHub/)).toBeNull()
+    expect(screen.getByRole('link', { name: 'Mở trang sản phẩm' })).toHaveAttribute('href', '/san-pham/pr1')
+    expect(screen.getByRole('group', { name: 'Merge cuối' })).toBeInTheDocument()
+  })
+})

@@ -486,3 +486,217 @@ describe('The Closing choice cards (FR-37, FR-38, D10, UX-DR116, Stories 23.10a 
     expect(screen.queryByText(/Chọn trước/)).toBeNull()
   })
 })
+
+/** A Job with repositories and no linked repository, Closing, with the choice open (Story 26.8 Tier 2). */
+const unlinked = {
+  ...open,
+  repository: '',
+  linkedAtClosing: false,
+  choice: { ...open.choice, finalMerge: false, intermediaryUrl: null, link: true },
+}
+
+const URL_OF_REPO = 'https://github.com/lan-nguyen/ma-nhan'
+
+/** The reads of the closing link step as far as "Liên kết": both checks pass. */
+const linkStepChecks = {
+  'POST /api/v1/products/repository-check': () =>
+    json({
+      githubId: 4001,
+      fullName: 'lan-nguyen/ma-nhan',
+      htmlUrl: URL_OF_REPO,
+      ownerType: 'User',
+      sizeKb: 1,
+      defaultBranch: 'main',
+    }),
+  'POST /api/v1/products/workflow-check': () => json({ fullName: 'lan-nguyen/ma-nhan', defaultBranch: 'main' }),
+}
+
+/** The card's action, the address, "Kiểm tra", the three statements, then the step's "Liên kết". */
+async function pressLink(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Liên kết kho GitHub' }))
+  await user.type(await screen.findByLabelText('Đường dẫn repo trên GitHub'), URL_OF_REPO)
+  await user.click(screen.getByRole('button', { name: 'Kiểm tra' }))
+  await screen.findByText('Đúng bản vibefix công bố')
+  for (const box of within(screen.getByRole('group', { name: 'Xác nhận các lưu ý' })).getAllByRole('checkbox')) {
+    await user.click(box)
+  }
+  await user.click(screen.getByRole('button', { name: 'Liên kết' }))
+  return screen.findByRole('dialog', { name: 'Liên kết lan-nguyen/ma-nhan để nhận mã?' })
+}
+
+describe('A repository linked at the closing choice (R95, R96, Story 26.8 Tier 2)', () => {
+  it('offers the link card first beside the self-download, and opens the step below the cards', async () => {
+    const user = userEvent.setup()
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/final-merge': () => json(unlinked),
+    })
+    renderChoice()
+
+    expect(await screen.findByText('Chọn trước 13/11')).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 4 }).map((heading) => heading.textContent)).toEqual([
+      'Liên kết kho GitHub để nhận mã',
+      'Tôi đã tự tải / clone từ GitHub',
+    ])
+    expect(screen.queryByLabelText('Đường dẫn repo trên GitHub')).toBeNull()
+    const action = screen.getByRole('button', { name: 'Liên kết kho GitHub' })
+    expect(action).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(action)
+
+    const step = await screen.findByRole('region', { name: 'Liên kết kho GitHub để nhận mã' })
+    const field = await within(step).findByLabelText('Đường dẫn repo trên GitHub')
+    await vi.waitFor(() => expect(field).toHaveFocus())
+    expect(action).toHaveAttribute('aria-expanded', 'true')
+    // The Deadline chip stays while the step is open.
+    expect(screen.getByText('Chọn trước 13/11')).toBeInTheDocument()
+
+    await user.click(within(step).getByRole('button', { name: 'Đóng' }))
+    expect(screen.queryByLabelText('Đường dẫn repo trên GitHub')).toBeNull()
+    expect(action).toHaveFocus()
+  })
+
+  it('says why no repository can be linked, with no link card', async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/final-merge': () =>
+        json({ ...unlinked, choice: { ...unlinked.choice, link: false, linkRefusal: 'WORKFLOW_FILES_CHANGED' } }),
+    })
+    renderChoice()
+
+    expect(await screen.findByRole('heading', { name: 'Liên kết kho GitHub để nhận mã' })).toBeInTheDocument()
+    expect(screen.getByText(/không nhận mã bằng cách liên kết repo được/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Liên kết kho GitHub' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Tải mã về máy' })).toBeInTheDocument()
+  })
+
+  it('gives an active Crew member the Mentor’s read-only line', async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/final-merge': () => json({ ...open, audience: 'CREW', receipt: null, merge: null }),
+    })
+    renderChoice()
+
+    expect(await screen.findByText('Khách hàng đang chọn cách nhận mã (hạn 13/11)')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
+  it('speaks of a separate branch, not of a merge on GitHub, for a repository linked at the end', async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/final-merge': () => json({ ...open, linkedAtClosing: true }),
+    })
+    renderChoice()
+
+    expect(await screen.findByText(/GitHub không mở được pull request từ nó\./)).toBeInTheDocument()
+    expect(screen.queryByText(/Bạn tự merge nhánh đó trên GitHub\./)).toBeNull()
+  })
+
+  it('says the two warnings, asks first, links only on the confirmation, then reads the choice again', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    const sent: unknown[] = []
+    let now: Record<string, unknown> = unlinked
+    let reads = 0
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      ...linkStepChecks,
+      'GET /api/v1/jobs/j1/final-merge': () => {
+        reads += 1
+        return json(now)
+      },
+      'PUT /api/v1/jobs/j1/repository': async (request) => {
+        sent.push(await request.json())
+        now = {
+          ...open,
+          repository: 'lan-nguyen/ma-nhan',
+          linkedAtClosing: true,
+          choice: { ...open.choice, intermediaryUrl: null, link: false },
+        }
+        return json({ productId: 'pr1', repositoryFullName: 'lan-nguyen/ma-nhan' })
+      },
+    })
+    renderChoice()
+
+    let dialog = await pressLink(user)
+    expect(
+      screen.getByText(
+        'Repo liên kết lúc kết thúc có lịch sử riêng. Mã sẽ vào một nhánh riêng và GitHub không mở được pull request từ nhánh này. Bạn nên tạo repo mới để nhận mã.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Bạn chỉ liên kết được một lần ở bước này. Sau khi liên kết, bạn không đổi hay bỏ repo được.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Tự kiểm tra trước khi người khác đọc mã')).toBeNull()
+    expect(dialog).toHaveTextContent(
+      'Sau khi liên kết, bạn không đổi hay bỏ repo này được. Mã sẽ vào một nhánh riêng trong lan-nguyen/ma-nhan. Bạn vẫn phải bấm “Chép mã vào dự án của tôi” trước 13/11.',
+    )
+    expect(sent).toEqual([])
+    await user.click(within(dialog).getByRole('button', { name: 'Quay lại' }))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(sent).toEqual([])
+
+    await user.click(screen.getByRole('button', { name: 'Liên kết' }))
+    dialog = await screen.findByRole('dialog')
+    const readsBefore = reads
+    await user.click(within(dialog).getByRole('button', { name: 'Liên kết' }))
+
+    expect(
+      await screen.findByText('Đã liên kết lan-nguyen/ma-nhan. vibefix đang kiểm tra mã trước khi chép.'),
+    ).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Xem bước merge cuối' })).toBeInTheDocument()
+    expect(sent).toEqual([
+      {
+        repositoryUrl: URL_OF_REPO,
+        publicNoticeVersion: '2.1',
+        copyPermissionVersion: '2.1',
+        detectionNoticeVersion: '2.1',
+      },
+    ])
+    expect(reads).toBeGreaterThan(readsBefore)
+    expect(screen.queryByLabelText('Đường dẫn repo trên GitHub')).toBeNull()
+    // The toast is a dialog of its own, so the Confirmation dialog is asked for by its name.
+    expect(screen.queryByRole('dialog', { name: /để nhận mã\?$/ })).toBeNull()
+    await vi.waitFor(() => expect(screen.getByRole('heading', { level: 3 })).toHaveFocus())
+  })
+
+  it.each([
+    ['WORKFLOW_FILES_CHANGED', /^Mã đã nghiệm thu từng có tệp trong thư mục \.github\/workflows\. GitHub không cho bước chép mã ghi các tệp này, nên không liên kết được repo/, true],
+    ['GITHUB_UNAVAILABLE', /^GitHub chưa trả lời khi vibefix kiểm tra mã đã nghiệm thu\. Hãy thử lại sau ít phút\.$/, false],
+    ['REPOSITORY_HAS_RUNNING_JOB', /^Repo này đang có một công việc khác của bạn đang chạy hoặc sắp bắt đầu\. Hãy liên kết một repo khác\.$/, true],
+    ['REPOSITORY_LINK_FIXED', /^Không còn liên kết được repo ở bước này: bạn đã chọn xong cách nhận mã, hạn chọn đã qua, hoặc công việc đã có repo\.$/, true],
+  ])('words the refusal %s in the step, which stays', { timeout: 20_000 }, async (reason, sentence, readAgain) => {
+    const user = userEvent.setup()
+    let now: Record<string, unknown> = unlinked
+    let reads = 0
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      ...linkStepChecks,
+      'GET /api/v1/jobs/j1/final-merge': () => {
+        reads += 1
+        return json(now)
+      },
+      'PUT /api/v1/jobs/j1/repository': () => {
+        if (readAgain) {
+          // The choice moved on meanwhile: the step keeps its refusal even without the card that opened it.
+          now = { ...unlinked, choice: { ...unlinked.choice, link: false } }
+        }
+        return json({ status: 422, code: 'GUARD_FAILED', reason }, 422)
+      },
+    })
+    renderChoice()
+
+    const dialog = await pressLink(user)
+    const readsBefore = reads
+    await user.click(within(dialog).getByRole('button', { name: 'Liên kết' }))
+
+    const step = screen.getByRole('region', { name: 'Liên kết kho GitHub để nhận mã' })
+    expect(await within(step).findByText(sentence)).toHaveAttribute('role', 'alert')
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(reads > readsBefore).toBe(readAgain)
+    if (readAgain) {
+      await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Liên kết kho GitHub' })).toBeNull())
+    }
+    expect(screen.getByLabelText('Đường dẫn repo trên GitHub')).toHaveValue(URL_OF_REPO)
+  })
+})

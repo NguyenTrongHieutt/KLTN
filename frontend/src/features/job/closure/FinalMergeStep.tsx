@@ -13,6 +13,7 @@ import { OutLink } from '@/features/product/WorkflowSetup'
 import { SensitiveChangeList } from '@/features/delivery/SensitiveChangeList'
 import { newJobPath } from '../newJobRoute'
 import { FINAL_MERGE_ANCHOR } from './ClosingChoice'
+import { DownloadCode } from './DownloadCode'
 import {
   MERGE_CODE_PARAM,
   useConfirmFinalMerge,
@@ -23,7 +24,7 @@ import {
 
 /** The reasons the closure section words itself; any other reads as the generic failure. */
 const REASONS = ['WORKFLOW_FILES_CHANGED', 'ACTIONS_QUOTA', 'EXCHANGE_REFUSED', 'RUN_FAILED', 'BRANCH_EXISTS',
-  'J9_GUARD']
+  'J9_GUARD', 'SOURCE_BLOCKED']
 
 /**
  * The Customer's Final Merge in JOB-1's closure section (FR-37, UX-DR35, UX-DR116, Story 23.9a): the Term hint and
@@ -38,6 +39,10 @@ const REASONS = ['WORKFLOW_FILES_CHANGED', 'ACTIONS_QUOTA', 'EXCHANGE_REFUSED', 
  * the Job's Sensitive Changes and "Đăng công việc ghép mã" under it, and the self-download path stays offered in the
  * Closing choice cards above (Story 23.10a), which also hold the choice's own deadline chip. Nothing shows for
  * anyone but the Customer.
+ * <p>
+ * A repository linked at the closing choice (R95, R96, Story 26.8 Tier 2) shares no history with the branch the run
+ * pushes, so nothing here speaks of a merge on GitHub: once the branch is ready the section says how to use it, and
+ * offers "Đăng công việc ghép mã" and "Tải mã về máy" with it.
  * <p>
  * Story 23.10c retired the ZIP Fallback: there is no card below this one any more, and no ZIP of vibefix's own to
  * download. A refusal no longer ends the closing choice either, so this card keeps speaking while the FR-37
@@ -109,13 +114,60 @@ function Failure({
         <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
         {t('screen.closure.finalMerge.failed', { reason: reason(merge.refusal) })}
       </p>
-      <SensitiveChangeList changes={merge.sensitive} headingId={`${ids}-sensitive`} />
-      <Link
-        to={`${newJobPath(productId)}&${MERGE_CODE_PARAM}=${jobId}`}
-        className={cn(buttonVariants({ variant: 'secondary' }), 'w-fit no-underline')}
-      >
-        {t('screen.closure.finalMerge.post')}
-      </Link>
+      <Sensitive merge={merge} headingId={`${ids}-sensitive`} />
+      <PostMergeJob jobId={jobId} productId={productId} />
+    </div>
+  )
+}
+
+/** "Đăng công việc ghép mã": CUS-6 for the Product, pre-filled to merge this Job's code (FR-38). */
+function PostMergeJob({ jobId, productId }: { jobId: string; productId: string }) {
+  return (
+    <Link
+      to={`${newJobPath(productId)}&${MERGE_CODE_PARAM}=${jobId}`}
+      className={cn(buttonVariants({ variant: 'secondary' }), 'w-fit no-underline')}
+    >
+      {t('screen.closure.finalMerge.post')}
+    </Link>
+  )
+}
+
+/** The Job's Sensitive Changes, and, when GitHub listed only part of the changed files, that the list may be short. */
+function Sensitive({ merge, headingId }: { merge: NonNullable<FinalMerge['merge']>; headingId: string }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <SensitiveChangeList changes={merge.sensitive} headingId={headingId} />
+      {merge.sensitiveTruncated && (
+        <p role="note" className="flex items-start gap-2 text-body-sm">
+          <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+          {t('screen.closure.finalMerge.sensitiveTruncated')}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The three ways to use a branch that shares no history with the repository it is in (R96, Story 26.8 Tier 2). The
+ * command is there to be selected and copied.
+ */
+function BranchUse({ branch }: { branch: string }) {
+  const heading = useId()
+  return (
+    <div className="flex flex-col gap-2">
+      <h4 id={heading} className="text-label">
+        {t('screen.closure.finalMerge.use.title')}
+      </h4>
+      <ol aria-labelledby={heading} className="flex list-decimal flex-col gap-2 ps-5 text-body-sm">
+        <li className="break-words">{t('screen.closure.finalMerge.use.newRepo', { branch })}</li>
+        <li>{t('screen.closure.finalMerge.use.ownCode')}</li>
+        <li>
+          {t('screen.closure.finalMerge.use.git')}
+          <code className="mt-1 block select-all rounded-md bg-muted px-3 py-2 font-mono text-caption break-all">
+            {`git merge --allow-unrelated-histories origin/${branch}`}
+          </code>
+        </li>
+      </ol>
     </div>
   )
 }
@@ -134,6 +186,9 @@ function Merge({ jobId, merge }: { jobId: string; merge: FinalMerge }) {
   )
 
   if (step?.status === 'DONE') {
+    const viewBranch = step.branchUrl && (
+      <OutLink href={step.branchUrl}>{t('screen.closure.finalMerge.viewBranch')}</OutLink>
+    )
     return (
       <section
         id={FINAL_MERGE_ANCHOR}
@@ -150,11 +205,25 @@ function Merge({ jobId, merge }: { jobId: string; merge: FinalMerge }) {
           <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-success" />
           {t('screen.closure.finalMerge.branchReady', { branch: step.branch ?? '' })}
         </p>
-        <p className="text-body-sm">{t('screen.closure.finalMerge.branchReadyLead')}</p>
-        <div className="flex flex-col gap-1">
-          {step.compareUrl && <OutLink href={step.compareUrl}>{t('screen.closure.finalMerge.openCompare')}</OutLink>}
-          {step.branchUrl && <OutLink href={step.branchUrl}>{t('screen.closure.finalMerge.viewBranch')}</OutLink>}
-        </div>
+        {merge.linkedAtClosing ? (
+          <div className="flex flex-col gap-3">
+            <p className="text-body-sm">
+              {t('screen.closure.finalMerge.branchReadyLeadAtClosing', { repo: merge.repository })}
+            </p>
+            <div className="flex flex-col gap-1">{viewBranch}</div>
+            <BranchUse branch={step.branch ?? ''} />
+            <PostMergeJob jobId={jobId} productId={merge.productId} />
+            {merge.choice.download && <DownloadCode jobId={jobId} deletionAt={merge.choice.deletionAt} />}
+          </div>
+        ) : (
+          <>
+            <p className="text-body-sm">{t('screen.closure.finalMerge.branchReadyLead')}</p>
+            <div className="flex flex-col gap-1">
+              {step.compareUrl && <OutLink href={step.compareUrl}>{t('screen.closure.finalMerge.openCompare')}</OutLink>}
+              {viewBranch}
+            </div>
+          </>
+        )}
       </section>
     )
   }
@@ -184,6 +253,8 @@ function Merge({ jobId, merge }: { jobId: string; merge: FinalMerge }) {
           state={runState(step.run?.state)}
           htmlUrl={step.run?.htmlUrl ?? undefined}
         />
+        {/* The run cannot start or be read back until the Customer puts the Source App or `vibefix.yml` back. */}
+        {step.wait && <Checking wait={step.wait} productId={merge.productId} run />}
       </section>
     )
   }
@@ -216,7 +287,9 @@ function Merge({ jobId, merge }: { jobId: string; merge: FinalMerge }) {
       {heading}
       {merge.deadlineAt && <p className="text-body-sm">{t('screen.closure.finalMerge.deadline', { date })}</p>}
       <p id={`${ids}-review`} className="text-body-sm">
-        {t('screen.closure.finalMerge.reviewLead')}
+        {merge.linkedAtClosing
+          ? t('screen.closure.finalMerge.reviewLeadAtClosing', { repo: merge.repository })
+          : t('screen.closure.finalMerge.reviewLead')}
       </p>
       {blocked && (
         <div role="note" className="flex flex-col gap-1 rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
@@ -234,7 +307,7 @@ function Merge({ jobId, merge }: { jobId: string; merge: FinalMerge }) {
           <p>{t('screen.closure.finalMerge.workflowsLead')}</p>
         </div>
       )}
-      <SensitiveChangeList changes={step.sensitive} headingId={`${ids}-sensitive`} />
+      <Sensitive merge={step} headingId={`${ids}-sensitive`} />
       {!blocked && (
         <label className="flex items-start gap-2 text-body-sm">
           <input
@@ -267,7 +340,7 @@ function Merge({ jobId, merge }: { jobId: string; merge: FinalMerge }) {
  * revoked on GitHub, the Customer's fix of their project, which "Mở trang sản phẩm" opens on CUS-4, or a dispute.
  * CUS-4 shows the block itself, so none is named here. With no wait, the code is being checked now.
  */
-function Checking({ wait, productId }: { wait?: FinalMergeWait | null; productId: string }) {
+function Checking({ wait, productId, run = false }: { wait?: FinalMergeWait | null; productId: string; run?: boolean }) {
   if (!wait) {
     return (
       <p role="status" className="text-body-sm text-muted-foreground">
@@ -283,7 +356,10 @@ function Checking({ wait, productId }: { wait?: FinalMergeWait | null; productId
   return (
     <div className="flex flex-col gap-1">
       <p role="status" className="text-body-sm text-muted-foreground">
-        {t(`screen.closure.finalMerge.wait.${wait.reason}`)}
+        {/* A run the Customer set going waits for the Source App or vibefix.yml, and ends with the choice's deadline. */}
+        {run && wait.reason === 'CUSTOMER'
+          ? t('screen.closure.finalMerge.wait.CUSTOMER_RUN')
+          : t(`screen.closure.finalMerge.wait.${wait.reason}`)}
         {next && ` ${next}`}
       </p>
       {wait.reason === 'CUSTOMER' && (

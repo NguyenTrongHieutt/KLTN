@@ -1786,6 +1786,16 @@
         "removed": "Đã bỏ liên kết repo GitHub.",
         "skillsAdded": "Đã thêm {n} kỹ năng gợi ý từ repo. Hãy bấm “Lưu nháp” để giữ.",
         "linkedToast": "Đã liên kết {repo}.",
+      "closing": {
+        "history": "Repo liên kết lúc kết thúc có lịch sử riêng. Mã sẽ vào một nhánh riêng và GitHub không mở được pull request từ nhánh này. Bạn nên tạo repo mới để nhận mã.",
+        "once": "Bạn chỉ liên kết được một lần ở bước này. Sau khi liên kết, bạn không đổi hay bỏ repo được.",
+        "confirmTitle": "Liên kết {repo} để nhận mã?",
+        "confirmBody": "Sau khi liên kết, bạn không đổi hay bỏ repo này được. Mã sẽ vào một nhánh riêng trong {repo}.",
+        "confirmBefore": "Bạn vẫn phải bấm “Chép mã vào dự án của tôi” trước {date}.",
+        "linkedToast": "Đã liên kết {repo}. vibefix đang kiểm tra mã trước khi chép.",
+        "fixed": "Không còn liên kết được repo ở bước này: bạn đã chọn xong cách nhận mã, hạn chọn đã qua, hoặc công việc đã có repo.",
+        "runningJob": "Repo này đang có một công việc khác của bạn đang chạy hoặc sắp bắt đầu. Hãy liên kết một repo khác."
+      },
         "urlLabel": "Đường dẫn repo trên GitHub",
         "urlHelper": "Ví dụ: https://github.com/ten-cua-ban/ten-du-an",
         "check": "Kiểm tra",
@@ -3116,8 +3126,15 @@
       },
       "choice": {
         "deadline": "Chọn trước {date}",
+        "link": {
+          "title": "Liên kết kho GitHub để nhận mã",
+          "lead": "Liên kết một repo GitHub của bạn. GitHub Actions trong repo đó chép mã đã nghiệm thu vào một nhánh mới, vibefix/final-….",
+          "action": "Liên kết kho GitHub",
+          "workflowFiles": "Công việc này không nhận mã bằng cách liên kết repo được: mã đã nghiệm thu từng có tệp trong thư mục .github/workflows, mà GitHub không cho bước chép mã ghi các tệp này. Hãy bấm “Tải mã về máy” để nhận mã."
+        },
         "finalMerge": {
           "lead": "GitHub Actions trong {repo} chép mã đã nghiệm thu vào một nhánh mới, vibefix/final-…. Bạn tự merge nhánh đó trên GitHub.",
+          "leadAtClosing": "GitHub Actions trong {repo} chép mã đã nghiệm thu vào một nhánh mới, vibefix/final-…. Nhánh này là nhánh riêng: GitHub không mở được pull request từ nó.",
           "action": "Xem bước merge cuối"
         },
         "selfDownload": {
@@ -3162,18 +3179,28 @@
         "wait": {
           "REVOCATION": "Đang chờ thu hồi quyền truy cập của nhóm trên GitHub.",
           "CUSTOMER": "Đang chờ bạn sửa repo nguồn: vibefix chưa đọc được repo nguồn trên GitHub.",
+          "CUSTOMER_RUN": "Đang chờ bạn sửa repo: ứng dụng vibefix hoặc tệp vibefix.yml không còn dùng được trong repo, nên bước chép mã chưa chạy tiếp được. Nếu đến hạn chọn cách nhận mã mà repo chưa được sửa, công việc kết thúc mà chưa chép mã.",
           "FROZEN": "Công việc đang tạm dừng vì có tranh chấp.",
           "afterRevocation": "vibefix kiểm tra mã ngay khi thu hồi xong.",
           "recheckAt": "vibefix kiểm tra lại lúc {time}.",
           "openProduct": "Mở trang sản phẩm"
         },
         "reviewLead": "Các tệp dưới đây có thể chạy chương trình khi dự án của bạn được xây dựng. Sau khi bạn merge nhánh vibefix/final-… trên GitHub, công cụ tự động và dịch vụ lưu trữ của bạn sẽ chạy mã mới.",
+        "reviewLeadAtClosing": "Các tệp dưới đây có thể chạy chương trình khi dự án của bạn được xây dựng. Mã sẽ vào nhánh riêng vibefix/final-… trong {repo}; công cụ tự động và dịch vụ lưu trữ của bạn chỉ chạy mã mới khi bạn dùng nhánh đó.",
+        "sensitiveTruncated": "Danh sách này có thể chưa đầy đủ: mã thay đổi quá nhiều tệp nên GitHub chỉ liệt kê một phần. Hãy xem toàn bộ mã trước khi chép.",
         "workflowsTitle": "Mã đã nghiệm thu có thay đổi trong thư mục .github/workflows",
         "workflowsLead": "GitHub không cho bước merge cuối ghi các tệp này, nên vibefix không chạy được bước này. Hãy bấm “Tải mã về máy” ở phần chọn cách nhận mã.",
         "agree": "Tôi đã xem và muốn chép mã vào dự án của tôi.",
         "confirm": "Chép mã vào dự án của tôi",
         "branchReady": "Nhánh {branch} đã sẵn sàng",
         "branchReadyLead": "GitHub Actions trong dự án của bạn đã chép mã đã nghiệm thu vào nhánh này. vibefix không ghi gì vào dự án của bạn: hãy mở trang merge trên GitHub và tự merge nhánh.",
+        "branchReadyLeadAtClosing": "GitHub Actions trong {repo} đã chép mã đã nghiệm thu vào nhánh này. Nhánh này có lịch sử riêng, nên GitHub không mở được pull request từ nó vào nhánh chính của repo.",
+        "use": {
+          "title": "Cách dùng nhánh này",
+          "newRepo": "Repo mới, chỉ có tệp vibefix.yml: trên GitHub, mở Settings → General → Default branch và đổi nhánh mặc định sang {branch}. Nếu sau này bạn đăng công việc khác với repo này, hãy thêm lại tệp vibefix.yml vào nhánh mặc định mới.",
+          "ownCode": "Repo đã có mã của bạn: bạn cũng có thể đổi nhánh mặc định như trên; nhánh cũ vẫn còn nguyên.",
+          "git": "Nếu bạn dùng Git: gộp hai nhánh trên máy bằng lệnh bên dưới. Các tệp trùng tên ở hai nhánh sẽ xung đột và bạn phải tự sửa."
+        },
         "openCompare": "Mở trang merge trên GitHub",
         "viewBranch": "Xem nhánh",
         "failed": "Chưa chép được mã vào dự án của bạn: {reason}",
@@ -3184,6 +3211,7 @@
           "RUN_FAILED": "lần chạy trên GitHub Actions của bạn không chạy xong",
           "BRANCH_EXISTS": "dự án của bạn đã có một nhánh cùng tên, nên bước này không ghi lên nó",
           "J9_GUARD": "mã trong repo trung gian không khớp với các lần bàn giao đã nghiệm thu",
+          "SOURCE_BLOCKED": "vibefix không hoàn tất được bước này trong repo của bạn trước khi hết hạn, vì ứng dụng vibefix hoặc tệp vibefix.yml không còn ở đó",
           "OTHER": "GitHub từ chối bước này"
         },
         "post": "Đăng công việc ghép mã",
@@ -4900,6 +4928,9 @@
       "final_branch_ready": {
         "title": "Mã của {job} đã được chép vào nhánh {branch} của dự án bạn. Hãy merge nhánh này trên GitHub"
       },
+      "final_branch_copied": {
+        "title": "Mã của {job} đã được chép vào nhánh {branch} của repo {repo}"
+      },
       "revocation_checklist_pending": {
         "title": "Hãy thu hồi quyền truy cập ngoài GitHub cho {job}"
       },
@@ -5163,7 +5194,9 @@
       "SPLIT_FINAL_PAST_DUE": "đã hết hạn xác nhận; phân chia đang được chốt theo bản hiện tại",
       "PARTY_ONLY": "Chỉ thành viên trong phân chia mới xác nhận được.",
       "NO_SPLIT_PARTY": "Không còn thành viên nào được chia tiền của giai đoạn này, nên không nghiệm thu được. Nếu còn lượt, bạn có thể trả lại bàn giao hoặc yêu cầu sửa để thành viên mới làm tiếp; nếu không, hãy hủy giai đoạn đang giữ tiền để nhận hoàn tiền.",
-      "REPOSITORY_LINK_FIXED": "liên kết repo GitHub không đổi hay bỏ được ở bước này của công việc"
+      "REPOSITORY_LINK_FIXED": "liên kết repo GitHub không đổi hay bỏ được ở bước này của công việc",
+      "WORKFLOW_FILES_CHANGED": "Mã đã nghiệm thu từng có tệp trong thư mục .github/workflows. GitHub không cho bước chép mã ghi các tệp này, nên không liên kết được repo để nhận mã. Hãy bấm “Tải mã về máy”.",
+      "GITHUB_UNAVAILABLE": "GitHub chưa trả lời khi vibefix kiểm tra mã đã nghiệm thu. Hãy thử lại sau ít phút."
     },
     "matching": {
       "JOB_POST_NOT_OPEN": "công việc không còn nhận chào giá",
