@@ -5,7 +5,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { TermHint } from '@/components/TermHint'
 import { Button } from '@/components/ui/button'
 import { GitHubGate } from '@/features/identity/GitHubGate'
-import { GITHUB_LINK_QUERY_KEY } from '@/features/identity/githubApi'
+import { GITHUB_LINK_QUERY_KEY, useGitHubLink } from '@/features/identity/githubApi'
 import { LinkStep } from '@/features/job/link/LinkStep'
 import { rememberLinkStart } from '@/features/job/link/linkReturn'
 import { useLinkReturn } from '@/features/job/link/useLinkReturn'
@@ -122,7 +122,8 @@ function Cards({ jobId, version, view }: { jobId: string; version: number; view:
     <section aria-labelledby={`${ids}-choice`} className="flex flex-col gap-3">
       {unconfirmed ? (
         <div className="flex flex-col gap-1">
-          <h3 id={`${ids}-choice`} className="text-label font-semibold">
+          {/* Takes the focus when a link step still open is closed after the deadline. */}
+          <h3 id={`${ids}-choice`} ref={heading} tabIndex={-1} className="text-label font-semibold">
             {t('screen.closure.choice.unconfirmed.title')}
           </h3>
           <p className="text-body-sm">
@@ -265,9 +266,15 @@ function useClosingLink(
     arrival,
     show: () => setOpen(true),
     close: () => {
+      // Closed by hand, the focus is in the step. Closed because the choice ended, it may be anywhere on the page:
+      // it is moved only when it would otherwise be lost with the step.
+      const active = document.activeElement
+      const held = active === null || active === document.body || region.current?.contains(active) === true
       hide()
-      // The card that opened the step takes the focus back; once it is gone, the choice's heading does.
-      ;(button.current ?? heading.current)?.focus()
+      if (held) {
+        // The card that opened the step takes the focus back; once it is gone, the choice's heading does.
+        ;(button.current ?? heading.current)?.focus()
+      }
     },
     linked: () => {
       hide()
@@ -294,12 +301,23 @@ function ClosingLinkStep({
   const queryClient = useQueryClient()
   // The page the closing choice is on: the GitHub gate and the Source App's install return here.
   const returnTo = `/cong-viec/${jobId}`
+  // While GitHub is not linked the gate stands in place of the step, which closes itself when the choice ends
+  // (LinkStep, `ended`); the gate has no such rule of its own, and would go on inviting a link that is not offered.
+  const github = useGitHubLink()
+  const gated = github.data !== undefined && !github.data.linked
+  const { close } = link
+  useEffect(() => {
+    if (ended && gated) {
+      close()
+    }
+  }, [ended, gated, close])
   return (
     <GitHubGate
       action={t('screen.githubGate.action.linkRepository')}
       returnTo={returnTo}
       keepsInput={false}
       headingAs="h4"
+      onBack={link.close}
       onLeave={() => rememberLinkStart({ path: returnTo, jobId, url: link.url, returned: true })}
     >
       <LinkStep

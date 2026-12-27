@@ -74,6 +74,9 @@ export function useLinkRepository(jobId: string) {
   return useMutation({
     mutationFn: (body: LinkRepositoryRequest) =>
       unwrap(apiClient.PUT('/api/v1/jobs/{jobId}/repository', { params: { path: { jobId } }, body })),
+    // Sent now or not at all: held back while the browser is offline, the command would go out by itself once the
+    // connection returns, long after the person confirmed it, and the link at the closing choice cannot be taken back.
+    networkMode: 'always',
     // A refusal may mean the window closed or GitHub is no longer linked: those reads are fresh too.
     onSettled: (_linked, error) =>
       Promise.all([

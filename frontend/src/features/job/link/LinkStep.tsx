@@ -113,6 +113,9 @@ export function LinkStep({
   const [limited, setLimited] = useState<string>()
   const [installError, setInstallError] = useState<string>()
   const [error, setError] = useState<string>()
+  // Whether the refusal held says why the closing choice no longer offers the link (below, `ended`).
+  const [errorEnds, setErrorEnds] = useState(false)
+  const closeButton = useRef<HTMLButtonElement>(null)
   // At the closing choice the link cannot be taken back, so "Liên kết" asks first.
   const [asking, setAsking] = useState(false)
   // The Setup URL's marker holds until the next check says what is true now.
@@ -263,6 +266,7 @@ export function LinkStep({
 
   function send() {
     setError(undefined)
+    setErrorEnds(false)
     link.mutate(
       {
         repositoryUrl: url.trim(),
@@ -281,6 +285,7 @@ export function LinkStep({
           setAsking(false)
           const reason = reasonOf(failure)
           const message = closing ? closingLinkProblem(failure) : linkProblem(failure)
+          setErrorEnds(ENDS_THE_CHOICE.includes(reason))
           if (reason === 'REPOSITORY_LINK_FIXED') {
             // The Job left the window while the step was open: the panel is about to become the fixed link or vanish
             // with this step, so the refusal is said where it stays.
@@ -308,12 +313,23 @@ export function LinkStep({
     )
   }
 
-  const ended = closing?.ended === true
+  // Never while the command is out: the choice is read again before the command's answer is handled here, and the
+  // dialog and the form must stay until it is, or the answer would have nowhere to be shown.
+  const ended = closing?.ended === true && !link.isPending
+  // Only a refusal that says why the link is gone outlives the form: "try again" or "link another repository" would
+  // ask for what the step no longer offers.
+  const kept = errorEnds ? error : undefined
   useEffect(() => {
-    if (ended && error === undefined && !link.isPending) {
+    if (ended && kept === undefined) {
       onClose()
     }
-  }, [ended, error, link.isPending, onClose])
+  }, [ended, kept, onClose])
+  // The form, or the dialog, that held the focus is gone: "Đóng" takes it, unless the person is elsewhere on the page.
+  useEffect(() => {
+    if (ended && kept !== undefined && (document.activeElement === null || document.activeElement === document.body)) {
+      closeButton.current?.focus()
+    }
+  }, [ended, kept])
   // Inside the closing choice the step's cards stand one level below the choice's own heading.
   const Heading = closing ? 'h4' : 'h3'
 
@@ -332,12 +348,12 @@ export function LinkStep({
     // Nothing is left to link: what the step was refused stays readable until it is closed.
     return (
       <div className="flex flex-col gap-3">
-        {error && (
+        {kept && (
           <p role="alert" className="text-body-sm text-destructive">
-            {error}
+            {kept}
           </p>
         )}
-        <Button type="button" variant="ghost" className="w-fit" onClick={onClose}>
+        <Button ref={closeButton} type="button" variant="ghost" className="w-fit" onClick={onClose}>
           {t('screen.job.link.cancel')}
         </Button>
       </div>
@@ -513,7 +529,8 @@ export function LinkStep({
           confirmLabel={t(link.isPending ? 'screen.job.link.submitting' : 'screen.job.link.submit')}
           pending={link.isPending}
           // The link cannot be taken back: while the command is out the dialog stays, so that leaving it is never
-          // read as a cancellation and its answer is always shown.
+          // read as a cancellation and its answer is always shown. "Quay lại" says so by being disabled.
+          locked={link.isPending}
           onClose={() => {
             if (!link.isPending) {
               setAsking(false)
@@ -525,6 +542,9 @@ export function LinkStep({
     </div>
   )
 }
+
+/** The refusals that say why the closing choice offers no link any more: they stay readable once the form is gone. */
+const ENDS_THE_CHOICE = ['REPOSITORY_LINK_FIXED', 'WORKFLOW_FILES_CHANGED']
 
 /** The checks: passed ones, the refused one with how to fix it, and those not reached. */
 function Checklist({ checked, headingAs: Heading = 'h3' }: { checked: Checked; headingAs?: 'h3' | 'h4' }) {
