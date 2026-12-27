@@ -32,7 +32,6 @@ import vn.vibefix.notification.Recipient;
 import vn.vibefix.notification.TodoRequest;
 import vn.vibefix.notification.Todos;
 import vn.vibefix.operations.ExternalOperations;
-import vn.vibefix.operations.FailedOperations;
 import vn.vibefix.operations.OperationCompleted;
 import vn.vibefix.operations.OperationRequest;
 import vn.vibefix.operations.OperationStatus;
@@ -91,7 +90,7 @@ class FinalMerges {
 	private static final String COLUMNS = """
 			authorization_id, job_id, product_id, status, intermediary_sha, source_branch, sensitive::text AS sensitive,
 			workflows::text AS workflows, refusal, confirmed_at, operation_key, branch, correlation_id, dispatched_at,
-			run_status, run_conclusion, merged_at, waiting_for, next_check_at, sensitive_truncated, deadline_passed
+			run_status, run_conclusion, merged_at, waiting_for, next_check_at, sensitive_truncated, deadline_passed, check_id
 			""";
 
 	/**
@@ -123,13 +122,15 @@ class FinalMerges {
 	 * whose range is the whole product (Story 26.8 Tier 2)
 	 * @param deadlinePassed the closing choice's Deadline fired while the Customer's run was still theirs
 	 * ({@link #timeOver}): the run's next look that finds the Source blocked ends the Final Merge
+	 * @param checkId what this row's check is requested under, so that a new row never joins a check that ended for
+	 * good; none for a row from before Story 26.8 Tier 2, whose check goes by the closing choice's ID
 	 */
 	record FinalMerge(UUID authorizationId, UUID jobId, UUID productId, String status, @Nullable String intermediarySha,
 			@Nullable String sourceBranch, List<SensitiveChange> sensitive, List<String> workflows, @Nullable String refusal,
 			@Nullable Instant confirmedAt, @Nullable String operationKey, @Nullable String branch,
 			@Nullable UUID correlationId, @Nullable Instant dispatchedAt, @Nullable String runStatus,
 			@Nullable String runConclusion, @Nullable Instant mergedAt, @Nullable Wait waitingFor,
-			@Nullable Instant nextCheckAt, boolean sensitiveTruncated, boolean deadlinePassed) {
+			@Nullable Instant nextCheckAt, boolean sensitiveTruncated, boolean deadlinePassed, @Nullable UUID checkId) {
 
 		/** Whether the run dispatched last is over without a branch: a failure, or vibefix stopped waiting for it. */
 		boolean runSpent() {
@@ -172,14 +173,9 @@ class FinalMerges {
 	/** Whether the Job started with no linked repository; looked up on use. */
 	private final ObjectProvider<JobSetups> setups;
 
-	/** Starts over a check whose operation failed for good, when the Customer's next look asks for one. */
-	private final FailedOperations failedOperations;
-
 	FinalMerges(JdbcClient jdbc, FinalMergeAuthorizations authorizations, JobBusy busy, JobCompletion completion,
 			ExternalOperations operations, ActionsRuns runs, Todos todos, Notifications notifications, IdGenerator ids,
-			Clock clock, Deadlines deadlines, JobFreezes freezes, ObjectProvider<JobSetups> setups,
-			FailedOperations failedOperations) {
-		this.failedOperations = failedOperations;
+			Clock clock, Deadlines deadlines, JobFreezes freezes, ObjectProvider<JobSetups> setups) {
 		this.freezes = freezes;
 		this.setups = setups;
 		this.deadlines = deadlines;
@@ -221,11 +217,11 @@ class FinalMerges {
 			return;
 		}
 		this.jdbc.sql("""
-				INSERT INTO repo.final_merge (authorization_id, job_id, product_id, status, waiting_for, created_at)
-				VALUES (:id, :job, :product, 'CHECKING', 'REVOCATION', :now)
+				INSERT INTO repo.final_merge (authorization_id, job_id, product_id, status, waiting_for, check_id, created_at)
+				VALUES (:id, :job, :product, 'CHECKING', 'REVOCATION', :check, :now)
 				ON CONFLICT DO NOTHING
 				""").param("id", authorization.id()).param("job", jobId).param("product", authorization.productId())
-			.param("now", now()).update();
+			.param("check", this.ids.newId()).param("now", now()).update();
 		queue(authorization);
 	}
 
@@ -283,14 +279,12 @@ class FinalMerges {
 		if (cleared == 0) {
 			return;
 		}
-		OperationTicket ticket = this.operations.request(new OperationRequest(CHECK, authorization.id(),
+		// The row's own check: a row made after a check ended for good (failed, or found obsolete once an
+		// Administrator retried it) asks for a new one, where the closing choice's ID would join the old one, which
+		// nothing runs again, and leave the row CHECKING with no check behind it.
+		UUID check = merge.checkId() == null ? authorization.id() : merge.checkId();
+		OperationTicket ticket = this.operations.request(new OperationRequest(CHECK, check,
 				Map.of("jobId", jobId.toString(), "authorizationId", authorization.id().toString()), null, null, 0));
-		if (ticket.status() == OperationStatus.FAILED) {
-			// The check before this one failed for good and its row was dropped (completed). The request joins that
-			// operation, which nothing runs again, and the row would stay CHECKING with no check behind it; so it is
-			// started over, as an Administrator's retry starts it.
-			this.failedOperations.retry(ticket.id());
-		}
 		this.operations.wake(ticket.id());
 		this.authorizations.audit("repo.final_merge_check_requested", authorization.id(), jobId);
 	}
@@ -339,11 +333,15 @@ class FinalMerges {
 	 * records that the choice's time is over, and a run that waits for the Customer is woken, so that its operation
 	 * looks once more now and ends the Final Merge if the repository is still out of reach
 	 * ({@link FinalMergeOperation}). A run that is out is left to its own {@value ActionsRunWakes#KEY} Deadline,
-	 * unless that time passed long ago. The caller holds the Job's row lock.
+	 * unless that time passed long ago.
+	 * <p>
+	 * It wakes once, when the row first learns it: the Deadline calls this at every poll, and a wake at every poll
+	 * would cut short the backoff of a look that GitHub did not answer, and use up its attempts in minutes. Every
+	 * later look reads the flag itself ({@link #blocked}). The caller holds the Job's row lock.
 	 */
 	@Transactional
 	void timeOver(FinalMerge merge) {
-		this.jdbc.sql("""
+		int told = this.jdbc.sql("""
 				UPDATE repo.final_merge SET deadline_passed = TRUE
 				WHERE authorization_id = :id AND status IN ('CONFIRMED', 'RUNNING') AND NOT deadline_passed
 				""").param("id", merge.authorizationId()).update();
@@ -351,7 +349,7 @@ class FinalMerges {
 		boolean out = merge.correlationId() != null && merge.runConclusion() == null && dispatched != null
 				&& this.clock.instant().isBefore(dispatched.plus(ActionsRuns.CORRELATION_LIFETIME));
 		String key = merge.operationKey();
-		if (merge.waitingFor() == Wait.CUSTOMER && !out && key != null) {
+		if (told > 0 && merge.waitingFor() == Wait.CUSTOMER && !out && key != null) {
 			this.operations.find(key).ifPresent(ticket -> this.operations.wake(ticket.id()));
 		}
 	}
@@ -609,9 +607,11 @@ class FinalMerges {
 					});
 		}
 		else if (CHECK.equals(completed.type())) {
-			this.jdbc.sql("DELETE FROM repo.final_merge WHERE authorization_id = :id AND status = 'CHECKING'")
-				.param("id", UUID.fromString(completed.key().substring(CHECK.length() + 1)))
-				.update();
+			// Only the row that asked for this check: a failure published again finds a newer row's check under way.
+			this.jdbc.sql("""
+					DELETE FROM repo.final_merge
+					WHERE status = 'CHECKING' AND (check_id = :id OR (check_id IS NULL AND authorization_id = :id))
+					""").param("id", UUID.fromString(completed.key().substring(CHECK.length() + 1))).update();
 		}
 	}
 
@@ -665,7 +665,7 @@ class FinalMerges {
 				dispatched == null ? null : dispatched.toInstant(), rs.getString("run_status"), rs.getString("run_conclusion"),
 				merged == null ? null : merged.toInstant(), waitingFor == null ? null : Wait.valueOf(waitingFor),
 				nextCheck == null ? null : nextCheck.toInstant(), rs.getBoolean("sensitive_truncated"),
-				rs.getBoolean("deadline_passed"));
+				rs.getBoolean("deadline_passed"), rs.getObject("check_id", UUID.class));
 	}
 
 	/** Who confirmed, for the erasure. */

@@ -64,6 +64,19 @@ class FinalMergePreconditions {
 		if (source.block() != null) {
 			return new Read(Verdict.WAIT_FOR_CUSTOMER, source, null, null, null);
 		}
+		return behind(jobId, source);
+	}
+
+	/**
+	 * The same reads of the platform's own side, with the Source not asked (Story 26.8 Tier 2): for a run that was
+	 * dispatched and may have pushed its branch, which the Source App may still read whatever keeps a second run from
+	 * starting.
+	 */
+	Read behind(UUID jobId) {
+		return behind(jobId, null);
+	}
+
+	private Read behind(UUID jobId, @Nullable SourceCheck source) {
 		if (!this.merges.revoked(jobId)) {
 			return new Read(Verdict.WAIT_FOR_REVOCATION, source, null, null, null);
 		}

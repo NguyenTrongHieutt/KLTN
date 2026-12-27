@@ -2,8 +2,10 @@ package vn.vibefix.repo.internal;
 
 import java.sql.Array;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 
@@ -103,8 +105,10 @@ class WorkflowHistories {
 			if (intermediary == null) {
 				return Optional.empty();
 			}
+			// One set for the handovers in turn: each holds the history of the one before it.
+			Set<String> asked = new HashSet<>();
 			for (Unread handover : unread) {
-				List<String> paths = this.repositories.workflowHistory(intermediary, handover.sha());
+				List<String> paths = this.repositories.workflowHistory(intermediary, handover.sha(), asked);
 				this.jdbc.sql("""
 						UPDATE repo.handover_merge SET workflow_history = :paths
 						WHERE job_id = :job AND pull_number = :pull AND workflow_history IS NULL

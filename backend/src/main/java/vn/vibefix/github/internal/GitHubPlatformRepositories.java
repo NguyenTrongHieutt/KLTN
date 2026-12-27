@@ -626,11 +626,11 @@ class GitHubPlatformRepositories implements PlatformRepositories {
 	}
 
 	@Override
-	public List<String> workflowHistory(PlatformRepository repository, String sha) {
+	public List<String> workflowHistory(PlatformRepository repository, String sha, Set<String> asked) {
 		return this.apps.withToken(App.PLATFORM, List.of(repository.id()), Map.of("contents", "read"), token -> {
-			String newest = workflowCommit(repository, sha, token.value());
+			String newest = workflowCommit(repository, sha, token.value(), asked);
 			if (newest == null) {
-				newest = workflowCommitOfMergedBranch(repository, sha, token.value());
+				newest = workflowCommitOfMergedBranch(repository, sha, token.value(), asked);
 			}
 			if (newest == null) {
 				// No commit reachable from there changed a path under .github/workflows.
@@ -652,11 +652,18 @@ class GitHubPlatformRepositories implements PlatformRepositories {
 	}
 
 	/** The newest commit reachable from {@code sha} that GitHub lists for the workflow folder, or none. */
-	private @Nullable String workflowCommit(PlatformRepository repository, String sha, String token) {
+	private @Nullable String workflowCommit(PlatformRepository repository, String sha, String token, Set<String> asked) {
+		if (asked.contains(sha)) {
+			return null;
+		}
 		JsonNode commits = commitList(http().send("GET", "/repos/" + repository.fullName() + "/commits?sha=" + sha
 				+ "&path=.github%2Fworkflows&per_page=1", token, null), repository);
 		String newest = commits.path(0).path("sha").asString("");
-		return newest.isEmpty() ? null : newest;
+		if (newest.isEmpty()) {
+			asked.add(sha);
+			return null;
+		}
+		return newest;
 	}
 
 	/**
@@ -664,7 +671,8 @@ class GitHubPlatformRepositories implements PlatformRepositories {
 	 * from the tip follows one parent of a merge whose workflow files equal that parent's, and so never names a file
 	 * added and removed again inside the branch on the other side.
 	 */
-	private @Nullable String workflowCommitOfMergedBranch(PlatformRepository repository, String sha, String token) {
+	private @Nullable String workflowCommitOfMergedBranch(PlatformRepository repository, String sha, String token,
+			Set<String> asked) {
 		for (int page = 1; page <= HISTORY_PAGES; page++) {
 			JsonNode commits = commitList(http().send("GET", "/repos/" + repository.fullName() + "/commits?sha=" + sha
 					+ "&per_page=" + HISTORY_PAGE + "&page=" + page, token, null), repository);
@@ -674,7 +682,7 @@ class GitHubPlatformRepositories implements PlatformRepositories {
 					continue;
 				}
 				for (JsonNode parent : parents) {
-					String found = workflowCommit(repository, parent.path("sha").asString(""), token);
+					String found = workflowCommit(repository, parent.path("sha").asString(""), token, asked);
 					if (found != null) {
 						return found;
 					}

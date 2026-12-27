@@ -49,7 +49,8 @@ class WorkflowHistoryOperation implements OperationHandler {
 
 	@Override
 	public Lane lane() {
-		return Lane.GITHUB_SHORT;
+		// A history with many merges takes more requests than the short lane's lease allows.
+		return Lane.GITHUB_LONG;
 	}
 
 	@Override
@@ -59,12 +60,11 @@ class WorkflowHistoryOperation implements OperationHandler {
 			return new Outcome.Obsolete("JOB_NOT_CLOSING");
 		}
 		try {
-			// A merged pull request whose record was lost is read back first, so that its history is read as well.
-			if (!this.receipts.getObject().mergesReadBack(jobId)) {
-				return new Outcome.Transient("MERGES_NOT_READ_BACK");
-			}
+			// A merged pull request whose record was lost is read back first, so that its history is read as well. One
+			// that cannot be read back keeps nothing from the handovers on record: they are read, and it is tried again.
+			boolean readBack = this.receipts.getObject().mergesReadBack(jobId);
 			this.histories.getObject().read(jobId);
-			return Outcome.succeeded();
+			return readBack ? Outcome.succeeded() : new Outcome.Transient("MERGES_NOT_READ_BACK");
 		}
 		catch (GitHubException failed) {
 			return new Outcome.Transient(failed.status() == 0 ? "GITHUB_UNAVAILABLE" : "GITHUB_HTTP_" + failed.status());

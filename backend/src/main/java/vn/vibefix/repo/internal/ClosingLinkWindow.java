@@ -53,6 +53,10 @@ class ClosingLinkWindow implements ClosingLinks {
 	@Override
 	public Receivable receivable(UUID jobId) {
 		try {
+			// A workflow file already on record decides it, whatever GitHub answers about the rest.
+			if (this.histories.known(jobId).filter(paths -> !paths.isEmpty()).isPresent()) {
+				return Receivable.WORKFLOW_FILES;
+			}
 			// A merged pull request with no record (Story 26.8 Tier 1) has no history on record either, and the check
 			// would find it only after the one link is spent: it is read back first.
 			if (!this.receipts.getObject().mergesReadBack(jobId)) {

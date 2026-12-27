@@ -242,12 +242,15 @@ public interface PlatformRepositories {
 	 * then listed from its own newest commit, with no merge above it to turn the walk away. That costs two requests a
 	 * merge commit, once for a history with no workflow file.
 	 * @param sha a 40-hex commit
+	 * @param asked the commits whose listing already named nothing, which this read skips and adds to. One set serves
+	 * the reads of one repository's handovers in turn: a later handover's history holds the earlier ones, so each
+	 * merge's parents are asked once
 	 * @return the paths, by path; empty when no commit reachable from {@code sha} changed a path there; the folder
 	 * alone when GitHub names the commit and none of its files
 	 * @throws GitHubException when GitHub cannot be reached, does not know the commit, answers with no list, or the
 	 * history is too long to walk: "no workflow file" is never concluded from an answer that does not say it
 	 */
-	List<String> workflowHistory(PlatformRepository repository, String sha);
+	List<String> workflowHistory(PlatformRepository repository, String sha, Set<String> asked);
 
 	/** The repository's direct collaborators, lower-case login to role ({@code read}, {@code write}, and so on). */
 	Map<String, String> directCollaborators(PlatformRepository repository);

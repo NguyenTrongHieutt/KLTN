@@ -19,7 +19,12 @@
 -- Source App back since. So the Deadline ends nothing itself. deadline_passed records that the closing choice's time
 -- is over, and the run's operation, which reads GitHub, ends the Final Merge at its next look that finds the
 -- repository still out of reach.
--- Personal data: none; paths of workflow files, two flags, and a reason code.
+--
+-- The check of the accepted code was requested under the closing choice's ID, so a check that had ended for good
+-- (failed, or found obsolete after an Administrator's retry) was joined by every later request and never ran again:
+-- the row stayed "checking" with nothing behind it. check_id is the one check a row asks for, and a new row asks
+-- for a new one. Rows from before have none and keep the choice's ID.
+-- Personal data: none; paths of workflow files, two flags, an ID of a check, and a reason code.
 
 ALTER TABLE repo.handover_merge
     ADD COLUMN workflow_history TEXT[];
@@ -29,6 +34,7 @@ GRANT UPDATE (workflow_history) ON repo.handover_merge TO ${runtime_role};
 ALTER TABLE repo.final_merge
     ADD COLUMN sensitive_truncated BOOLEAN NOT NULL DEFAULT FALSE,
     ADD COLUMN deadline_passed BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN check_id UUID,
     DROP CONSTRAINT final_merge_wait_check,
     ADD CONSTRAINT final_merge_wait_check CHECK ((waiting_for IS NULL OR status IN ('CHECKING', 'CONFIRMED', 'RUNNING'))
         AND (next_check_at IS NULL OR waiting_for IS NOT NULL)
