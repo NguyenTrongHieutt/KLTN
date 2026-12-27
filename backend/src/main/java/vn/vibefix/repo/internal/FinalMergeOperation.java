@@ -273,7 +273,7 @@ class FinalMergeOperation implements OperationHandler {
 						merge.authorizationId(), correlationId, ActionsRuns.RUN_TIMEOUT);
 				// Closed and cancelled, so it never trades for a token beside the run that replaces it.
 				runs().close(correlationId);
-				return new Outcome.Transient("RUN_FAILED");
+				return unlessPushed(merge, head, new Outcome.Transient("RUN_FAILED"));
 			}
 			return new Outcome.Deferred(ActionsRunWakes.backstop(dispatchedAt));
 		}
@@ -289,7 +289,7 @@ class FinalMergeOperation implements OperationHandler {
 				return late;
 			}
 			log.warn("Final Merge {}: the run {} concluded {}", merge.authorizationId(), run.id(), conclusion);
-			return new Outcome.Transient("RUN_FAILED");
+			return unlessPushed(merge, head, new Outcome.Transient("RUN_FAILED"));
 		}
 		String branch = Objects.requireNonNullElseGet(merge.branch(), () -> FinalMerges.branch(merge.jobId()));
 		SourceBranch pushed = sources().branch(merge.productId(), branch);
@@ -351,10 +351,20 @@ class FinalMergeOperation implements OperationHandler {
 		// As the row is now: poll may have written the run's conclusion since this attempt loaded it.
 		FinalMerge merge = merges().find(loaded.authorizationId()).orElse(loaded);
 		UUID correlation = merge.correlationId();
+		GitHubException unread = null;
 		if (correlation != null) {
-			Outcome pushed = pushed(merge);
-			if (pushed != null) {
-				return pushed;
+			try {
+				Outcome pushed = pushed(merge);
+				if (pushed != null) {
+					return pushed;
+				}
+			}
+			catch (GitHubException failed) {
+				// GitHub did not say whether the branch is there. A blocked look was a deferral that cost no attempt, and
+				// it stays one: this read is extra, and an error in it must not use up the run's attempts over the days
+				// the Customer has to lift the block. Only the look that would refuse needs the answer (below).
+				log.warn("Final Merge {} of Job {}: {}", merge.authorizationId(), merge.jobId(), failed.getMessage());
+				unread = failed;
 			}
 		}
 		Instant now = this.clock.instant();
@@ -370,6 +380,11 @@ class FinalMergeOperation implements OperationHandler {
 		Instant at = now.plus(FinalMergeCheckOperation.CUSTOMER_WAIT);
 		boolean over = merges().blocked(merge.authorizationId(), at);
 		if (over && !out) {
+			if (unread != null) {
+				// Nothing is refused while it is not known whether the run pushed: the look is tried again, and the
+				// attempts bound it.
+				return new Outcome.Transient(unread.status() == 0 ? "GITHUB_UNAVAILABLE" : "GITHUB_HTTP_" + unread.status());
+			}
 			log.warn("Final Merge {}: the Source is still blocked after the closing choice's deadline; it ends",
 					merge.authorizationId());
 			merges().refuse(merge.authorizationId(), FinalMerges.SOURCE_BLOCKED);
@@ -381,8 +396,9 @@ class FinalMergeOperation implements OperationHandler {
 	/**
 	 * The branch of a run that was dispatched, read although the Source is blocked for a new run. At the commit the
 	 * Customer confirmed, with J9's guard holding on the platform's side, it is the Final Merge done.
-	 * @return the resolution; a retry when GitHub does not answer; none when the branch is not there or cannot be
-	 * read through the Source App, or the guard does not hold, so that the block decides
+	 * @return the resolution; none when the branch is not there or cannot be read through the Source App, or the
+	 * guard does not hold, so that the block decides
+	 * @throws GitHubException when GitHub does not answer
 	 */
 	private @Nullable Outcome pushed(FinalMerge merge) {
 		String confirmed = merge.intermediarySha();
@@ -390,24 +406,35 @@ class FinalMergeOperation implements OperationHandler {
 			return null;
 		}
 		String branch = Objects.requireNonNullElseGet(merge.branch(), () -> FinalMerges.branch(merge.jobId()));
-		try {
-			SourceBranch pushed = sources().branch(merge.productId(), branch);
-			if (pushed.block() != null || !confirmed.equals(pushed.sha())) {
-				return null;
-			}
-			Read behind = preconditions().behind(merge.jobId());
-			if (behind.verdict() != FinalMergePreconditions.Verdict.HOLD || !confirmed.equals(behind.head())) {
-				return null;
-			}
+		SourceBranch pushed = sources().branch(merge.productId(), branch);
+		if (pushed.block() != null || !confirmed.equals(pushed.sha())) {
+			return null;
 		}
-		catch (GitHubException failed) {
-			// The message names the step and GitHub's status, never a token.
-			log.warn("Final Merge {} of Job {}: {}", merge.authorizationId(), merge.jobId(), failed.getMessage());
-			return new Outcome.Transient(failed.status() == 0 ? "GITHUB_UNAVAILABLE" : "GITHUB_HTTP_" + failed.status());
+		Read behind = preconditions().behind(merge.jobId());
+		if (behind.verdict() != FinalMergePreconditions.Verdict.HOLD || !confirmed.equals(behind.head())) {
+			return null;
 		}
 		log.info("Final Merge {}: {} holds the merge commit although the Source is blocked for a new run; J9 follows",
 				merge.authorizationId(), branch);
 		return ready(merge, branch);
+	}
+
+	/**
+	 * A run that did not end well may have pushed its branch all the same: its own check after the push failed, or it
+	 * went on past the time vibefix waits. The branch at the merge commit is the Final Merge done; without this read
+	 * the last attempt would refuse it as failed, with the code in the Customer's repository.
+	 * @param head the Intermediary's head, which the attempt already found to be the commit the Customer confirmed
+	 * @throws GitHubException when GitHub does not answer, which costs the attempt the run's failure costs anyway
+	 */
+	private Outcome unlessPushed(FinalMerge merge, String head, Outcome otherwise) {
+		String branch = Objects.requireNonNullElseGet(merge.branch(), () -> FinalMerges.branch(merge.jobId()));
+		SourceBranch pushed = sources().branch(merge.productId(), branch);
+		if (pushed.block() == null && head.equals(pushed.sha())) {
+			log.info("Final Merge {}: {} holds the merge commit although its run did not end well; J9 follows",
+					merge.authorizationId(), branch);
+			return ready(merge, branch);
+		}
+		return otherwise;
 	}
 
 	/**

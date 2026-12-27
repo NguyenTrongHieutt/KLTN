@@ -345,11 +345,17 @@ class FinalMerges {
 				UPDATE repo.final_merge SET deadline_passed = TRUE
 				WHERE authorization_id = :id AND status IN ('CONFIRMED', 'RUNNING') AND NOT deadline_passed
 				""").param("id", merge.authorizationId()).update();
-		Instant dispatched = merge.dispatchedAt();
-		boolean out = merge.correlationId() != null && merge.runConclusion() == null && dispatched != null
+		if (told == 0) {
+			return;
+		}
+		// The row as it is after the write, which holds its lock: a look that recorded its wait just before is seen
+		// here and woken, and one that records it after this commits reads the flag itself.
+		FinalMerge now = find(merge.authorizationId()).orElse(merge);
+		Instant dispatched = now.dispatchedAt();
+		boolean out = now.correlationId() != null && now.runConclusion() == null && dispatched != null
 				&& this.clock.instant().isBefore(dispatched.plus(ActionsRuns.CORRELATION_LIFETIME));
-		String key = merge.operationKey();
-		if (told > 0 && merge.waitingFor() == Wait.CUSTOMER && !out && key != null) {
+		String key = now.operationKey();
+		if (now.waitingFor() == Wait.CUSTOMER && !out && key != null) {
 			this.operations.find(key).ifPresent(ticket -> this.operations.wake(ticket.id()));
 		}
 	}

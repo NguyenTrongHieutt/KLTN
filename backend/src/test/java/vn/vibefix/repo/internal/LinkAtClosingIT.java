@@ -46,6 +46,7 @@ import vn.vibefix.github.internal.TestKeys;
 import vn.vibefix.identity.internal.IdentityTestSupport;
 import vn.vibefix.identity.internal.Role;
 import vn.vibefix.operations.Lane;
+import vn.vibefix.operations.OperationPolicy;
 import vn.vibefix.operations.internal.OperationWorker;
 import vn.vibefix.support.IntegrationTest;
 import vn.vibefix.support.TestProducts;
@@ -434,6 +435,33 @@ class LinkAtClosingIT extends IntegrationTest {
 			.andExpect(jsonPath("$.reason").value("WORKFLOW_FILES_CHANGED"));
 	}
 
+	/**
+	 * A later handover's history holds the earlier ones: each merge's parents are asked once for all the handovers of
+	 * a Job, not once for each handover above them.
+	 */
+	@Test
+	void aMergeBelowTwoHandoversIsAskedForItsParentsOnce() throws Exception {
+		GITHUB.mergedBranch(GitHubStub.ORGANIZATION, this.intermediary, "main", Map.of("src/dat-ban.txt", "đặt bàn\n"),
+				List.of(), "hung@example.test");
+		merged(2, GITHUB.push(GitHubStub.ORGANIZATION, this.intermediary, "main", "src/gio-mo-cua.txt", "9h\n",
+				"Bàn giao Giai đoạn 2", "hung@example.test"));
+		GITHUB.mergedBranch(GitHubStub.ORGANIZATION, this.intermediary, "main", Map.of("src/thuc-don.txt", "thực đơn\n"),
+				List.of(), "hung@example.test");
+		merged(3, GITHUB.push(GitHubStub.ORGANIZATION, this.intermediary, "main", "src/ban-do.txt", "tầng 2\n",
+				"Bàn giao Giai đoạn 3", "hung@example.test"));
+		GITHUB.seen.clear();
+
+		assertThat(this.worker.runDue(Lane.GITHUB_LONG)).isOne();
+
+		assertThat(histories()).containsExactly("1 {}", "2 {}", "3 {}");
+		// Each handover: the listing from its tip, then its history. The first merge's parents are the first handover's
+		// tip, already asked, and its branch; the second merge's are the second handover's tip, already asked, and its
+		// branch; the third handover meets the first merge again and asks nothing for it. 2 + 3 + 3 requests, where
+		// asking each handover alone would make 2 + 4 + 6.
+		assertThat(GITHUB.seen.stream().filter(request -> request.path().endsWith("/" + this.intermediary + "/commits")).count())
+			.isEqualTo(8);
+	}
+
 	/** A workflow file on record for one handover decides it, whatever GitHub answers for another. */
 	@Test
 	void aWorkflowFileOnRecordRefusesTheLinkWhileAnotherHandoverIsUnread() throws Exception {
@@ -778,6 +806,121 @@ class LinkAtClosingIT extends IntegrationTest {
 	}
 
 	/**
+	 * Reading the branch of a blocked run is an extra look. GitHub not answering it costs the run no attempt while the
+	 * Customer still has time to lift the block; once the choice's time is over the look is tried again, and nothing
+	 * is refused on a branch that was not read.
+	 */
+	@Test
+	void aBranchReadGitHubDidNotAnswerCostsABlockedRunNoAttemptAndRefusesNothing() throws Exception {
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		confirm().andExpect(status().isAccepted());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(mergeStatus()).isEqualTo("RUNNING");
+		// The Customer is no longer an admin, which blocks a new run, and GitHub does not answer for the branch.
+		GITHUB.sourcePermissions.put(full(), Map.of(GITHUB.loginOf(this.ownerId), "write"));
+		String ref = "GET /repos/" + full() + "/git/ref/heads/vibefix/final-" + this.job;
+		GITHUB.unavailable.add(ref);
+		long before = attempts();
+
+		this.clock.advance(ActionsRuns.CORRELATION_LIFETIME.plusMinutes(1));
+		assertThat(this.worker.runDue(Lane.GITHUB_LONG)).isOne();
+
+		assertThat(attempts()).as("a blocked look is a deferral, whether GitHub answered for the branch or not")
+			.isEqualTo(before);
+		assertThat(waitingFor()).isEqualTo("CUSTOMER");
+		assertThat(mergeStatus()).isNotEqualTo("REFUSED");
+
+		this.clock.advance(Duration.ofDays(7));
+		this.deadlines.runDue();
+		assertThat(this.worker.runDue(Lane.GITHUB_LONG)).isOne();
+
+		assertThat(attempts()).as("the look that would refuse needs the answer: it is tried again").isEqualTo(before + 1);
+		assertThat(mergeStatus()).as("nothing is refused on a branch that was not read").isNotEqualTo("REFUSED");
+
+		// GitHub answers: there is no branch, and the block decides.
+		GITHUB.unavailable.remove(ref);
+		this.clock.advance(Duration.ofHours(2));
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(refused()).isEqualTo("REFUSED SOURCE_BLOCKED");
+	}
+
+	/**
+	 * A run may push its branch and still not end well: its own check after the push failed. The branch at the merge
+	 * commit is the Final Merge done, whatever the run concluded.
+	 */
+	@Test
+	void aRunThatPushedItsBranchAndThenFailedIsDone() throws Exception {
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		confirm().andExpect(status().isAccepted());
+		this.worker.runDue(Lane.GITHUB_LONG);
+
+		runPushesTheBranch("failure");
+
+		assertThat(mergeStatus()).isEqualTo("DONE");
+		assertThat(this.jdbc.sql("SELECT run_conclusion FROM repo.final_merge WHERE job_id = :job").param("job", this.job)
+			.query(String.class).single()).isEqualTo("failure");
+		assertThat(jobState()).isEqualTo("CLOSED");
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.outcome").value("MERGED"));
+	}
+
+	/**
+	 * The dispatch step reads the branch before it compares workflow files: code that is already in the repository at
+	 * the merge commit is the Final Merge done, and nothing is dispatched or refused over a history found since.
+	 */
+	@Test
+	void aBranchAlreadyAtTheMergeCommitIsDoneWhateverWasFoundSinceTheCheck() throws Exception {
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		confirm().andExpect(status().isAccepted());
+		GITHUB.pushCommit(GitHubStub.ORGANIZATION, this.intermediary, this.handed, this.owner, this.name,
+				"vibefix/final-" + this.job);
+		this.jdbc.sql("UPDATE repo.handover_merge SET workflow_history = ARRAY['.github/workflows/ci.yml'] WHERE job_id = :job")
+			.param("job", this.job).update();
+
+		this.worker.runDue(Lane.GITHUB_LONG);
+
+		assertThat(mergeStatus()).isEqualTo("DONE");
+		assertThat(this.jdbc.sql("SELECT correlation_id IS NULL FROM repo.final_merge WHERE job_id = :job")
+			.param("job", this.job).query(Boolean.class).single()).as("nothing was dispatched").isTrue();
+		assertThat(jobState()).isEqualTo("CLOSED");
+	}
+
+	/**
+	 * A check that GitHub never answered fails through its attempts. Its failure drops the row that asked for it, and
+	 * the Customer's next look makes a new row, with a check of its own.
+	 */
+	@Test
+	void aCheckThatFailsThroughItsAttemptsDropsItsRowAndTheNextLookStartsANewOne() throws Exception {
+		// The history J8 asked for is read first, so that only the check is left in its lane.
+		this.worker.runDue(Lane.GITHUB_LONG);
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		assertThat(mergeStatus()).isEqualTo("CHECKING");
+		GITHUB.unavailable.add("GET /repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary);
+		for (int attempt = 1; attempt <= OperationPolicy.DEFAULT.maxAttempts(); attempt++) {
+			assertThat(this.worker.runDue(Lane.GITHUB_LONG)).as("attempt %d", attempt).isOne();
+			this.clock.advance(OperationPolicy.DEFAULT.delayAfter(attempt));
+		}
+		org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(15))
+			.until(() -> this.jdbc.sql("SELECT count(*) FROM platform.event_publication WHERE completion_date IS NULL")
+				.query(Long.class).single() == 0);
+
+		assertThat(checks("FAILED")).isOne();
+		assertThat(this.jdbc.sql("SELECT count(*) FROM repo.final_merge WHERE job_id = :job").param("job", this.job)
+			.query(Long.class).single()).as("the failure dropped the row that asked for the check").isZero();
+		assertThat(this.worker.runDue(Lane.GITHUB_LONG)).isZero();
+
+		GITHUB.unavailable.clear();
+		view(this.lan, Role.CUSTOMER).andExpect(status().isOk());
+		assertThat(this.worker.runDue(Lane.GITHUB_LONG)).as("the new row asks for a check of its own").isOne();
+
+		assertThat(mergeStatus()).isEqualTo("READY");
+		assertThat(checks("FAILED")).as("the check that failed stays as it ended").isOne();
+		assertThat(checks("SUCCEEDED")).isOne();
+	}
+
+	/**
 	 * The Deadline wakes the run once. A look that GitHub did not answer keeps its backoff: woken at every poll, it
 	 * would use up its attempts in minutes and end a run whose repository is fine.
 	 */
@@ -1010,10 +1153,14 @@ class LinkAtClosingIT extends IntegrationTest {
 
 	/** What the run on the Customer's Actions leaves behind, since the stub runs no workflow; then the read-back. */
 	private void runPushesTheBranch() throws Exception {
+		runPushesTheBranch("success");
+	}
+
+	private void runPushesTheBranch(String conclusion) throws Exception {
 		GITHUB.pushCommit(GitHubStub.ORGANIZATION, this.intermediary, this.handed, this.owner, this.name,
 				"vibefix/final-" + this.job);
 		long run = this.runs.correlation(correlation()).orElseThrow().runId();
-		GITHUB.completeRun(run, "success");
+		GITHUB.completeRun(run, conclusion);
 		long source = this.jdbc.sql("SELECT source_installation_id FROM github.exchange_correlation WHERE id = :id")
 			.param("id", correlation()).query(Long.class).single();
 		this.mvc.perform(ActionsExchangeSupport.workflowRun(GITHUB, run, GitHubStub.SOURCE_APP, source, SOURCE_SECRET))
@@ -1025,6 +1172,23 @@ class LinkAtClosingIT extends IntegrationTest {
 	}
 
 	// ---- what is read back
+
+	/** The attempts the run's operation has used up. */
+	private long attempts() {
+		return this.jdbc.sql("""
+				SELECT attempt_count FROM operations.external_operation
+				WHERE type = 'repo.final_merge' AND payload ->> 'authorizationId' =
+				    (SELECT authorization_id::text FROM repo.final_merge WHERE job_id = :job)
+				""").param("job", this.job).query(Long.class).single();
+	}
+
+	/** The checks of this Job's Final Merge that ended as {@code status}. */
+	private long checks(String status) {
+		return this.jdbc.sql("""
+				SELECT count(*) FROM operations.external_operation
+				WHERE type = 'repo.final_merge_check' AND payload ->> 'jobId' = :job AND status = :status
+				""").param("job", this.job.toString()).param("status", status).query(Long.class).single();
+	}
 
 	private String full() {
 		return this.owner + "/" + this.name;
