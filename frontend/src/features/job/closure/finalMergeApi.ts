@@ -22,6 +22,17 @@ export function readsOutcomeOnly(audience: string | undefined): boolean {
 /** Where "Đăng công việc ghép mã" opens CUS-6, pre-filled to merge a Job's code (FR-38). */
 export const MERGE_CODE_PARAM = 'ghep-ma'
 
+/**
+ * With {@link MERGE_CODE_PARAM}: the branch the code already lies in, for a repository linked at the closing choice
+ * whose run pushed it (Story 26.8 Tier 2). The pre-filled post then names the branch instead of a failed copy.
+ */
+export const MERGE_BRANCH_PARAM = 'nhanh'
+
+/** Only the Final Merge's own branch is taken from the address into a post's text. */
+export function mergeBranch(value: string | null): string | undefined {
+  return value !== null && /^vibefix\/final-[0-9a-zA-Z-]{1,64}$/.test(value) ? value : undefined
+}
+
 /** How often the step reads again while the accepted code is checked. */
 const RUNNING_POLL_MS = 5_000
 

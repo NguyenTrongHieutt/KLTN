@@ -15,6 +15,7 @@ import { newJobPath } from '../newJobRoute'
 import { FINAL_MERGE_ANCHOR } from './ClosingChoice'
 import { DownloadCode } from './DownloadCode'
 import {
+  MERGE_BRANCH_PARAM,
   MERGE_CODE_PARAM,
   useConfirmFinalMerge,
   useFinalMerge,
@@ -52,6 +53,10 @@ export function FinalMergeStep({ jobId }: { jobId: string }) {
   const merge = useFinalMerge(jobId)
   if (!merge.data || merge.data.outcome === 'SELF_DOWNLOAD') {
     // The Customer took the code themselves (Story 23.10a): the Closing choice cards show that outcome alone.
+    return null
+  }
+  if (!merge.data.merge && merge.data.repository === '') {
+    // Story 26.8: a Job with no linked repository has no Final Merge to speak of; the closing choice says the rest.
     return null
   }
   if (merge.data.status === 'ENDED') {
@@ -121,10 +126,12 @@ function Failure({
 }
 
 /** "Đăng công việc ghép mã": CUS-6 for the Product, pre-filled to merge this Job's code (FR-38). */
-function PostMergeJob({ jobId, productId }: { jobId: string; productId: string }) {
+function PostMergeJob({ jobId, productId, branch }: { jobId: string; productId: string; branch?: string }) {
+  // With a branch the code is already in the Customer's repository, and the post says where (Story 26.8 Tier 2).
+  const pushed = branch ? `&${MERGE_BRANCH_PARAM}=${encodeURIComponent(branch)}` : ''
   return (
     <Link
-      to={`${newJobPath(productId)}&${MERGE_CODE_PARAM}=${jobId}`}
+      to={`${newJobPath(productId)}&${MERGE_CODE_PARAM}=${jobId}${pushed}`}
       className={cn(buttonVariants({ variant: 'secondary' }), 'w-fit no-underline')}
     >
       {t('screen.closure.finalMerge.post')}
@@ -133,7 +140,16 @@ function PostMergeJob({ jobId, productId }: { jobId: string; productId: string }
 }
 
 /** The Job's Sensitive Changes, and, when GitHub listed only part of the changed files, that the list may be short. */
-function Sensitive({ merge, headingId }: { merge: NonNullable<FinalMerge['merge']>; headingId: string }) {
+function Sensitive({
+  merge,
+  headingId,
+  review = false,
+}: {
+  merge: NonNullable<FinalMerge['merge']>
+  headingId: string
+  /** The Customer may still set the run going, so the note asks them to read the whole code first. */
+  review?: boolean
+}) {
   return (
     <div className="flex flex-col gap-2">
       <SensitiveChangeList changes={merge.sensitive} headingId={headingId} />
@@ -141,6 +157,7 @@ function Sensitive({ merge, headingId }: { merge: NonNullable<FinalMerge['merge'
         <p role="note" className="flex items-start gap-2 text-body-sm">
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
           {t('screen.closure.finalMerge.sensitiveTruncated')}
+          {review && ` ${t('screen.closure.finalMerge.sensitiveTruncatedReview')}`}
         </p>
       )}
     </div>
@@ -163,6 +180,10 @@ function BranchUse({ branch }: { branch: string }) {
         <li>{t('screen.closure.finalMerge.use.ownCode')}</li>
         <li>
           {t('screen.closure.finalMerge.use.git')}
+          {/* GitHub Actions pushed the branch: a clone made before knows nothing of it until it is fetched. */}
+          <code className="mt-1 block select-all rounded-md bg-muted px-3 py-2 font-mono text-caption break-all">
+            git fetch origin
+          </code>
           <code className="mt-1 block select-all rounded-md bg-muted px-3 py-2 font-mono text-caption break-all">
             {`git merge --allow-unrelated-histories origin/${branch}`}
           </code>
@@ -212,7 +233,7 @@ function Merge({ jobId, merge }: { jobId: string; merge: FinalMerge }) {
             </p>
             <div className="flex flex-col gap-1">{viewBranch}</div>
             <BranchUse branch={step.branch ?? ''} />
-            <PostMergeJob jobId={jobId} productId={merge.productId} />
+            <PostMergeJob jobId={jobId} productId={merge.productId} branch={step.branch ?? undefined} />
             {merge.choice.download && <DownloadCode jobId={jobId} deletionAt={merge.choice.deletionAt} />}
           </div>
         ) : (
@@ -307,7 +328,7 @@ function Merge({ jobId, merge }: { jobId: string; merge: FinalMerge }) {
           <p>{t('screen.closure.finalMerge.workflowsLead')}</p>
         </div>
       )}
-      <Sensitive merge={step} headingId={`${ids}-sensitive`} />
+      <Sensitive merge={step} headingId={`${ids}-sensitive`} review={!blocked} />
       {!blocked && (
         <label className="flex items-start gap-2 text-body-sm">
           <input

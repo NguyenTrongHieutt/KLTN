@@ -437,10 +437,13 @@ describe('A Final Merge into a repository linked at the closing choice (R96, Sto
     expect(items).toHaveLength(3)
     expect(items[0]).toHaveTextContent('đổi nhánh mặc định sang vibefix/final-j1.')
     expect(items[1]).toHaveTextContent('nhánh cũ vẫn còn nguyên')
+    // A clone made before the run knows nothing of the branch until it is fetched.
+    expect(within(items[2]).getByText('git fetch origin').tagName).toBe('CODE')
     expect(within(items[2]).getByText('git merge --allow-unrelated-histories origin/vibefix/final-j1').tagName).toBe('CODE')
+    // The post it pre-fills names the branch the code lies in, not a copy that failed.
     expect(screen.getByRole('link', { name: 'Đăng công việc ghép mã' })).toHaveAttribute(
       'href',
-      '/cong-viec/moi?tu-san-pham=pr1&ghep-ma=j1',
+      '/cong-viec/moi?tu-san-pham=pr1&ghep-ma=j1&nhanh=vibefix%2Ffinal-j1',
     )
     expect(screen.getByRole('button', { name: 'Tải mã về máy' })).toBeInTheDocument()
     expect(screen.getByText(/Bạn vẫn tải được mã đến 10\/12/)).toBeInTheDocument()
@@ -455,7 +458,33 @@ describe('A Final Merge into a repository linked at the closing choice (R96, Sto
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/Sau khi bạn merge nhánh/)).toBeNull()
-    expect(screen.getByRole('note')).toHaveTextContent('Danh sách này có thể chưa đầy đủ')
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'Danh sách này có thể chưa đầy đủ: mã thay đổi quá nhiều tệp nên GitHub chỉ liệt kê một phần. Hãy xem toàn bộ mã trước khi chép.',
+    )
+  })
+
+  it('shows no Final Merge section for a Job with no linked repository', async () => {
+    let read = false
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/final-merge': () => {
+        read = true
+        return json({
+          ...ready,
+          repository: '',
+          linkedAtClosing: false,
+          merge: null,
+          choice: { ...ready.choice, finalMerge: false, link: true },
+        })
+      },
+    })
+    renderStep()
+
+    // The read answered, and nothing of a merge into a repository is drawn.
+    await vi.waitFor(() => expect(read).toBe(true))
+    await new Promise((done) => setTimeout(done, 50))
+    expect(screen.queryByRole('heading')).toBeNull()
+    expect(screen.queryByText(/Hạn chọn cách nhận mã/)).toBeNull()
   })
 
   it('says a cut list may be short under a refusal, and names a run the project never allowed', async () => {
@@ -467,7 +496,9 @@ describe('A Final Merge into a repository linked at the closing choice (R96, Sto
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Chưa chép được mã vào dự án của bạn: vibefix không hoàn tất được bước này trong repo của bạn trước khi hết hạn, vì ứng dụng vibefix hoặc tệp vibefix.yml không còn ở đó',
     )
+    // Nothing is left to copy, so the note does not ask to read the code before copying.
     expect(screen.getByRole('note')).toHaveTextContent('Danh sách này có thể chưa đầy đủ')
+    expect(screen.getByRole('note')).not.toHaveTextContent('trước khi chép')
   })
 
   it.each(['CONFIRMED', 'RUNNING'])('says what a %s run waits for on the Customer’s side', async (status) => {

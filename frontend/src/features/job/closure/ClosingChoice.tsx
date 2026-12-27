@@ -208,7 +208,7 @@ function Cards({ jobId, version, view }: { jobId: string; version: number; view:
           aria-label={linkTitle}
           className="flex scroll-mt-24 flex-col gap-4 border-t border-border pt-4"
         >
-          <ClosingLinkStep jobId={jobId} deadlineAt={choice.deadlineAt} link={link} />
+          <ClosingLinkStep jobId={jobId} deadlineAt={choice.deadlineAt} ended={!choice.link} link={link} />
         </section>
       )}
     </section>
@@ -282,10 +282,13 @@ function useClosingLink(
 function ClosingLinkStep({
   jobId,
   deadlineAt,
+  ended,
   link,
 }: {
   jobId: string
   deadlineAt?: string
+  /** The choice read again no longer offers the link: the step keeps only what it was refused. */
+  ended: boolean
   link: ReturnType<typeof useClosingLink>
 }) {
   const queryClient = useQueryClient()
@@ -309,7 +312,7 @@ function ClosingLinkStep({
         onGate={() => void queryClient.invalidateQueries({ queryKey: GITHUB_LINK_QUERY_KEY })}
         onLinked={link.linked}
         onClose={link.close}
-        closing={{ deadlineAt }}
+        closing={{ deadlineAt, ended }}
       />
     </GitHubGate>
   )

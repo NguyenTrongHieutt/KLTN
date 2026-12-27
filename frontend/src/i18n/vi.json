@@ -3187,7 +3187,8 @@
         },
         "reviewLead": "Các tệp dưới đây có thể chạy chương trình khi dự án của bạn được xây dựng. Sau khi bạn merge nhánh vibefix/final-… trên GitHub, công cụ tự động và dịch vụ lưu trữ của bạn sẽ chạy mã mới.",
         "reviewLeadAtClosing": "Các tệp dưới đây có thể chạy chương trình khi dự án của bạn được xây dựng. Mã sẽ vào nhánh riêng vibefix/final-… trong {repo}; công cụ tự động và dịch vụ lưu trữ của bạn chỉ chạy mã mới khi bạn dùng nhánh đó.",
-        "sensitiveTruncated": "Danh sách này có thể chưa đầy đủ: mã thay đổi quá nhiều tệp nên GitHub chỉ liệt kê một phần. Hãy xem toàn bộ mã trước khi chép.",
+        "sensitiveTruncated": "Danh sách này có thể chưa đầy đủ: mã thay đổi quá nhiều tệp nên GitHub chỉ liệt kê một phần.",
+        "sensitiveTruncatedReview": "Hãy xem toàn bộ mã trước khi chép.",
         "workflowsTitle": "Mã đã nghiệm thu có thay đổi trong thư mục .github/workflows",
         "workflowsLead": "GitHub không cho bước merge cuối ghi các tệp này, nên vibefix không chạy được bước này. Hãy bấm “Tải mã về máy” ở phần chọn cách nhận mã.",
         "agree": "Tôi đã xem và muốn chép mã vào dự án của tôi.",
@@ -3199,7 +3200,7 @@
           "title": "Cách dùng nhánh này",
           "newRepo": "Repo mới, chỉ có tệp vibefix.yml: trên GitHub, mở Settings → General → Default branch và đổi nhánh mặc định sang {branch}. Nếu sau này bạn đăng công việc khác với repo này, hãy thêm lại tệp vibefix.yml vào nhánh mặc định mới.",
           "ownCode": "Repo đã có mã của bạn: bạn cũng có thể đổi nhánh mặc định như trên; nhánh cũ vẫn còn nguyên.",
-          "git": "Nếu bạn dùng Git: gộp hai nhánh trên máy bằng lệnh bên dưới. Các tệp trùng tên ở hai nhánh sẽ xung đột và bạn phải tự sửa."
+          "git": "Nếu bạn dùng Git: tải nhánh về rồi gộp hai nhánh trên máy bằng hai lệnh bên dưới. Các tệp trùng tên ở hai nhánh sẽ xung đột và bạn phải tự sửa."
         },
         "openCompare": "Mở trang merge trên GitHub",
         "viewBranch": "Xem nhánh",
@@ -3218,7 +3219,9 @@
         "prefill": {
           "title": "Ghép mã đã hoàn thiện vào dự án",
           "problem": "Một công việc trước đã hoàn thiện mã nhưng không chép tự động được vào repo nguồn. Mã đã hoàn thiện nằm trong repo trung gian của công việc đó trên GitHub, tôi tự tải về được.",
-          "expected": "Mã đã hoàn thiện được ghép vào repo nguồn, và ứng dụng chạy như trước với các thay đổi đã nghiệm thu."
+          "expected": "Mã đã hoàn thiện được ghép vào repo nguồn, và ứng dụng chạy như trước với các thay đổi đã nghiệm thu.",
+          "problemBranch": "Một công việc trước đã hoàn thiện mã, và mã đã được chép vào nhánh {branch} trong repo GitHub của tôi. Nhánh này có lịch sử riêng, nên GitHub không mở được pull request từ nó vào nhánh chính.",
+          "expectedBranch": "Mã ở nhánh {branch} được ghép vào nhánh chính của repo, và ứng dụng chạy như trước với các thay đổi đã nghiệm thu."
         }
       },
       "revocation": {

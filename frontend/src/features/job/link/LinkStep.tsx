@@ -94,7 +94,12 @@ export function LinkStep({
   onGate: () => void
   onLinked: () => void
   onClose: () => void
-  closing?: { deadlineAt?: string }
+  /**
+   * `ended`: the closing choice read again no longer offers the link (a repository was linked meanwhile, the choice
+   * was made, or the code can go into no repository). The form then gives way to the step's own refusal, if it holds
+   * one, with "Đóng"; a step with nothing to say closes itself.
+   */
+  closing?: { deadlineAt?: string; ended?: boolean }
 }) {
   const ids = useId()
   const toasts = useToasts()
@@ -303,6 +308,15 @@ export function LinkStep({
     )
   }
 
+  const ended = closing?.ended === true
+  useEffect(() => {
+    if (ended && error === undefined && !link.isPending) {
+      onClose()
+    }
+  }, [ended, error, link.isPending, onClose])
+  // Inside the closing choice the step's cards stand one level below the choice's own heading.
+  const Heading = closing ? 'h4' : 'h3'
+
   const address = repositoryOf(url)
   const repo = address ? `${address.owner}/${address.name}` : url.trim()
   const org = address?.owner ?? ''
@@ -314,6 +328,21 @@ export function LinkStep({
   // A refusal about the Source App is not the address's fault: the install section says it, and the field stays valid.
   const fieldError = refused && !appRefused ? refused.message : undefined
   const urlProps = fieldProps(urlId, fieldError, t('screen.job.link.urlHelper'))
+  if (ended) {
+    // Nothing is left to link: what the step was refused stays readable until it is closed.
+    return (
+      <div className="flex flex-col gap-3">
+        {error && (
+          <p role="alert" className="text-body-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <Button type="button" variant="ghost" className="w-fit" onClick={onClose}>
+          {t('screen.job.link.cancel')}
+        </Button>
+      </div>
+    )
+  }
   return (
     <div className="flex flex-col gap-5" aria-busy={busy}>
       {closing && (
@@ -392,12 +421,12 @@ export function LinkStep({
           {t('screen.job.link.notSeen', { org, repo })}
         </p>
       )}
-      {checked && !(refused && refused.reason === 'NOT_GITHUB') && <Checklist checked={checked} />}
+      {checked && !(refused && refused.reason === 'NOT_GITHUB') && <Checklist checked={checked} headingAs={Heading} />}
       {showInstall && (
         <Card as="section" aria-labelledby={`${ids}-install`} className="flex flex-col gap-2 border-l-4 border-l-primary">
-          <h3 id={`${ids}-install`} className="text-h3">
+          <Heading id={`${ids}-install`} className="text-h3">
             {rich('screen.job.link.installHeading', { app: <TermHint term="ungDungVibefix" /> })}
-          </h3>
+          </Heading>
           {appRefused && <p className="text-body-sm break-words">{refused.message}</p>}
           <p className="text-caption text-muted-foreground">{t('screen.job.link.installHint')}</p>
           {installError && (
@@ -431,6 +460,7 @@ export function LinkStep({
           outcome={outcome}
           checking={workflowCheck.isPending}
           disabled={busy}
+          headingAs={Heading}
           onCheck={() => checkWorkflow(url.trim())}
         />
       )}
@@ -482,7 +512,13 @@ export function LinkStep({
           ].join(' ')}
           confirmLabel={t(link.isPending ? 'screen.job.link.submitting' : 'screen.job.link.submit')}
           pending={link.isPending}
-          onClose={() => setAsking(false)}
+          // The link cannot be taken back: while the command is out the dialog stays, so that leaving it is never
+          // read as a cancellation and its answer is always shown.
+          onClose={() => {
+            if (!link.isPending) {
+              setAsking(false)
+            }
+          }}
           onConfirm={send}
         />
       )}
@@ -491,14 +527,14 @@ export function LinkStep({
 }
 
 /** The checks: passed ones, the refused one with how to fix it, and those not reached. */
-function Checklist({ checked }: { checked: Checked }) {
+function Checklist({ checked, headingAs: Heading = 'h3' }: { checked: Checked; headingAs?: 'h3' | 'h4' }) {
   const failedAt = checked.kind === 'refused' ? CHECKS.findIndex((item) => item.reasons.includes(checked.reason)) : -1
   if (checked.kind === 'refused' && failedAt < 0) {
     return null
   }
   return (
     <Card as="section" aria-label={t('screen.job.link.resultHeading')} className="flex flex-col gap-2">
-      <h3 className="text-label font-semibold">{t('screen.job.link.resultHeading')}</h3>
+      <Heading className="text-label font-semibold">{t('screen.job.link.resultHeading')}</Heading>
       {checked.kind === 'passed' && <p className="text-body-sm font-semibold break-all">{checked.repository.fullName}</p>}
       <ul className="flex flex-col gap-1.5">
         {CHECKS.map((item, index) => {
@@ -543,21 +579,23 @@ function WorkflowCard({
   outcome,
   checking,
   disabled,
+  headingAs: Heading = 'h3',
   onCheck,
 }: {
   repository: RepositoryCheck
   outcome?: WorkflowOutcome
   checking: boolean
   disabled: boolean
+  headingAs?: 'h3' | 'h4'
   onCheck: () => void
 }) {
   const ids = useId()
   const file = useWorkflowFile()
   return (
     <Card as="section" aria-labelledby={`${ids}-workflow`} className="flex flex-col gap-3">
-      <h3 id={`${ids}-workflow`} className="text-h3">
+      <Heading id={`${ids}-workflow`} className="text-h3">
         {rich('screen.job.link.workflowCardHeading', { file: <TermHint term="fileWorkflow" /> })}
-      </h3>
+      </Heading>
       <p className="text-body-sm text-muted-foreground">{t('screen.job.link.workflowLead', { repo: repository.fullName })}</p>
       <RegionState query={file} skeleton={<Skeleton className="h-24 w-full" />}>
         {file.data && (

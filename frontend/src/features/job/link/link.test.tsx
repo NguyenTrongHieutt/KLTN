@@ -1093,6 +1093,37 @@ describe('/lien-ket-repo, where the Source App returns (AD-49, Story 26.5)', () 
     expect(within(step).queryByRole('button', { name: /Cài app vibefix trên GitHub/ })).toBeNull()
   })
 
+  it('reads the closure step again after a link at the closing choice, since the link moves the Job’s version', { timeout: 30_000 }, async () => {
+    const user = userEvent.setup()
+    start()
+    let linked = false
+    const seen = closingJobPage(
+      { link: true },
+      {
+        'PUT /api/v1/jobs/j1/repository': () => {
+          linked = true
+          return json({ productId: 'p1', repositoryFullName: 'lan-nguyen/so-dat-ban' })
+        },
+      },
+    )
+    renderAt('/lien-ket-repo?ung-dung=da-cai')
+
+    const step = await screen.findByRole('region', { name: 'Liên kết kho GitHub để nhận mã' })
+    await within(step).findByText('Đúng bản vibefix công bố')
+    for (const box of within(within(step).getByRole('group', { name: 'Xác nhận các lưu ý' })).getAllByRole('checkbox')) {
+      await user.click(box)
+    }
+    const closureReads = () => calls(seen).filter((call) => call === 'GET /api/v1/boards/j1/closure').length
+    const before = closureReads()
+    await user.click(within(step).getByRole('button', { name: 'Liên kết' }))
+    const dialog = await screen.findByRole('dialog', { name: /để nhận mã\?$/ })
+    await user.click(within(dialog).getByRole('button', { name: 'Liên kết' }))
+
+    await waitFor(() => expect(linked).toBe(true))
+    // The receipt sends the version the closure step read: one read before the link would be refused as stale.
+    await waitFor(() => expect(closureReads()).toBeGreaterThan(before))
+  })
+
   it('forgets the kept start and opens nothing when the Closing Job can no longer link', { timeout: 30_000 }, async () => {
     start()
     const seen = closingJobPage({ link: false })
