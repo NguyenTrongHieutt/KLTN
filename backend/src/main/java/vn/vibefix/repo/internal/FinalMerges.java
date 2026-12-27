@@ -32,6 +32,7 @@ import vn.vibefix.notification.Recipient;
 import vn.vibefix.notification.TodoRequest;
 import vn.vibefix.notification.Todos;
 import vn.vibefix.operations.ExternalOperations;
+import vn.vibefix.operations.FailedOperations;
 import vn.vibefix.operations.OperationCompleted;
 import vn.vibefix.operations.OperationRequest;
 import vn.vibefix.operations.OperationStatus;
@@ -90,7 +91,7 @@ class FinalMerges {
 	private static final String COLUMNS = """
 			authorization_id, job_id, product_id, status, intermediary_sha, source_branch, sensitive::text AS sensitive,
 			workflows::text AS workflows, refusal, confirmed_at, operation_key, branch, correlation_id, dispatched_at,
-			run_status, run_conclusion, merged_at, waiting_for, next_check_at, sensitive_truncated
+			run_status, run_conclusion, merged_at, waiting_for, next_check_at, sensitive_truncated, deadline_passed
 			""";
 
 	/**
@@ -120,13 +121,15 @@ class FinalMerges {
 	 * @param sensitiveTruncated GitHub cut the list of changed files the Sensitive Changes were read from (300 files at
 	 * most), so {@code sensitive} may be short; the ordinary case for a Job that started from the platform's commit,
 	 * whose range is the whole product (Story 26.8 Tier 2)
+	 * @param deadlinePassed the closing choice's Deadline fired while the Customer's run was still theirs
+	 * ({@link #timeOver}): the run's next look that finds the Source blocked ends the Final Merge
 	 */
 	record FinalMerge(UUID authorizationId, UUID jobId, UUID productId, String status, @Nullable String intermediarySha,
 			@Nullable String sourceBranch, List<SensitiveChange> sensitive, List<String> workflows, @Nullable String refusal,
 			@Nullable Instant confirmedAt, @Nullable String operationKey, @Nullable String branch,
 			@Nullable UUID correlationId, @Nullable Instant dispatchedAt, @Nullable String runStatus,
 			@Nullable String runConclusion, @Nullable Instant mergedAt, @Nullable Wait waitingFor,
-			@Nullable Instant nextCheckAt, boolean sensitiveTruncated) {
+			@Nullable Instant nextCheckAt, boolean sensitiveTruncated, boolean deadlinePassed) {
 
 		/** Whether the run dispatched last is over without a branch: a failure, or vibefix stopped waiting for it. */
 		boolean runSpent() {
@@ -169,9 +172,14 @@ class FinalMerges {
 	/** Whether the Job started with no linked repository; looked up on use. */
 	private final ObjectProvider<JobSetups> setups;
 
+	/** Starts over a check whose operation failed for good, when the Customer's next look asks for one. */
+	private final FailedOperations failedOperations;
+
 	FinalMerges(JdbcClient jdbc, FinalMergeAuthorizations authorizations, JobBusy busy, JobCompletion completion,
 			ExternalOperations operations, ActionsRuns runs, Todos todos, Notifications notifications, IdGenerator ids,
-			Clock clock, Deadlines deadlines, JobFreezes freezes, ObjectProvider<JobSetups> setups) {
+			Clock clock, Deadlines deadlines, JobFreezes freezes, ObjectProvider<JobSetups> setups,
+			FailedOperations failedOperations) {
+		this.failedOperations = failedOperations;
 		this.freezes = freezes;
 		this.setups = setups;
 		this.deadlines = deadlines;
@@ -277,6 +285,12 @@ class FinalMerges {
 		}
 		OperationTicket ticket = this.operations.request(new OperationRequest(CHECK, authorization.id(),
 				Map.of("jobId", jobId.toString(), "authorizationId", authorization.id().toString()), null, null, 0));
+		if (ticket.status() == OperationStatus.FAILED) {
+			// The check before this one failed for good and its row was dropped (completed). The request joins that
+			// operation, which nothing runs again, and the row would stay CHECKING with no check behind it; so it is
+			// started over, as an Administrator's retry starts it.
+			this.failedOperations.retry(ticket.id());
+		}
 		this.operations.wake(ticket.id());
 		this.authorizations.audit("repo.final_merge_check_requested", authorization.id(), jobId);
 	}
@@ -302,15 +316,44 @@ class FinalMerges {
 	/**
 	 * The run of a Final Merge the Customer set going cannot be dispatched, or its branch read back, until the
 	 * Customer puts the Source App or {@code vibefix.yml} back (Story 26.8 Tier 2): the row says so, as a check that
-	 * waits for them does, so the closing card names it, and the closing choice's Deadline ends the Job when it finds
-	 * the row still waiting ({@link FinalMergeDeadline}).
+	 * waits for them does, so the closing card names it.
+	 * @return whether the closing choice's Deadline has fired for this row ({@link #timeOver}), read after the wait is
+	 * written, so a Deadline that fired while the caller read GitHub is seen: the caller then ends the Final Merge
+	 * instead of waiting again
 	 */
 	@Transactional
-	void blocked(UUID authorizationId, Instant nextCheckAt) {
+	boolean blocked(UUID authorizationId, Instant nextCheckAt) {
 		this.jdbc.sql("""
 				UPDATE repo.final_merge SET waiting_for = 'CUSTOMER', next_check_at = :at
 				WHERE authorization_id = :id AND status IN ('CONFIRMED', 'RUNNING')
 				""").param("at", Timestamp.from(nextCheckAt)).param("id", authorizationId).update();
+		return this.jdbc.sql("""
+				SELECT deadline_passed FROM repo.final_merge
+				WHERE authorization_id = :id AND status IN ('CONFIRMED', 'RUNNING')
+				""").param("id", authorizationId).query(Boolean.class).optional().orElse(false);
+	}
+
+	/**
+	 * The closing choice's Deadline fired while the run the Customer set going is still theirs (Story 26.8 Tier 2).
+	 * The Deadline reads no GitHub, and a wait on record may be half an hour old, so it ends nothing itself: the row
+	 * records that the choice's time is over, and a run that waits for the Customer is woken, so that its operation
+	 * looks once more now and ends the Final Merge if the repository is still out of reach
+	 * ({@link FinalMergeOperation}). A run that is out is left to its own {@value ActionsRunWakes#KEY} Deadline,
+	 * unless that time passed long ago. The caller holds the Job's row lock.
+	 */
+	@Transactional
+	void timeOver(FinalMerge merge) {
+		this.jdbc.sql("""
+				UPDATE repo.final_merge SET deadline_passed = TRUE
+				WHERE authorization_id = :id AND status IN ('CONFIRMED', 'RUNNING') AND NOT deadline_passed
+				""").param("id", merge.authorizationId()).update();
+		Instant dispatched = merge.dispatchedAt();
+		boolean out = merge.correlationId() != null && merge.runConclusion() == null && dispatched != null
+				&& this.clock.instant().isBefore(dispatched.plus(ActionsRuns.CORRELATION_LIFETIME));
+		String key = merge.operationKey();
+		if (merge.waitingFor() == Wait.CUSTOMER && !out && key != null) {
+			this.operations.find(key).ifPresent(ticket -> this.operations.wake(ticket.id()));
+		}
 	}
 
 	/** The run goes on: a confirmed row waits for nothing any more. */
@@ -497,7 +540,11 @@ class FinalMerges {
 		FinalMerge merge = find(authorizationId)
 			.filter(found -> "CONFIRMED".equals(found.status()) || "RUNNING".equals(found.status()))
 			.orElse(null);
-		if (merge == null) {
+		BusyJob held = this.busy.job(jobId).orElse(null);
+		if (merge == null || held == null || !"CLOSING".equals(held.state())
+				|| held.busy().filter(marker -> marker.operationKey().equals(operationKey)).isEmpty()) {
+			// The row left CONFIRMED or RUNNING, or a code receipt that landed while the attempt read GitHub released
+			// the marker and applied J9: the receipt won, and the Job is not recorded as merged beside it.
 			return false;
 		}
 		this.jdbc.sql("""
@@ -617,7 +664,8 @@ class FinalMerges {
 				rs.getString("branch"), rs.getObject("correlation_id", UUID.class),
 				dispatched == null ? null : dispatched.toInstant(), rs.getString("run_status"), rs.getString("run_conclusion"),
 				merged == null ? null : merged.toInstant(), waitingFor == null ? null : Wait.valueOf(waitingFor),
-				nextCheck == null ? null : nextCheck.toInstant(), rs.getBoolean("sensitive_truncated"));
+				nextCheck == null ? null : nextCheck.toInstant(), rs.getBoolean("sensitive_truncated"),
+				rs.getBoolean("deadline_passed"));
 	}
 
 	/** Who confirmed, for the erasure. */

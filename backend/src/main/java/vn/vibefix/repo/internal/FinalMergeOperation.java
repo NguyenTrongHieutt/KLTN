@@ -329,14 +329,38 @@ class FinalMergeOperation implements OperationHandler {
 	}
 
 	/**
-	 * The run cannot be dispatched, or its branch read back, until the Customer puts the Source App or
+	 * The run cannot be dispatched, or read, or its branch read back, until the Customer puts the Source App or
 	 * {@code vibefix.yml} back: the attempt is deferred, which uses up none, and the row says what it waits for (Story
-	 * 26.8 Tier 2). The Customer may fix it until the closing choice's deadline; a row still waiting then is refused
-	 * by that Deadline, so a repository that is gone never holds the Job in Closing ({@link FinalMergeDeadline}).
+	 * 26.8 Tier 2). The Customer may fix it until the closing choice's deadline.
+	 * <p>
+	 * A repository that is gone must not hold the Job in Closing, and only this operation looks at GitHub. So two
+	 * things end here. A run that is out and cannot be read is given up once its time is over, as {@link #poll} gives
+	 * up a late run, so that the row no longer counts a run as out. And once the closing choice's Deadline has fired
+	 * ({@link FinalMerges#timeOver}, which also wakes this operation), a look that still finds the Source blocked with
+	 * no run out ends the Final Merge {@value FinalMerges#SOURCE_BLOCKED}; the marker goes, and that Deadline ends the
+	 * Job unconfirmed at its next poll. The refusal therefore always follows a look made after the deadline, never a
+	 * wait recorded before the Customer's fix.
 	 */
 	private Outcome blocked(FinalMerge merge) {
-		Instant at = this.clock.instant().plus(FinalMergeCheckOperation.CUSTOMER_WAIT);
-		merges().blocked(merge.authorizationId(), at);
+		Instant now = this.clock.instant();
+		UUID correlation = merge.correlationId();
+		boolean out = correlation != null && merge.runConclusion() == null;
+		if (out && !now.isBefore(Objects.requireNonNull(merge.dispatchedAt()).plus(ActionsRuns.RUN_TIMEOUT))) {
+			log.warn("Final Merge {}: the run under correlation {} cannot be read and its {} are over; it is given up",
+					merge.authorizationId(), correlation, ActionsRuns.RUN_TIMEOUT);
+			merges().runRead(merge, merge.runStatus(), TIMED_OUT);
+			// Closed and cancelled, so it never trades for a token once the Final Merge is given up or dispatched again.
+			runs().close(correlation);
+			out = false;
+		}
+		Instant at = now.plus(FinalMergeCheckOperation.CUSTOMER_WAIT);
+		boolean over = merges().blocked(merge.authorizationId(), at);
+		if (over && !out) {
+			log.warn("Final Merge {}: the Source is still blocked after the closing choice's deadline; it ends",
+					merge.authorizationId());
+			merges().refuse(merge.authorizationId(), FinalMerges.SOURCE_BLOCKED);
+			return new Outcome.Aborted(FinalMerges.SOURCE_BLOCKED);
+		}
 		return new Outcome.Deferred(at);
 	}
 

@@ -506,6 +506,64 @@ public final class GitHubStub implements AutoCloseable {
 	}
 
 	/**
+	 * A branch merged into {@code branch} of {@code owner/name} with a merge commit, as a pull request merged without
+	 * squashing leaves it (Story 26.8): the branch starts at {@code branch}'s head, one commit writes {@code written}
+	 * (path to content), a second one, when {@code removed} names any path, removes those, and the merge follows.
+	 * Returns the merge commit's SHA.
+	 */
+	public String mergedBranch(String owner, String name, String branch, Map<String, String> written, List<String> removed,
+			String authorEmail) throws Exception {
+		Path work = Files.createTempDirectory("stub-merge-");
+		try (Git git = Git.cloneRepository().setURI(this.gitRoot.resolve(owner).resolve(name + ".git").toUri().toString())
+			.setDirectory(work.toFile()).setBranch(branch).call()) {
+			String author = authorEmail.substring(0, authorEmail.indexOf('@'));
+			git.checkout().setCreateBranch(true).setName("nhanh-phu").call();
+			for (Map.Entry<String, String> file : written.entrySet()) {
+				Path target = work.resolve(file.getKey());
+				Files.createDirectories(target.getParent());
+				Files.writeString(target, file.getValue());
+			}
+			git.add().addFilepattern(".").call();
+			RevCommit side = git.commit().setMessage("Thêm trên nhánh phụ").setAuthor(author, authorEmail)
+				.setCommitter(author, authorEmail).call();
+			if (!removed.isEmpty()) {
+				for (String path : removed) {
+					git.rm().addFilepattern(path).call();
+				}
+				side = git.commit().setMessage("Bỏ trên nhánh phụ").setAuthor(author, authorEmail)
+					.setCommitter(author, authorEmail).call();
+			}
+			git.checkout().setName(branch).call();
+			org.eclipse.jgit.api.MergeResult merged = git.merge().include(side)
+				.setFastForward(org.eclipse.jgit.api.MergeCommand.FastForwardMode.NO_FF)
+				.setMessage("Merge nhánh phụ").call();
+			if (!merged.getMergeStatus().isSuccessful()) {
+				throw new IllegalStateException("The branch was not merged: " + merged.getMergeStatus());
+			}
+			git.push().call();
+			return merged.getNewHead().name();
+		}
+	}
+
+	/**
+	 * The Source App leaves {@code owner/name}, as when its owner uninstalls it or deletes the repository made for one
+	 * push. Returns what puts it back as it was.
+	 */
+	public Runnable sourceAppLeaves(String owner, String name, long installation) {
+		String key = (owner + "/" + name).toLowerCase(java.util.Locale.ROOT);
+		MergeInstallation installed = this.mergeInstallations.remove(installation);
+		Long repository = this.repositoryInstallations.remove(key);
+		return () -> {
+			if (installed != null) {
+				this.mergeInstallations.put(installation, installed);
+			}
+			if (repository != null) {
+				this.repositoryInstallations.put(key, repository);
+			}
+		};
+	}
+
+	/**
 	 * A platform repository as a seeded Setup leaves it (R87, Story 26.7): private, with the features and forking off,
 	 * holding one commit of the platform's own on {@code main}, a README and no workflow file; and its ID.
 	 */
@@ -1426,6 +1484,7 @@ public final class GitHubStub implements AutoCloseable {
 			String from = java.net.URLDecoder.decode(parameter(query, "sha", "main"), StandardCharsets.UTF_8);
 			String folder = java.net.URLDecoder.decode(parameter(query, "path", ""), StandardCharsets.UTF_8);
 			int size = Integer.parseInt(parameter(query, "per_page", "30"));
+			int page = Integer.parseInt(parameter(query, "page", "1"));
 			try (Repository git = repository(ORGANIZATION, name); RevWalk walk = new RevWalk(git)) {
 				var start = git.resolve(from.matches("[0-9a-f]{40}") ? from : "refs/heads/" + from);
 				if (start == null || !git.getObjectDatabase().has(start)) {
@@ -1439,11 +1498,23 @@ public final class GitHubStub implements AutoCloseable {
 							org.eclipse.jgit.treewalk.filter.TreeFilter.ANY_DIFF));
 				}
 				List<Map<String, Object>> commits = new ArrayList<>();
+				int skipped = 0;
 				for (RevCommit commit : walk) {
+					if (skipped < (page - 1) * size) {
+						skipped++;
+						continue;
+					}
 					if (commits.size() == size) {
 						break;
 					}
-					commits.add(Map.of("sha", commit.name()));
+					// A walk of one path rewrites the parents it follows, so they are named for a whole history only.
+					List<Map<String, String>> parents = new ArrayList<>();
+					if (folder.isEmpty()) {
+						for (RevCommit parent : commit.getParents()) {
+							parents.add(Map.of("sha", parent.name()));
+						}
+					}
+					commits.add(Map.of("sha", commit.name(), "parents", parents));
 				}
 				send(exchange, 200, GitHubHttp.JSON.writeValueAsString(commits));
 			}

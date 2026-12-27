@@ -38,9 +38,12 @@ import vn.vibefix.timers.DueDeadline;
  * Story 26.8 Tier 2: a run the Customer set going is not always a run that can still end. While the Source App or
  * {@code vibefix.yml} is missing from the repository, its operation defers without limit and records that it waits
  * for the Customer ({@link FinalMerges#blocked}); re-arming for it would hold the Job in Closing for good, which a
- * repository made for one push and then deleted would do. So a confirmed Final Merge that waits for the Customer
- * with no run out is refused here ({@value FinalMerges#SOURCE_BLOCKED}), which releases its marker, and the Job ends
- * unconfirmed in the same handling. A run that is out, or between two attempts, still answers {@code REARM}.
+ * repository made for one push and then deleted would do. This handler reads no GitHub, so it does not decide that
+ * itself: it records on the Final Merge that the choice's time is over and wakes a run that waits
+ * ({@link FinalMerges#timeOver}), and still answers {@code REARM}. The run's operation then looks at the repository
+ * and, if it is still out of reach, ends the Final Merge {@value FinalMerges#SOURCE_BLOCKED}, which releases its
+ * marker; the next poll finds no run and ends the Job unconfirmed. A Customer who put the Source App back in time,
+ * even minutes before, keeps their run.
  */
 @Component
 class FinalMergeDeadline implements DeadlineHandler {
@@ -98,21 +101,15 @@ class FinalMergeDeadline implements DeadlineHandler {
 		if (received || job == null || !"CLOSING".equals(job.state())) {
 			return DeadlineOutcome.OBSOLETE;
 		}
-		if (merge != null && merge.refusal() == null && FinalMerges.confirmed(merge)
-				&& merge.waitingFor() == FinalMerges.Wait.CUSTOMER
-				&& (merge.correlationId() == null || merge.runConclusion() != null)) {
-			// Story 26.8 Tier 2: the Customer set the run going, and since then the Source App or vibefix.yml is not in
-			// the repository, so no run is out and none can start. The run's operation defers without limit while that
-			// lasts, and re-arming for it would keep the Job in Closing for good; the choice's time is over, so the
-			// Final Merge ends here with its reason and its marker goes. The Job is read again without it.
-			this.merges.getObject().refuse(authorization.id(), FinalMerges.SOURCE_BLOCKED);
-			merge = this.merges.getObject().find(authorization.id()).orElse(null);
-			job = this.busy.getObject().job(authorization.jobId()).orElse(null);
-			if (job == null) {
-				return DeadlineOutcome.OBSOLETE;
-			}
+		boolean going = merge != null && merge.refusal() == null && FinalMerges.confirmed(merge);
+		if (going) {
+			// Story 26.8 Tier 2: the choice's time is over while the run the Customer set going is still theirs. The
+			// row is told so, and a run that waits for the Customer is woken to look at the repository once more: its
+			// operation, which reads GitHub, ends a Final Merge whose repository is still out of reach, and the poll
+			// after that ends the Job. Nothing is refused here, on a wait that may be older than the Customer's fix.
+			this.merges.getObject().timeOver(merge);
 		}
-		if (job.busy().isPresent() || (merge != null && merge.refusal() == null && FinalMerges.confirmed(merge))) {
+		if (job.busy().isPresent() || going) {
 			// AD-28: a Settlement, an acceptance or a Setup holds the Job, so nothing is written and the next poll
 			// finds the row still open. A run the Customer set going is the same case: it may yet be refused, and a
 			// refusal no longer ends the row (Story 23.10c), so this Deadline must still be here to end the Job.

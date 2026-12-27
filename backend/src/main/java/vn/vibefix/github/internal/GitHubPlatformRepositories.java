@@ -40,6 +40,12 @@ class GitHubPlatformRepositories implements PlatformRepositories {
 	/** Where a repository's workflow files live, which a run's own token may never push. */
 	private static final String WORKFLOWS = ".github/workflows/";
 
+	/** How many commits one page of a history holds, GitHub's most. */
+	private static final int HISTORY_PAGE = 100;
+
+	/** How many such pages a workflow history is walked through; a longer history is not concluded from. */
+	private static final int HISTORY_PAGES = 100;
+
 	/** GitHub expires a repository invitation 7 days after it is sent. */
 	static final Duration INVITATION_LIFETIME = Duration.ofDays(7);
 
@@ -592,8 +598,10 @@ class GitHubPlatformRepositories implements PlatformRepositories {
 				}
 				files.add(file.path("filename").asString(""));
 			}
-			boolean truncated = body.path("total_commits").asInt(commits.size()) > commits.size() || files.size() >= 300;
-			return new Comparison(commits, List.copyOf(files), truncated);
+			// A renamed file is one entry with two paths: the entries say whether GitHub cut the list, not the paths.
+			boolean filesCut = body.path("files").size() >= COMPARED_FILES;
+			boolean truncated = body.path("total_commits").asInt(commits.size()) > commits.size() || filesCut;
+			return new Comparison(commits, List.copyOf(files), truncated, filesCut);
 		});
 	}
 
@@ -620,11 +628,11 @@ class GitHubPlatformRepositories implements PlatformRepositories {
 	@Override
 	public List<String> workflowHistory(PlatformRepository repository, String sha) {
 		return this.apps.withToken(App.PLATFORM, List.of(repository.id()), Map.of("contents", "read"), token -> {
-			JsonNode commits = require(http().send("GET", "/repos/" + repository.fullName() + "/commits?sha=" + sha
-					+ "&path=.github%2Fworkflows&per_page=1", token.value(), null),
-					"list the commits of the workflow files of " + repository.fullName());
-			String newest = commits.path(0).path("sha").asString("");
-			if (newest.isEmpty()) {
+			String newest = workflowCommit(repository, sha, token.value());
+			if (newest == null) {
+				newest = workflowCommitOfMergedBranch(repository, sha, token.value());
+			}
+			if (newest == null) {
 				// No commit reachable from there changed a path under .github/workflows.
 				return List.of();
 			}
@@ -641,6 +649,52 @@ class GitHubPlatformRepositories implements PlatformRepositories {
 			// GitHub lists a commit's first 300 files: one that changed more may name none of its workflow files.
 			return paths.isEmpty() ? List.of(WORKFLOWS) : List.copyOf(paths);
 		});
+	}
+
+	/** The newest commit reachable from {@code sha} that GitHub lists for the workflow folder, or none. */
+	private @Nullable String workflowCommit(PlatformRepository repository, String sha, String token) {
+		JsonNode commits = commitList(http().send("GET", "/repos/" + repository.fullName() + "/commits?sha=" + sha
+				+ "&path=.github%2Fworkflows&per_page=1", token, null), repository);
+		String newest = commits.path(0).path("sha").asString("");
+		return newest.isEmpty() ? null : newest;
+	}
+
+	/**
+	 * The same question asked from every parent of every merge commit reachable from {@code sha}: GitHub's listing
+	 * from the tip follows one parent of a merge whose workflow files equal that parent's, and so never names a file
+	 * added and removed again inside the branch on the other side.
+	 */
+	private @Nullable String workflowCommitOfMergedBranch(PlatformRepository repository, String sha, String token) {
+		for (int page = 1; page <= HISTORY_PAGES; page++) {
+			JsonNode commits = commitList(http().send("GET", "/repos/" + repository.fullName() + "/commits?sha=" + sha
+					+ "&per_page=" + HISTORY_PAGE + "&page=" + page, token, null), repository);
+			for (JsonNode commit : commits) {
+				JsonNode parents = commit.path("parents");
+				if (parents.size() < 2) {
+					continue;
+				}
+				for (JsonNode parent : parents) {
+					String found = workflowCommit(repository, parent.path("sha").asString(""), token);
+					if (found != null) {
+						return found;
+					}
+				}
+			}
+			if (commits.size() < HISTORY_PAGE) {
+				return null;
+			}
+		}
+		throw new GitHubException(0, "The history of " + repository.fullName() + " is longer than "
+				+ HISTORY_PAGES * HISTORY_PAGE + " commits: its workflow files were not read");
+	}
+
+	/** A list of commits as GitHub answered it; an answer that is no list says nothing, and nothing is read from it. */
+	private static JsonNode commitList(GitHubHttp.Answer answer, PlatformRepository repository) {
+		JsonNode commits = require(answer, "list the commits of " + repository.fullName());
+		if (!commits.isArray()) {
+			throw new GitHubException(0, "GitHub listed the commits of " + repository.fullName() + " as no list");
+		}
+		return commits;
 	}
 
 	@Override

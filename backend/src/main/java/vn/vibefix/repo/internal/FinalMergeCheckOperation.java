@@ -48,9 +48,6 @@ class FinalMergeCheckOperation implements OperationHandler {
 
 	static final Duration SHORT_WAIT = Duration.ofMinutes(10);
 
-	/** GitHub's compare lists this many changed files at most ({@link PlatformRepositories.Comparison}). */
-	static final int COMPARED_FILES = 300;
-
 	private final ObjectProvider<FinalMerges> merges;
 
 	private final ObjectProvider<FinalMergePreconditions> preconditions;
@@ -133,8 +130,9 @@ class FinalMergeCheckOperation implements OperationHandler {
 			var source = Objects.requireNonNull(read.source());
 			PlatformRepository intermediary = Objects.requireNonNull(read.intermediary());
 			String approved = Objects.requireNonNull(setup.approvedSha());
-			List<String> changed = head.equals(approved) ? List.of()
-					: this.repositories.getObject().compare(intermediary, approved, head).files();
+			PlatformRepositories.Comparison compared = head.equals(approved) ? null
+					: this.repositories.getObject().compare(intermediary, approved, head);
+			List<String> changed = compared == null ? List.of() : compared.files();
 			List<SensitiveChange> changes = this.sensitive.getObject().classify(changed);
 			List<String> workflows = workflows(setup.seeded(), this.histories.getObject(), this.sources.getObject(),
 					this.repositories.getObject(), merge.jobId(), merge.productId(), intermediary, head).orElse(null);
@@ -143,7 +141,8 @@ class FinalMergeCheckOperation implements OperationHandler {
 				return defer(merges, authorizationId, Wait.CUSTOMER, CUSTOMER_WAIT);
 			}
 			// GitHub's compare stops at 300 files and says nothing of the rest: a list read from it may be short.
-			merges.ready(authorizationId, head, source.defaultBranch(), changes, changed.size() >= COMPARED_FILES, workflows);
+			merges.ready(authorizationId, head, source.defaultBranch(), changes, compared != null && compared.filesCut(),
+					workflows);
 			return Outcome.succeeded();
 		}
 		catch (GitHubException failed) {

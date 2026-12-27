@@ -36,6 +36,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import vn.vibefix.github.ActionsRuns;
+import vn.vibefix.github.PlatformRepositories;
 import vn.vibefix.github.SourcePushed;
 import vn.vibefix.github.internal.ActionsExchangeSupport;
 import vn.vibefix.github.internal.GitHubStub;
@@ -104,6 +105,9 @@ class LinkAtClosingIT extends IntegrationTest {
 
 	@Autowired
 	private SourceDrift drift;
+
+	@Autowired
+	private FinalMerges merges;
 
 	@Autowired
 	private vn.vibefix.timers.internal.DeadlinePoller deadlines;
@@ -397,6 +401,52 @@ class LinkAtClosingIT extends IntegrationTest {
 	}
 
 	/**
+	 * A workflow file added and removed again inside a branch that was merged is found too. GitHub's listing from the
+	 * tip follows the other parent of that merge and names nothing, so every parent of every merge is asked.
+	 */
+	@Test
+	void aWorkflowFileAddedAndRemovedInsideAMergedBranchIsFound() throws Exception {
+		String merge = GITHUB.mergedBranch(GitHubStub.ORGANIZATION, this.intermediary, "main",
+				Map.of("src/dat-ban.txt", "đặt bàn\n", ".github/workflows/ci.yml", "on: push\n"),
+				List.of(".github/workflows/ci.yml"), "hung@example.test");
+		merged(2, merge);
+		assertThat(GITHUB.hasFile(GitHubStub.ORGANIZATION, this.intermediary, "main", ".github/workflows/ci.yml"))
+			.as("the accepted code itself holds no workflow file").isFalse();
+		assertThat(GITHUB.hasFile(GitHubStub.ORGANIZATION, this.intermediary, "main", "src/dat-ban.txt")).isTrue();
+		GITHUB.seen.clear();
+
+		assertThat(this.worker.runDue(Lane.GITHUB_SHORT)).isOne();
+
+		assertThat(histories()).containsExactly("1 {}", "2 {.github/workflows/ci.yml}");
+		// One listing of the path from each tip is all the earlier read made; the merge's parents were asked as well.
+		assertThat(GITHUB.seen.stream().filter(request -> request.path().endsWith("/" + this.intermediary + "/commits")).count())
+			.as("the listing from the tip named nothing, so the history was walked").isGreaterThan(3);
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.choice.link").value(false))
+			.andExpect(jsonPath("$.choice.linkRefusal").value("WORKFLOW_FILES_CHANGED"));
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("WORKFLOW_FILES_CHANGED"));
+	}
+
+	/** A workflow file on record for one handover decides it, whatever GitHub answers for another. */
+	@Test
+	void aWorkflowFileOnRecordRefusesTheLinkWhileAnotherHandoverIsUnread() throws Exception {
+		this.jdbc.sql("UPDATE repo.handover_merge SET workflow_history = ARRAY['.github/workflows/ci.yml'] WHERE job_id = :job")
+			.param("job", this.job).update();
+		String later = GITHUB.push(GitHubStub.ORGANIZATION, this.intermediary, "main", "ghi-chu.md", "ghi chú\n",
+				"Bàn giao Giai đoạn 2", "hung@example.test");
+		merged(2, later);
+		GITHUB.unavailable.add("GET /repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary + "/commits");
+
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.choice.link").value(false))
+			.andExpect(jsonPath("$.choice.linkRefusal").value("WORKFLOW_FILES_CHANGED"));
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("WORKFLOW_FILES_CHANGED"));
+
+		assertThat(histories()).containsExactly("1 {.github/workflows/ci.yml}", "2 null");
+		assertThat(linked()).isFalse();
+	}
+
+	/**
 	 * AD-49, R76: a repository another Job of the Customer runs on, or waits to start on with a complete Agreement, is
 	 * refused under the repository's lock, and the link is taken back whole.
 	 */
@@ -454,18 +504,19 @@ class LinkAtClosingIT extends IntegrationTest {
 	}
 
 	/**
-	 * A run the Customer set going, whose repository then lost the Source App, waits for them and says so; when the
-	 * choice's time is over the Final Merge is refused and the Job ends unconfirmed, with the download left. It used
-	 * to stay in Closing for good.
+	 * A run the Customer set going, whose repository then lost the Source App, waits for them and says so, and they are
+	 * reminded as for a choice not made. When the choice's time is over, its Deadline, which reads no GitHub, ends
+	 * nothing itself: it tells the run so and wakes it; the run's operation looks at the repository once more and ends
+	 * the Final Merge; and the next poll ends the Job unconfirmed, with the download left. The Job used to stay in
+	 * Closing for good.
 	 */
 	@Test
-	void aConfirmedRunWhoseRepositoryLostTheSourceAppEndsTheJobAtTheDeadline() throws Exception {
+	void aConfirmedRunWhoseRepositoryLostTheSourceAppEndsTheJobAfterTheDeadline() throws Exception {
 		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
 		this.worker.runDue(Lane.GITHUB_LONG);
 		confirm().andExpect(status().isAccepted());
 		// The repository made for the push loses the App before anything is dispatched.
-		GITHUB.mergeInstallations.remove(this.installation);
-		GITHUB.repositoryInstallations.remove(full().toLowerCase(java.util.Locale.ROOT));
+		GITHUB.sourceAppLeaves(this.owner, this.name, this.installation);
 
 		this.worker.runDue(Lane.GITHUB_LONG);
 
@@ -474,36 +525,230 @@ class LinkAtClosingIT extends IntegrationTest {
 		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.merge.status").value("CONFIRMED"))
 			.andExpect(jsonPath("$.merge.wait.reason").value("CUSTOMER"));
 
-		this.clock.advance(Duration.ofDays(7).plusMinutes(1));
+		// Ten minutes before the deadline the run looks again, and waits another half hour.
+		this.clock.advance(Duration.ofDays(7).minusMinutes(10));
+		this.deadlines.runDue();
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(notices("repo.receive_code_reminder")).as("a run that waits for the Customer is not settled").isOne();
+		assertThat(mergeStatus()).isEqualTo("CONFIRMED");
+
+		this.clock.advance(Duration.ofMinutes(11));
+		this.deadlines.runDue();
+
+		assertThat(jobState()).as("the Deadline ends nothing on a wait it cannot check").isEqualTo("CLOSING");
+		assertThat(mergeStatus()).isEqualTo("CONFIRMED");
+		assertThat(deadline()).as("still there to end the Job").containsEntry("status", "PENDING");
+		// Woken, though its half hour is not over: the look that follows the deadline decides.
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(refused()).isEqualTo("REFUSED SOURCE_BLOCKED");
+		assertThat(this.jdbc.sql("SELECT busy_operation_key IS NULL FROM job.job WHERE id = :id").param("id", this.job)
+			.query(Boolean.class).single()).as("the marker went with the refusal").isTrue();
+		assertThat(jobState()).isEqualTo("CLOSING");
+
+		this.clock.advance(Duration.ofMinutes(10));
 		this.deadlines.runDue();
 
 		assertThat(jobState()).as("the Job does not wait in Closing for a repository that is gone").isEqualTo("CLOSED");
-		assertThat(this.jdbc.sql("SELECT status || ' ' || refusal FROM repo.final_merge WHERE job_id = :job")
-			.param("job", this.job).query(String.class).single()).isEqualTo("REFUSED SOURCE_BLOCKED");
 		assertThat(this.jdbc.sql("SELECT status || ' ' || end_reason FROM repo.final_merge_authorization WHERE job_id = :job")
 			.param("job", this.job).query(String.class).single()).isEqualTo("ENDED DEADLINE");
-		assertThat(this.jdbc.sql("SELECT busy_operation_key IS NULL FROM job.job WHERE id = :id").param("id", this.job)
-			.query(Boolean.class).single()).as("the marker went with the refusal").isTrue();
+		assertThat(deadline()).containsEntry("status", "FIRED");
 		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.outcome").value("UNCONFIRMED"))
 			.andExpect(jsonPath("$.merge.refusal").value("SOURCE_BLOCKED"))
 			.andExpect(jsonPath("$.choice.selfDownload").value(true))
 			.andExpect(jsonPath("$.choice.download").value(true));
 	}
 
-	/** A run that is out when the deadline fires is waited for, as before: only a wait for the Customer ends it. */
+	/**
+	 * The same for a run that was already out when the repository went away. It can no longer be read, so once its own
+	 * time is over it is given up, and it holds the Job no longer than a run that never started.
+	 */
 	@Test
-	void aRunThatIsOutAtTheDeadlineIsWaitedFor() throws Exception {
+	void aRunThatWasOutWhenTheRepositoryWentAwayIsGivenUpAndTheJobEnds() throws Exception {
 		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
 		this.worker.runDue(Lane.GITHUB_LONG);
 		confirm().andExpect(status().isAccepted());
 		this.worker.runDue(Lane.GITHUB_LONG);
 		assertThat(mergeStatus()).isEqualTo("RUNNING");
+		UUID correlation = correlation();
+		GITHUB.sourceAppLeaves(this.owner, this.name, this.installation);
 
-		this.clock.advance(Duration.ofDays(7).plusMinutes(1));
+		// The run's own Deadline wakes its operation, which cannot read the run through an App that is gone.
+		this.clock.advance(ActionsRuns.RUN_TIMEOUT.plusMinutes(1));
+		this.deadlines.runDue();
+		this.worker.runDue(Lane.GITHUB_LONG);
+
+		assertThat(mergeStatus()).isEqualTo("RUNNING");
+		assertThat(this.jdbc.sql("SELECT run_conclusion FROM repo.final_merge WHERE job_id = :job").param("job", this.job)
+			.query(String.class).single()).as("no run counts as out any more").isEqualTo("timed_out");
+		assertThat(waitingFor()).isEqualTo("CUSTOMER");
+		assertThat(this.runs.correlation(correlation).orElseThrow().status()).as("it can never trade for a token")
+			.isEqualTo(ActionsRuns.Status.EXPIRED);
+
+		this.clock.advance(Duration.ofDays(7));
+		this.deadlines.runDue();
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(refused()).isEqualTo("REFUSED SOURCE_BLOCKED");
+		this.clock.advance(Duration.ofMinutes(10));
+		this.deadlines.runDue();
+
+		assertThat(jobState()).isEqualTo("CLOSED");
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.outcome").value("UNCONFIRMED"))
+			.andExpect(jsonPath("$.choice.download").value(true));
+	}
+
+	/**
+	 * A Customer who put the Source App back before the deadline keeps their run, even minutes before: nothing ends on
+	 * the wait that was recorded before their fix.
+	 */
+	@Test
+	void aCustomerWhoPutTheSourceAppBackBeforeTheDeadlineKeepsTheirRun() throws Exception {
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		confirm().andExpect(status().isAccepted());
+		Runnable back = GITHUB.sourceAppLeaves(this.owner, this.name, this.installation);
+		this.worker.runDue(Lane.GITHUB_LONG);
+		// Ten minutes before the deadline the App is still gone; then the Customer installs it again.
+		this.clock.advance(Duration.ofDays(7).minusMinutes(10));
+		this.deadlines.runDue();
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(waitingFor()).isEqualTo("CUSTOMER");
+		back.run();
+
+		this.clock.advance(Duration.ofMinutes(11));
+		this.deadlines.runDue();
+
+		assertThat(jobState()).isEqualTo("CLOSING");
+		assertThat(mergeStatus()).as("the wait on record is older than the fix: it refuses nothing").isEqualTo("CONFIRMED");
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(mergeStatus()).as("the look after the deadline finds the App back, and the run goes").isEqualTo("RUNNING");
+		assertThat(waitingFor()).isNull();
+
+		runPushesTheBranch();
+
+		assertThat(mergeStatus()).isEqualTo("DONE");
+		assertThat(jobState()).isEqualTo("CLOSED");
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.outcome").value("MERGED"));
+	}
+
+	/**
+	 * A run that is out when the deadline fires is waited for, as before: the Deadline is handled, re-armed, and still
+	 * there to end the Job, and the branch read back afterwards closes it as merged.
+	 */
+	@Test
+	void aRunThatIsOutAtTheDeadlineIsWaitedFor() throws Exception {
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		// The Customer sets the run going five minutes before the deadline.
+		this.clock.advance(Duration.ofDays(7).minusMinutes(5));
+		this.deadlines.runDue();
+		confirm().andExpect(status().isAccepted());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(mergeStatus()).isEqualTo("RUNNING");
+
+		this.clock.advance(Duration.ofMinutes(6));
 		this.deadlines.runDue();
 
 		assertThat(jobState()).isEqualTo("CLOSING");
 		assertThat(mergeStatus()).isEqualTo("RUNNING");
+		assertThat(deadline()).as("still there to end the Job").containsEntry("status", "PENDING");
+		assertThat(((Timestamp) deadline().get("due_at")).toInstant()).as("it was handled, and armed again")
+			.isAfter(this.clock.instant());
+
+		runPushesTheBranch();
+
+		assertThat(jobState()).isEqualTo("CLOSED");
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.outcome").value("MERGED"));
+		this.clock.advance(Duration.ofMinutes(10));
+		this.deadlines.runDue();
+		assertThat(deadline()).containsEntry("status", "OBSOLETE");
+	}
+
+	/**
+	 * A receipt that lands while the run's operation reads GitHub wins: the branch read back afterwards records
+	 * nothing beside it, and tells nobody that the code was copied.
+	 */
+	@Test
+	void aBranchReadBackAfterTheReceiptWonRecordsNothing() throws Exception {
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		confirm().andExpect(status().isAccepted());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(mergeStatus()).isEqualTo("RUNNING");
+		Map<String, Object> row = this.jdbc.sql("SELECT authorization_id, operation_key FROM repo.final_merge WHERE job_id = :job")
+			.param("job", this.job).query().singleRow();
+		receipt(version()).andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("SELF_DOWNLOAD"));
+		assertThat(jobState()).isEqualTo("CLOSED");
+
+		boolean recorded = this.merges.branchReady((UUID) row.get("authorization_id"), (String) row.get("operation_key"),
+				"vibefix/final-" + this.job);
+
+		assertThat(recorded).isFalse();
+		assertThat(mergeStatus()).as("the Job is not recorded as merged beside its receipt").isEqualTo("RUNNING");
+		assertThat(notices("repo.final_branch_copied")).isZero();
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.outcome").value("SELF_DOWNLOAD"));
+	}
+
+	/**
+	 * A check that failed for good is started again by the Customer's next look at the Job: its request used to join
+	 * the failed operation, so the row stayed "checking" with nothing behind it, and the one link was lost with it.
+	 */
+	@Test
+	void aCheckThatFailedForGoodIsStartedAgainByTheCustomersNextLook() throws Exception {
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		// GitHub was away for every attempt of the check: it failed for good, and its row was dropped.
+		this.jdbc.sql("""
+				UPDATE operations.external_operation
+				SET status = 'FAILED', attempt_count = 8, error_code = 'GITHUB_UNAVAILABLE', completed_at = :now
+				WHERE type = 'repo.final_merge_check' AND payload ->> 'jobId' = :job
+				""").param("now", Timestamp.from(this.clock.instant())).param("job", this.job.toString()).update();
+		this.jdbc.sql("DELETE FROM repo.final_merge WHERE job_id = :job AND status = 'CHECKING'").param("job", this.job)
+			.update();
+		assertThat(this.worker.runDue(Lane.GITHUB_LONG)).as("a failed check is not run again by itself").isZero();
+
+		view(this.lan, Role.CUSTOMER).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_LONG);
+
+		assertThat(mergeStatus()).isEqualTo("READY");
+	}
+
+	/**
+	 * A handover merged after the link, whose history holds a workflow file, is stopped as for a repository linked at
+	 * the start: the check names the file, and the Customer cannot set the run going.
+	 */
+	@Test
+	void aWorkflowHistoryThatAppearsAfterTheLinkStopsTheRunAtTheCheck() throws Exception {
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		// A handover that was still being copied at J8 is merged now.
+		GITHUB.push(GitHubStub.ORGANIZATION, this.intermediary, "main", ".github/workflows/ci.yml", "on: push\n",
+				"Thêm CI", "hung@example.test");
+		String removed = GITHUB.push(GitHubStub.ORGANIZATION, this.intermediary, "main", Map.of(),
+				List.of(".github/workflows/ci.yml"), "Bỏ CI", "hung@example.test");
+		merged(2, removed);
+
+		this.worker.runDue(Lane.GITHUB_LONG);
+
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.merge.status").value("READY"))
+			.andExpect(jsonPath("$.merge.workflows[0]").value(".github/workflows/ci.yml"));
+		confirm().andExpect(status().isConflict()).andExpect(jsonPath("$.reason").value("WORKFLOW_FILES_CHANGED"));
+		assertThat(mergeStatus()).isEqualTo("READY");
+	}
+
+	/** The same between the confirmation and the dispatch: the Final Merge ends, and nothing is dispatched. */
+	@Test
+	void aWorkflowHistoryRecordedAfterTheConfirmationEndsTheFinalMergeBeforeTheDispatch() throws Exception {
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		confirm().andExpect(status().isAccepted());
+		// A merge whose record was lost is found between the check and the dispatch, with a workflow file in its history.
+		this.jdbc.sql("UPDATE repo.handover_merge SET workflow_history = ARRAY['.github/workflows/ci.yml'] WHERE job_id = :job")
+			.param("job", this.job).update();
+
+		this.worker.runDue(Lane.GITHUB_LONG);
+
+		assertThat(refused()).isEqualTo("REFUSED WORKFLOW_FILES_CHANGED");
+		assertThat(this.jdbc.sql("SELECT correlation_id IS NULL FROM repo.final_merge WHERE job_id = :job")
+			.param("job", this.job).query(Boolean.class).single()).as("nothing was dispatched").isTrue();
+		assertThat(jobState()).isEqualTo("CLOSING");
 	}
 
 	/**
@@ -513,7 +758,7 @@ class LinkAtClosingIT extends IntegrationTest {
 	@Test
 	void aSensitiveChangeListGitHubCutIsSaidToBeCut() throws Exception {
 		Map<String, String> files = new LinkedHashMap<>();
-		for (int file = 0; file < FinalMergeCheckOperation.COMPARED_FILES + 5; file++) {
+		for (int file = 0; file < PlatformRepositories.COMPARED_FILES + 5; file++) {
 			files.put("src/trang-%03d.txt".formatted(file), "trang " + file + "\n");
 		}
 		String large = GITHUB.push(GitHubStub.ORGANIZATION, this.intermediary, "main", files, List.of(), "Bàn giao Giai đoạn 2",
@@ -536,13 +781,14 @@ class LinkAtClosingIT extends IntegrationTest {
 		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
 		String pushed = GITHUB.push(this.owner, this.name, "main", "ghi-chu.md", "ghi chú\n");
 
+		// GitHub dates the push after the head the Setup read: for a repository the code was copied from, that is drift.
 		this.drift.pushed(new SourcePushed(UUID.randomUUID(), "delivery-" + IDS.incrementAndGet(), this.installation,
-				this.repository, "refs/heads/main", "main", pushed, List.of(pushed), this.clock.instant().getEpochSecond()));
+				this.repository, "refs/heads/main", "main", pushed, List.of(pushed),
+				this.clock.instant().plusSeconds(3600).getEpochSecond()));
 
 		assertThat(warnings()).as("no pushed commit is drift").isEmpty();
 
-		GITHUB.mergeInstallations.remove(this.installation);
-		GITHUB.repositoryInstallations.remove(full().toLowerCase(java.util.Locale.ROOT));
+		GITHUB.sourceAppLeaves(this.owner, this.name, this.installation);
 		assertThat(this.drift.check(this.job)).isTrue();
 		assertThat(warnings()).containsExactly("APP_UNINSTALLED");
 	}
@@ -706,6 +952,18 @@ class LinkAtClosingIT extends IntegrationTest {
 	private String mergeStatus() {
 		return this.jdbc.sql("SELECT status FROM repo.final_merge WHERE job_id = :job").param("job", this.job)
 			.query(String.class).optional().orElse("NONE");
+	}
+
+	/** The Final Merge's row as {@code status refusal}. */
+	private String refused() {
+		return this.jdbc.sql("SELECT status || ' ' || coalesce(refusal, 'null') FROM repo.final_merge WHERE job_id = :job")
+			.param("job", this.job).query(String.class).single();
+	}
+
+	/** The closing choice's Deadline, as its row holds it. */
+	private Map<String, Object> deadline() {
+		return this.jdbc.sql("SELECT * FROM timers.deadline WHERE job_id = :job AND kind = 'repo.final_merge_deadline'")
+			.param("job", this.job).query().singleRow();
 	}
 
 	private @Nullable String waitingFor() {

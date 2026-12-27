@@ -14,7 +14,12 @@
 -- A Final Merge the Customer confirmed may wait for them too (the Source App or vibefix.yml is no longer in the
 -- repository): the run's operation records that wait as the check does, so the closing card names it and the closing
 -- choice's Deadline can end a Job whose run can no longer start. The wait was a CHECKING row's alone.
--- Personal data: none; paths of workflow files, a flag, and a reason code.
+--
+-- That Deadline cannot look at GitHub, and the wait on record may be half an hour old: the Customer may have put the
+-- Source App back since. So the Deadline ends nothing itself. deadline_passed records that the closing choice's time
+-- is over, and the run's operation, which reads GitHub, ends the Final Merge at its next look that finds the
+-- repository still out of reach.
+-- Personal data: none; paths of workflow files, two flags, and a reason code.
 
 ALTER TABLE repo.handover_merge
     ADD COLUMN workflow_history TEXT[];
@@ -23,6 +28,7 @@ GRANT UPDATE (workflow_history) ON repo.handover_merge TO ${runtime_role};
 
 ALTER TABLE repo.final_merge
     ADD COLUMN sensitive_truncated BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN deadline_passed BOOLEAN NOT NULL DEFAULT FALSE,
     DROP CONSTRAINT final_merge_wait_check,
     ADD CONSTRAINT final_merge_wait_check CHECK ((waiting_for IS NULL OR status IN ('CHECKING', 'CONFIRMED', 'RUNNING'))
         AND (next_check_at IS NULL OR waiting_for IS NOT NULL)

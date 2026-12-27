@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,7 +33,12 @@ class ClosingLinkWindow implements ClosingLinks {
 
 	private final WorkflowHistories histories;
 
-	ClosingLinkWindow(FinalMergeAuthorizations authorizations, FinalMerges merges, WorkflowHistories histories) {
+	/** Reads back a merged pull request whose record was lost; looked up on use. */
+	private final ObjectProvider<CodeReceipts> receipts;
+
+	ClosingLinkWindow(FinalMergeAuthorizations authorizations, FinalMerges merges, WorkflowHistories histories,
+			ObjectProvider<CodeReceipts> receipts) {
+		this.receipts = receipts;
 		this.authorizations = authorizations;
 		this.merges = merges;
 		this.histories = histories;
@@ -47,6 +53,11 @@ class ClosingLinkWindow implements ClosingLinks {
 	@Override
 	public Receivable receivable(UUID jobId) {
 		try {
+			// A merged pull request with no record (Story 26.8 Tier 1) has no history on record either, and the check
+			// would find it only after the one link is spent: it is read back first.
+			if (!this.receipts.getObject().mergesReadBack(jobId)) {
+				return Receivable.UNAVAILABLE;
+			}
 			Optional<List<String>> paths = this.histories.read(jobId);
 			if (paths.isEmpty()) {
 				return Receivable.UNAVAILABLE;

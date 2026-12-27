@@ -19,7 +19,7 @@ import vn.vibefix.operations.Outcome;
  * says so before the Customer sets one up ({@code linkRefusal} in the view) instead of at the link step's last
  * button.
  * <p>
- * It only reads, and each answer is recorded once, so trying it again is safe. While GitHub does not answer the
+ * It reads, records a merge whose record was lost, and records each answer once, so trying it again is safe. While GitHub does not answer the
  * attempt is {@code Transient}. One that fails for good changes nothing: the choice then offers the link with the
  * history unknown, and the link itself reads what is missing before anything is linked. A Job that is no longer
  * Closing is obsolete. It never takes the busy marker.
@@ -33,7 +33,11 @@ class WorkflowHistoryOperation implements OperationHandler {
 
 	private final ObjectProvider<JobBusy> busy;
 
-	WorkflowHistoryOperation(ObjectProvider<WorkflowHistories> histories, ObjectProvider<JobBusy> busy) {
+	private final ObjectProvider<CodeReceipts> receipts;
+
+	WorkflowHistoryOperation(ObjectProvider<WorkflowHistories> histories, ObjectProvider<JobBusy> busy,
+			ObjectProvider<CodeReceipts> receipts) {
+		this.receipts = receipts;
 		this.histories = histories;
 		this.busy = busy;
 	}
@@ -55,6 +59,10 @@ class WorkflowHistoryOperation implements OperationHandler {
 			return new Outcome.Obsolete("JOB_NOT_CLOSING");
 		}
 		try {
+			// A merged pull request whose record was lost is read back first, so that its history is read as well.
+			if (!this.receipts.getObject().mergesReadBack(jobId)) {
+				return new Outcome.Transient("MERGES_NOT_READ_BACK");
+			}
 			this.histories.getObject().read(jobId);
 			return Outcome.succeeded();
 		}

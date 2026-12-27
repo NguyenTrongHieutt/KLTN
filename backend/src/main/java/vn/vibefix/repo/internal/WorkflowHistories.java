@@ -27,9 +27,9 @@ import vn.vibefix.github.PlatformRepositories.PlatformRepository;
  * <p>
  * Each merged handover is read once, from its Handover Commit, and the answer is kept on its
  * {@code repo.handover_merge} row: a merge is never undone, so the history reachable from it never changes. The read
- * is GitHub's own listing of the commits of a path ({@link PlatformRepositories#workflowHistory}), which misses a
- * file added and removed inside one side branch that was merged afterwards; the run's own scan of the pushed range
- * still refuses that one.
+ * is GitHub's own listing of the commits of a path, asked from the Handover Commit and from every parent of every
+ * merge commit below it ({@link PlatformRepositories#workflowHistory}), so that a file added and removed inside one
+ * branch that was merged afterwards is found too. The run's own scan of the pushed range stays the last guard.
  */
 @Component
 class WorkflowHistories {
@@ -48,8 +48,9 @@ class WorkflowHistories {
 
 	/**
 	 * What is on record, with no read of GitHub: the workflow paths the accepted code's history holds, by path.
-	 * @return none while a merged handover was not read yet; an empty list for a history with no workflow file, and for
-	 * a Job with no merged handover
+	 * @return the paths as soon as one merged handover's history holds any, which already decides it; else none while
+	 * a merged handover was not read yet; an empty list for a history with no workflow file, and for a Job with no
+	 * merged handover
 	 */
 	@Transactional(readOnly = true)
 	Optional<List<String>> known(UUID jobId) {
@@ -59,13 +60,16 @@ class WorkflowHistories {
 			.query((rs, n) -> paths(rs.getArray("workflow_history")))
 			.list();
 		TreeSet<String> paths = new TreeSet<>();
+		boolean unread = false;
 		for (List<String> history : histories) {
 			if (history == null) {
-				return Optional.empty();
+				unread = true;
 			}
-			paths.addAll(history);
+			else {
+				paths.addAll(history);
+			}
 		}
-		return Optional.of(List.copyOf(paths));
+		return unread && paths.isEmpty() ? Optional.empty() : Optional.of(List.copyOf(paths));
 	}
 
 	/**
@@ -80,6 +84,12 @@ class WorkflowHistories {
 	Optional<List<String>> read(UUID jobId) {
 		if (TransactionSynchronizationManager.isActualTransactionActive()) {
 			throw new IllegalStateException("A workflow history is read from GitHub and never inside a transaction (AD-6)");
+		}
+		Optional<List<String>> known = known(jobId);
+		if (known.isPresent()) {
+			// Every merged handover was read, or one already holds a workflow file, which decides it whatever the
+			// others hold: GitHub not answering for another one does not turn that refusal into "try again later".
+			return known;
 		}
 		List<Unread> unread = this.jdbc.sql("""
 				SELECT pull_number, handover_sha FROM repo.handover_merge
