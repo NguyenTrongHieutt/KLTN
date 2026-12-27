@@ -114,9 +114,23 @@ enum JobReason {
 
 	/**
 	 * The Job's repository link is fixed: its Agreement is complete, or the Job left the link window (AD-49, R82). The
-	 * last time to link is the closing choice.
+	 * last time to link is the closing choice, once and while that choice is open with no repository (R95, Story
+	 * 26.8).
 	 */
 	REPOSITORY_LINK_FIXED,
+
+	/**
+	 * A repository cannot be linked at the closing choice: the Job's accepted code holds a file under
+	 * {@code .github/workflows/} somewhere in its history, which the Final Merge's run may never push (R96, Story
+	 * 26.8). The code is received by "Tải mã về máy".
+	 */
+	WORKFLOW_FILES_CHANGED,
+
+	/**
+	 * GitHub did not answer whether the Job's accepted code can be pushed into a repository linked at the closing
+	 * choice (Story 26.8): nothing is linked, and the Customer tries again.
+	 */
+	GITHUB_UNAVAILABLE,
 
 	/** Another Milestone of the Job is Held (FR-41). */
 	MILESTONE_HELD,

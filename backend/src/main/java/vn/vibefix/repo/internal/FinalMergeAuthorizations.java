@@ -22,6 +22,7 @@ import vn.vibefix.audit.AuditActor;
 import vn.vibefix.audit.AuditEntry;
 import vn.vibefix.audit.AuditLog;
 import vn.vibefix.audit.AuditObject;
+import vn.vibefix.job.ClosingLinks;
 import vn.vibefix.job.JobBusy;
 import vn.vibefix.job.JobBusy.BusyJob;
 import vn.vibefix.job.JobRules;
@@ -85,6 +86,15 @@ class FinalMergeAuthorizations {
 		/** Whether a Final Merge has somewhere to push to (Story 26.8). */
 		boolean linked() {
 			return this.repositoryName != null;
+		}
+
+		/**
+		 * Whether a repository may still be linked to it (R95, Story 26.8 Tier 2): it is open, J8 gave it its
+		 * deadline, and it names none. The stored deadline is not compared with the clock: a Dispute's thaw moves
+		 * the Deadline and not this row, and the Deadline's own handler ends the row under the Job's lock.
+		 */
+		boolean linkable() {
+			return open() && !linked() && this.deadlineAt != null;
 		}
 
 	}
@@ -219,6 +229,44 @@ class FinalMergeAuthorizations {
 	/** How long after J8 the closing choice lasts (FR-37): the Job's own rule, or {@value #DEFAULT_DAYS} days. */
 	Duration window(UUID jobId) {
 		return Duration.ofDays(this.rules.value(jobId, RULE, DEFAULT_DAYS));
+	}
+
+	/**
+	 * The link at the closing choice (R95, AD-49, Story 26.8 Tier 2): the Job's open row, which names no repository,
+	 * takes the one just linked to the Job's Product. It runs in the link's transaction, under the Job's row lock,
+	 * and locks the row. The deadline, the to-do and the reminder stay as they are.
+	 * <p>
+	 * One open row names a repository (the partial unique index): the rule of one running Job per repository, which
+	 * {@code job} checked under the repository's advisory lock just before, already rules another one out, so
+	 * {@link ClosingLinks.Bound#TAKEN} is a refusal and never a constraint error.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	ClosingLinks.Bound bind(UUID jobId, long repositoryId, String repositoryName) {
+		Authorization authorization = lockOpen(jobId).orElse(null);
+		if (authorization == null || !authorization.linkable()) {
+			return ClosingLinks.Bound.NOT_OPEN;
+		}
+		boolean taken = this.jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM repo.final_merge_authorization
+				    WHERE repository_github_id = :repository AND status = 'REQUESTED' AND id <> :id)
+				""").param("repository", repositoryId).param("id", authorization.id()).query(Boolean.class).single();
+		if (taken) {
+			return ClosingLinks.Bound.TAKEN;
+		}
+		this.jdbc.sql("""
+				UPDATE repo.final_merge_authorization SET repository_github_id = :repository, repository_name = :name
+				WHERE id = :id AND status = 'REQUESTED' AND repository_github_id IS NULL
+				""")
+			.param("repository", repositoryId)
+			.param("name", repositoryName)
+			.param("id", authorization.id())
+			.update();
+		UUID customer = authorization.customerId();
+		this.auditLog.record(AuditEntry
+			.of(customer == null ? AuditActor.system() : AuditActor.user(customer), "repo.final_merge_repository_bound",
+					AuditObject.of("repo.final_merge_authorization", authorization.id()))
+			.forJob(jobId));
+		return ClosingLinks.Bound.BOUND;
 	}
 
 	/** Ends the Job's open row, if any. */

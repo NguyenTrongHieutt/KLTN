@@ -224,6 +224,22 @@ public interface PlatformRepositories {
 	 */
 	SortedMap<String, String> workflowFiles(PlatformRepository repository, String ref);
 
+	/**
+	 * The paths under {@code .github/workflows/} that the newest commit reachable from {@code sha} which changed
+	 * anything there changed (FR-37, AD-11, Story 26.8). It tells whether a history that is pushed whole, into a
+	 * repository it has nothing in common with, holds a workflow file, which a run's own token may never push: the
+	 * tree at {@code sha} does not say, since a file added and removed again is gone from it and still in the history.
+	 * <p>
+	 * It is GitHub's own listing of the commits of a path, which follows one parent of a merge whose tree holds the
+	 * same files there as that parent's: a file added and removed inside one side branch that was then merged is not
+	 * seen.
+	 * @param sha a 40-hex commit
+	 * @return the paths, by path; empty when no commit reachable from {@code sha} changed a path there; the folder
+	 * alone when GitHub names the commit and none of its files
+	 * @throws GitHubException when GitHub cannot be reached or does not know the commit
+	 */
+	List<String> workflowHistory(PlatformRepository repository, String sha);
+
 	/** The repository's direct collaborators, lower-case login to role ({@code read}, {@code write}, and so on). */
 	Map<String, String> directCollaborators(PlatformRepository repository);
 

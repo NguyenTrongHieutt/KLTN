@@ -10947,6 +10947,12 @@
           "intermediaryUrl" : {
             "type" : "string"
           },
+          "link" : {
+            "type" : "boolean"
+          },
+          "linkRefusal" : {
+            "type" : "string"
+          },
           "near" : {
             "type" : "boolean"
           },
@@ -10954,7 +10960,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "download", "finalMerge", "near", "selfDownload" ]
+        "required" : [ "download", "finalMerge", "link", "near", "selfDownload" ]
       },
       "ClosureCommandRequest" : {
         "type" : "object",
@@ -13240,6 +13246,9 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "linkedAtClosing" : {
+            "type" : "boolean"
+          },
           "merge" : {
             "$ref" : "#/components/schemas/MergeView"
           },
@@ -13260,7 +13269,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "audience", "choice", "id", "productId", "repository", "status" ]
+        "required" : [ "audience", "choice", "id", "linkedAtClosing", "productId", "repository", "status" ]
       },
       "FitMetricsView" : {
         "type" : "object",
@@ -15559,6 +15568,9 @@
               "$ref" : "#/components/schemas/MergeSensitiveChangeView"
             }
           },
+          "sensitiveTruncated" : {
+            "type" : "boolean"
+          },
           "status" : {
             "type" : "string"
           },
@@ -15572,7 +15584,7 @@
             }
           }
         },
-        "required" : [ "sensitive", "status", "workflows" ]
+        "required" : [ "sensitive", "sensitiveTruncated", "status", "workflows" ]
       },
       "MergeWaitView" : {
         "type" : "object",

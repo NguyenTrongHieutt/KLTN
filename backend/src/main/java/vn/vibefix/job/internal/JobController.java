@@ -259,11 +259,14 @@ class JobController {
 	 * The link step of the posting form and the Job page (AD-49, R76, R82): a GitHub repository of the Customer's
 	 * becomes the Source Repository of the Job's Product, with the three statements, in place of the one it had. The
 	 * Job's Customer only, the combined role included; anyone else finds nothing. Then GitHub must be linked (FR-80)
-	 * and the Job must be in the link window (a Draft, Open, Selecting, or in Agreement with no confirmed version),
-	 * before anything is counted or read; the link, its "Kiểm tra" limit and its order are {@link ProductLinks#link}'s.
-	 * Under the Job's lock the window and the GitHub link, with the account's standing, are checked again.
-	 * @throws ApiException {@code FORBIDDEN GITHUB_NOT_LINKED}; {@code GUARD_FAILED REPOSITORY_LINK_FIXED}; as
-	 * {@link ProductLinks#link}
+	 * and the Job must be in a link window (a Draft, Open, Selecting, or in Agreement with no confirmed version; or
+	 * Closing with its closing choice open and no repository, once, Story 26.8), before anything is counted or read;
+	 * the link, its "Kiểm tra" limit and its order are {@link ProductLinks#link}'s. Under the Job's lock the window
+	 * and the GitHub link, with the account's standing, are checked again; at the closing choice, where a link is
+	 * never taken back, the account is held until the link commits, so GitHub cannot be unlinked beside it.
+	 * @throws ApiException {@code FORBIDDEN GITHUB_NOT_LINKED}; {@code GUARD_FAILED REPOSITORY_LINK_FIXED}; at the
+	 * closing choice also {@code GUARD_FAILED WORKFLOW_FILES_CHANGED}, {@code GUARD_FAILED GITHUB_UNAVAILABLE} and
+	 * {@code GUARD_FAILED REPOSITORY_HAS_RUNNING_JOB}; as {@link ProductLinks#link}
 	 */
 	@PutMapping("/{jobId}/repository")
 	JobRepositoryView linkRepository(@PathVariable UUID jobId, @Valid @RequestBody JobRepositoryRequest body) {
@@ -271,7 +274,7 @@ class JobController {
 		this.gitHub.requireGitHubLinked(customer);
 		ProductLinks.Linked linked = this.repositoryLinks.link(customer, jobId, new ProductLinks.Link(body.repositoryUrl(),
 				body.publicNoticeVersion(), body.copyPermissionVersion(), body.detectionNoticeVersion()),
-				() -> this.gitHub.requireGitHubLinked(customer));
+				() -> this.gitHub.requireGitHubLinked(customer), () -> this.gitHub.requireGitHubLinkedHeld(customer));
 		return new JobRepositoryView(linked.productId(), linked.repositoryFullName());
 	}
 

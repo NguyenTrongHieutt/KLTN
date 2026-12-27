@@ -102,11 +102,15 @@ class FinalMergeOperation implements OperationHandler {
 
 	private final ObjectProvider<JobBusy> busyProvider;
 
+	private final ObjectProvider<WorkflowHistories> historiesProvider;
+
 	private final Clock clock;
 
 	FinalMergeOperation(ObjectProvider<FinalMerges> merges, ObjectProvider<FinalMergePreconditions> preconditions,
 			ObjectProvider<ProductSources> sources, ObjectProvider<PlatformRepositories> repositories,
-			ObjectProvider<ActionsRuns> runs, ObjectProvider<JobBusy> busy, Clock clock) {
+			ObjectProvider<ActionsRuns> runs, ObjectProvider<JobBusy> busy, ObjectProvider<WorkflowHistories> histories,
+			Clock clock) {
+		this.historiesProvider = histories;
 		this.mergesProvider = merges;
 		this.preconditionsProvider = preconditions;
 		this.sourcesProvider = sources;
@@ -150,7 +154,7 @@ class FinalMergeOperation implements OperationHandler {
 			Read read = preconditions().read(merge.jobId(), merge.productId());
 			switch (read.verdict()) {
 				case WAIT_FOR_CUSTOMER -> {
-					return new Outcome.Deferred(this.clock.instant().plus(FinalMergeCheckOperation.CUSTOMER_WAIT));
+					return blocked(merge);
 				}
 				case WAIT_FOR_REVOCATION -> {
 					return new Outcome.Deferred(this.clock.instant().plus(FinalMergeCheckOperation.SHORT_WAIT));
@@ -160,6 +164,10 @@ class FinalMergeOperation implements OperationHandler {
 				}
 				case HOLD -> {
 				}
+			}
+			if (merge.waitingFor() != null) {
+				// The Source App reaches the repository again: the run goes on, and the card says so.
+				merges().unblocked(merge.authorizationId());
 			}
 			String head = Objects.requireNonNull(read.head());
 			if (!head.equals(merge.intermediarySha())) {
@@ -171,7 +179,7 @@ class FinalMergeOperation implements OperationHandler {
 		catch (WorkflowRefused refused) {
 			// The Customer's vibefix.yml is no published version now: they can add it again before the deadline.
 			log.warn("Final Merge {}: the Source Repository's workflow is {}", merge.authorizationId(), refused.refusal());
-			return new Outcome.Deferred(this.clock.instant().plus(FinalMergeCheckOperation.CUSTOMER_WAIT));
+			return blocked(merge);
 		}
 		catch (GitHubException failed) {
 			// The message names the step and GitHub's status, never a token.
@@ -186,11 +194,12 @@ class FinalMergeOperation implements OperationHandler {
 	 * Merge is done, and at any other commit it ends {@code BRANCH_EXISTS}.
 	 */
 	private Outcome again(FinalMerge merge, Read read, String head) {
-		List<String> workflows = FinalMergeCheckOperation.workflowFiles(sources(), repositories(), merge.productId(),
+		List<String> workflows = FinalMergeCheckOperation.workflows(Objects.requireNonNull(read.setup()).seeded(),
+				this.historiesProvider.getObject(), sources(), repositories(), merge.jobId(), merge.productId(),
 				Objects.requireNonNull(read.intermediary()), head).orElse(null);
 		if (workflows == null) {
 			// The Source App no longer reaches the Source Repository: the Customer fixes it, and nothing ends.
-			return new Outcome.Deferred(this.clock.instant().plus(FinalMergeCheckOperation.CUSTOMER_WAIT));
+			return blocked(merge);
 		}
 		if (!workflows.isEmpty()) {
 			// deferred-work 626: a run's GITHUB_TOKEN can never push a workflow file, so nothing is dispatched. The
@@ -200,7 +209,7 @@ class FinalMergeOperation implements OperationHandler {
 		String branch = FinalMerges.branch(merge.jobId());
 		SourceBranch existing = sources().branch(merge.productId(), branch);
 		if (existing.block() != null) {
-			return new Outcome.Deferred(this.clock.instant().plus(FinalMergeCheckOperation.CUSTOMER_WAIT));
+			return blocked(merge);
 		}
 		if (existing.sha() != null) {
 			if (head.equals(existing.sha())) {
@@ -218,7 +227,7 @@ class FinalMergeOperation implements OperationHandler {
 	private Outcome dispatch(FinalMerge merge, Read read, String head, String branch) {
 		DispatchTarget target = sources().dispatchTarget(merge.productId());
 		if (target.block() != null) {
-			return new Outcome.Deferred(this.clock.instant().plus(FinalMergeCheckOperation.CUSTOMER_WAIT));
+			return blocked(merge);
 		}
 		PlatformRepository intermediary = Objects.requireNonNull(read.intermediary());
 		Map<String, String> inputs = new LinkedHashMap<>();
@@ -283,7 +292,7 @@ class FinalMergeOperation implements OperationHandler {
 		String branch = Objects.requireNonNullElseGet(merge.branch(), () -> FinalMerges.branch(merge.jobId()));
 		SourceBranch pushed = sources().branch(merge.productId(), branch);
 		if (pushed.block() != null) {
-			return new Outcome.Deferred(this.clock.instant().plus(FinalMergeCheckOperation.CUSTOMER_WAIT));
+			return blocked(merge);
 		}
 		if (!head.equals(pushed.sha())) {
 			// The run is spent: the next attempt reads the branch again, and the attempts running out end it RUN_FAILED.
@@ -317,6 +326,18 @@ class FinalMergeOperation implements OperationHandler {
 		log.warn("Final Merge {}: the exchange refused correlation {}: {}", merge.authorizationId(), correlationId,
 				correlation.refusal() == null ? "unknown" : correlation.refusal().code());
 		return end(merge, "EXCHANGE_REFUSED");
+	}
+
+	/**
+	 * The run cannot be dispatched, or its branch read back, until the Customer puts the Source App or
+	 * {@code vibefix.yml} back: the attempt is deferred, which uses up none, and the row says what it waits for (Story
+	 * 26.8 Tier 2). The Customer may fix it until the closing choice's deadline; a row still waiting then is refused
+	 * by that Deadline, so a repository that is gone never holds the Job in Closing ({@link FinalMergeDeadline}).
+	 */
+	private Outcome blocked(FinalMerge merge) {
+		Instant at = this.clock.instant().plus(FinalMergeCheckOperation.CUSTOMER_WAIT);
+		merges().blocked(merge.authorizationId(), at);
+		return new Outcome.Deferred(at);
 	}
 
 	/**

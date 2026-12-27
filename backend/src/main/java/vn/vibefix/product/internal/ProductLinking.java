@@ -53,6 +53,8 @@ class ProductLinking implements ProductLinks {
 		this.products.requireLinkable(customerId, productId, link);
 		RepositoryUrl address = RepositoryChecks.address(link.repositoryUrl());
 		this.window.draft(customerId, address.owner() + "/" + address.name());
+		// Counted first, so what the Job asks of GitHub here is under the same limit as the checks that follow.
+		jobWindow.precheck().run();
 		Passed passed = this.checks.check(customerId, link.repositoryUrl(), true);
 		Optional<Set<Long>> contributors = jobWindow.contributors() ? this.sources.contributorsOf(passed.bound())
 				: Optional.empty();

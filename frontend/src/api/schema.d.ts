@@ -4866,6 +4866,8 @@ export interface components {
             download: boolean;
             finalMerge: boolean;
             intermediaryUrl?: string;
+            link: boolean;
+            linkRefusal?: string;
             near: boolean;
             selfDownload: boolean;
         };
@@ -5671,6 +5673,7 @@ export interface components {
             endReason?: string;
             /** Format: uuid */
             id: string;
+            linkedAtClosing: boolean;
             merge?: components["schemas"]["MergeView"];
             outcome?: string;
             /** Format: uuid */
@@ -6469,6 +6472,7 @@ export interface components {
             refusal?: string;
             run?: components["schemas"]["RunView"];
             sensitive: components["schemas"]["MergeSensitiveChangeView"][];
+            sensitiveTruncated: boolean;
             status: string;
             wait?: components["schemas"]["MergeWaitView"];
             workflows: string[];

@@ -417,6 +417,15 @@ class NotificationTypes implements NotificationCatalog {
 			Set.of("job", "branch"));
 
 	/**
+	 * The same for a repository linked at the closing choice (R96, Story 26.8 Tier 2): the branch has no history in
+	 * common with the repository, so GitHub offers no pull request from it. The notice names the repository and sends
+	 * nobody to a compare page.
+	 */
+	static final NotificationType REPO_FINAL_BRANCH_COPIED = new NotificationType("repo.final_branch_copied",
+			Set.of(Audience.CUSTOMER, Audience.MENTOR), Channel.IN_APP_AND_EMAIL, EmailClass.TRANSACTIONAL, "check",
+			Set.of("job", "branch", "repo"));
+
+	/**
 	 * The Final Merge of a Job that ended before Story 23.9a, when vibefix still merged into the Source Repository
 	 * itself (FR-37): nothing sends it any more, and the type stays so the rows already in the inbox still read.
 	 */
@@ -1053,6 +1062,7 @@ class NotificationTypes implements NotificationCatalog {
 				REPO_TWO_FACTOR_REQUIRED, REPO_TWO_FACTOR_REQUIRED_READ, REPO_MEMBER_DRIFT,
 				REPO_INVITATION_RENEWALS_EXHAUSTED,
 				REPO_DRIFT_DETECTED, REPO_WORKFLOW_CHECK_FAILED, REPO_RECEIVE_CODE_REMINDER, REPO_FINAL_BRANCH_READY,
+				REPO_FINAL_BRANCH_COPIED,
 				REPO_FINAL_MERGE_COMPLETED,
 				REPO_CODE_RECEIPT_UNCONFIRMED, REPO_DOWNLOAD_REMINDER,
 				REPO_REVOCATION_CHECKLIST_PENDING, REPO_REVOCATION_CHECKLIST_REMINDER, GITHUB_UNEXPECTED_ACTOR, GITHUB_OPERATOR_ACCOUNT_USED, GITHUB_PLATFORM_DRIFT,

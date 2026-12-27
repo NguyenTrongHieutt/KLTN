@@ -313,7 +313,8 @@ class JobSetupController {
 		// The name the Setup read with the head, which the confirmation is for; before any read, the registered one.
 		String sourceFullName = setup == null ? null : setup.sourceFullName();
 		String defaultBranch = setup == null ? null : setup.defaultBranch();
-		if (sourceFullName == null || defaultBranch == null) {
+		// A seeded attempt has no Source Repository, also once one is linked at the closing choice (Story 26.8 Tier 2).
+		if ((sourceFullName == null || defaultBranch == null) && (setup == null || !setup.seeded())) {
 			Registered registered = this.sources.registered(job.productId()).orElse(null);
 			sourceFullName = registered == null ? null : registered.repositoryFullName();
 			defaultBranch = registered == null ? null : registered.defaultBranch();

@@ -34,6 +34,13 @@ import vn.vibefix.timers.DueDeadline;
  * is refused afterwards, which is the only J9 such a Job has left (AD-5). Pausable: it takes the Job row lock
  * first, which {@code end} does not, so a frozen Job always pauses it and nothing ends (AD-4); another operation's
  * busy marker answers {@code REARM} with nothing written (AD-28). Collaborators are looked up on use.
+ * <p>
+ * Story 26.8 Tier 2: a run the Customer set going is not always a run that can still end. While the Source App or
+ * {@code vibefix.yml} is missing from the repository, its operation defers without limit and records that it waits
+ * for the Customer ({@link FinalMerges#blocked}); re-arming for it would hold the Job in Closing for good, which a
+ * repository made for one push and then deleted would do. So a confirmed Final Merge that waits for the Customer
+ * with no run out is refused here ({@value FinalMerges#SOURCE_BLOCKED}), which releases its marker, and the Job ends
+ * unconfirmed in the same handling. A run that is out, or between two attempts, still answers {@code REARM}.
  */
 @Component
 class FinalMergeDeadline implements DeadlineHandler {
@@ -90,6 +97,20 @@ class FinalMergeDeadline implements DeadlineHandler {
 		// has no J9 left to apply, so J9 would refuse for good and a REARM below would retry at every poll.
 		if (received || job == null || !"CLOSING".equals(job.state())) {
 			return DeadlineOutcome.OBSOLETE;
+		}
+		if (merge != null && merge.refusal() == null && FinalMerges.confirmed(merge)
+				&& merge.waitingFor() == FinalMerges.Wait.CUSTOMER
+				&& (merge.correlationId() == null || merge.runConclusion() != null)) {
+			// Story 26.8 Tier 2: the Customer set the run going, and since then the Source App or vibefix.yml is not in
+			// the repository, so no run is out and none can start. The run's operation defers without limit while that
+			// lasts, and re-arming for it would keep the Job in Closing for good; the choice's time is over, so the
+			// Final Merge ends here with its reason and its marker goes. The Job is read again without it.
+			this.merges.getObject().refuse(authorization.id(), FinalMerges.SOURCE_BLOCKED);
+			merge = this.merges.getObject().find(authorization.id()).orElse(null);
+			job = this.busy.getObject().job(authorization.jobId()).orElse(null);
+			if (job == null) {
+				return DeadlineOutcome.OBSOLETE;
+			}
 		}
 		if (job.busy().isPresent() || (merge != null && merge.refusal() == null && FinalMerges.confirmed(merge))) {
 			// AD-28: a Settlement, an acceptance or a Setup holds the Job, so nothing is written and the next poll

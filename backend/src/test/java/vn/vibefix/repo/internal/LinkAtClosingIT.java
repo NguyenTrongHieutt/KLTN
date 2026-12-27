@@ -1,0 +1,754 @@
+package vn.vibefix.repo.internal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.session.Session;
+import org.springframework.session.SessionRepository;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import vn.vibefix.github.ActionsRuns;
+import vn.vibefix.github.SourcePushed;
+import vn.vibefix.github.internal.ActionsExchangeSupport;
+import vn.vibefix.github.internal.GitHubStub;
+import vn.vibefix.github.internal.TestKeys;
+import vn.vibefix.identity.internal.IdentityTestSupport;
+import vn.vibefix.identity.internal.Role;
+import vn.vibefix.operations.Lane;
+import vn.vibefix.operations.internal.OperationWorker;
+import vn.vibefix.support.IntegrationTest;
+import vn.vibefix.support.TestProducts;
+
+/**
+ * Story 26.8 Tier 2 (R95, R96, AD-49, AD-11): a Job that started from the platform's own commit, with no linked
+ * repository, links one while its closing choice is open, and the Final Merge pushes the accepted code there as a
+ * branch that shares no history with the repository.
+ */
+class LinkAtClosingIT extends IntegrationTest {
+
+	private static final Path DIRECTORY;
+
+	private static final GitHubStub GITHUB;
+
+	private static final AtomicLong IDS = new AtomicLong(880000);
+
+	private static final byte[] SOURCE_SECRET;
+
+	private static final String WORKFLOW = ".github/workflows/vibefix.yml";
+
+	/** The version of the three statements the link step asks for. */
+	private static final String NOTICE = "2.1";
+
+	static {
+		try {
+			DIRECTORY = Files.createTempDirectory("link-at-closing-it-");
+			GITHUB = new GitHubStub(Files.createDirectories(DIRECTORY.resolve("git")));
+			SOURCE_SECRET = ActionsExchangeSupport.webhookSecret(DIRECTORY.resolve("source-webhook-secret"));
+			GITHUB.runner("vibefix-runner");
+			ActionsExchangeSupport.issue(GITHUB);
+			Files.writeString(DIRECTORY.resolve("app-key"), TestKeys.pkcs1());
+		}
+		catch (Exception ex) {
+			throw new IllegalStateException(ex);
+		}
+	}
+
+	@Autowired
+	private MockMvc mvc;
+
+	@Autowired
+	private JdbcClient jdbc;
+
+	@Autowired
+	private SessionRepository<? extends Session> sessions;
+
+	@Autowired
+	private OperationWorker worker;
+
+	@Autowired
+	private TransactionTemplate transactions;
+
+	@Autowired
+	private ActionsRuns runs;
+
+	@Autowired
+	private CodeReceipts receipts;
+
+	@Autowired
+	private SourceDrift drift;
+
+	@Autowired
+	private vn.vibefix.timers.internal.DeadlinePoller deadlines;
+
+	private UUID lan;
+
+	private UUID hung;
+
+	private UUID job;
+
+	private UUID product;
+
+	/** The Customer's own repository, which nothing links yet. */
+	private String owner;
+
+	private String name;
+
+	private long repository;
+
+	private long ownerId;
+
+	private long installation;
+
+	private String intermediary;
+
+	private long intermediaryId;
+
+	/** The platform's own commit both repositories started from. */
+	private String seed;
+
+	/** The one accepted handover's commit, the Intermediary's head. */
+	private String handed;
+
+	@DynamicPropertySource
+	static void github(DynamicPropertyRegistry registry) {
+		registry.add("vibefix.github.api-url", () -> GITHUB.apiUrl().toString());
+		registry.add("vibefix.github.git-url", () -> GITHUB.gitUrl().toString());
+		registry.add("vibefix.github.platform-app.id", () -> "123456");
+		registry.add("vibefix.github.platform-app.installation-id", () -> String.valueOf(GitHubStub.INSTALLATION));
+		registry.add("vibefix.github.platform-app.key-file", () -> DIRECTORY.resolve("app-key").toString());
+		registry.add("vibefix.github.runner-repository", () -> "vibefix-runner");
+		registry.add("vibefix.github.source-app.id", () -> "2222");
+		registry.add("vibefix.github.source-app.key-file", () -> DIRECTORY.resolve("app-key").toString());
+		registry.add("vibefix.github.source-app.webhook-secret-file",
+				() -> DIRECTORY.resolve("source-webhook-secret").toString());
+		registry.add("vibefix.github.exchange.public-url", () -> "https://exchange.example.test");
+		registry.add("vibefix.github.exchange.issuer", () -> GITHUB.apiUrl().toString());
+	}
+
+	@AfterAll
+	static void stop() {
+		GITHUB.close();
+	}
+
+	@BeforeEach
+	void aClosingJobThatStartedWithNoLinkAndHoldsAcceptedCode() throws Exception {
+		GITHUB.unavailable.clear();
+		GITHUB.seen.clear();
+		this.lan = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
+		this.hung = IdentityTestSupport.insertAccount(this.jdbc, Role.MENTOR, null);
+		long id = IDS.incrementAndGet();
+		this.ownerId = githubUserId(this.lan);
+
+		// Both platform repositories from one commit of the platform's own (R87), then one accepted handover.
+		this.intermediary = "job-" + id + "-intermediary";
+		this.intermediaryId = GITHUB.seededRepository(this.intermediary);
+		this.seed = GITHUB.head(GitHubStub.ORGANIZATION, this.intermediary, "main");
+		long workingId = GITHUB.platformRepository("job-" + id + "-working", GitHubStub.ORGANIZATION, this.intermediary);
+		this.handed = GITHUB.push(GitHubStub.ORGANIZATION, this.intermediary, "main", "package.json",
+				"{\"name\":\"quan-may\"}\n", "Bàn giao Giai đoạn 1", "hung@example.test");
+
+		this.product = UUID.randomUUID();
+		this.jdbc.sql("""
+				INSERT INTO product.product (id, customer_account_id, name, description, ai_tools, source_status, created_at)
+				VALUES (:id, :owner, 'Sổ đặt bàn Quán Mây', 'Đặt bàn.', ARRAY['LOVABLE'], NULL, now())
+				""").param("id", this.product).param("owner", this.lan).update();
+		this.job = job(this.product, "CLOSING", null);
+		Timestamp now = Timestamp.from(this.clock.instant());
+		this.jdbc.sql("""
+				INSERT INTO repo.job_setup (id, job_id, product_id, status, seeded, default_branch, head_sha, head_read_at,
+				    approved_sha, intermediary_github_id, intermediary_name, working_github_id, working_name,
+				    intermediary_at, working_at, copied_at, started_at, finished_at)
+				VALUES (:id, :job, :product, 'DONE', TRUE, 'main', :sha, :now, :sha, :intermediaryId, :intermediary,
+				    :workingId, :working, :now, :now, :now, :now, :now)
+				""").param("id", UUID.randomUUID()).param("job", this.job).param("product", this.product)
+			.param("sha", this.seed).param("intermediaryId", this.intermediaryId)
+			.param("intermediary", GitHubStub.ORGANIZATION + "/" + this.intermediary).param("workingId", workingId)
+			.param("working", GitHubStub.ORGANIZATION + "/job-" + id + "-working").param("now", now).update();
+		merged(1, this.handed);
+
+		// The Customer's own repository, with the Source App on it and the published vibefix.yml: ready to be linked.
+		this.owner = "quan-may-" + id;
+		this.name = "nhan-ma";
+		this.repository = id;
+		this.installation = ready(this.owner, this.name, this.repository);
+
+		// J8: the closing choice gets its deadline, with no repository.
+		this.transactions.executeWithoutResult(status -> this.receipts.closing(this.job, UUID.randomUUID()));
+	}
+
+	/**
+	 * The whole path (R95, R96): the choice offers the link; the link gives the choice its repository and starts the
+	 * check; the check does not count the Customer's own workflow files against the code; the run pushes a branch
+	 * that shares no history with the repository, so no compare link is given, the notice names the repository, and
+	 * the download stays.
+	 */
+	@Test
+	void theCustomerLinksARepositoryAtTheClosingChoiceAndTheRunPushesASeparateBranch() throws Exception {
+		view(this.lan, Role.CUSTOMER).andExpect(status().isOk())
+			.andExpect(jsonPath("$.repository").value(""))
+			.andExpect(jsonPath("$.linkedAtClosing").value(false))
+			.andExpect(jsonPath("$.choice.link").value(true))
+			.andExpect(jsonPath("$.choice.linkRefusal").doesNotExist())
+			.andExpect(jsonPath("$.choice.finalMerge").value(false))
+			.andExpect(jsonPath("$.choice.selfDownload").value(true))
+			.andExpect(jsonPath("$.merge").doesNotExist());
+		// J8 asked for the accepted code's workflow history at once.
+		assertThat(this.worker.runDue(Lane.GITHUB_SHORT)).isOne();
+		assertThat(histories()).containsExactly("1 {}");
+		long before = version();
+
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk())
+			.andExpect(jsonPath("$.productId").value(this.product.toString()))
+			.andExpect(jsonPath("$.repositoryFullName").value(full()));
+
+		assertThat(this.jdbc.sql("SELECT repository_github_id FROM product.product WHERE id = :id").param("id", this.product)
+			.query(Long.class).single()).isEqualTo(this.repository);
+		assertThat(choice()).as("the choice has its repository").isEqualTo("REQUESTED " + this.repository + " " + full());
+		assertThat(mergeStatus()).as("the check of the code starts with the link").isEqualTo("CHECKING");
+		assertThat(version()).as("a page loaded before the link is stale").isEqualTo(before + 1);
+		assertThat(audits("repo.final_merge_repository_bound")).isOne();
+		assertThat(this.jdbc.sql("""
+				SELECT count(*) FROM platform.event_publication WHERE event_type LIKE '%JobRepositoryLinkChanged'
+				""").query(Long.class).single()).as("nobody is told of a changed link").isZero();
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.repository").value(full()))
+			.andExpect(jsonPath("$.linkedAtClosing").value(true))
+			.andExpect(jsonPath("$.choice.link").value(false))
+			.andExpect(jsonPath("$.choice.finalMerge").value(true))
+			.andExpect(jsonPath("$.choice.selfDownload").value(true))
+			.andExpect(jsonPath("$.merge.status").value("CHECKING"));
+		// Linked once: nothing is replaced or removed at the closing choice.
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("REPOSITORY_LINK_FIXED"));
+		unlink(this.lan, Role.CUSTOMER).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("REPOSITORY_LINK_FIXED"));
+		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/setup").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.sourceFullName").doesNotExist());
+
+		this.worker.runDue(Lane.GITHUB_LONG);
+
+		// The Customer's repository holds ci.yml and vibefix.yml, the accepted code neither: that is no refusal here.
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.merge.status").value("READY"))
+			.andExpect(jsonPath("$.merge.workflows").isEmpty())
+			.andExpect(jsonPath("$.merge.sensitive[0].path").value("package.json"))
+			.andExpect(jsonPath("$.merge.sensitiveTruncated").value(false));
+		confirm().andExpect(status().isAccepted()).andExpect(jsonPath("$.merge.status").value("CONFIRMED"));
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(mergeStatus()).isEqualTo("RUNNING");
+		assertThat(this.runs.correlation(correlation()).orElseThrow().repositoryId())
+			.as("the run is in the repository linked at the end").isEqualTo(this.repository);
+
+		runPushesTheBranch();
+
+		assertThat(mergeStatus()).isEqualTo("DONE");
+		assertThat(jobState()).isEqualTo("CLOSED");
+		assertThat(GITHUB.head(this.owner, this.name, "vibefix/final-" + this.job)).isEqualTo(this.handed);
+		assertThat(notices("repo.final_branch_copied")).as("the Customer and the Mentor, with the repository's name")
+			.isEqualTo(2);
+		assertThat(notices("repo.final_branch_ready")).as("no notice sends anybody to a compare page").isZero();
+		assertThat(this.jdbc.sql("""
+				SELECT params ->> 'repo' FROM notification.notification WHERE type = 'repo.final_branch_copied'
+				    AND account_id = :lan
+				""").param("lan", this.lan).query(String.class).single()).isEqualTo(full());
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.outcome").value("MERGED"))
+			.andExpect(jsonPath("$.linkedAtClosing").value(true))
+			.andExpect(jsonPath("$.merge.status").value("DONE"))
+			.andExpect(jsonPath("$.merge.branchUrl")
+				.value("https://github.com/" + full() + "/tree/vibefix/final-" + this.job))
+			.andExpect(jsonPath("$.merge.compareUrl").doesNotExist())
+			.andExpect(jsonPath("$.choice.download").value(true));
+		view(this.hung, Role.MENTOR).andExpect(jsonPath("$.outcome").value("MERGED"))
+			.andExpect(jsonPath("$.linkedAtClosing").value(false))
+			.andExpect(jsonPath("$.merge").doesNotExist());
+	}
+
+	/** The window is the Customer's alone, after the GitHub gate, and only while the choice is open with no repository. */
+	@Test
+	void onlyTheJobsCustomerLinksAndOnlyWhileTheChoiceIsOpenWithNoRepository() throws Exception {
+		UUID member = crewMember();
+		UUID stranger = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
+		for (Map.Entry<UUID, Role> caller : Map.of(this.hung, Role.MENTOR, member, Role.STUDENT, stranger, Role.CUSTOMER)
+			.entrySet()) {
+			link(caller.getKey(), caller.getValue(), this.job).andExpect(status().isNotFound());
+			unlink(caller.getKey(), caller.getValue()).andExpect(status().isNotFound());
+		}
+		// Nothing is removed at the closing choice.
+		unlink(this.lan, Role.CUSTOMER).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("REPOSITORY_LINK_FIXED"));
+
+		// J8's listener has not given the choice its deadline yet: the window is not open.
+		Timestamp deadline = this.jdbc.sql("SELECT deadline_at FROM repo.final_merge_authorization WHERE job_id = :job")
+			.param("job", this.job).query(Timestamp.class).single();
+		this.jdbc.sql("UPDATE repo.final_merge_authorization SET deadline_at = NULL WHERE job_id = :job")
+			.param("job", this.job).update();
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.choice.link").value(false));
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("REPOSITORY_LINK_FIXED"));
+		this.jdbc.sql("UPDATE repo.final_merge_authorization SET deadline_at = :at WHERE job_id = :job").param("at", deadline)
+			.param("job", this.job).update();
+
+		// A stored deadline that passed while a Dispute held the Deadline back does not close the window: the row does.
+		this.jdbc.sql("UPDATE repo.final_merge_authorization SET deadline_at = :at WHERE job_id = :job")
+			.param("at", Timestamp.from(this.clock.instant().minusSeconds(60))).param("job", this.job).update();
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.choice.link").value(true));
+
+		IdentityTestSupport.unlinkGitHub(this.jdbc, this.lan);
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.reason").value("GITHUB_NOT_LINKED"));
+		assertThat(linked()).as("nothing was linked").isFalse();
+		assertThat(choice()).isEqualTo("REQUESTED null null");
+	}
+
+	/** Once the Customer said they have the code, or the Job is no longer Closing, there is no choice to link for. */
+	@Test
+	void aChoiceThatIsSpentOrAJobThatIsNotClosingLinksNothing() throws Exception {
+		UUID active = job(productOf(this.lan), "ACTIVE", null);
+		// The link is fixed while the Job runs.
+		link(this.lan, Role.CUSTOMER, active).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("REPOSITORY_LINK_FIXED"));
+
+		receipt(version()).andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("SELF_DOWNLOAD"));
+		assertThat(jobState()).isEqualTo("CLOSED");
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.choice.link").value(false));
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("REPOSITORY_LINK_FIXED"));
+		assertThat(linked()).isFalse();
+	}
+
+	/**
+	 * R96: a workflow file added and removed again is gone from the code and still in its history, which the run would
+	 * push whole and refuse. The choice says so as soon as the history is read, and the link is refused before any
+	 * repository is checked.
+	 */
+	@Test
+	void codeWhoseHistoryHeldAWorkflowFileLinksNoRepository() throws Exception {
+		GITHUB.push(GitHubStub.ORGANIZATION, this.intermediary, "main", ".github/workflows/ci.yml", "on: push\n",
+				"Thêm CI", "hung@example.test");
+		String removed = GITHUB.push(GitHubStub.ORGANIZATION, this.intermediary, "main", Map.of(),
+				List.of(".github/workflows/ci.yml"), "Bỏ CI", "hung@example.test");
+		merged(2, removed);
+		assertThat(GITHUB.hasFile(GitHubStub.ORGANIZATION, this.intermediary, "main", ".github/workflows/ci.yml"))
+			.as("the accepted code itself holds no workflow file").isFalse();
+
+		// Not read yet: the link is offered, and the link itself reads what is missing.
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.choice.link").value(true))
+			.andExpect(jsonPath("$.choice.linkRefusal").doesNotExist());
+		GITHUB.seen.clear();
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.code").value("GUARD_FAILED"))
+			.andExpect(jsonPath("$.reason").value("WORKFLOW_FILES_CHANGED"));
+
+		assertThat(histories()).containsExactly("1 {}", "2 {.github/workflows/ci.yml}");
+		assertThat(GITHUB.seen).as("no repository of the Customer's was checked").noneMatch(request -> request.path()
+			.contains(full()));
+		assertThat(linked()).isFalse();
+		assertThat(choice()).isEqualTo("REQUESTED null null");
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.choice.link").value(false))
+			.andExpect(jsonPath("$.choice.linkRefusal").value("WORKFLOW_FILES_CHANGED"))
+			.andExpect(jsonPath("$.choice.selfDownload").value(true))
+			.andExpect(jsonPath("$.choice.download").value(true));
+		view(this.hung, Role.MENTOR).andExpect(jsonPath("$.choice.linkRefusal").doesNotExist());
+		// The read J8 asked for finds every handover read already.
+		GITHUB.seen.clear();
+		this.worker.runDue(Lane.GITHUB_SHORT);
+		assertThat(GITHUB.seen).noneMatch(request -> request.path().endsWith("/commits"));
+	}
+
+	/** GitHub not answering about the history links nothing: the answer is never guessed. */
+	@Test
+	void gitHubNotAnsweringAboutTheHistoryLinksNothing() throws Exception {
+		GITHUB.unavailable.add("GET /repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary + "/commits");
+
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("GITHUB_UNAVAILABLE"));
+
+		assertThat(linked()).isFalse();
+		assertThat(histories()).containsExactly("1 null");
+		GITHUB.unavailable.clear();
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+	}
+
+	/**
+	 * AD-49, R76: a repository another Job of the Customer runs on, or waits to start on with a complete Agreement, is
+	 * refused under the repository's lock, and the link is taken back whole.
+	 */
+	@Test
+	void aRepositoryAnotherJobRunsOnOrWaitsToStartOnIsRefusedAndNothingStaysLinked() throws Exception {
+		UUID other = productOf(this.lan);
+		TestProducts.link(this.jdbc, other, this.repository, full());
+		UUID running = job(other, "ACTIVE", 1);
+		long before = version();
+
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("REPOSITORY_HAS_RUNNING_JOB"));
+
+		assertThat(linked()).as("the link the transaction recorded was rolled back").isFalse();
+		assertThat(choice()).isEqualTo("REQUESTED null null");
+		assertThat(version()).isEqualTo(before);
+		assertThat(mergeStatus()).isEqualTo("NONE");
+
+		// Its Agreement is complete and its first payment is on the way: giving the repository away would refuse J6.
+		this.jdbc.sql("UPDATE job.job SET state = 'AGREEMENT' WHERE id = :id").param("id", running).update();
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("REPOSITORY_HAS_RUNNING_JOB"));
+
+		// Still in Agreement with nothing confirmed: its own link can change, so it holds nothing.
+		this.jdbc.sql("UPDATE job.job SET agreement_version_no = NULL WHERE id = :id").param("id", running).update();
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		assertThat(choice()).isEqualTo("REQUESTED " + this.repository + " " + full());
+	}
+
+	/** R76: a repository another account's live Product holds is refused, as in every link window. */
+	@Test
+	void aRepositoryAnotherAccountHoldsIsRefused() throws Exception {
+		UUID mai = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
+		TestProducts.link(this.jdbc, productOf(mai), this.repository, full());
+
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("REPO_ALREADY_LINKED"));
+
+		assertThat(linked()).isFalse();
+		assertThat(choice()).isEqualTo("REQUESTED null null");
+	}
+
+	/** The receipt cannot be undone, so one confirmed from a page loaded before the link is not taken. */
+	@Test
+	void aReceiptFromAPageLoadedBeforeTheLinkIsStale() throws Exception {
+		long loaded = version();
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+
+		receipt(loaded).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE"));
+		assertThat(jobState()).isEqualTo("CLOSING");
+
+		// Read again, the self-download is still the Customer's to take beside the Final Merge.
+		receipt(version()).andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("SELF_DOWNLOAD"));
+		assertThat(jobState()).isEqualTo("CLOSED");
+	}
+
+	/**
+	 * A run the Customer set going, whose repository then lost the Source App, waits for them and says so; when the
+	 * choice's time is over the Final Merge is refused and the Job ends unconfirmed, with the download left. It used
+	 * to stay in Closing for good.
+	 */
+	@Test
+	void aConfirmedRunWhoseRepositoryLostTheSourceAppEndsTheJobAtTheDeadline() throws Exception {
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		confirm().andExpect(status().isAccepted());
+		// The repository made for the push loses the App before anything is dispatched.
+		GITHUB.mergeInstallations.remove(this.installation);
+		GITHUB.repositoryInstallations.remove(full().toLowerCase(java.util.Locale.ROOT));
+
+		this.worker.runDue(Lane.GITHUB_LONG);
+
+		assertThat(mergeStatus()).isEqualTo("CONFIRMED");
+		assertThat(waitingFor()).isEqualTo("CUSTOMER");
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.merge.status").value("CONFIRMED"))
+			.andExpect(jsonPath("$.merge.wait.reason").value("CUSTOMER"));
+
+		this.clock.advance(Duration.ofDays(7).plusMinutes(1));
+		this.deadlines.runDue();
+
+		assertThat(jobState()).as("the Job does not wait in Closing for a repository that is gone").isEqualTo("CLOSED");
+		assertThat(this.jdbc.sql("SELECT status || ' ' || refusal FROM repo.final_merge WHERE job_id = :job")
+			.param("job", this.job).query(String.class).single()).isEqualTo("REFUSED SOURCE_BLOCKED");
+		assertThat(this.jdbc.sql("SELECT status || ' ' || end_reason FROM repo.final_merge_authorization WHERE job_id = :job")
+			.param("job", this.job).query(String.class).single()).isEqualTo("ENDED DEADLINE");
+		assertThat(this.jdbc.sql("SELECT busy_operation_key IS NULL FROM job.job WHERE id = :id").param("id", this.job)
+			.query(Boolean.class).single()).as("the marker went with the refusal").isTrue();
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.outcome").value("UNCONFIRMED"))
+			.andExpect(jsonPath("$.merge.refusal").value("SOURCE_BLOCKED"))
+			.andExpect(jsonPath("$.choice.selfDownload").value(true))
+			.andExpect(jsonPath("$.choice.download").value(true));
+	}
+
+	/** A run that is out when the deadline fires is waited for, as before: only a wait for the Customer ends it. */
+	@Test
+	void aRunThatIsOutAtTheDeadlineIsWaitedFor() throws Exception {
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		confirm().andExpect(status().isAccepted());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(mergeStatus()).isEqualTo("RUNNING");
+
+		this.clock.advance(Duration.ofDays(7).plusMinutes(1));
+		this.deadlines.runDue();
+
+		assertThat(jobState()).isEqualTo("CLOSING");
+		assertThat(mergeStatus()).isEqualTo("RUNNING");
+	}
+
+	/**
+	 * The Sensitive Changes of a Job that started from the platform's commit are the whole product: a list GitHub cut
+	 * at 300 files is said to be cut.
+	 */
+	@Test
+	void aSensitiveChangeListGitHubCutIsSaidToBeCut() throws Exception {
+		Map<String, String> files = new LinkedHashMap<>();
+		for (int file = 0; file < FinalMergeCheckOperation.COMPARED_FILES + 5; file++) {
+			files.put("src/trang-%03d.txt".formatted(file), "trang " + file + "\n");
+		}
+		String large = GITHUB.push(GitHubStub.ORGANIZATION, this.intermediary, "main", files, List.of(), "Bàn giao Giai đoạn 2",
+				"hung@example.test");
+		merged(2, large);
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+
+		this.worker.runDue(Lane.GITHUB_LONG);
+
+		view(this.lan, Role.CUSTOMER).andExpect(jsonPath("$.merge.status").value("READY"))
+			.andExpect(jsonPath("$.merge.sensitiveTruncated").value(true));
+	}
+
+	/**
+	 * Nothing was copied from a repository linked at the end, so a push to it is no drift; the Source App leaving it
+	 * still is, since the Final Merge runs there.
+	 */
+	@Test
+	void aPushToARepositoryLinkedAtTheEndIsNoDriftAndTheSourceAppLeavingItStillIs() throws Exception {
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		String pushed = GITHUB.push(this.owner, this.name, "main", "ghi-chu.md", "ghi chú\n");
+
+		this.drift.pushed(new SourcePushed(UUID.randomUUID(), "delivery-" + IDS.incrementAndGet(), this.installation,
+				this.repository, "refs/heads/main", "main", pushed, List.of(pushed), this.clock.instant().getEpochSecond()));
+
+		assertThat(warnings()).as("no pushed commit is drift").isEmpty();
+
+		GITHUB.mergeInstallations.remove(this.installation);
+		GITHUB.repositoryInstallations.remove(full().toLowerCase(java.util.Locale.ROOT));
+		assertThat(this.drift.check(this.job)).isTrue();
+		assertThat(warnings()).containsExactly("APP_UNINSTALLED");
+	}
+
+	/** Story 26.8's criterion: the Mentor and the Crew read the choice, read-only. */
+	@Test
+	void anActiveCrewMemberReadsTheChoiceAsTheMentorDoes() throws Exception {
+		UUID member = crewMember();
+
+		view(member, Role.STUDENT).andExpect(status().isOk())
+			.andExpect(jsonPath("$.audience").value("CREW"))
+			.andExpect(jsonPath("$.choice.deadlineAt").isNotEmpty())
+			.andExpect(jsonPath("$.choice.link").value(false))
+			.andExpect(jsonPath("$.choice.download").value(false))
+			.andExpect(jsonPath("$.choice.intermediaryUrl").doesNotExist())
+			.andExpect(jsonPath("$.receipt").doesNotExist())
+			.andExpect(jsonPath("$.merge").doesNotExist());
+		view(this.hung, Role.MENTOR).andExpect(jsonPath("$.audience").value("MENTOR"));
+		this.mvc.perform(post("/api/v1/jobs/" + this.job + "/code-download").with(as(member, Role.STUDENT)).with(csrf()))
+			.andExpect(status().isNotFound());
+
+		this.jdbc.sql("""
+				UPDATE job.crew_row SET status = 'RELEASED', released_at = now(), released_reason = 'LEFT', window_end = now()
+				WHERE job_id = :job AND member_account_id = :member
+				""").param("job", this.job).param("member", member).update();
+		// A member who left reads nothing.
+		view(member, Role.STUDENT).andExpect(status().isNotFound());
+	}
+
+	// ---- the fixture's parts
+
+	/** A repository of the Customer's that passes every check of the link step, and its Source App installation. */
+	private long ready(String owner, String name, long id) throws Exception {
+		GITHUB.source(owner, name);
+		GITHUB.publish(owner, name, id, this.ownerId, true, true);
+		long installed = GITHUB.installSource(owner, name, id, this.ownerId);
+		GITHUB.sourcePermissions.put(owner + "/" + name, Map.of(GITHUB.loginOf(this.ownerId), "admin"));
+		GITHUB.push(owner, name, "main", WORKFLOW, GitHubStub.published(GitHubStub.CUSTOMER_WORKFLOW));
+		GITHUB.sourceFiles.put(owner + "/" + name + ":" + WORKFLOW, GitHubStub.published(GitHubStub.CUSTOMER_WORKFLOW));
+		return installed;
+	}
+
+	private UUID productOf(UUID customer) {
+		UUID id = UUID.randomUUID();
+		this.jdbc.sql("""
+				INSERT INTO product.product (id, customer_account_id, name, description, ai_tools, source_status, created_at)
+				VALUES (:id, :owner, 'Sản phẩm khác', 'Khác.', ARRAY['LOVABLE'], NULL, now())
+				""").param("id", id).param("owner", customer).update();
+		return id;
+	}
+
+	/** A Job of the fixture's Customer and Mentor on {@code product}, in {@code state}. */
+	private UUID job(UUID product, String state, @Nullable Integer agreementVersion) {
+		UUID id = UUID.randomUUID();
+		Timestamp now = Timestamp.from(this.clock.instant());
+		this.jdbc.sql("""
+				INSERT INTO job.job (id, product_id, customer_account_id, state, title, problem, expected, app_users,
+				    job_types, budget, deadline, rules, selection_days, opened_at, lapses_at, mentor_account_id,
+				    selected_application_id, selected_at, version, created_at, updated_at, closing_at, agreement_version_no)
+				SELECT :id, :product, customer_account_id, :state, 'Sửa lỗi đặt bàn', 'Lỗi', 'Đúng', 'Khách',
+				    ARRAY['BUG_FIX'], 'UNDER_2M', DATE '2026-12-01', '{}'::jsonb, 14, :now, :now, :mentor, :application, :now, 8,
+				    :now, :now, CASE WHEN :state = 'CLOSING' THEN CAST(:now AS TIMESTAMPTZ) END, :agreed
+				FROM product.product WHERE id = :product
+				""").param("id", id).param("product", product).param("state", state).param("mentor", this.hung)
+			.param("application", UUID.randomUUID()).param("now", now).param("agreed", agreementVersion).update();
+		return id;
+	}
+
+	/** A handover's merge into the Intermediary, as {@code repo} records it. */
+	private void merged(int pull, String sha) {
+		this.jdbc.sql("""
+				INSERT INTO repo.handover_merge (job_id, pull_number, handover_sha, head_after, merged_at)
+				VALUES (:job, :pull, :sha, :sha, :now)
+				""").param("job", this.job).param("pull", pull).param("sha", sha)
+			.param("now", Timestamp.from(this.clock.instant().plusSeconds(pull))).update();
+	}
+
+	private UUID crewMember() {
+		UUID member = IdentityTestSupport.insertAccount(this.jdbc, Role.STUDENT, null);
+		Timestamp now = Timestamp.from(this.clock.instant());
+		this.jdbc.sql("""
+				INSERT INTO job.crew_row (id, job_id, member_account_id, status, signed_at, activated_at, created_at)
+				VALUES (:id, :job, :member, 'ACTIVE', :now, :now, :now)
+				""").param("id", UUID.randomUUID()).param("job", this.job).param("member", member).param("now", now).update();
+		return member;
+	}
+
+	// ---- the commands
+
+	private ResultActions link(UUID account, Role role, UUID job) throws Exception {
+		return this.mvc.perform(put("/api/v1/jobs/" + job + "/repository").with(as(account, role)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"repositoryUrl":"https://github.com/%s","publicNoticeVersion":"%s","copyPermissionVersion":"%s",
+					 "detectionNoticeVersion":"%s"}
+					""".formatted(full(), NOTICE, NOTICE, NOTICE)));
+	}
+
+	private ResultActions unlink(UUID account, Role role) throws Exception {
+		return this.mvc.perform(delete("/api/v1/jobs/" + this.job + "/repository").with(as(account, role)).with(csrf()));
+	}
+
+	private ResultActions view(UUID account, Role role) throws Exception {
+		return this.mvc.perform(get("/api/v1/jobs/" + this.job + "/final-merge").with(as(account, role)));
+	}
+
+	private ResultActions confirm() throws Exception {
+		return this.mvc.perform(post("/api/v1/jobs/" + this.job + "/final-merge/confirm").with(as(this.lan, Role.CUSTOMER))
+			.with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"agreed\":true}"));
+	}
+
+	private ResultActions receipt(long version) throws Exception {
+		return this.mvc.perform(post("/api/v1/jobs/" + this.job + "/code-receipt").with(as(this.lan, Role.CUSTOMER))
+			.with(csrf()).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"confirmed\":true,\"version\":" + version + "}"));
+	}
+
+	/** What the run on the Customer's Actions leaves behind, since the stub runs no workflow; then the read-back. */
+	private void runPushesTheBranch() throws Exception {
+		GITHUB.pushCommit(GitHubStub.ORGANIZATION, this.intermediary, this.handed, this.owner, this.name,
+				"vibefix/final-" + this.job);
+		long run = this.runs.correlation(correlation()).orElseThrow().runId();
+		GITHUB.completeRun(run, "success");
+		long source = this.jdbc.sql("SELECT source_installation_id FROM github.exchange_correlation WHERE id = :id")
+			.param("id", correlation()).query(Long.class).single();
+		this.mvc.perform(ActionsExchangeSupport.workflowRun(GITHUB, run, GitHubStub.SOURCE_APP, source, SOURCE_SECRET))
+			.andExpect(status().isAccepted());
+		org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(15))
+			.until(() -> this.jdbc.sql("SELECT count(*) FROM platform.event_publication WHERE completion_date IS NULL")
+				.query(Long.class).single() == 0);
+		this.worker.runDue(Lane.GITHUB_LONG);
+	}
+
+	// ---- what is read back
+
+	private String full() {
+		return this.owner + "/" + this.name;
+	}
+
+	private boolean linked() {
+		return this.jdbc.sql("SELECT repository_github_id IS NOT NULL FROM product.product WHERE id = :id")
+			.param("id", this.product).query(Boolean.class).single();
+	}
+
+	/** The closing choice's row as {@code status repository name}. */
+	private String choice() {
+		return this.jdbc.sql("""
+				SELECT status || ' ' || coalesce(repository_github_id::text, 'null') || ' ' || coalesce(repository_name, 'null')
+				FROM repo.final_merge_authorization WHERE job_id = :job
+				""").param("job", this.job).query(String.class).single();
+	}
+
+	/** Each merged handover's workflow history as {@code pull paths}, or {@code pull null} while it was not read. */
+	private List<String> histories() {
+		return this.jdbc.sql("""
+				SELECT pull_number || ' ' || coalesce(workflow_history::text, 'null') FROM repo.handover_merge
+				WHERE job_id = :job ORDER BY pull_number
+				""").param("job", this.job).query(String.class).list();
+	}
+
+	private String mergeStatus() {
+		return this.jdbc.sql("SELECT status FROM repo.final_merge WHERE job_id = :job").param("job", this.job)
+			.query(String.class).optional().orElse("NONE");
+	}
+
+	private @Nullable String waitingFor() {
+		return this.jdbc.sql("SELECT waiting_for FROM repo.final_merge WHERE job_id = :job").param("job", this.job)
+			.query(String.class).optional().orElse(null);
+	}
+
+	private UUID correlation() {
+		return this.jdbc.sql("SELECT correlation_id FROM repo.final_merge WHERE job_id = :job").param("job", this.job)
+			.query(UUID.class).single();
+	}
+
+	private String jobState() {
+		return this.jdbc.sql("SELECT state FROM job.job WHERE id = :id").param("id", this.job).query(String.class).single();
+	}
+
+	private long version() {
+		return this.jdbc.sql("SELECT version FROM job.job WHERE id = :id").param("id", this.job).query(Long.class).single();
+	}
+
+	private long audits(String action) {
+		return this.jdbc.sql("SELECT count(*) FROM audit.audit_entry WHERE action = :action AND job_id = :job")
+			.param("action", action).param("job", this.job).query(Long.class).single();
+	}
+
+	private long notices(String type) {
+		return this.jdbc.sql("""
+				SELECT count(*) FROM notification.notification WHERE type = :type AND account_id IN (:lan, :hung)
+				""").param("type", type).param("lan", this.lan).param("hung", this.hung).query(Long.class).single();
+	}
+
+	private List<String> warnings() {
+		return this.jdbc.sql("SELECT kind FROM repo.drift_warning WHERE job_id = :job ORDER BY detected_at, kind")
+			.param("job", this.job).query(String.class).list();
+	}
+
+	private long githubUserId(UUID account) {
+		return this.jdbc.sql("SELECT github_user_id FROM identity.account WHERE id = :id").param("id", account)
+			.query(Long.class).single();
+	}
+
+	private RequestPostProcessor as(UUID account, Role role) {
+		return IdentityTestSupport.signedIn(this.sessions, account, role, this.clock.instant());
+	}
+
+}

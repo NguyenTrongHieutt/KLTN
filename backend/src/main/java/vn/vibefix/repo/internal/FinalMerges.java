@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
@@ -23,6 +24,7 @@ import vn.vibefix.github.ActionsRuns;
 import vn.vibefix.job.JobBusy;
 import vn.vibefix.job.JobBusy.BusyJob;
 import vn.vibefix.job.JobCompletion;
+import vn.vibefix.job.JobFreezes;
 import vn.vibefix.notification.Audience;
 import vn.vibefix.notification.NotificationRequest;
 import vn.vibefix.notification.Notifications;
@@ -70,17 +72,32 @@ class FinalMerges {
 	/** The branch the run pushes is read back, and both sides hear it (FR-48, UX-DR116). */
 	static final String BRANCH_READY = "repo.final_branch_ready";
 
+	/**
+	 * The same, into a repository linked at the closing choice (R96, Story 26.8 Tier 2): the branch has no history in
+	 * common with the repository, so there is no compare page to send the Customer to, and the notice names the
+	 * repository instead.
+	 */
+	static final String BRANCH_COPIED = "repo.final_branch_copied";
+
+	/**
+	 * The refusal of a Final Merge the Customer set going whose run could not start, or could not be read back, when
+	 * the closing choice's time ran out: the Source App or {@code vibefix.yml} was no longer in the repository.
+	 */
+	static final String SOURCE_BLOCKED = "SOURCE_BLOCKED";
+
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	private static final String COLUMNS = """
 			authorization_id, job_id, product_id, status, intermediary_sha, source_branch, sensitive::text AS sensitive,
 			workflows::text AS workflows, refusal, confirmed_at, operation_key, branch, correlation_id, dispatched_at,
-			run_status, run_conclusion, merged_at, waiting_for, next_check_at
+			run_status, run_conclusion, merged_at, waiting_for, next_check_at, sensitive_truncated
 			""";
 
 	/**
 	 * What a {@code CHECKING} row waits for (Story 24.5b), which the Customer's closing card names: the team's
-	 * revocation to read back, the Customer's fix of a Source block on CUS-4, or a dispute to end.
+	 * revocation to read back, the Customer's fix of a Source block on CUS-4, or a dispute to end. Since Story 26.8
+	 * Tier 2 a row the Customer confirmed ({@code CONFIRMED}, {@code RUNNING}) records {@code CUSTOMER} too, while its
+	 * run cannot be dispatched or read back through the Source App.
 	 */
 	enum Wait {
 
@@ -100,13 +117,16 @@ class FinalMerges {
 	 * the check is due or retrying, and the Customer's view then shows no wait
 	 * @param nextCheckAt when the check looks again; none for a revocation not yet read back, which requests the
 	 * check itself
+	 * @param sensitiveTruncated GitHub cut the list of changed files the Sensitive Changes were read from (300 files at
+	 * most), so {@code sensitive} may be short; the ordinary case for a Job that started from the platform's commit,
+	 * whose range is the whole product (Story 26.8 Tier 2)
 	 */
 	record FinalMerge(UUID authorizationId, UUID jobId, UUID productId, String status, @Nullable String intermediarySha,
 			@Nullable String sourceBranch, List<SensitiveChange> sensitive, List<String> workflows, @Nullable String refusal,
 			@Nullable Instant confirmedAt, @Nullable String operationKey, @Nullable String branch,
 			@Nullable UUID correlationId, @Nullable Instant dispatchedAt, @Nullable String runStatus,
 			@Nullable String runConclusion, @Nullable Instant mergedAt, @Nullable Wait waitingFor,
-			@Nullable Instant nextCheckAt) {
+			@Nullable Instant nextCheckAt, boolean sensitiveTruncated) {
 
 		/** Whether the run dispatched last is over without a branch: a failure, or vibefix stopped waiting for it. */
 		boolean runSpent() {
@@ -143,9 +163,17 @@ class FinalMerges {
 	/** Story 24.5a: each run's {@value ActionsRunWakes#KEY}, scheduled with its dispatch. */
 	private final Deadlines deadlines;
 
+	/** AD-4: the Job's row is locked before the closing choice's or the Final Merge's (Story 26.8 Tier 2). */
+	private final JobFreezes freezes;
+
+	/** Whether the Job started with no linked repository; looked up on use. */
+	private final ObjectProvider<JobSetups> setups;
+
 	FinalMerges(JdbcClient jdbc, FinalMergeAuthorizations authorizations, JobBusy busy, JobCompletion completion,
 			ExternalOperations operations, ActionsRuns runs, Todos todos, Notifications notifications, IdGenerator ids,
-			Clock clock, Deadlines deadlines) {
+			Clock clock, Deadlines deadlines, JobFreezes freezes, ObjectProvider<JobSetups> setups) {
+		this.freezes = freezes;
+		this.setups = setups;
 		this.deadlines = deadlines;
 		this.jdbc = jdbc;
 		this.authorizations = authorizations;
@@ -259,15 +287,39 @@ class FinalMerges {
 	 */
 	@Transactional
 	void ready(UUID authorizationId, String intermediarySha, String sourceBranch, List<SensitiveChange> sensitive,
-			List<String> workflows) {
+			boolean sensitiveTruncated, List<String> workflows) {
 		this.jdbc.sql("""
 				UPDATE repo.final_merge SET status = 'READY', intermediary_sha = :sha, source_branch = :branch,
-				    sensitive = CAST(:sensitive AS JSONB), workflows = CAST(:workflows AS JSONB), checked_at = :now,
-				    waiting_for = NULL, next_check_at = NULL
+				    sensitive = CAST(:sensitive AS JSONB), sensitive_truncated = :truncated,
+				    workflows = CAST(:workflows AS JSONB), checked_at = :now, waiting_for = NULL, next_check_at = NULL
 				WHERE authorization_id = :id AND status = 'CHECKING'
 				""").param("sha", intermediarySha).param("branch", sourceBranch)
-			.param("sensitive", JSON.writeValueAsString(sensitive)).param("workflows", JSON.writeValueAsString(workflows))
-			.param("now", now()).param("id", authorizationId).update();
+			.param("sensitive", JSON.writeValueAsString(sensitive)).param("truncated", sensitiveTruncated)
+			.param("workflows", JSON.writeValueAsString(workflows)).param("now", now()).param("id", authorizationId)
+			.update();
+	}
+
+	/**
+	 * The run of a Final Merge the Customer set going cannot be dispatched, or its branch read back, until the
+	 * Customer puts the Source App or {@code vibefix.yml} back (Story 26.8 Tier 2): the row says so, as a check that
+	 * waits for them does, so the closing card names it, and the closing choice's Deadline ends the Job when it finds
+	 * the row still waiting ({@link FinalMergeDeadline}).
+	 */
+	@Transactional
+	void blocked(UUID authorizationId, Instant nextCheckAt) {
+		this.jdbc.sql("""
+				UPDATE repo.final_merge SET waiting_for = 'CUSTOMER', next_check_at = :at
+				WHERE authorization_id = :id AND status IN ('CONFIRMED', 'RUNNING')
+				""").param("at", Timestamp.from(nextCheckAt)).param("id", authorizationId).update();
+	}
+
+	/** The run goes on: a confirmed row waits for nothing any more. */
+	@Transactional
+	void unblocked(UUID authorizationId) {
+		this.jdbc.sql("""
+				UPDATE repo.final_merge SET waiting_for = NULL, next_check_at = NULL
+				WHERE authorization_id = :id AND status IN ('CONFIRMED', 'RUNNING') AND waiting_for IS NOT NULL
+				""").param("id", authorizationId).update();
 	}
 
 	/**
@@ -285,6 +337,13 @@ class FinalMerges {
 	 */
 	@Transactional
 	void refuse(UUID authorizationId, String refusal) {
+		UUID jobId = find(authorizationId).map(FinalMerge::jobId).orElse(null);
+		if (jobId == null) {
+			return;
+		}
+		// AD-4: the Job's row first, which the marker's release below takes anyway; the closing choice's Deadline
+		// refuses under that lock too (Story 26.8 Tier 2), so the two never wait for each other.
+		this.freezes.lock(jobId);
 		FinalMerge merge = find(authorizationId).orElse(null);
 		if (merge == null || "DONE".equals(merge.status())) {
 			return;
@@ -379,7 +438,7 @@ class FinalMerges {
 		Instant now = this.clock.instant();
 		int updated = this.jdbc.sql("""
 				UPDATE repo.final_merge SET status = 'RUNNING', branch = :branch, correlation_id = :correlation,
-				    dispatched_at = :now, run_status = NULL, run_conclusion = NULL
+				    dispatched_at = :now, run_status = NULL, run_conclusion = NULL, waiting_for = NULL, next_check_at = NULL
 				WHERE authorization_id = :id AND status IN ('CONFIRMED', 'RUNNING')
 				""")
 			.param("branch", branch)
@@ -428,6 +487,13 @@ class FinalMerges {
 	 */
 	@Transactional
 	boolean branchReady(UUID authorizationId, String operationKey, String branch) {
+		UUID jobId = find(authorizationId).map(FinalMerge::jobId).orElse(null);
+		if (jobId == null) {
+			return false;
+		}
+		// AD-4: the Job's row before the closing choice's, as the code receipt, the choice's Deadline and the link at
+		// the closing choice take them (Story 26.8 Tier 2). It used to spend the choice first and lock the Job in J9.
+		this.freezes.lock(jobId);
 		FinalMerge merge = find(authorizationId)
 			.filter(found -> "CONFIRMED".equals(found.status()) || "RUNNING".equals(found.status()))
 			.orElse(null);
@@ -435,7 +501,9 @@ class FinalMerges {
 			return false;
 		}
 		this.jdbc.sql("""
-				UPDATE repo.final_merge SET status = 'DONE', branch = :branch, merged_at = :now WHERE authorization_id = :id
+				UPDATE repo.final_merge SET status = 'DONE', branch = :branch, merged_at = :now, waiting_for = NULL,
+				    next_check_at = NULL
+				WHERE authorization_id = :id
 				""").param("branch", branch).param("now", now()).param("id", authorizationId).update();
 		this.authorizations.used(authorizationId);
 		this.completion.finish(merge.jobId(), JobCompletion.Finish.MERGED, operationKey);
@@ -444,11 +512,27 @@ class FinalMerges {
 		if (job.mentorId() != null) {
 			both.add(new Recipient(job.mentorId(), Audience.MENTOR));
 		}
-		this.notifications.send(new NotificationRequest(BRANCH_READY,
+		// R96: a repository linked at the closing choice has no history in common with the branch, so its notice sends
+		// nobody to a compare page and names the repository.
+		String repository = linkedAtClosing(merge.jobId())
+				? this.authorizations.find(authorizationId).map(Authorization::repositoryName).orElse(null) : null;
+		this.notifications.send(new NotificationRequest(repository == null ? BRANCH_READY : BRANCH_COPIED,
 				FinalMergeAuthorizations.cause(authorizationId, "branch-ready"), both,
-				Map.of("job", job.title(), "branch", branch), FinalMergeAuthorizations.link(job.jobId()), job.jobId(), null));
+				repository == null ? Map.of("job", job.title(), "branch", branch)
+						: Map.of("job", job.title(), "branch", branch, "repo", repository),
+				FinalMergeAuthorizations.link(job.jobId()), job.jobId(), null));
 		this.authorizations.audit("repo.final_branch_ready", authorizationId, merge.jobId());
 		return true;
+	}
+
+	/**
+	 * Whether a repository the Job's Product links was linked at the closing choice (R95, R96, Story 26.8 Tier 2): the
+	 * Job started from the platform's own commit, so it had no link at the start, and the link is fixed from the
+	 * complete Agreement until Closing. Such a repository has no history in common with the accepted code.
+	 */
+	@Transactional(readOnly = true)
+	boolean linkedAtClosing(UUID jobId) {
+		return this.setups.getObject().latest(jobId).filter(JobSetups.Setup::seeded).isPresent();
 	}
 
 	@ApplicationModuleListener
@@ -533,7 +617,7 @@ class FinalMerges {
 				rs.getString("branch"), rs.getObject("correlation_id", UUID.class),
 				dispatched == null ? null : dispatched.toInstant(), rs.getString("run_status"), rs.getString("run_conclusion"),
 				merged == null ? null : merged.toInstant(), waitingFor == null ? null : Wait.valueOf(waitingFor),
-				nextCheck == null ? null : nextCheck.toInstant());
+				nextCheck == null ? null : nextCheck.toInstant(), rs.getBoolean("sensitive_truncated"));
 	}
 
 	/** Who confirmed, for the erasure. */

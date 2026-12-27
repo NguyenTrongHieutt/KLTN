@@ -37,6 +37,9 @@ class GitHubPlatformRepositories implements PlatformRepositories {
 	/** The runner's one workflow, as {@code deploy/runner/} publishes it (AD-46). */
 	static final String RUNNER_WORKFLOW = "s6-copy.yml";
 
+	/** Where a repository's workflow files live, which a run's own token may never push. */
+	private static final String WORKFLOWS = ".github/workflows/";
+
 	/** GitHub expires a repository invitation 7 days after it is sent. */
 	static final Duration INVITATION_LIFETIME = Duration.ofDays(7);
 
@@ -611,6 +614,32 @@ class GitHubPlatformRepositories implements PlatformRepositories {
 				}
 			}
 			return files;
+		});
+	}
+
+	@Override
+	public List<String> workflowHistory(PlatformRepository repository, String sha) {
+		return this.apps.withToken(App.PLATFORM, List.of(repository.id()), Map.of("contents", "read"), token -> {
+			JsonNode commits = require(http().send("GET", "/repos/" + repository.fullName() + "/commits?sha=" + sha
+					+ "&path=.github%2Fworkflows&per_page=1", token.value(), null),
+					"list the commits of the workflow files of " + repository.fullName());
+			String newest = commits.path(0).path("sha").asString("");
+			if (newest.isEmpty()) {
+				// No commit reachable from there changed a path under .github/workflows.
+				return List.of();
+			}
+			JsonNode commit = require(http().send("GET", "/repos/" + repository.fullName() + "/commits/" + newest,
+					token.value(), null), "read commit " + newest + " of " + repository.fullName());
+			java.util.TreeSet<String> paths = new java.util.TreeSet<>();
+			for (JsonNode file : commit.path("files")) {
+				for (String name : List.of(file.path("filename").asString(""), file.path("previous_filename").asString(""))) {
+					if (name.startsWith(WORKFLOWS)) {
+						paths.add(name);
+					}
+				}
+			}
+			// GitHub lists a commit's first 300 files: one that changed more may name none of its workflow files.
+			return paths.isEmpty() ? List.of(WORKFLOWS) : List.copyOf(paths);
 		});
 	}
 
