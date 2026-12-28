@@ -1862,7 +1862,7 @@
         "test": "THỬ NGHIỆM",
         "deadline": "Mong muốn xong trước {date}",
         "openedOn": "đăng {date}",
-        "publicCode": "Mã của sản phẩm nằm trong repo công khai, nên người hướng dẫn đọc được mã trước khi ứng tuyển. Đừng để secret hay dữ liệu khách hàng trong repo.",
+        "cleanBeforeStart": "vibefix không quét mã. Trước khi công việc bắt đầu, bạn sẽ tự xác nhận repo nguồn đã sạch secret và dữ liệu cá nhân.",
         "upcoming": "Hạn sắp tới",
         "lapses": "Tin hết hạn",
         "product": "Sản phẩm",

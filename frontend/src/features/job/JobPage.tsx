@@ -18,6 +18,7 @@ import { formatCalendarDate, formatDayMonth } from '@/lib/dates'
 import { isNotFound, problemMessage } from '@/lib/problemMessage'
 import { hasChat, useJobChat } from '@/features/chat/chatApi'
 import { useJobApplications } from '@/features/matching/applicationApi'
+import { isLinked, useProduct } from '@/features/product/productApi'
 import { MentorJobPage } from '@/features/matching/MentorJobPage'
 import { useCancelSelection } from '@/features/matching/mentorJobApi'
 import { formatVnd } from '@/lib/money'
@@ -179,10 +180,7 @@ function Overview({ job }: { job: Job }) {
             <NextSteps lapsesAt={job.lapsesAt} jobId={job.id} applications={applications.length} />
             <JobPost job={job} />
             {link}
-            <div role="note" className="flex gap-3 rounded-md border-l-4 border-warning bg-warning-soft p-4">
-              <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
-              <p className="text-body-sm">{t('screen.job.detail.publicCode')}</p>
-            </div>
+            <CleanBeforeStart productId={job.productId} />
           </div>
           <Aside job={job} lapsesAt={job.lapsesAt} />
         </div>
@@ -288,6 +286,24 @@ function LapseChip({ lapsesAt }: { lapsesAt: string }) {
       <Clock aria-hidden="true" className="size-4" />
       {t('screen.job.detail.lapsesChip', { date: formatDayMonth(lapsesAt) })}
     </StatusBadge>
+  )
+}
+
+/**
+ * With a linked repository, the Open Job reminds the Customer of what they confirm before work starts (EXPERIENCE.md,
+ * UJ-1's climax; R83). vibefix's copies are private and no applicant reads the code, so nothing here says otherwise;
+ * a Job with no link shows nothing. The Product is the one the link panel already loaded.
+ */
+function CleanBeforeStart({ productId }: { productId: string }) {
+  const product = useProduct(productId)
+  if (!product.data || !isLinked(product.data)) {
+    return null
+  }
+  return (
+    <div role="note" className="flex gap-3 rounded-md border-l-4 border-warning bg-warning-soft p-4">
+      <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
+      <p className="text-body-sm">{t('screen.job.detail.cleanBeforeStart')}</p>
+    </div>
   )
 }
 
