@@ -45,8 +45,9 @@ import { StatusBadge } from '@/components/ui/status-badge'
 
 /**
  * JOB-1 Tổng quan (`/cong-viec/{jobId}`, UX-DR17, UX-DR19, UX-DR68). The Customer's: while Open, the
- * Job header, what happens next, the Job Post as Mentors read it, the reminder that the code is
- * public, the lapse date, and "Rút tin" (J2); while Selecting, the chosen Mentor, the held
+ * Job header, what happens next, the Job Post as Mentors read it, the link panel, with a linked
+ * repository the reminder of the confirmation before the start, the lapse date, and "Rút tin" (J2);
+ * while Selecting, the chosen Mentor, the held
  * Applications, and "Hủy lựa chọn" once the signature period passed (J5); from Active on, the
  * progress of each Milestone (FR-28); in every state, the alert that the Mentor carries on with no Crew left and the
  * access of a member who left, still to remove (FR-66, R15). A Draft opens CUS-6. The Job's Mentor gets their own
