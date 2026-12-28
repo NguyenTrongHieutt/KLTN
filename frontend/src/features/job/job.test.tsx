@@ -665,6 +665,34 @@ describe('CUS-6, drafting a Job and its Product (FR-9, changed 2026-12-02)', () 
     expect(screen.getByLabelText('Tên sản phẩm')).toHaveValue('Sổ đặt bàn Quán Mây')
   })
 
+  it('pre-fills the post beside a ready branch with the branch the code lies in (Story 26.8 Tier 2)', { timeout: 15_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/products/p1': () => json(product()),
+      'GET /api/v1/catalog': catalog,
+    })
+    renderAt('/cong-viec/moi?tu-san-pham=p1&ghep-ma=j9&nhanh=vibefix%2Ffinal-j9')
+
+    expect(await screen.findByLabelText('Tên công việc')).toHaveValue('Ghép mã đã hoàn thiện vào dự án')
+    expect(screen.getByLabelText('Điều gì đang chưa đúng?')).toHaveValue(
+      'Một công việc trước đã hoàn thiện mã, và mã đã được chép vào nhánh vibefix/final-j9 trong repo GitHub của tôi. Nhánh này có lịch sử riêng, nên GitHub không mở được pull request từ nó vào nhánh chính.',
+    )
+    expect(screen.queryByDisplayValue(/không chép tự động được vào repo nguồn/)).toBeNull()
+  })
+
+  it('takes no other text from the address into the post', { timeout: 15_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/products/p1': () => json(product()),
+      'GET /api/v1/catalog': catalog,
+    })
+    renderAt('/cong-viec/moi?tu-san-pham=p1&ghep-ma=j9&nhanh=main%20%C4%91%C3%A3%20b%E1%BB%8B%20x%C3%B3a')
+
+    expect(await screen.findByLabelText('Điều gì đang chưa đúng?')).toHaveValue(
+      'Một công việc trước đã hoàn thiện mã nhưng không chép tự động được vào repo nguồn. Mã đã hoàn thiện nằm trong repo trung gian của công việc đó trên GitHub, tôi tự tải về được.',
+    )
+  })
+
   it('offers every Job Type, as no scan gates a Code Job (Story 23.1)', { timeout: 15_000 }, async () => {
     fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),

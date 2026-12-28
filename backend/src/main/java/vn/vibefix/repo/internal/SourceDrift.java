@@ -154,16 +154,20 @@ class SourceDrift {
 	 * @param approvedSha the commit the Customer confirmed for the Job's latest Setup, which the copy pins
 	 * @param defaultBranch the branch that Setup read the head of, which the copy is made from; none when it named none
 	 * @param headReadAt when that Setup read the head the Customer confirmed
+	 * @param seeded the Job started from the platform's own commit (R87), so the repository its Product links now was
+	 * linked at the closing choice (R95, Story 26.8 Tier 2): nothing was copied from it, the Setup's commit and branch
+	 * are the platform's own, and no pushed commit is drift. Every other kind is still told: the Final Merge pushes
+	 * into that repository through the Source App
 	 */
 	private record Running(BusyJob job, Registered registered, String approvedSha, @Nullable String defaultBranch,
-			@Nullable Instant headReadAt) {
+			@Nullable Instant headReadAt, boolean seeded) {
 
 		/**
 		 * Whether the push moved the branch the copy is made from: the Setup's, so a default branch switched on GitHub
 		 * since does not count; the payload's only when the Setup named none. A deletion never counts.
 		 */
 		boolean moves(SourcePushed push) {
-			return push.moved(this.defaultBranch == null ? push.defaultBranch() : this.defaultBranch);
+			return push.moved(this.defaultBranch == null || this.seeded ? push.defaultBranch() : this.defaultBranch);
 		}
 
 		/**
@@ -172,7 +176,7 @@ class SourceDrift {
 		 * Customer confirmed, whose commits that head already holds (a delivery that arrives late, or again).
 		 */
 		boolean bringsCommits(SourcePushed push) {
-			if (this.approvedSha.equals(push.after())) {
+			if (this.seeded || this.approvedSha.equals(push.after())) {
 				return false;
 			}
 			return push.pushedAt() == null || this.headReadAt == null
@@ -379,7 +383,8 @@ class SourceDrift {
 		}
 		String approved = setup.approvedSha();
 		return this.sources.registered(job.productId())
-			.map(registered -> new Running(job, registered, approved, setup.defaultBranch(), setup.headReadAt()));
+			.map(registered -> new Running(job, registered, approved, setup.defaultBranch(), setup.headReadAt(),
+					setup.seeded()));
 	}
 
 	/**

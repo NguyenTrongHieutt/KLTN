@@ -62,12 +62,15 @@ class FinalMergeCheckOperation implements OperationHandler {
 
 	private final ObjectProvider<CodeReceipts> receipts;
 
+	private final ObjectProvider<WorkflowHistories> histories;
+
 	private final Clock clock;
 
 	FinalMergeCheckOperation(ObjectProvider<FinalMerges> merges, ObjectProvider<FinalMergePreconditions> preconditions,
 			ObjectProvider<ProductSources> sources, ObjectProvider<PlatformRepositories> repositories,
 			ObjectProvider<SensitiveChanges> sensitive, ObjectProvider<JobBusy> busy, ObjectProvider<CodeReceipts> receipts,
-			Clock clock) {
+			ObjectProvider<WorkflowHistories> histories, Clock clock) {
+		this.histories = histories;
 		this.receipts = receipts;
 		this.merges = merges;
 		this.preconditions = preconditions;
@@ -127,16 +130,19 @@ class FinalMergeCheckOperation implements OperationHandler {
 			var source = Objects.requireNonNull(read.source());
 			PlatformRepository intermediary = Objects.requireNonNull(read.intermediary());
 			String approved = Objects.requireNonNull(setup.approvedSha());
-			List<SensitiveChange> changes = head.equals(approved) ? List.of()
-					: this.sensitive.getObject()
-						.classify(this.repositories.getObject().compare(intermediary, approved, head).files());
-			List<String> workflows = workflowFiles(this.sources.getObject(), this.repositories.getObject(),
-					merge.productId(), intermediary, head).orElse(null);
+			PlatformRepositories.Comparison compared = head.equals(approved) ? null
+					: this.repositories.getObject().compare(intermediary, approved, head);
+			List<String> changed = compared == null ? List.of() : compared.files();
+			List<SensitiveChange> changes = this.sensitive.getObject().classify(changed);
+			List<String> workflows = workflows(setup.seeded(), this.histories.getObject(), this.sources.getObject(),
+					this.repositories.getObject(), merge.jobId(), merge.productId(), intermediary, head).orElse(null);
 			if (workflows == null) {
 				// The Source App stopped reaching the Source Repository between the preconditions and this read.
 				return defer(merges, authorizationId, Wait.CUSTOMER, CUSTOMER_WAIT);
 			}
-			merges.ready(authorizationId, head, source.defaultBranch(), changes, workflows);
+			// GitHub's compare stops at 300 files and says nothing of the rest: a list read from it may be short.
+			merges.ready(authorizationId, head, source.defaultBranch(), changes, compared != null && compared.filesCut(),
+					workflows);
 			return Outcome.succeeded();
 		}
 		catch (GitHubException failed) {
@@ -152,6 +158,31 @@ class FinalMergeCheckOperation implements OperationHandler {
 		Instant at = this.clock.instant().plus(after);
 		merges.waiting(authorizationId, wait, at);
 		return new Outcome.Deferred(at);
+	}
+
+	/**
+	 * The workflow files that stop the run from pushing the accepted code, by the kind of repository it pushes into
+	 * (Story 26.8 Tier 2).
+	 * <ul>
+	 * <li>A repository linked at the start, which the Intermediary was copied from: the files that differ between the
+	 * two trees ({@link #workflowFiles}).</li>
+	 * <li>A repository linked at the closing choice ({@code seeded}: the Job started from the platform's own commit):
+	 * the two have nothing in common, the run pushes the accepted code's whole history, and the Customer's own
+	 * {@code vibefix.yml}, which the Intermediary never held, must not count. So it is the paths that history ever
+	 * changed under {@code .github/workflows/} ({@link WorkflowHistories}), read from GitHub for a handover not read
+	 * yet.</li>
+	 * </ul>
+	 * @return the paths, and an empty list when nothing stops the run; no answer when the Source App no longer reaches
+	 * the Source Repository
+	 * @throws GitHubException when GitHub cannot be reached
+	 */
+	static Optional<List<String>> workflows(boolean seeded, WorkflowHistories histories, ProductSources sources,
+			PlatformRepositories repositories, UUID jobId, UUID productId, PlatformRepository intermediary, String head) {
+		if (!seeded) {
+			return workflowFiles(sources, repositories, productId, intermediary, head);
+		}
+		return Optional.of(histories.read(jobId)
+			.orElseThrow(() -> new IllegalStateException("Job " + jobId + " has no Intermediary Repository to read")));
 	}
 
 	/**

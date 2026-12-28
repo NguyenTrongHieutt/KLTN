@@ -102,11 +102,15 @@ class FinalMergeOperation implements OperationHandler {
 
 	private final ObjectProvider<JobBusy> busyProvider;
 
+	private final ObjectProvider<WorkflowHistories> historiesProvider;
+
 	private final Clock clock;
 
 	FinalMergeOperation(ObjectProvider<FinalMerges> merges, ObjectProvider<FinalMergePreconditions> preconditions,
 			ObjectProvider<ProductSources> sources, ObjectProvider<PlatformRepositories> repositories,
-			ObjectProvider<ActionsRuns> runs, ObjectProvider<JobBusy> busy, Clock clock) {
+			ObjectProvider<ActionsRuns> runs, ObjectProvider<JobBusy> busy, ObjectProvider<WorkflowHistories> histories,
+			Clock clock) {
+		this.historiesProvider = histories;
 		this.mergesProvider = merges;
 		this.preconditionsProvider = preconditions;
 		this.sourcesProvider = sources;
@@ -147,10 +151,19 @@ class FinalMergeOperation implements OperationHandler {
 			return new Outcome.Deferred(this.clock.instant().plus(FROZEN_WAIT));
 		}
 		try {
-			Read read = preconditions().read(merge.jobId(), merge.productId());
+			// The Source first and by itself: a look that finds it reachable again ends the Customer's wait before the
+			// platform reads its own side, so that an error there is never taken for a Source that did not answer.
+			if (sources().check(merge.productId()).block() != null) {
+				return blocked(merge);
+			}
+			if (merge.waitingFor() != null) {
+				// The Source App reaches the repository again: the run goes on, and the card says so.
+				merges().unblocked(merge.authorizationId());
+			}
+			Read read = preconditions().behind(merge.jobId());
 			switch (read.verdict()) {
 				case WAIT_FOR_CUSTOMER -> {
-					return new Outcome.Deferred(this.clock.instant().plus(FinalMergeCheckOperation.CUSTOMER_WAIT));
+					return blocked(merge);
 				}
 				case WAIT_FOR_REVOCATION -> {
 					return new Outcome.Deferred(this.clock.instant().plus(FinalMergeCheckOperation.SHORT_WAIT));
@@ -171,11 +184,26 @@ class FinalMergeOperation implements OperationHandler {
 		catch (WorkflowRefused refused) {
 			// The Customer's vibefix.yml is no published version now: they can add it again before the deadline.
 			log.warn("Final Merge {}: the Source Repository's workflow is {}", merge.authorizationId(), refused.refusal());
-			return new Outcome.Deferred(this.clock.instant().plus(FinalMergeCheckOperation.CUSTOMER_WAIT));
+			return blocked(merge);
 		}
 		catch (GitHubException failed) {
 			// The message names the step and GitHub's status, never a token.
 			log.warn("Final Merge {} of Job {}: {}", merge.authorizationId(), merge.jobId(), failed.getMessage());
+			// As the row is now: a look that found the Source reachable again has ended the wait before it went on, and
+			// an error after that, in the platform's own reads or in the run's, is retried soon and counted.
+			boolean waiting = merges().find(merge.authorizationId())
+				.map(now -> now.waitingFor() == FinalMerges.Wait.CUSTOMER)
+				.orElse(false);
+			if (waiting) {
+				// The Source was blocked at the last look, and GitHub did not answer this one. The wait goes on as it
+				// was and costs no attempt: the looks are made every half hour for as long as the Customer has to lift
+				// the block, and a handful of errors among them would otherwise end the run days before its deadline.
+				// Once the choice's time is over the look is tried again within the attempts, which bound it.
+				Instant at = this.clock.instant().plus(FinalMergeCheckOperation.CUSTOMER_WAIT);
+				if (!merges().blocked(merge.authorizationId(), at)) {
+					return new Outcome.Deferred(at);
+				}
+			}
 			return new Outcome.Transient(failed.status() == 0 ? "GITHUB_UNAVAILABLE" : "GITHUB_HTTP_" + failed.status());
 		}
 	}
@@ -186,27 +214,30 @@ class FinalMergeOperation implements OperationHandler {
 	 * Merge is done, and at any other commit it ends {@code BRANCH_EXISTS}.
 	 */
 	private Outcome again(FinalMerge merge, Read read, String head) {
-		List<String> workflows = FinalMergeCheckOperation.workflowFiles(sources(), repositories(), merge.productId(),
+		// The branch first (Story 26.8 Tier 2): a run that was given up may have pushed it all the same, and the
+		// branch at the merge commit is the Final Merge done, whatever the workflow files look like by now.
+		String branch = FinalMerges.branch(merge.jobId());
+		SourceBranch existing = sources().branch(merge.productId(), branch);
+		if (existing.block() != null) {
+			return blocked(merge);
+		}
+		if (head.equals(existing.sha())) {
+			log.info("Final Merge {}: {} already holds the merge commit; J9 follows", merge.authorizationId(), branch);
+			return ready(merge, branch);
+		}
+		List<String> workflows = FinalMergeCheckOperation.workflows(Objects.requireNonNull(read.setup()).seeded(),
+				this.historiesProvider.getObject(), sources(), repositories(), merge.jobId(), merge.productId(),
 				Objects.requireNonNull(read.intermediary()), head).orElse(null);
 		if (workflows == null) {
 			// The Source App no longer reaches the Source Repository: the Customer fixes it, and nothing ends.
-			return new Outcome.Deferred(this.clock.instant().plus(FinalMergeCheckOperation.CUSTOMER_WAIT));
+			return blocked(merge);
 		}
 		if (!workflows.isEmpty()) {
 			// deferred-work 626: a run's GITHUB_TOKEN can never push a workflow file, so nothing is dispatched. The
 			// trees are compared before each dispatch alone, never on every poll of a run that is already out.
 			return end(merge, "WORKFLOW_FILES_CHANGED");
 		}
-		String branch = FinalMerges.branch(merge.jobId());
-		SourceBranch existing = sources().branch(merge.productId(), branch);
-		if (existing.block() != null) {
-			return new Outcome.Deferred(this.clock.instant().plus(FinalMergeCheckOperation.CUSTOMER_WAIT));
-		}
 		if (existing.sha() != null) {
-			if (head.equals(existing.sha())) {
-				log.info("Final Merge {}: {} already holds the merge commit; J9 follows", merge.authorizationId(), branch);
-				return ready(merge, branch);
-			}
 			log.warn("Final Merge {}: {} already exists in the Source Repository at another commit", merge.authorizationId(),
 					branch);
 			return end(merge, "BRANCH_EXISTS");
@@ -218,7 +249,7 @@ class FinalMergeOperation implements OperationHandler {
 	private Outcome dispatch(FinalMerge merge, Read read, String head, String branch) {
 		DispatchTarget target = sources().dispatchTarget(merge.productId());
 		if (target.block() != null) {
-			return new Outcome.Deferred(this.clock.instant().plus(FinalMergeCheckOperation.CUSTOMER_WAIT));
+			return blocked(merge);
 		}
 		PlatformRepository intermediary = Objects.requireNonNull(read.intermediary());
 		Map<String, String> inputs = new LinkedHashMap<>();
@@ -262,7 +293,7 @@ class FinalMergeOperation implements OperationHandler {
 						merge.authorizationId(), correlationId, ActionsRuns.RUN_TIMEOUT);
 				// Closed and cancelled, so it never trades for a token beside the run that replaces it.
 				runs().close(correlationId);
-				return new Outcome.Transient("RUN_FAILED");
+				return unlessPushed(merge, head, new Outcome.Transient("RUN_FAILED"));
 			}
 			return new Outcome.Deferred(ActionsRunWakes.backstop(dispatchedAt));
 		}
@@ -278,12 +309,12 @@ class FinalMergeOperation implements OperationHandler {
 				return late;
 			}
 			log.warn("Final Merge {}: the run {} concluded {}", merge.authorizationId(), run.id(), conclusion);
-			return new Outcome.Transient("RUN_FAILED");
+			return unlessPushed(merge, head, new Outcome.Transient("RUN_FAILED"));
 		}
 		String branch = Objects.requireNonNullElseGet(merge.branch(), () -> FinalMerges.branch(merge.jobId()));
 		SourceBranch pushed = sources().branch(merge.productId(), branch);
 		if (pushed.block() != null) {
-			return new Outcome.Deferred(this.clock.instant().plus(FinalMergeCheckOperation.CUSTOMER_WAIT));
+			return blocked(merge);
 		}
 		if (!head.equals(pushed.sha())) {
 			// The run is spent: the next attempt reads the branch again, and the attempts running out end it RUN_FAILED.
@@ -317,6 +348,118 @@ class FinalMergeOperation implements OperationHandler {
 		log.warn("Final Merge {}: the exchange refused correlation {}: {}", merge.authorizationId(), correlationId,
 				correlation.refusal() == null ? "unknown" : correlation.refusal().code());
 		return end(merge, "EXCHANGE_REFUSED");
+	}
+
+	/**
+	 * The run cannot be dispatched, or read, or its branch read back, until the Customer puts the Source App or
+	 * {@code vibefix.yml} back: the attempt is deferred, which uses up none, and the row says what it waits for (Story
+	 * 26.8 Tier 2). The Customer may fix it until the closing choice's deadline.
+	 * <p>
+	 * A repository that is gone must not hold the Job in Closing, and only this operation looks at GitHub. So two
+	 * things end here. A run that is out and cannot be read is given up once its time is over, as {@link #poll} gives
+	 * up a late run, so that the row no longer counts a run as out. And once the closing choice's Deadline has fired
+	 * ({@link FinalMerges#timeOver}, which also wakes this operation), a look that still finds the Source blocked with
+	 * no run out ends the Final Merge {@value FinalMerges#SOURCE_BLOCKED}; the marker goes, and that Deadline ends the
+	 * Job unconfirmed at its next poll. The refusal therefore always follows a look made after the deadline, never a
+	 * wait recorded before the Customer's fix.
+	 * <p>
+	 * Not every block keeps the Source App from reading a branch: a {@code vibefix.yml} removed after the Customer
+	 * merged the branch, or a lost admin right, blocks a second run and nothing else. So a run that was dispatched is
+	 * first asked for its branch ({@link #pushed}), and one that pushed it ends the Final Merge as done.
+	 */
+	private Outcome blocked(FinalMerge loaded) {
+		// As the row is now: poll may have written the run's conclusion since this attempt loaded it.
+		FinalMerge merge = merges().find(loaded.authorizationId()).orElse(loaded);
+		UUID correlation = merge.correlationId();
+		GitHubException unread = null;
+		if (correlation != null) {
+			try {
+				Outcome pushed = pushed(merge);
+				if (pushed != null) {
+					return pushed;
+				}
+			}
+			catch (GitHubException failed) {
+				// GitHub did not say whether the branch is there. A blocked look was a deferral that cost no attempt, and
+				// it stays one: this read is extra, and an error in it must not use up the run's attempts over the days
+				// the Customer has to lift the block. Only the look that would refuse needs the answer (below).
+				log.warn("Final Merge {} of Job {}: {}", merge.authorizationId(), merge.jobId(), failed.getMessage());
+				unread = failed;
+			}
+		}
+		Instant now = this.clock.instant();
+		boolean out = correlation != null && merge.runConclusion() == null;
+		if (out && !now.isBefore(Objects.requireNonNull(merge.dispatchedAt()).plus(ActionsRuns.RUN_TIMEOUT))) {
+			log.warn("Final Merge {}: the run under correlation {} cannot be read and its {} are over; it is given up",
+					merge.authorizationId(), correlation, ActionsRuns.RUN_TIMEOUT);
+			merges().runRead(merge, merge.runStatus(), TIMED_OUT);
+			// Closed and cancelled, so it never trades for a token once the Final Merge is given up or dispatched again.
+			runs().close(correlation);
+			out = false;
+		}
+		Instant at = now.plus(FinalMergeCheckOperation.CUSTOMER_WAIT);
+		boolean over = merges().blocked(merge.authorizationId(), at);
+		if (over && !out) {
+			if (unread != null) {
+				// Nothing is refused while it is not known whether the run pushed: the look is tried again, and the
+				// attempts bound it.
+				return new Outcome.Transient(unread.status() == 0 ? "GITHUB_UNAVAILABLE" : "GITHUB_HTTP_" + unread.status());
+			}
+			log.warn("Final Merge {}: the Source is still blocked after the closing choice's deadline; it ends",
+					merge.authorizationId());
+			merges().refuse(merge.authorizationId(), FinalMerges.SOURCE_BLOCKED);
+			return new Outcome.Aborted(FinalMerges.SOURCE_BLOCKED);
+		}
+		return new Outcome.Deferred(at);
+	}
+
+	/**
+	 * The branch of a run that was dispatched, read although the Source is blocked for a new run. At the commit the
+	 * Customer confirmed, with J9's guard holding on the platform's side, it is the Final Merge done.
+	 * @return the resolution; none when the branch is not there or cannot be read through the Source App, or the
+	 * guard does not hold, so that the block decides
+	 * @throws GitHubException when GitHub does not answer
+	 */
+	private @Nullable Outcome pushed(FinalMerge merge) {
+		String confirmed = merge.intermediarySha();
+		if (confirmed == null) {
+			return null;
+		}
+		String branch = Objects.requireNonNullElseGet(merge.branch(), () -> FinalMerges.branch(merge.jobId()));
+		SourceBranch pushed = sources().branch(merge.productId(), branch);
+		if (pushed.block() != null || !confirmed.equals(pushed.sha())) {
+			return null;
+		}
+		Read behind = preconditions().behind(merge.jobId());
+		if (behind.verdict() != FinalMergePreconditions.Verdict.HOLD || !confirmed.equals(behind.head())) {
+			return null;
+		}
+		log.info("Final Merge {}: {} holds the merge commit although the Source is blocked for a new run; J9 follows",
+				merge.authorizationId(), branch);
+		return ready(merge, branch);
+	}
+
+	/**
+	 * A run that did not end well may have pushed its branch all the same: its own check after the push failed, or it
+	 * went on past the time vibefix waits. The branch at the merge commit is the Final Merge done; without this read
+	 * the last attempt would refuse it as failed, with the code in the Customer's repository.
+	 * @param head the Intermediary's head, which the attempt already found to be the commit the Customer confirmed
+	 * @throws GitHubException when GitHub does not answer, which costs the attempt the run's failure costs anyway
+	 */
+	private Outcome unlessPushed(FinalMerge merge, String head, Outcome otherwise) {
+		String branch = Objects.requireNonNullElseGet(merge.branch(), () -> FinalMerges.branch(merge.jobId()));
+		SourceBranch pushed = sources().branch(merge.productId(), branch);
+		if (pushed.block() != null) {
+			// The branch cannot be read through the Source App now: the wait is the Customer's, as after a run that
+			// ended well, and the look after it reads the branch before anything is dispatched again.
+			return blocked(merge);
+		}
+		if (head.equals(pushed.sha())) {
+			log.info("Final Merge {}: {} holds the merge commit although its run did not end well; J9 follows",
+					merge.authorizationId(), branch);
+			return ready(merge, branch);
+		}
+		return otherwise;
 	}
 
 	/**

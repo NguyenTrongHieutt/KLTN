@@ -1,0 +1,8 @@
+subject: Mã của {job} đã được chép vào nhánh {branch} của repo {repo}
+---
+Xin chào,
+
+GitHub Actions trong repo {repo} đã chép toàn bộ mã đã nghiệm thu của công việc {job} vào một nhánh mới, {branch}.
+Repo này được liên kết lúc kết thúc công việc nên có lịch sử riêng: nhánh {branch} là một nhánh riêng, và GitHub không mở được pull request từ nhánh này.
+Nếu bạn là khách hàng của công việc: mở công việc trên vibefix để xem nhánh và cách dùng nhánh này. Bạn vẫn bấm được "Tải mã về máy" cho đến khi mã bị xóa.
+Công việc đã kết thúc. Bạn có thể chấm sao trên vibefix.

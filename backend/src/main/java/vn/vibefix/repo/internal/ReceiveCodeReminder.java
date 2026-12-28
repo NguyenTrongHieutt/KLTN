@@ -86,8 +86,12 @@ class ReceiveCodeReminder implements DeadlineHandler {
 		if (job == null || authorization == null || !authorization.open() || authorization.deadlineAt() == null) {
 			return DeadlineOutcome.OBSOLETE;
 		}
-		boolean settled = this.merges.getObject().find(authorization.id()).filter(FinalMerges::confirmed).isPresent()
-				|| this.receipts.getObject().find(authorization.jobId()).isPresent();
+		// A run that waits for the Customer to put the Source App or vibefix.yml back is not settled: the choice's
+		// Deadline ends it, and the Job with it, if nothing is done (Story 26.8 Tier 2).
+		boolean settled = this.merges.getObject()
+			.find(authorization.id())
+			.filter(merge -> FinalMerges.confirmed(merge) && merge.waitingFor() != FinalMerges.Wait.CUSTOMER)
+			.isPresent() || this.receipts.getObject().find(authorization.jobId()).isPresent();
 		if (settled) {
 			return DeadlineOutcome.OBSOLETE;
 		}

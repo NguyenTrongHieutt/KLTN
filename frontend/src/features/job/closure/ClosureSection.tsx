@@ -29,7 +29,7 @@ type Action = 'propose' | 'confirm' | 'decline'
  * whoever is to answer; and, from the proposal through Closed, each party's steps done or pending, the
  * data-deletion ones from `repo` (FR-66), with "Chọn cách nhận mã" on a Code Job (FR-37, FR-38) -- the Closing
  * choice cards for the Customer, above the Final Merge's own states, and the read-only line in their place for the
- * Mentor -- and, once the Job ends, their Revocation Checklist (FR-66).
+ * Mentor and an active Crew member (Story 26.8) -- and, once the Job ends, their Revocation Checklist (FR-66).
  * A Crew member sees their own step only. The Mentor and the Crew
  * tick their data-deletion Checklist once the Job has ended. Proposing, confirming, and each tick ask
  * for confirmation first. In a Self-mentored Job the Customer is also the Mentor (Story 25.7): there is no second side,
@@ -157,7 +157,8 @@ function Content({ jobId, closure, deletion }: { jobId: string; closure: Closure
             ))}
           </ul>
         ))}
-      {(closure.audience === 'CUSTOMER' || closure.audience === 'MENTOR')
+      {/* The endpoint answers the Customer, the Mentor and an active Crew member; anyone else reads nothing. */}
+      {(closure.audience === 'CUSTOMER' || closure.audience === 'MENTOR' || closure.audience === 'CREW')
         && (closure.steps.length > 0 || closure.state !== 'ACTIVE') && (
           <ClosingChoice jobId={jobId} version={closure.version} />
         )}

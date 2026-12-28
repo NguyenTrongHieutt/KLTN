@@ -1007,6 +1007,135 @@ describe('/lien-ket-repo, where the Source App returns (AD-49, Story 26.5)', () 
     expect(router.state.location.pathname).toBe('/cong-viec')
   })
 
+  /** The whole Job page of a Closing Job: the panel is mounted long before the closing choice (Story 26.8). */
+  function closingJobPage(choice: object, handlers: Parameters<typeof fakeBackend>[1] = {}) {
+    return fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json({ ...job, state: 'CLOSING', agreementShared: true, agreementConfirmed: true }),
+      'GET /api/v1/products/p1': () => json(unlinked),
+      'GET /api/v1/boards/j1/progress': () =>
+        json({
+          boardId: 'j1',
+          title: job.title,
+          state: 'CLOSING',
+          productName: job.productName,
+          audience: 'CUSTOMER',
+          milestones: [],
+          crew: [],
+          assessment: false,
+        }),
+      'GET /api/v1/boards/j1/closure': () =>
+        json({
+          selfMentored: false,
+          jobId: 'j1',
+          state: 'CLOSING',
+          version: 9,
+          audience: 'CUSTOMER',
+          canPropose: false,
+          steps: [{ party: 'CUSTOMER', name: 'Lan Nguyễn', step: 'CONFIRM_CLOSURE', done: true }],
+        }),
+      'GET /api/v1/jobs/j1/final-merge': () =>
+        json({
+          id: 'a1',
+          status: 'REQUESTED',
+          repository: '',
+          productId: 'p1',
+          audience: 'CUSTOMER',
+          linkedAtClosing: false,
+          deadlineAt: '2026-11-13T03:00:00Z',
+          choice: {
+            deadlineAt: '2026-11-13T03:00:00Z',
+            near: false,
+            finalMerge: false,
+            selfDownload: true,
+            download: true,
+            ...choice,
+          },
+        }),
+      'POST /api/v1/products/repository-check': () => json(checked),
+      'POST /api/v1/products/workflow-check': () => json({ fullName: 'lan-nguyen/so-dat-ban', defaultBranch: 'main' }),
+      ...handlers,
+    })
+  }
+
+  it('leaves the return to the closing choice of a Closing Job, which reopens the step and checks again', { timeout: 30_000 }, async () => {
+    start()
+    const seen = closingJobPage({ link: true })
+    const router = renderAt('/lien-ket-repo?ung-dung=da-cai')
+
+    const step = await screen.findByRole('region', { name: 'Liên kết kho GitHub để nhận mã' })
+    expect(await within(step).findByLabelText('Đường dẫn repo trên GitHub')).toHaveValue(URL_OF_REPO)
+    expect(await within(step).findByText('Đúng bản vibefix công bố')).toBeInTheDocument()
+    expect(step).toContainElement(document.activeElement as HTMLElement)
+    expect(calls(seen).filter((call) => call === 'POST /api/v1/products/repository-check')).toHaveLength(1)
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+    expect(router.state.location.pathname).toBe('/cong-viec/j1')
+    expect(window.sessionStorage.getItem('vibefix.repositoryLink')).toBeNull()
+  })
+
+  it('reopens the step empty and unchecked after the GitHub gate of a Closing Job', { timeout: 30_000 }, async () => {
+    start({ url: '', returned: true })
+    const seen = closingJobPage({ link: true })
+    renderAt('/cong-viec/j1')
+
+    expect(await screen.findByLabelText('Đường dẫn repo trên GitHub')).toHaveValue('')
+    expect(screen.getByRole('region', { name: 'Liên kết kho GitHub để nhận mã' })).toBeInTheDocument()
+    expect(calls(seen)).not.toContain('POST /api/v1/products/repository-check')
+  })
+
+  it('shows what GitHub answered on the way back in the reopened closing step', { timeout: 30_000 }, async () => {
+    start({ url: 'https://github.com/cong-ty/app' })
+    closingJobPage({ link: true }, { 'POST /api/v1/products/repository-check': () => guard('SOURCE_APP_MISSING', 'cong-ty/app') })
+    renderAt('/lien-ket-repo?ung-dung=cho-duyet')
+
+    const step = await screen.findByRole('region', { name: 'Liên kết kho GitHub để nhận mã' })
+    expect(await within(step).findByText('Chờ chủ tổ chức duyệt')).toBeInTheDocument()
+    expect(within(step).queryByRole('button', { name: /Cài app vibefix trên GitHub/ })).toBeNull()
+  })
+
+  it('reads the closure step again after a link at the closing choice, since the link moves the Job’s version', { timeout: 30_000 }, async () => {
+    const user = userEvent.setup()
+    start()
+    let linked = false
+    const seen = closingJobPage(
+      { link: true },
+      {
+        'PUT /api/v1/jobs/j1/repository': () => {
+          linked = true
+          return json({ productId: 'p1', repositoryFullName: 'lan-nguyen/so-dat-ban' })
+        },
+      },
+    )
+    renderAt('/lien-ket-repo?ung-dung=da-cai')
+
+    const step = await screen.findByRole('region', { name: 'Liên kết kho GitHub để nhận mã' })
+    await within(step).findByText('Đúng bản vibefix công bố')
+    for (const box of within(within(step).getByRole('group', { name: 'Xác nhận các lưu ý' })).getAllByRole('checkbox')) {
+      await user.click(box)
+    }
+    const closureReads = () => calls(seen).filter((call) => call === 'GET /api/v1/boards/j1/closure').length
+    const before = closureReads()
+    await user.click(within(step).getByRole('button', { name: 'Liên kết' }))
+    const dialog = await screen.findByRole('dialog', { name: /để nhận mã\?$/ })
+    await user.click(within(dialog).getByRole('button', { name: 'Liên kết' }))
+
+    await waitFor(() => expect(linked).toBe(true))
+    // The receipt sends the version the closure step read: one read before the link would be refused as stale.
+    await waitFor(() => expect(closureReads()).toBeGreaterThan(before))
+  })
+
+  it('forgets the kept start and opens nothing when the Closing Job can no longer link', { timeout: 30_000 }, async () => {
+    start()
+    const seen = closingJobPage({ link: false })
+    const router = renderAt('/lien-ket-repo?ung-dung=da-cai')
+
+    expect(await screen.findByText('Chọn trước 13/11')).toBeInTheDocument()
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+    expect(window.sessionStorage.getItem('vibefix.repositoryLink')).toBeNull()
+    expect(screen.queryByLabelText('Đường dẫn repo trên GitHub')).toBeNull()
+    expect(calls(seen)).not.toContain('POST /api/v1/products/repository-check')
+  })
+
   it('does not reopen the step for a start that GitHub never returned from', { timeout: 20_000 }, async () => {
     start()
     fakeBackend(signedInUser, {

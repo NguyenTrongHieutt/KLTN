@@ -41,6 +41,7 @@ class NotificationAudiencesTest {
 			Map.entry("repo.revocation_checklist_pending", Set.of(Audience.CUSTOMER)),
 			Map.entry("repo.revocation_checklist_reminder", Set.of(Audience.CUSTOMER)),
 			Map.entry("repo.final_branch_ready", Set.of(Audience.CUSTOMER, Audience.MENTOR)),
+			Map.entry("repo.final_branch_copied", Set.of(Audience.CUSTOMER, Audience.MENTOR)),
 			Map.entry("repo.final_merge_completed", Set.of(Audience.CUSTOMER, Audience.MENTOR)),
 			Map.entry("repo.code_receipt_unconfirmed", Set.of(Audience.CUSTOMER)),
 			Map.entry("repo.download_reminder", Set.of(Audience.CUSTOMER)),

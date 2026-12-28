@@ -25,7 +25,7 @@ import { serverFieldErrors } from '@/lib/formErrors'
 import { formatSize } from '@/lib/fileSize'
 import { isNotFound, problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
-import { MERGE_CODE_PARAM } from './closure/finalMergeApi'
+import { MERGE_BRANCH_PARAM, MERGE_CODE_PARAM, mergeBranch } from './closure/finalMergeApi'
 import { CONTINUE_PARAM, FOLLOW_UP_PARAM, NEW_JOB_PATH } from './newJobRoute'
 import {
   BUDGETS,
@@ -219,6 +219,8 @@ function NewForm() {
   const source = useProduct(from)
   // FR-38: "Đăng công việc ghép mã" from a failed Final Merge asks a Mentor to merge that code.
   const mergeCode = params.has(MERGE_CODE_PARAM)
+  // Story 26.8 Tier 2: beside a branch that is ready in a repository linked at the end, the post names that branch.
+  const pushedBranch = mergeBranch(params.get(MERGE_BRANCH_PARAM))
   if (continuing !== undefined) {
     // The earlier Job, then its Product: either read failing says so, with a retry.
     if (!earlier.data) {
@@ -251,7 +253,7 @@ function NewForm() {
   const start = copy ? { ...blank, product: productValues(copy) } : blank
   return (
     <JobForm
-      initial={mergeCode ? mergingCode(start) : start}
+      initial={mergeCode ? mergingCode(start, pushedBranch) : start}
       known={[]}
       // One note: the follow-up's own note already says the Product was copied.
       copiedFrom={continuing !== undefined ? undefined : copy?.name}
@@ -305,12 +307,17 @@ function empty(): FormValues {
  * CUS-6 pre-filled to merge a Job's finished code into the project (FR-38, Story 23.10c): the Customer took it
  * from the Intermediary Repository themselves, and asks a Mentor to merge it.
  */
-function mergingCode(values: FormValues): FormValues {
+function mergingCode(values: FormValues, branch?: string): FormValues {
   return {
     ...values,
     title: t('screen.closure.finalMerge.prefill.title'),
-    problem: t('screen.closure.finalMerge.prefill.problem'),
-    expected: t('screen.closure.finalMerge.prefill.expected'),
+    // With a branch the code was copied: it lies in that branch of the Customer's repository, with a history of its own.
+    problem: branch
+      ? t('screen.closure.finalMerge.prefill.problemBranch', { branch })
+      : t('screen.closure.finalMerge.prefill.problem'),
+    expected: branch
+      ? t('screen.closure.finalMerge.prefill.expectedBranch', { branch })
+      : t('screen.closure.finalMerge.prefill.expected'),
     jobTypes: ['MODIFICATION'],
   }
 }

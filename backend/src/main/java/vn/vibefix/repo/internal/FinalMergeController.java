@@ -19,6 +19,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import vn.vibefix.github.ActionsRuns;
+import vn.vibefix.job.Crews.Relationship;
 import vn.vibefix.job.JobBusy;
 import vn.vibefix.job.JobBusy.BusyJob;
 import vn.vibefix.job.JobRole;
@@ -63,17 +64,21 @@ class FinalMergeController {
 	 * reads as too
 	 * @param repository the Source Repository's full name; empty for a Job with no linked repository (Story 26.8)
 	 * @param deadlineAt the FR-37 deadline, from J8 on
-	 * @param audience {@code CUSTOMER} or {@code MENTOR}
+	 * @param audience {@code CUSTOMER}, {@code MENTOR}, or {@code CREW} for an active Crew member, who reads what the
+	 * Mentor reads (Story 26.8's criterion names both)
 	 * @param choice the closing choice: its deadline, and which of the two paths is open
 	 * @param outcome how the code reached the Customer: {@code MERGED}, {@code SELF_DOWNLOAD}, {@code UNCONFIRMED}
 	 * (the deadline passed with neither path taken, Story 23.10b), or none yet
 	 * @param receipt the Customer's own code receipt, once recorded; never shown to the Mentor
 	 * @param merge the Final Merge once the Job is Closing; the Customer's alone
 	 * @param productId for "Đăng công việc ghép mã", which opens CUS-6 for the Product
+	 * @param linkedAtClosing the repository was linked at the closing choice (R95, R96, Story 26.8 Tier 2): the branch
+	 * the run pushes has no history in common with it, so GitHub offers no pull request from it and no compare link
+	 * is given; the Customer's alone
 	 */
 	record FinalMergeView(UUID id, String status, String repository, @Nullable Instant deadlineAt,
 			@Nullable String endReason, String audience, ChoiceView choice, @Nullable String outcome,
-			@Nullable ReceiptView receipt, @Nullable MergeView merge, UUID productId) {
+			@Nullable ReceiptView receipt, @Nullable MergeView merge, UUID productId, boolean linkedAtClosing) {
 	}
 
 	/**
@@ -87,9 +92,15 @@ class FinalMergeController {
 	 * @param intermediaryUrl "Mở kho trung gian ↗", for a Customer whose "Xem mã trên GitHub" is on and accepted, until
 	 * the repositories are deleted
 	 * @param deletionAt when the repositories are deleted, once the Job has ended
+	 * @param link "Liên kết kho GitHub để nhận mã" may be started (R95, Story 26.8 Tier 2): the choice is open and names
+	 * no repository; the link step is the Job's ({@code PUT /api/v1/jobs/{jobId}/repository})
+	 * @param linkRefusal why no repository can be linked although the choice is open with none:
+	 * {@code WORKFLOW_FILES_CHANGED} when the accepted code's history holds a workflow file, which the run may never
+	 * push (R96); the code is then received by "Tải mã về máy" alone
 	 */
 	record ChoiceView(@Nullable Instant deadlineAt, boolean near, boolean finalMerge, boolean selfDownload,
-			boolean download, @Nullable String intermediaryUrl, @Nullable Instant deletionAt) {
+			boolean download, @Nullable String intermediaryUrl, @Nullable Instant deletionAt, boolean link,
+			@Nullable String linkRefusal) {
 	}
 
 	/**
@@ -116,20 +127,26 @@ class FinalMergeController {
 	 * @param status {@code CHECKING}, {@code READY}, {@code CONFIRMED}, {@code RUNNING}, {@code DONE},
 	 * {@code CONFLICT}, or {@code REFUSED}
 	 * @param sensitive the whole Job's Sensitive Changes
+	 * @param sensitiveTruncated GitHub cut the list of changed files they were read from, so {@code sensitive} may be
+	 * short and the screen says so (Story 26.8 Tier 2)
 	 * @param workflows the files under {@code .github/workflows/} that differ between the Source Repository and the
 	 * accepted code: a non-empty list is N-18's workflow-file state, and nothing is dispatched
 	 * @param refusal the named reason a Final Merge that cannot run shows
 	 * @param run the run on the Customer's own GitHub Actions, once one was dispatched
 	 * @param branch {@code vibefix/final-{jobId}}, the branch the run pushes
 	 * @param branchUrl "Xem nhánh ↗", once the branch read back
-	 * @param compareUrl "Mở trang hợp nhất trên GitHub ↗", GitHub's compare page, once the branch read back
+	 * @param compareUrl "Mở trang hợp nhất trên GitHub ↗", GitHub's compare page, once the branch read back; none
+	 * for a repository linked at the closing choice, whose history has nothing in common with the branch
 	 * @param waiting {@code wait} in the API (a record cannot name a component after {@code Object.wait}): what a
 	 * {@code CHECKING} Final Merge waits for and when it looks again (Story 24.5b); none while it checks, and none
-	 * once that time has passed, when the check is due or retrying after a GitHub error
+	 * once that time has passed, when the check is due or retrying after a GitHub error. A Final Merge the Customer
+	 * set going ({@code CONFIRMED}, {@code RUNNING}) names {@code CUSTOMER} too, while its run cannot start or be read
+	 * back through the Source App (Story 26.8 Tier 2)
 	 */
 	record MergeView(String status, List<MergeSensitiveChangeView> sensitive, List<String> workflows,
 			@Nullable String refusal, @Nullable RunView run, @Nullable String branch, @Nullable String branchUrl,
-			@Nullable String compareUrl, @JsonProperty("wait") @Nullable MergeWaitView waiting) {
+			@Nullable String compareUrl, @JsonProperty("wait") @Nullable MergeWaitView waiting,
+			boolean sensitiveTruncated) {
 	}
 
 	/**
@@ -167,8 +184,8 @@ class FinalMergeController {
 	record CodeReceiptRequest(@AssertTrue boolean confirmed, @NotNull Long version) {
 	}
 
-	/** Who reads the step, and so how much of it they read. */
-	private record Viewer(BusyJob job, boolean customer) {
+	/** Who reads the step, and so how much of it they read: all of it, or the choice and its outcome alone. */
+	private record Viewer(BusyJob job, boolean customer, String audience) {
 	}
 
 	private final FinalMergeAuthorizations authorizations;
@@ -266,15 +283,20 @@ class FinalMergeController {
 				this.downloads.address(viewer.job(), this.callers.get().requireAccountId()).toString());
 	}
 
-	/** The Job's Customer or its Mentor, the two who read the closing choice; a Code Job only. */
+	/**
+	 * The Job's Customer, its Mentor, or an active Crew member, who read the closing choice; a Code Job only. The
+	 * Mentor and the Crew read the choice and its outcome and none of the Customer's own (Story 26.8: its criterion
+	 * names the Mentor and the Crew, and in a Self-mentored Job the Crew is the whole team).
+	 */
 	private Viewer viewer(UUID jobId) {
 		Caller caller = this.callers.get();
 		BusyJob job = this.busy.job(jobId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		JobRole role = this.roles.roleOf(jobId, caller);
-		if (!job.code() || !(role.isCustomer() || role.isMentor())) {
+		boolean crew = role.crewKind() == Relationship.ACTIVE;
+		if (!job.code() || !(role.isCustomer() || role.isMentor() || crew)) {
 			throw new ApiException(ErrorCode.NOT_FOUND);
 		}
-		return new Viewer(job, role.isCustomer());
+		return new Viewer(job, role.isCustomer(), role.isCustomer() ? "CUSTOMER" : role.isMentor() ? "MENTOR" : "CREW");
 	}
 
 	/** Every command on the step is the Customer's own. */
@@ -296,19 +318,23 @@ class FinalMergeController {
 		UUID jobId = viewer.job().jobId();
 		CodeReceipts.Choice choice = this.receipts.choice(viewer.job(), authorization, viewer.customer());
 		CodeReceipt receipt = this.receipts.find(jobId).orElse(null);
+		// R96: a repository of a Job that started with none was linked at the closing choice.
+		boolean atClosing = viewer.customer() && authorization != null && authorization.linked()
+				&& this.merges.linkedAtClosing(jobId);
 		MergeView merge = viewer.customer() && authorization != null && authorization.linked()
-				? this.merges.find(authorization.id()).map(found -> merge(authorization, found)).orElse(null) : null;
+				? this.merges.find(authorization.id()).map(found -> merge(authorization, found, atClosing)).orElse(null) : null;
 		String repository = authorization == null ? this.receipts.source(jobId).orElse(null)
 				: authorization.repositoryName();
 		return new FinalMergeView(authorization == null ? jobId : authorization.id(),
 				authorization == null ? "ENDED" : authorization.status(), repository == null ? "" : repository,
 				authorization == null ? null : authorization.deadlineAt(),
-				authorization == null ? null : authorization.endReason(), viewer.customer() ? "CUSTOMER" : "MENTOR",
+				authorization == null ? null : authorization.endReason(), viewer.audience(),
 				new ChoiceView(choice.deadlineAt(), choice.near(), choice.finalMerge(), choice.selfDownload(),
-						choice.download(), choice.intermediaryUrl(), choice.deletionAt()),
+						choice.download(), choice.intermediaryUrl(), choice.deletionAt(), choice.link(),
+						choice.linkRefusal()),
 				outcome(viewer.job(), authorization, receipt), viewer.customer() && receipt != null
 						? new ReceiptView(receipt.confirmedBy(), receipt.confirmedAt()) : null,
-				merge, viewer.job().productId());
+				merge, viewer.job().productId(), atClosing);
 	}
 
 	/**
@@ -337,22 +363,26 @@ class FinalMergeController {
 		return "DEADLINE".equals(authorization.endReason()) ? "UNCONFIRMED" : null;
 	}
 
-	/** The Final Merge as the closure section reads it; the branch's links only once vibefix read it back. */
-	private MergeView merge(Authorization authorization, FinalMerge found) {
+	/**
+	 * The Final Merge as the closure section reads it; the branch's links only once vibefix read it back, and the
+	 * compare link only for a repository the branch shares its history with.
+	 */
+	private MergeView merge(Authorization authorization, FinalMerge found, boolean atClosing) {
 		boolean done = "DONE".equals(found.status());
 		String branch = found.branch();
 		String repository = this.links.repository(java.util.Objects.requireNonNull(authorization.repositoryName()));
 		String base = found.sourceBranch();
 		// A wait whose time has passed is over: the check is due, or retrying after a GitHub error.
 		Instant next = found.nextCheckAt();
-		FinalMerges.Wait waiting = "CHECKING".equals(found.status())
+		FinalMerges.Wait waiting = List.of("CHECKING", "CONFIRMED", "RUNNING").contains(found.status())
 				&& (next == null || next.isAfter(this.clock.instant())) ? found.waitingFor() : null;
 		return new MergeView(found.status(),
 				found.sensitive().stream().map(change -> new MergeSensitiveChangeView(change.path(), change.kind())).toList(),
 				found.workflows(), found.refusal(), run(found), branch,
 				done && branch != null ? repository + "/tree/" + branch : null,
-				done && branch != null && base != null ? repository + "/compare/" + base + "..." + branch + "?expand=1" : null,
-				waiting == null ? null : new MergeWaitView(waiting, next));
+				done && branch != null && base != null && !atClosing
+						? repository + "/compare/" + base + "..." + branch + "?expand=1" : null,
+				waiting == null ? null : new MergeWaitView(waiting, next), found.sensitiveTruncated());
 	}
 
 	/** The run dispatched last, as the Final Merge last read it; its page, in the Customer's own repository. */

@@ -82,9 +82,13 @@ class CodeReceipts {
 	 * @param intermediaryUrl the Intermediary Repository's page, for a Customer whose "Xem mã trên GitHub" is on and
 	 * whose invitation is accepted (R84), until it is deleted
 	 * @param deletionAt when the repositories are deleted, once the Job has ended and the Deadline is running
+	 * @param link "Liên kết kho GitHub để nhận mã" may be started (R95, Story 26.8 Tier 2): the Customer's alone, while
+	 * the Job is Closing and the choice is open with no repository
+	 * @param linkRefusal why no repository can be linked although the choice is open with none: {@code
+	 * WORKFLOW_FILES_CHANGED} when the accepted code's history is known to hold a workflow file (R96); none otherwise
 	 */
 	record Choice(@Nullable Instant deadlineAt, boolean near, boolean finalMerge, boolean selfDownload, boolean download,
-			@Nullable String intermediaryUrl, @Nullable Instant deletionAt) {
+			@Nullable String intermediaryUrl, @Nullable Instant deletionAt, boolean link, @Nullable String linkRefusal) {
 	}
 
 	private final JdbcClient jdbc;
@@ -113,9 +117,13 @@ class CodeReceipts {
 
 	private final ExternalOperations operations;
 
+	private final WorkflowHistories histories;
+
 	CodeReceipts(JdbcClient jdbc, FinalMergeAuthorizations authorizations, FinalMerges merges, JobSetups setups,
 			JobHandoverBranches branches, JobBusy busy, JobCompletion completion, Deadlines deadlines, Todos todos,
-			AuditLog auditLog, Clock clock, JobFreezes freezes, ExternalOperations operations) {
+			AuditLog auditLog, Clock clock, JobFreezes freezes, ExternalOperations operations,
+			WorkflowHistories histories) {
+		this.histories = histories;
 		this.freezes = freezes;
 		this.operations = operations;
 		this.jdbc = jdbc;
@@ -138,11 +146,17 @@ class CodeReceipts {
 	 * (AD-23): this command's own success bumps that version, and a Customer whose choice is long gone is told that
 	 * rather than asked to reload. A Job with no choice row at all is accepted too, on its accepted work alone
 	 * (Story 23.10b): a cancellation at J10 before the row existed never gave the Customer a choice to spend.
+	 * <p>
+	 * The Job's row is locked first and the Job read again under it (AD-4, Story 26.8 Tier 2). It used to write the
+	 * choice's row and lock the Job only inside J9, the reverse of the closing choice's Deadline and of the link at
+	 * the closing choice, which take the Job first: two of them at once could each hold what the other needed.
 	 * @throws ApiException {@code CONFLICT CODE_RECEIPT_RECORDED}; {@code CONFLICT FINAL_MERGE_DONE};
 	 * {@code CONFLICT NO_CLOSING_CHOICE_OPEN}; {@code STALE}; {@code JOB_BUSY}
 	 */
 	@Transactional
-	CodeReceipt confirm(BusyJob job, UUID customerId, long expectedVersion) {
+	CodeReceipt confirm(BusyJob loaded, UUID customerId, long expectedVersion) {
+		this.freezes.lock(loaded.jobId());
+		BusyJob job = this.busy.job(loaded.jobId()).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		if (find(job.jobId()).isPresent()) {
 			throw new ApiException(ErrorCode.CONFLICT, RepoReason.CODE_RECEIPT_RECORDED);
 		}
@@ -231,6 +245,13 @@ class CodeReceipts {
 		if (this.authorizations.closing(jobId)) {
 			// The code the Customer may receive is checked as soon as the Job is Closing.
 			this.merges.prepare(jobId);
+			this.authorizations.openOf(jobId).filter(Authorization::linkable).ifPresent(choice -> {
+				// R96 (Story 26.8 Tier 2): whether this code can be pushed into a repository linked now is read at once,
+				// so the choice says so before the Customer sets a repository up. The request joins its own key.
+				OperationTicket ticket = this.operations.request(new OperationRequest(WorkflowHistoryOperation.TYPE,
+						choice.id(), Map.of("jobId", jobId.toString()), null, null, 0));
+				this.operations.wake(ticket.id());
+			});
 			return;
 		}
 		BusyJob job = this.busy.job(jobId).orElse(null);
@@ -268,7 +289,9 @@ class CodeReceipts {
 	 * <p>
 	 * A Final Merge that was refused with its named reason leaves the row open so the deadline keeps running (Story
 	 * 23.10c), but the merge itself is over: the refusal is final for this Job, so the card is not offered again. A
-	 * row with no Source Repository never offers it (Story 26.8).
+	 * row with no Source Repository never offers it (Story 26.8); it offers the link instead, to the Customer of a
+	 * Closing Job, unless the accepted code's history is known to hold a workflow file, which no repository can
+	 * receive (Tier 2). A history not read yet offers the link, and the link itself reads it.
 	 */
 	@Transactional(readOnly = true)
 	Choice choice(BusyJob job, @Nullable Authorization authorization, boolean customer) {
@@ -279,13 +302,17 @@ class CodeReceipts {
 		Instant deadline = authorization != null && "CLOSING".equals(job.state()) ? authorization.deadlineAt() : null;
 		boolean readable = readable(job.jobId()).isPresent();
 		String intermediary = customer && reads(job.jobId()) ? this.branches.intermediaryUrl(job.jobId()).orElse(null) : null;
+		boolean linkable = customer && !spent && authorization != null && authorization.linkable()
+				&& "CLOSING".equals(job.state());
+		boolean workflows = linkable && this.histories.known(job.jobId()).filter(paths -> !paths.isEmpty()).isPresent();
 		return new Choice(deadline, deadline != null && !deadline.isAfter(this.clock.instant().plus(SOON)),
 				!spent && !refused && authorization != null && authorization.open() && authorization.linked()
 						&& "CLOSING".equals(job.state()),
 				!spent && selfDownloadOpen(job, authorization) && readable, customer && downloadable(job) && readable,
 				intermediary,
 				// The deletion date belongs to the Customer's own card: the Mentor reads the outcome and no date (R15).
-				customer ? this.deadlines.dueAt(RepositoryDeletion.KEY, job.jobId()).orElse(null) : null);
+				customer ? this.deadlines.dueAt(RepositoryDeletion.KEY, job.jobId()).orElse(null) : null,
+				linkable && !workflows, workflows ? RepoReason.WORKFLOW_FILES_CHANGED.name() : null);
 	}
 
 	/**

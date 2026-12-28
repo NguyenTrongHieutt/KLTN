@@ -1,5 +1,6 @@
 import { Check, CircleAlert, CircleCheck, ExternalLink, TriangleAlert, X, GitFork } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { FormField } from '@/components/FormField'
 import { fieldProps, inputClass } from '@/components/formField-props'
 import { RegionState } from '@/components/RegionState'
@@ -23,6 +24,7 @@ import { SecretGuidance, WorkflowFileActions } from '@/features/product/Workflow
 import { rich } from '@/i18n/rich'
 import { t, type MessageKey } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
+import { formatDayMonth } from '@/lib/dates'
 import { redirectTo } from '@/lib/redirect'
 import { cn } from '@/lib/utils'
 import type { Job } from '../jobApi'
@@ -33,6 +35,7 @@ import {
   GATE_REASON,
   SOURCE_APP_REASONS,
   WORKFLOW_REASONS,
+  closingLinkProblem,
   linkProblem,
   reasonOf,
   repositoryOf,
@@ -53,11 +56,16 @@ type WorkflowOutcome = { kind: 'MATCHES' } | { kind: 'REFUSED'; reason: string; 
  *
  * The address lives in the parent, so it survives the GitHub gate and the trip to GitHub; the install keeps the page
  * and the address in `sessionStorage` before the browser leaves (`/lien-ket-repo` returns to them).
+ *
+ * At the closing choice (R95, R96, Story 26.8) the step says first that the branch has its own history and that the
+ * link is made once, leaves out the secrets guidance (nobody reads the repository at the end), and sends the command
+ * only after a Confirmation dialog.
  * @param urlHint a line about the address in the field, tied to it with `aria-describedby`
  * @param returned what GitHub did on the return, from the Setup URL's marker
  * @param autoCheck the step came back from GitHub with this address: "Kiểm tra" runs again at once
  * @param beforeLeave what the page does before the install takes the browser away, such as saving the Draft
  * @param onGate the backend said GitHub is not linked: back to the gate (FR-80)
+ * @param closing the step stands in the closing choice; `deadlineAt` is the date the dialog names
  */
 export function LinkStep({
   job,
@@ -71,8 +79,9 @@ export function LinkStep({
   onGate,
   onLinked,
   onClose,
+  closing,
 }: {
-  job: Job
+  job: Pick<Job, 'id'>
   returnTo: string
   url: string
   /** A line about the address that stands with the field and describes it, such as the earlier Job's repository offered there. */
@@ -85,6 +94,12 @@ export function LinkStep({
   onGate: () => void
   onLinked: () => void
   onClose: () => void
+  /**
+   * `ended`: the closing choice read again no longer offers the link (a repository was linked meanwhile, the choice
+   * was made, or the code can go into no repository). The form then gives way to the step's own refusal, if it holds
+   * one, with "Đóng"; a step with nothing to say closes itself.
+   */
+  closing?: { deadlineAt?: string; ended?: boolean }
 }) {
   const ids = useId()
   const toasts = useToasts()
@@ -98,6 +113,12 @@ export function LinkStep({
   const [limited, setLimited] = useState<string>()
   const [installError, setInstallError] = useState<string>()
   const [error, setError] = useState<string>()
+  // Whether the refusal held says why the closing choice no longer offers the link (below, `ended`).
+  const [errorEnds, setErrorEnds] = useState(false)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const submitButton = useRef<HTMLButtonElement>(null)
+  // At the closing choice the link cannot be taken back, so "Liên kết" asks first.
+  const [asking, setAsking] = useState(false)
   // The Setup URL's marker holds until the next check says what is true now.
   const [marker, setMarker] = useState(returned)
   const [ticked, setTicked] = useState({ public: false, copy: false, detection: false })
@@ -237,7 +258,16 @@ export function LinkStep({
     if (!ready || !all || link.isPending) {
       return
     }
+    if (closing) {
+      setAsking(true)
+      return
+    }
+    send()
+  }
+
+  function send() {
     setError(undefined)
+    setErrorEnds(false)
     link.mutate(
       {
         repositoryUrl: url.trim(),
@@ -247,12 +277,16 @@ export function LinkStep({
       },
       {
         onSuccess: (linked) => {
-          toasts.success(t('screen.job.link.linkedToast', { repo: linked.repositoryFullName }))
+          setAsking(false)
+          const done = closing ? 'screen.job.link.closing.linkedToast' : 'screen.job.link.linkedToast'
+          toasts.success(t(done, { repo: linked.repositoryFullName }))
           onLinked()
         },
         onError: (failure) => {
+          setAsking(false)
           const reason = reasonOf(failure)
-          const message = linkProblem(failure)
+          const message = closing ? closingLinkProblem(failure) : linkProblem(failure)
+          setErrorEnds(ENDS_THE_CHOICE.includes(reason))
           if (reason === 'REPOSITORY_LINK_FIXED') {
             // The Job left the window while the step was open: the panel is about to become the fixed link or vanish
             // with this step, so the refusal is said where it stays.
@@ -280,6 +314,26 @@ export function LinkStep({
     )
   }
 
+  // Never while the command is out: the choice is read again before the command's answer is handled here, and the
+  // dialog and the form must stay until it is, or the answer would have nowhere to be shown.
+  const ended = closing?.ended === true && !link.isPending
+  // Only a refusal that says why the link is gone outlives the form: "try again" or "link another repository" would
+  // ask for what the step no longer offers.
+  const kept = errorEnds ? error : undefined
+  useEffect(() => {
+    if (ended && kept === undefined) {
+      onClose()
+    }
+  }, [ended, kept, onClose])
+  // The form, or the dialog, that held the focus is gone: "Đóng" takes it, unless the person is elsewhere on the page.
+  useEffect(() => {
+    if (ended && kept !== undefined && (document.activeElement === null || document.activeElement === document.body)) {
+      closeButton.current?.focus()
+    }
+  }, [ended, kept])
+  // Inside the closing choice the step's cards stand one level below the choice's own heading.
+  const Heading = closing ? 'h4' : 'h3'
+
   const address = repositoryOf(url)
   const repo = address ? `${address.owner}/${address.name}` : url.trim()
   const org = address?.owner ?? ''
@@ -291,8 +345,29 @@ export function LinkStep({
   // A refusal about the Source App is not the address's fault: the install section says it, and the field stays valid.
   const fieldError = refused && !appRefused ? refused.message : undefined
   const urlProps = fieldProps(urlId, fieldError, t('screen.job.link.urlHelper'))
+  if (ended) {
+    // Nothing is left to link: what the step was refused stays readable until it is closed.
+    return (
+      <div className="flex flex-col gap-3">
+        {kept && (
+          <p role="alert" className="text-body-sm text-destructive">
+            {kept}
+          </p>
+        )}
+        <Button ref={closeButton} type="button" variant="ghost" className="w-fit" onClick={onClose}>
+          {t('screen.job.link.cancel')}
+        </Button>
+      </div>
+    )
+  }
   return (
     <div className="flex flex-col gap-5" aria-busy={busy}>
+      {closing && (
+        <Alert tone="warning">
+          <p>{t('screen.job.link.closing.history')}</p>
+          <p className="font-semibold">{t('screen.job.link.closing.once')}</p>
+        </Alert>
+      )}
       <FormField id={urlId} label={t('screen.job.link.urlLabel')} helper={t('screen.job.link.urlHelper')} error={fieldError}>
         <div className="flex flex-wrap gap-2">
           <input
@@ -363,12 +438,12 @@ export function LinkStep({
           {t('screen.job.link.notSeen', { org, repo })}
         </p>
       )}
-      {checked && !(refused && refused.reason === 'NOT_GITHUB') && <Checklist checked={checked} />}
+      {checked && !(refused && refused.reason === 'NOT_GITHUB') && <Checklist checked={checked} headingAs={Heading} />}
       {showInstall && (
         <Card as="section" aria-labelledby={`${ids}-install`} className="flex flex-col gap-2 border-l-4 border-l-primary">
-          <h3 id={`${ids}-install`} className="text-h3">
+          <Heading id={`${ids}-install`} className="text-h3">
             {rich('screen.job.link.installHeading', { app: <TermHint term="ungDungVibefix" /> })}
-          </h3>
+          </Heading>
           {appRefused && <p className="text-body-sm break-words">{refused.message}</p>}
           <p className="text-caption text-muted-foreground">{t('screen.job.link.installHint')}</p>
           {installError && (
@@ -402,10 +477,11 @@ export function LinkStep({
           outcome={outcome}
           checking={workflowCheck.isPending}
           disabled={busy}
+          headingAs={Heading}
           onCheck={() => checkWorkflow(url.trim())}
         />
       )}
-      {passed && (
+      {passed && !closing && (
         <Card as="section" aria-labelledby={`${ids}-secrets`} className="flex flex-col gap-2">
           <h3 id={`${ids}-secrets`} className="text-h3">
             {t('screen.job.link.secretsHeading')}
@@ -432,6 +508,7 @@ export function LinkStep({
             </span>
           )}
           <Button
+            ref={submitButton}
             type="button"
             disabled={!ready || !all || link.isPending}
             aria-describedby={!(ready && all) ? `${ids}-why` : undefined}
@@ -441,19 +518,48 @@ export function LinkStep({
           </Button>
         </div>
       </div>
+      {closing && (
+        <ConfirmDialog
+          open={asking}
+          title={t('screen.job.link.closing.confirmTitle', { repo })}
+          body={[
+            t('screen.job.link.closing.confirmBody', { repo }),
+            ...(closing.deadlineAt
+              ? [t('screen.job.link.closing.confirmBefore', { date: formatDayMonth(closing.deadlineAt) })]
+              : []),
+          ].join(' ')}
+          confirmLabel={t(link.isPending ? 'screen.job.link.submitting' : 'screen.job.link.submit')}
+          pending={link.isPending}
+          // The link cannot be taken back: while the command is out the dialog stays, so that leaving it is never
+          // read as a cancellation and its answer is always shown. "Quay lại" says so by being disabled.
+          locked={link.isPending}
+          // Back to "Liên kết" while the form stands. Once the form is gone the dialog moves no focus: left to its
+          // own rule it would hand it to whatever opened an earlier dialog on the page, such as the other card.
+          finalFocus={() => (submitButton.current?.isConnected ? submitButton.current : false)}
+          onClose={() => {
+            if (!link.isPending) {
+              setAsking(false)
+            }
+          }}
+          onConfirm={send}
+        />
+      )}
     </div>
   )
 }
 
+/** The refusals that say why the closing choice offers no link any more: they stay readable once the form is gone. */
+const ENDS_THE_CHOICE = ['REPOSITORY_LINK_FIXED', 'WORKFLOW_FILES_CHANGED']
+
 /** The checks: passed ones, the refused one with how to fix it, and those not reached. */
-function Checklist({ checked }: { checked: Checked }) {
+function Checklist({ checked, headingAs: Heading = 'h3' }: { checked: Checked; headingAs?: 'h3' | 'h4' }) {
   const failedAt = checked.kind === 'refused' ? CHECKS.findIndex((item) => item.reasons.includes(checked.reason)) : -1
   if (checked.kind === 'refused' && failedAt < 0) {
     return null
   }
   return (
     <Card as="section" aria-label={t('screen.job.link.resultHeading')} className="flex flex-col gap-2">
-      <h3 className="text-label font-semibold">{t('screen.job.link.resultHeading')}</h3>
+      <Heading className="text-label font-semibold">{t('screen.job.link.resultHeading')}</Heading>
       {checked.kind === 'passed' && <p className="text-body-sm font-semibold break-all">{checked.repository.fullName}</p>}
       <ul className="flex flex-col gap-1.5">
         {CHECKS.map((item, index) => {
@@ -498,21 +604,23 @@ function WorkflowCard({
   outcome,
   checking,
   disabled,
+  headingAs: Heading = 'h3',
   onCheck,
 }: {
   repository: RepositoryCheck
   outcome?: WorkflowOutcome
   checking: boolean
   disabled: boolean
+  headingAs?: 'h3' | 'h4'
   onCheck: () => void
 }) {
   const ids = useId()
   const file = useWorkflowFile()
   return (
     <Card as="section" aria-labelledby={`${ids}-workflow`} className="flex flex-col gap-3">
-      <h3 id={`${ids}-workflow`} className="text-h3">
+      <Heading id={`${ids}-workflow`} className="text-h3">
         {rich('screen.job.link.workflowCardHeading', { file: <TermHint term="fileWorkflow" /> })}
-      </h3>
+      </Heading>
       <p className="text-body-sm text-muted-foreground">{t('screen.job.link.workflowLead', { repo: repository.fullName })}</p>
       <RegionState query={file} skeleton={<Skeleton className="h-24 w-full" />}>
         {file.data && (

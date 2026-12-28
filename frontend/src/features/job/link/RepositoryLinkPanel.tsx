@@ -1,7 +1,6 @@
 import { Lock } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
@@ -18,9 +17,10 @@ import { t } from '@/i18n/t'
 import { problemMessage } from '@/lib/problemMessage'
 import type { Job, JobType } from '../jobApi'
 import { inLinkWindow, linkAdvised, useUnlinkRepository } from './linkApi'
-import { RETURNED_PARAM, clearLinkStart, readLinkStart, rememberLinkStart, returnedMarker, type Returned } from './linkReturn'
+import { rememberLinkStart, type Returned } from './linkReturn'
 import { LinkStep } from './LinkStep'
 import { repositoryOf } from './linkText'
+import { useLinkReturn } from './useLinkReturn'
 
 /**
  * "Liên kết kho GitHub (không bắt buộc)", the Customer's repository link as a part of the Job (EXPERIENCE.md "Job
@@ -53,18 +53,13 @@ export function RepositoryLinkPanel({
 }) {
   const open = inLinkWindow(job)
   const product = useProduct(job.productId)
-  // A return from GitHub's install reopens the step with the address it kept; the marker says what GitHub did.
-  const [params] = useSearchParams()
-  const [start] = useState(() => {
-    const kept = readLinkStart()
-    return kept?.returned && kept.jobId === job.id ? kept : undefined
-  })
-  const [returned] = useState(() => (start ? returnedMarker(params.get(RETURNED_PARAM)) : undefined))
+  // A return from GitHub's install reopens the step with the address it kept; the marker says what GitHub did. While
+  // the Job is Closing the closing choice holds the step, so the return is left for it (Story 26.8).
+  const { start, returned } = useLinkReturn(job.id, job.state !== 'CLOSING')
   const [stepOpen, setStepOpen] = useState(start !== undefined)
   // What the Customer typed; until they type, a Draft that continues a Job offers that Job's repository (Story 26.9).
   const [typed, setTyped] = useState<string | undefined>(start?.url)
   const [autoCheck] = useState(start !== undefined && start.url.trim() !== '')
-  useCleanReturn(start !== undefined, params.has(RETURNED_PARAM))
 
   if (!open) {
     // A cancelled Job has nothing to show of a link that can no longer matter.
@@ -102,25 +97,6 @@ export function RepositoryLinkPanel({
  */
 function offered(job: Job, product: Product): string | undefined {
   return isLinked(product) ? undefined : job.continuesFrom?.repositoryUrl
-}
-
-/** Takes the return's marker off the address and forgets the kept start, once the step has read them. */
-function useCleanReturn(hadStart: boolean, hadMarker: boolean) {
-  const navigate = useNavigate()
-  const location = useLocation()
-  useEffect(() => {
-    if (hadStart) {
-      clearLinkStart()
-    }
-    if (hadMarker) {
-      const params = new URLSearchParams(location.search)
-      params.delete(RETURNED_PARAM)
-      const search = params.toString()
-      void navigate({ pathname: location.pathname, search: search ? `?${search}` : '' }, { replace: true, state: location.state })
-    }
-    // Once, as the page opens after the return.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 }
 
 /**

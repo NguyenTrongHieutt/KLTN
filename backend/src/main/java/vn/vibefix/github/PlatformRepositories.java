@@ -202,8 +202,10 @@ public interface PlatformRepositories {
 	 * @param files every path a commit added, changed, removed, or renamed (both names), at most 300; a handover
 	 * reads its full list from the copy run's report instead (FR-32, Story 23.8a), and this one is a hint
 	 * @param truncated whether GitHub cut either list
+	 * @param filesCut whether GitHub cut the list of files: it listed {@link #COMPARED_FILES} entries, its most. A
+	 * renamed file is one entry and two paths, so the number of paths does not say it
 	 */
-	record Comparison(List<ComparedCommit> commits, List<String> files, boolean truncated) {
+	record Comparison(List<ComparedCommit> commits, List<String> files, boolean truncated, boolean filesCut) {
 
 		public Comparison {
 			commits = List.copyOf(commits);
@@ -211,6 +213,9 @@ public interface PlatformRepositories {
 		}
 
 	}
+
+	/** How many changed files GitHub lists at most for a comparison, and for one commit. */
+	int COMPARED_FILES = 300;
 
 	/** The commits and changed paths from {@code baseSha} to {@code headSha} of the repository. */
 	Comparison compare(PlatformRepository repository, String baseSha, String headSha);
@@ -223,6 +228,29 @@ public interface PlatformRepositories {
 	 * @return each file's path to its blob SHA, by path; empty when the folder is not there
 	 */
 	SortedMap<String, String> workflowFiles(PlatformRepository repository, String ref);
+
+	/**
+	 * The paths under {@code .github/workflows/} that the newest commit reachable from {@code sha} which changed
+	 * anything there changed (FR-37, AD-11, Story 26.8). It tells whether a history that is pushed whole, into a
+	 * repository it has nothing in common with, holds a workflow file, which a run's own token may never push: the
+	 * tree at {@code sha} does not say, since a file added and removed again is gone from it and still in the history.
+	 * <p>
+	 * It is GitHub's own listing of the commits of a path. As git does by default, that listing follows one parent
+	 * alone at a merge whose files there equal that parent's, so a file added and removed again inside a branch that
+	 * was merged is never listed from the tip. When the tip lists nothing, every parent of every merge commit
+	 * reachable from {@code sha} is therefore asked the same question: each stretch of commits between two merges is
+	 * then listed from its own newest commit, with no merge above it to turn the walk away. That costs two requests a
+	 * merge commit, once for a history with no workflow file.
+	 * @param sha a 40-hex commit
+	 * @param asked the commits whose listing already named nothing, which this read skips and adds to. One set serves
+	 * the reads of one repository's handovers in turn: a later handover's history holds the earlier ones, so each
+	 * merge's parents are asked once
+	 * @return the paths, by path; empty when no commit reachable from {@code sha} changed a path there; the folder
+	 * alone when GitHub names the commit and none of its files
+	 * @throws GitHubException when GitHub cannot be reached, does not know the commit, answers with no list, or the
+	 * history is too long to walk: "no workflow file" is never concluded from an answer that does not say it
+	 */
+	List<String> workflowHistory(PlatformRepository repository, String sha, Set<String> asked);
 
 	/** The repository's direct collaborators, lower-case login to role ({@code read}, {@code write}, and so on). */
 	Map<String, String> directCollaborators(PlatformRepository repository);

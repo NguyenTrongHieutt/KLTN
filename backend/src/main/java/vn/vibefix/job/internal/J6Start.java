@@ -77,17 +77,9 @@ class J6Start implements JobLifecycle.Step {
 				: this.products.find(job.productId()).map(ProductDirectory.ProductInfo::repositoryId).orElse(null);
 		if (repository != null) {
 			if (!applying.dryRun()) {
-				this.jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:repository, 0))")
-					.param("repository", ProductDirectory.repositoryLockKey(repository))
-					.query(Object.class)
-					.single();
+				RepositoryJobs.lock(this.jdbc, repository);
 			}
-			List<UUID> linked = this.products.linkedTo(repository);
-			Boolean running = linked.isEmpty() ? Boolean.FALSE : this.jdbc.sql("""
-					SELECT EXISTS (SELECT 1 FROM job.job WHERE product_id IN (:products) AND id <> :id
-					    AND state IN ('STARTING', 'ACTIVE', 'CLOSING') AND job_types <> ARRAY['ASSESSMENT']::TEXT[])
-					""").param("products", linked).param("id", job.id()).query(Boolean.class).single();
-			if (running) {
+			if (RepositoryJobs.taken(this.jdbc, this.products, repository, job.id(), false)) {
 				throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.REPOSITORY_HAS_RUNNING_JOB);
 			}
 		}

@@ -18,6 +18,7 @@ export function GitHubGate({
   action,
   returnTo,
   keepsInput = true,
+  headingAs: Heading = 'h2',
   onLeave,
   onBack,
   children,
@@ -27,6 +28,8 @@ export function GitHubGate({
   returnTo: string
   /** Whether the page holds the person's input (a form): false where nothing was typed, such as "Tìm việc". */
   keepsInput?: boolean
+  /** The gate's heading level, where it stands below a heading deeper than the page's own, such as the closing choice. */
+  headingAs?: 'h2' | 'h3' | 'h4'
   /** Runs once the link has started, before the browser leaves; `false` (or a promise of it) keeps the browser here. */
   onLeave: () => void | boolean | Promise<void | boolean>
   onBack?: () => void
@@ -46,9 +49,9 @@ export function GitHubGate({
           <div className="flex items-start gap-3">
             <Link2 aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-primary" />
             <div className="flex flex-col gap-2">
-              <h2 id={headingId} className="text-h3">
+              <Heading id={headingId} className="text-h3">
                 {t('screen.githubGate.heading', { action })}
-              </h2>
+              </Heading>
               <p className="text-body-sm">{t('screen.githubGate.why')}</p>
               <p className="text-caption text-muted-foreground">
                 {t(keepsInput ? 'screen.githubGate.kept' : 'screen.githubGate.returnsHere')}
