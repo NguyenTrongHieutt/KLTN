@@ -1057,7 +1057,9 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     const seen = fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),
       'GET /api/v1/jobs/j1': () => json(withdrawn ? { ...complete, version: 2 } : openJob),
-      'GET /api/v1/products/p1': () => json(product()),
+      // A Product with no repository at all: the Job was posted without a link.
+      'GET /api/v1/products/p1': () =>
+        json({ ...product(), repositoryFullName: undefined, repositoryUrl: undefined, repositoryOwnerType: undefined }),
       'GET /api/v1/catalog': catalog,
       'POST /api/v1/jobs/j1/withdraw': () => {
         withdrawn = true
@@ -1081,7 +1083,12 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     expect(within(post).getByText('React')).toBeInTheDocument()
     expect(within(post).getByText(/Ngân sách: 2.000.000–5.000.000 VND/)).toBeInTheDocument()
     expect(within(post).getByText(/đăng 16\/10/)).toBeInTheDocument()
-    expect(screen.getByText(/Mã của sản phẩm nằm trong repo công khai/)).toBeInTheDocument()
+    // Nothing on the page says the code is public, and a Job with no linked repository shows no reminder. The link
+    // panel offers the link once the Product has loaded, so what is absent below is not just still loading.
+    const linkPanel = await screen.findByRole('region', { name: 'Liên kết kho GitHub (không bắt buộc)' })
+    expect(within(linkPanel).getByRole('button', { name: 'Liên kết kho GitHub' })).toBeInTheDocument()
+    expect(screen.queryByText(/công khai/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/bạn sẽ tự xác nhận repo nguồn đã sạch/)).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Sổ đặt bàn Quán Mây' })).toHaveAttribute('href', '/san-pham/p1')
 
     await user.click(screen.getByRole('button', { name: 'Rút tin' }))
@@ -1090,6 +1097,25 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Sửa công việc' })).toBeInTheDocument()
     expect(seen.map(call)).toContain('POST /api/v1/jobs/j1/withdraw')
+  })
+
+  it('reminds the Customer of an Open Job with a linked repository of the confirmation before the start', async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(openJob),
+      'GET /api/v1/products/p1': () => json({ ...product(), defaultBranch: 'main', sourceStatus: 'READY' }),
+      'GET /api/v1/catalog': catalog,
+    })
+    renderAt('/cong-viec/j1')
+
+    expect(await screen.findByRole('heading', { level: 1, name: openJob.title })).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        'vibefix không quét mã. Trước khi công việc bắt đầu, bạn sẽ tự xác nhận repo nguồn đã sạch secret và dữ liệu cá nhân.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Họ đọc tin rồi gửi giá, thời gian và cách làm.')).toBeInTheDocument()
+    expect(screen.queryByText(/công khai/)).not.toBeInTheDocument()
   })
 
   it('switches an Open Job nobody bids on to self-mentored after N-34 (FR-85, UX-DR121)', { timeout: 20_000 }, async () => {

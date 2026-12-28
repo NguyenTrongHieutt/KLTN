@@ -438,6 +438,7 @@ GET /api/v1/files/{fileId},ADMIN_ABUSE_REPORT_GRANT,file=screenshot,,404 NOT_FOU
 GET /api/v1/files/{fileId},USER,file=handover,,404 NOT_FOUND
 GET /api/v1/files/{fileId},CUSTOMER,file=handover,,200
 GET /api/v1/files/{fileId},MENTOR,file=handover,,200
+GET /api/v1/files/{fileId},BIDDER,file=handover,,404 NOT_FOUND
 GET /api/v1/files/{fileId},CREW_ASSIGNED,file=handover,,404 NOT_FOUND
 GET /api/v1/files/{fileId},CREW_ACTIVE,file=handover,,200
 GET /api/v1/files/{fileId},CREW_FORMER,file=handover,,404 NOT_FOUND
