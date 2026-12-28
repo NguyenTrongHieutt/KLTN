@@ -877,6 +877,37 @@ class LinkAtClosingIT extends IntegrationTest {
 		assertThat(mergeStatus()).isEqualTo("RUNNING");
 	}
 
+	/**
+	 * Only a look that could not tell whether the Source is still blocked goes on waiting. Once a look found the
+	 * Source reachable again the wait is over: an error after that is the run's own, counted and retried soon, and
+	 * the card no longer says that the Customer is waited for.
+	 */
+	@Test
+	void anErrorAfterTheBlockWasLiftedIsTheRunsOwnAndDoesNotPutTheWaitBack() throws Exception {
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		confirm().andExpect(status().isAccepted());
+		GITHUB.sourcePermissions.put(full(), Map.of(GITHUB.loginOf(this.ownerId), "write"));
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(waitingFor()).isEqualTo("CUSTOMER");
+		long before = attempts();
+		// The Customer is an admin again; GitHub fails one step later, on the read of the branch before the dispatch.
+		GITHUB.sourcePermissions.put(full(), Map.of(GITHUB.loginOf(this.ownerId), "admin"));
+		GITHUB.unavailable.add("GET /repos/" + full() + "/git/ref/heads/vibefix/final-" + this.job);
+
+		this.clock.advance(FinalMergeCheckOperation.CUSTOMER_WAIT);
+		assertThat(this.worker.runDue(Lane.GITHUB_LONG)).isOne();
+
+		assertThat(waitingFor()).as("the Source answered: the Customer is not waited for").isNull();
+		assertThat(attempts()).isEqualTo(before + 1);
+		assertThat(mergeStatus()).isEqualTo("CONFIRMED");
+
+		GITHUB.unavailable.clear();
+		this.clock.advance(FinalMergeOperation.POLICY.delayAfter(1));
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(mergeStatus()).isEqualTo("RUNNING");
+	}
+
 	/** A run that went on past the time vibefix waits had pushed its branch: it is given up, and the Final Merge is done. */
 	@Test
 	void aRunThatPushedItsBranchAndRanPastItsTimeIsDone() throws Exception {

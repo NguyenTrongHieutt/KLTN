@@ -184,7 +184,12 @@ class FinalMergeOperation implements OperationHandler {
 		catch (GitHubException failed) {
 			// The message names the step and GitHub's status, never a token.
 			log.warn("Final Merge {} of Job {}: {}", merge.authorizationId(), merge.jobId(), failed.getMessage());
-			if (merge.waitingFor() == FinalMerges.Wait.CUSTOMER) {
+			// As the row is now: a look that found the Source reachable again has ended the wait before it went on, and
+			// an error after that is the run's own, retried soon and counted.
+			boolean waiting = merges().find(merge.authorizationId())
+				.map(now -> now.waitingFor() == FinalMerges.Wait.CUSTOMER)
+				.orElse(false);
+			if (waiting) {
 				// The Source was blocked at the last look, and GitHub did not answer this one. The wait goes on as it
 				// was and costs no attempt: the looks are made every half hour for as long as the Customer has to lift
 				// the block, and a handful of errors among them would otherwise end the run days before its deadline.
