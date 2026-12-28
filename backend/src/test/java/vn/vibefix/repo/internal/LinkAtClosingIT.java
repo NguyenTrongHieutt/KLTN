@@ -908,6 +908,36 @@ class LinkAtClosingIT extends IntegrationTest {
 		assertThat(mergeStatus()).isEqualTo("RUNNING");
 	}
 
+	/**
+	 * The Source is asked first and by itself. A look that found it reachable again has ended the Customer's wait
+	 * before the platform reads its own Intermediary: an error in that read is not taken for a Source that did not
+	 * answer, so the card stops asking the Customer to repair a repository that is fine.
+	 */
+	@Test
+	void anErrorOnThePlatformsOwnSideAfterTheSourceAnsweredDoesNotKeepTheCustomerWaiting() throws Exception {
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		confirm().andExpect(status().isAccepted());
+		GITHUB.sourcePermissions.put(full(), Map.of(GITHUB.loginOf(this.ownerId), "write"));
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(waitingFor()).isEqualTo("CUSTOMER");
+		long before = attempts();
+		// The Customer is an admin again; GitHub fails on the read of the Intermediary, which is the platform's.
+		GITHUB.sourcePermissions.put(full(), Map.of(GITHUB.loginOf(this.ownerId), "admin"));
+		GITHUB.unavailable.add("GET /repos/" + GitHubStub.ORGANIZATION + "/" + this.intermediary);
+
+		this.clock.advance(FinalMergeCheckOperation.CUSTOMER_WAIT);
+		assertThat(this.worker.runDue(Lane.GITHUB_LONG)).isOne();
+
+		assertThat(waitingFor()).as("the Source answered: the Customer is not waited for").isNull();
+		assertThat(attempts()).isEqualTo(before + 1);
+
+		GITHUB.unavailable.clear();
+		this.clock.advance(FinalMergeOperation.POLICY.delayAfter(1));
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(mergeStatus()).isEqualTo("RUNNING");
+	}
+
 	/** A run that went on past the time vibefix waits had pushed its branch: it is given up, and the Final Merge is done. */
 	@Test
 	void aRunThatPushedItsBranchAndRanPastItsTimeIsDone() throws Exception {

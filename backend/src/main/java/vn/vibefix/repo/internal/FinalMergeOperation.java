@@ -151,7 +151,16 @@ class FinalMergeOperation implements OperationHandler {
 			return new Outcome.Deferred(this.clock.instant().plus(FROZEN_WAIT));
 		}
 		try {
-			Read read = preconditions().read(merge.jobId(), merge.productId());
+			// The Source first and by itself: a look that finds it reachable again ends the Customer's wait before the
+			// platform reads its own side, so that an error there is never taken for a Source that did not answer.
+			if (sources().check(merge.productId()).block() != null) {
+				return blocked(merge);
+			}
+			if (merge.waitingFor() != null) {
+				// The Source App reaches the repository again: the run goes on, and the card says so.
+				merges().unblocked(merge.authorizationId());
+			}
+			Read read = preconditions().behind(merge.jobId());
 			switch (read.verdict()) {
 				case WAIT_FOR_CUSTOMER -> {
 					return blocked(merge);
@@ -164,10 +173,6 @@ class FinalMergeOperation implements OperationHandler {
 				}
 				case HOLD -> {
 				}
-			}
-			if (merge.waitingFor() != null) {
-				// The Source App reaches the repository again: the run goes on, and the card says so.
-				merges().unblocked(merge.authorizationId());
 			}
 			String head = Objects.requireNonNull(read.head());
 			if (!head.equals(merge.intermediarySha())) {
@@ -185,7 +190,7 @@ class FinalMergeOperation implements OperationHandler {
 			// The message names the step and GitHub's status, never a token.
 			log.warn("Final Merge {} of Job {}: {}", merge.authorizationId(), merge.jobId(), failed.getMessage());
 			// As the row is now: a look that found the Source reachable again has ended the wait before it went on, and
-			// an error after that is the run's own, retried soon and counted.
+			// an error after that, in the platform's own reads or in the run's, is retried soon and counted.
 			boolean waiting = merges().find(merge.authorizationId())
 				.map(now -> now.waitingFor() == FinalMerges.Wait.CUSTOMER)
 				.orElse(false);
