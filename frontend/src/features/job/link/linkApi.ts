@@ -1,10 +1,10 @@
-import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
 import { GITHUB_LINK_QUERY_KEY } from '@/features/identity/githubApi'
 import { NOTIFICATION_QUERY_KEY } from '@/features/notification/api'
 import { PRODUCTS_QUERY_KEY } from '@/features/product/productApi'
 import vi from '@/i18n/vi.json'
-import { apiClient, unwrap } from '@/lib/apiClient'
+import { ApiError, apiClient, unwrap } from '@/lib/apiClient'
 import { JOBS_QUERY_KEY, type Job, type JobType } from '../jobApi'
 import { reasonOf } from './linkText'
 
@@ -72,14 +72,15 @@ const CHOICE_CHANGED = ['REPOSITORY_LINK_FIXED', 'WORKFLOW_FILES_CHANGED', 'REPO
 export function useLinkRepository(jobId: string) {
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: linkCommandKey(jobId),
     mutationFn: (body: LinkRepositoryRequest) =>
       unwrap(apiClient.PUT('/api/v1/jobs/{jobId}/repository', { params: { path: { jobId } }, body })),
     // Sent now or not at all: held back while the browser is offline, the command would go out by itself once the
     // connection returns, long after the person confirmed it, and the link at the closing choice cannot be taken back.
     networkMode: 'always',
     // A refusal may mean the window closed or GitHub is no longer linked: those reads are fresh too.
-    onSettled: (_linked, error) =>
-      Promise.all([
+    onSettled: (_linked, error) => {
+      const read = Promise.all([
         refreshAfterChange(queryClient, jobId),
         queryClient.invalidateQueries({ queryKey: GITHUB_LINK_QUERY_KEY }),
         // Neither is read while the link window is open, so these cost nothing there.
@@ -89,8 +90,19 @@ export function useLinkRepository(jobId: string) {
               queryClient.invalidateQueries({ queryKey: ['closure', jobId] }),
             ]
           : []),
-      ]),
+      ])
+      // No answer came, so the page has nothing new to show before the failure is said: the reads go on by
+      // themselves. Waited for, they would hold the failure back for as long as the connection is away.
+      return error && !(error instanceof ApiError) ? undefined : read
+    },
   })
+}
+
+const linkCommandKey = (jobId: string) => ['link-repository', jobId]
+
+/** Whether "Liên kết" is out for this Job, for what stands around the link step and must not take it away meanwhile. */
+export function useLinkCommandOut(jobId: string): boolean {
+  return useIsMutating({ mutationKey: linkCommandKey(jobId) }) > 0
 }
 
 /** "Bỏ liên kết", after its Confirmation dialog: the Job has no repository (204, also when none was linked). */

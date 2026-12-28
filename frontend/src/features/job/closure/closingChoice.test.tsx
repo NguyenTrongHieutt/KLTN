@@ -827,6 +827,135 @@ describe('A repository linked at the closing choice (R95, R96, Story 26.8 Tier 2
     await vi.waitFor(() => expect(within(step).getByRole('button', { name: 'Đóng' })).toHaveFocus())
   })
 
+  it('keeps the step while the command is out, though a receipt made in another tab is read meanwhile', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let now: Record<string, unknown> = unlinked
+    let reads = 0
+    let answered = false
+    let release: () => void = () => {}
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      ...linkStepChecks,
+      'GET /api/v1/jobs/j1/final-merge': () => {
+        reads += 1
+        return json(now)
+      },
+      'GET /api/v1/identity/github': () =>
+        answered
+          ? new Promise<Response>((resolve) => {
+              release = () => resolve(json(gitHubLink(signedInUser)))
+            })
+          : json(gitHubLink(signedInUser)),
+      'PUT /api/v1/jobs/j1/repository': () => {
+        answered = true
+        // The Customer confirmed the receipt in another tab: the choice is made.
+        now = {
+          ...unlinked,
+          receipt: { confirmedBy: '00000000-0000-7000-8000-000000000001', confirmedAt: '2026-11-10T07:30:00Z' },
+          outcome: 'SELF_DOWNLOAD',
+          choice: { ...unlinked.choice, link: false, selfDownload: false },
+        }
+        return json({ status: 422, code: 'GUARD_FAILED', reason: 'REPOSITORY_LINK_FIXED' }, 422)
+      },
+    })
+    renderChoice()
+    const dialog = await pressLink(user)
+    const readsBefore = reads
+    await user.click(within(dialog).getByRole('button', { name: 'Liên kết' }))
+    await vi.waitFor(() => expect(reads).toBeGreaterThan(readsBefore))
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 50))
+    })
+
+    // The choice read again holds a receipt, and the step with its dialog is still there for the answer.
+    expect(screen.getByRole('dialog', { name: 'Liên kết lan-nguyen/ma-nhan để nhận mã?' })).toBeInTheDocument()
+    expect(screen.queryByText(/^Bạn đã xác nhận đã nhận mã lúc/)).toBeNull()
+
+    await act(async () => release())
+
+    // The refusal is said, and only then the receipt takes the step's place.
+    expect((await screen.findAllByText(/^Không còn liên kết được repo ở bước này/)).length).toBeGreaterThan(0)
+    expect(await screen.findByText(/^Bạn đã xác nhận đã nhận mã lúc/)).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Liên kết kho GitHub để nhận mã' })).toBeNull()
+  })
+
+  it('says a command that got no answer at once, without waiting for the reads made again', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let failed = false
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      ...linkStepChecks,
+      'GET /api/v1/jobs/j1/final-merge': () => json(unlinked),
+      // The connection is away: a read made again after the command never answers.
+      'GET /api/v1/identity/github': () => (failed ? new Promise<Response>(() => {}) : json(gitHubLink(signedInUser))),
+      'PUT /api/v1/jobs/j1/repository': () => {
+        failed = true
+        return Promise.reject(new TypeError('Failed to fetch'))
+      },
+    })
+    renderChoice()
+    const dialog = await pressLink(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Liên kết' }))
+
+    expect(await screen.findByText('Đã có lỗi. Hãy thử lại sau ít phút.')).toHaveAttribute('role', 'alert')
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // Nothing was linked and the link is still offered: the form stays for another try.
+    expect(screen.getByLabelText('Đường dẫn repo trên GitHub')).toHaveValue(URL_OF_REPO)
+  })
+
+  it('gives "Đóng" the focus after a refusal though another dialog was opened on the page before', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let now: Record<string, unknown> = unlinked
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      ...linkStepChecks,
+      'GET /api/v1/jobs/j1/final-merge': () => json(now),
+      'PUT /api/v1/jobs/j1/repository': () => {
+        now = afterRefusal.refused
+        return json({ status: 422, code: 'GUARD_FAILED', reason: 'WORKFLOW_FILES_CHANGED' }, 422)
+      },
+    })
+    renderChoice()
+    // The other card's dialog was opened and left: its button is what a dialog falls back to when its own opener is gone.
+    const other = await screen.findByRole('button', { name: 'Tôi đã tự tải / clone từ GitHub' })
+    await user.click(other)
+    await user.click(within(await screen.findByRole('dialog', { name: 'Bạn đã có bản mã cuối cùng?' })).getByRole('button', { name: 'Quay lại' }))
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    const dialog = await pressLink(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Liên kết' }))
+
+    const step = screen.getByRole('region', { name: 'Liên kết kho GitHub để nhận mã' })
+    await within(step).findByText(/^Mã đã nghiệm thu từng có tệp trong thư mục \.github\/workflows\./)
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await vi.waitFor(() => expect(within(step).getByRole('button', { name: 'Đóng' })).toHaveFocus())
+    // Still there a moment later: nothing hands the focus to the other card's button afterwards.
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 50))
+    })
+    expect(within(step).getByRole('button', { name: 'Đóng' })).toHaveFocus()
+    expect(other).not.toHaveFocus()
+  })
+
+  it('closes a step whose GitHub read has not answered once the choice offers no link', async () => {
+    const user = userEvent.setup()
+    let now: Record<string, unknown> = unlinked
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/final-merge': () => json(now),
+      // Neither the gate nor the step is on screen while this read is out: nothing there could close the section.
+      'GET /api/v1/identity/github': () => new Promise<Response>(() => {}),
+    })
+    const client = renderChoice()
+    await user.click(await screen.findByRole('button', { name: 'Liên kết kho GitHub' }))
+    expect(await screen.findByRole('region', { name: 'Liên kết kho GitHub để nhận mã' })).toBeInTheDocument()
+
+    now = afterRefusal.refused
+    await act(() => client.invalidateQueries({ queryKey: ['final-merge', 'j1'] }))
+
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Liên kết kho GitHub để nhận mã' })).toBeNull())
+  })
+
   it('closes the GitHub gate of an open step by hand, and by itself once the choice offers no link', async () => {
     const user = userEvent.setup()
     let now: Record<string, unknown> = unlinked
@@ -848,12 +977,21 @@ describe('A repository linked at the closing choice (R95, R96, Story 26.8 Tier 2
     await within(await screen.findByRole('region', { name: 'Liên kết kho GitHub để nhận mã' })).findByRole('button', {
       name: 'Quay lại',
     })
+    // The gate's own notice is open, with the focus in it.
+    await user.click(screen.getByRole('button', { name: 'Liên kết GitHub ↗ (github.com)' }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
     // The history scan ended meanwhile: no repository can receive this code, and nothing invites a link any more.
     now = afterRefusal.refused
     await act(() => client.invalidateQueries({ queryKey: ['final-merge', 'j1'] }))
 
-    await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Liên kết kho GitHub để nhận mã' })).toBeNull())
-    expect(screen.getByText(/không nhận mã bằng cách liên kết repo được/)).toBeInTheDocument()
+    expect(await screen.findByText(/không nhận mã bằng cách liên kết repo được/)).toBeInTheDocument()
+    // While a dialog is open the page behind it is hidden from the role queries: asked for with the hidden ones.
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Liên kết kho GitHub để nhận mã', hidden: true })).toBeNull(),
+    )
+    // The dialog went with the gate, and the card with the choice: the heading takes the focus they held.
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await vi.waitFor(() => expect(screen.getByRole('heading', { level: 3 })).toHaveFocus())
   })
 
   it('keeps the dialog while the link command is out, so that leaving it is never a cancellation', { timeout: 20_000 }, async () => {
@@ -878,9 +1016,15 @@ describe('A repository linked at the closing choice (R95, R96, Story 26.8 Tier 2
     await vi.waitFor(() => expect(sent).toHaveLength(1))
     expect(within(dialog).getByRole('button', { name: 'Đang liên kết…' })).toBeDisabled()
 
-    // "Quay lại" says that the command cannot be taken back, and Escape leaves the dialog where it is.
-    expect(within(dialog).getByRole('button', { name: 'Quay lại' })).toBeDisabled()
+    // "Quay lại" says that the command cannot be taken back and does nothing, yet stays a place for the focus: with
+    // both buttons natively disabled the keyboard would walk out of the dialog into the page behind it.
+    const back = within(dialog).getByRole('button', { name: 'Quay lại' })
+    expect(back).toHaveAttribute('aria-disabled', 'true')
+    expect(back).not.toBeDisabled()
+    await user.click(back)
     await user.keyboard('{Escape}')
+    // The card that opened the step cannot take it away either.
+    expect(screen.getByRole('button', { name: 'Liên kết kho GitHub', hidden: true })).toBeDisabled()
 
     expect(screen.getByRole('dialog', { name: 'Liên kết lan-nguyen/ma-nhan để nhận mã?' })).toBeInTheDocument()
     expect(sent).toHaveLength(1)

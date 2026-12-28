@@ -116,6 +116,7 @@ export function LinkStep({
   // Whether the refusal held says why the closing choice no longer offers the link (below, `ended`).
   const [errorEnds, setErrorEnds] = useState(false)
   const closeButton = useRef<HTMLButtonElement>(null)
+  const submitButton = useRef<HTMLButtonElement>(null)
   // At the closing choice the link cannot be taken back, so "Liên kết" asks first.
   const [asking, setAsking] = useState(false)
   // The Setup URL's marker holds until the next check says what is true now.
@@ -507,6 +508,7 @@ export function LinkStep({
             </span>
           )}
           <Button
+            ref={submitButton}
             type="button"
             disabled={!ready || !all || link.isPending}
             aria-describedby={!(ready && all) ? `${ids}-why` : undefined}
@@ -531,6 +533,9 @@ export function LinkStep({
           // The link cannot be taken back: while the command is out the dialog stays, so that leaving it is never
           // read as a cancellation and its answer is always shown. "Quay lại" says so by being disabled.
           locked={link.isPending}
+          // Back to "Liên kết" while the form stands. Once the form is gone the dialog moves no focus: left to its
+          // own rule it would hand it to whatever opened an earlier dialog on the page, such as the other card.
+          finalFocus={() => (submitButton.current?.isConnected ? submitButton.current : false)}
           onClose={() => {
             if (!link.isPending) {
               setAsking(false)

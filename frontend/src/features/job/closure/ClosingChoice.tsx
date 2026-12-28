@@ -6,6 +6,7 @@ import { TermHint } from '@/components/TermHint'
 import { Button } from '@/components/ui/button'
 import { GitHubGate } from '@/features/identity/GitHubGate'
 import { GITHUB_LINK_QUERY_KEY, useGitHubLink } from '@/features/identity/githubApi'
+import { useLinkCommandOut } from '@/features/job/link/linkApi'
 import { LinkStep } from '@/features/job/link/LinkStep'
 import { rememberLinkStart } from '@/features/job/link/linkReturn'
 import { useLinkReturn } from '@/features/job/link/useLinkReturn'
@@ -97,7 +98,10 @@ function Cards({ jobId, version, view }: { jobId: string; version: number; view:
   const linkButton = useRef<HTMLButtonElement>(null)
   const region = useRef<HTMLElement>(null)
   const link = useClosingLink(jobId, choice.link, { heading, button: linkButton, region })
-  if (receipt) {
+  // While "Liên kết" is out nothing here takes the step away: its answer is said in the step, and a step that is
+  // gone when the answer comes has nowhere to say it.
+  const sending = useLinkCommandOut(jobId)
+  if (receipt && !(sending && link.open)) {
     return (
       <div className="flex flex-col gap-2">
         <p className="flex items-center gap-2 text-body-sm font-semibold">
@@ -168,6 +172,7 @@ function Cards({ jobId, version, view }: { jobId: string; version: number; view:
               className="w-fit"
               aria-expanded={link.open}
               aria-controls={link.open ? `${ids}-link` : undefined}
+              disabled={sending}
               onClick={link.open ? link.close : link.show}
             >
               {t('screen.closure.choice.link.action')}
@@ -253,6 +258,17 @@ function useClosingLink(
   useEffect(() => {
     region.current?.scrollIntoView?.({ block: 'start' })
   }, [region])
+  // The step that closed held the focus, in itself or in a dialog of its own, and both are gone now: the card that
+  // opened the step takes the focus back, and once that is gone too, the choice's heading does.
+  const orphaned = useRef(false)
+  useEffect(() => {
+    if (!open && orphaned.current) {
+      orphaned.current = false
+      if (document.activeElement === null || document.activeElement === document.body) {
+        ;(button.current ?? heading.current)?.focus()
+      }
+    }
+  }, [open, button, heading])
 
   function hide() {
     setOpen(false)
@@ -267,14 +283,14 @@ function useClosingLink(
     show: () => setOpen(true),
     close: () => {
       // Closed by hand, the focus is in the step. Closed because the choice ended, it may be anywhere on the page:
-      // it is moved only when it would otherwise be lost with the step.
+      // it is moved only when it would otherwise be lost with the step or with a dialog the step had open.
       const active = document.activeElement
-      const held = active === null || active === document.body || region.current?.contains(active) === true
+      orphaned.current =
+        active === null ||
+        active === document.body ||
+        region.current?.contains(active) === true ||
+        active.closest('[role="dialog"], [role="alertdialog"]') !== null
       hide()
-      if (held) {
-        // The card that opened the step takes the focus back; once it is gone, the choice's heading does.
-        ;(button.current ?? heading.current)?.focus()
-      }
     },
     linked: () => {
       hide()
@@ -304,7 +320,8 @@ function ClosingLinkStep({
   // While GitHub is not linked the gate stands in place of the step, which closes itself when the choice ends
   // (LinkStep, `ended`); the gate has no such rule of its own, and would go on inviting a link that is not offered.
   const github = useGitHubLink()
-  const gated = github.data !== undefined && !github.data.linked
+  // The same when that read is out or failed: its region stands in place of the step then, with nothing to close it.
+  const gated = github.isPending || github.isError || !github.data.linked
   const { close } = link
   useEffect(() => {
     if (ended && gated) {
