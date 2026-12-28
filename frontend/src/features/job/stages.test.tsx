@@ -21,6 +21,7 @@ describe('the 7-stage strip (EXPERIENCE.md, UX changes of 2026-11-23)', () => {
 
     const strip = screen.getByRole('navigation', { name: 'Tiến trình công việc' })
     expect(strip.querySelector('[aria-current="step"]')).toHaveTextContent('Bước 5, Làm và theo dõi: đang ở bước này')
+    expect(strip).toHaveTextContent('Bước 1, Đăng công việc: đã xong')
     expect(strip).toHaveTextContent('Bước 4, Lập kế hoạch: đã xong')
     expect(strip).toHaveTextContent('Bước 6, Bàn giao và nghiệm thu: chưa tới')
   })
