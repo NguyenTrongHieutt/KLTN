@@ -184,6 +184,16 @@ class FinalMergeOperation implements OperationHandler {
 		catch (GitHubException failed) {
 			// The message names the step and GitHub's status, never a token.
 			log.warn("Final Merge {} of Job {}: {}", merge.authorizationId(), merge.jobId(), failed.getMessage());
+			if (merge.waitingFor() == FinalMerges.Wait.CUSTOMER) {
+				// The Source was blocked at the last look, and GitHub did not answer this one. The wait goes on as it
+				// was and costs no attempt: the looks are made every half hour for as long as the Customer has to lift
+				// the block, and a handful of errors among them would otherwise end the run days before its deadline.
+				// Once the choice's time is over the look is tried again within the attempts, which bound it.
+				Instant at = this.clock.instant().plus(FinalMergeCheckOperation.CUSTOMER_WAIT);
+				if (!merges().blocked(merge.authorizationId(), at)) {
+					return new Outcome.Deferred(at);
+				}
+			}
 			return new Outcome.Transient(failed.status() == 0 ? "GITHUB_UNAVAILABLE" : "GITHUB_HTTP_" + failed.status());
 		}
 	}
@@ -429,7 +439,12 @@ class FinalMergeOperation implements OperationHandler {
 	private Outcome unlessPushed(FinalMerge merge, String head, Outcome otherwise) {
 		String branch = Objects.requireNonNullElseGet(merge.branch(), () -> FinalMerges.branch(merge.jobId()));
 		SourceBranch pushed = sources().branch(merge.productId(), branch);
-		if (pushed.block() == null && head.equals(pushed.sha())) {
+		if (pushed.block() != null) {
+			// The branch cannot be read through the Source App now: the wait is the Customer's, as after a run that
+			// ended well, and the look after it reads the branch before anything is dispatched again.
+			return blocked(merge);
+		}
+		if (head.equals(pushed.sha())) {
 			log.info("Final Merge {}: {} holds the merge commit although its run did not end well; J9 follows",
 					merge.authorizationId(), branch);
 			return ready(merge, branch);

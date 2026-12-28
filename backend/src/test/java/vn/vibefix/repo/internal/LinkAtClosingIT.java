@@ -846,6 +846,83 @@ class LinkAtClosingIT extends IntegrationTest {
 	}
 
 	/**
+	 * The same for the look itself. While the Final Merge waits for the Customer, a look that GitHub did not answer
+	 * goes on waiting and costs no attempt: more unanswered looks than the run has attempts end nothing.
+	 */
+	@Test
+	void aBlockedLookGitHubDidNotAnswerCostsNoAttemptBeforeTheDeadline() throws Exception {
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		confirm().andExpect(status().isAccepted());
+		GITHUB.sourcePermissions.put(full(), Map.of(GITHUB.loginOf(this.ownerId), "write"));
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(waitingFor()).isEqualTo("CUSTOMER");
+		long before = attempts();
+		GITHUB.unavailable.add("GET /repos/" + full());
+
+		for (int look = 1; look <= FinalMergeOperation.POLICY.maxAttempts() + 2; look++) {
+			this.clock.advance(FinalMergeCheckOperation.CUSTOMER_WAIT);
+			assertThat(this.worker.runDue(Lane.GITHUB_LONG)).as("look %d", look).isOne();
+		}
+
+		assertThat(attempts()).isEqualTo(before);
+		assertThat(mergeStatus()).isEqualTo("CONFIRMED");
+		assertThat(waitingFor()).isEqualTo("CUSTOMER");
+
+		// GitHub answers again, and the Customer is an admin again: the run goes.
+		GITHUB.unavailable.clear();
+		GITHUB.sourcePermissions.put(full(), Map.of(GITHUB.loginOf(this.ownerId), "admin"));
+		this.clock.advance(FinalMergeCheckOperation.CUSTOMER_WAIT);
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(mergeStatus()).isEqualTo("RUNNING");
+	}
+
+	/** A run that went on past the time vibefix waits had pushed its branch: it is given up, and the Final Merge is done. */
+	@Test
+	void aRunThatPushedItsBranchAndRanPastItsTimeIsDone() throws Exception {
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		confirm().andExpect(status().isAccepted());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(mergeStatus()).isEqualTo("RUNNING");
+		GITHUB.pushCommit(GitHubStub.ORGANIZATION, this.intermediary, this.handed, this.owner, this.name,
+				"vibefix/final-" + this.job);
+
+		this.clock.advance(ActionsRuns.CORRELATION_LIFETIME.plusMinutes(1));
+		this.worker.runDue(Lane.GITHUB_LONG);
+
+		assertThat(mergeStatus()).isEqualTo("DONE");
+		assertThat(this.jdbc.sql("SELECT run_conclusion FROM repo.final_merge WHERE job_id = :job").param("job", this.job)
+			.query(String.class).single()).isEqualTo("timed_out");
+		assertThat(jobState()).isEqualTo("CLOSED");
+	}
+
+	/**
+	 * The Deadline decides its one wake on the row as it is after its own write: a look that recorded its wait after
+	 * the Deadline read the row is still woken.
+	 */
+	@Test
+	void theDeadlineWakesARunWhoseWaitWasRecordedAfterItReadTheRow() throws Exception {
+		link(this.lan, Role.CUSTOMER, this.job).andExpect(status().isOk());
+		this.worker.runDue(Lane.GITHUB_LONG);
+		confirm().andExpect(status().isAccepted());
+		UUID authorization = this.jdbc.sql("SELECT authorization_id FROM repo.final_merge WHERE job_id = :job")
+			.param("job", this.job).query(UUID.class).single();
+		// The row as the Deadline's handler read it: no wait yet.
+		FinalMerges.FinalMerge read = this.merges.find(authorization).orElseThrow();
+		assertThat(read.waitingFor()).isNull();
+		GITHUB.sourcePermissions.put(full(), Map.of(GITHUB.loginOf(this.ownerId), "write"));
+		this.worker.runDue(Lane.GITHUB_LONG);
+		assertThat(waitingFor()).isEqualTo("CUSTOMER");
+		assertThat(this.worker.runDue(Lane.GITHUB_LONG)).as("the look waits its half hour").isZero();
+
+		this.transactions.executeWithoutResult(status -> this.merges.timeOver(read));
+
+		assertThat(this.worker.runDue(Lane.GITHUB_LONG)).as("woken on the row as it is now").isOne();
+		assertThat(refused()).isEqualTo("REFUSED SOURCE_BLOCKED");
+	}
+
+	/**
 	 * A run may push its branch and still not end well: its own check after the push failed. The branch at the merge
 	 * commit is the Final Merge done, whatever the run concluded.
 	 */
