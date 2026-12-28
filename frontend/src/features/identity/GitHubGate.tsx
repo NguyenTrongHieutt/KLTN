@@ -23,7 +23,7 @@ export function GitHubGate({
   onBack,
   children,
 }: {
-  /** What the person is about to do, completing "Liên kết GitHub để …", for example "đăng ký sản phẩm". */
+  /** What the person is about to do, completing "Liên kết GitHub để …", for example "chào giá". */
   action: string
   returnTo: string
   /** Whether the page holds the person's input (a form): false where nothing was typed, such as "Tìm việc". */

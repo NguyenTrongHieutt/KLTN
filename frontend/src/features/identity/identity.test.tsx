@@ -252,7 +252,7 @@ describe('PUB-3 "Chào mừng" (FR-1, NFR-9, UX-DR89)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Chào mừng Nguyễn Thị Lan' })).toBeInTheDocument()
     expect(document.title).toBe('Chào mừng · vibefix')
     for (const line of [
-      'Đăng sản phẩm và tin công việc để nhận hỗ trợ.',
+      'Đăng công việc để nhận hỗ trợ.',
       'Chào giá để làm người hướng dẫn cho công việc của người khác.',
       'Xin vào nhóm thực hiện của một người hướng dẫn.',
     ]) {

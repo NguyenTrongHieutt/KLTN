@@ -36,6 +36,8 @@ describe('public routes (UX-DR65, UX-DR70, UX-DR26)', () => {
     expect(document.title).toBe('Giới thiệu · vibefix')
     const stages = screen.getByRole('list', { name: 'Bảy bước của một công việc' })
     expect(stages.querySelectorAll('li')).toHaveLength(7)
+    // Job first (EXPERIENCE.md, D2): the first stage posts a Job, not a product.
+    expect(stages.querySelector('li')).toHaveTextContent('Đăng công việc')
     expect(stages).toHaveTextContent('Bàn giao và nghiệm thu')
     expect(screen.getByText('Tiền trên vibefix hiện là tiền thử nghiệm')).toBeInTheDocument()
     // Story 23.5: the copies are private, and PUB-1 no longer says "public".
@@ -47,6 +49,7 @@ describe('public routes (UX-DR65, UX-DR70, UX-DR26)', () => {
       'Bạn muốn làm người hướng dẫn',
       'Bạn muốn làm thành viên nhóm thực hiện',
     ])
+    expect(within(roles).getByText('Đăng công việc và nhận hỗ trợ từ một người hướng dẫn.')).toBeInTheDocument()
     expect(within(roles).getAllByRole('link')).toHaveLength(1)
     expect(within(roles).getByRole('link', { name: 'Đăng nhập bằng Google' })).toHaveAttribute(
       'href',
