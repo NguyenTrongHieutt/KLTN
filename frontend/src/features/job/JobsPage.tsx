@@ -275,7 +275,7 @@ function BidGroupSection({ group, items }: { group: BidGroup; items: Application
               className="flex flex-wrap items-center gap-3 px-4 py-3 text-inherit no-underline hover:bg-muted/50"
             >
               <span className="flex min-w-60 grow flex-col gap-0.5">
-                <span className="text-label font-semibold break-words">{application.jobTitle}</span>
+                <span className="text-label font-semibold wrap-anywhere">{application.jobTitle}</span>
                 <span className="text-caption text-muted-foreground">
                   {formatVnd(application.priceVnd)} <TestTag /> ·{' '}
                   {t('screen.matching.days', { n: application.timelineDays })} ·{' '}
@@ -326,7 +326,7 @@ function JoinedJobs({ jobs, crew }: { jobs: MyJob[]; crew: CrewApplication[] }) 
                   className="flex flex-wrap items-center gap-3 px-4 py-3 text-inherit no-underline hover:bg-muted/50"
                 >
                   <span className="flex min-w-60 grow flex-col gap-0.5">
-                    <span className="text-label font-semibold break-words">{application.jobTitle}</span>
+                    <span className="text-label font-semibold wrap-anywhere">{application.jobTitle}</span>
                     <span className="text-caption text-muted-foreground">
                       {t('screen.matching.list.sent', { date: formatDayMonth(application.submittedAt) })}
                     </span>
@@ -371,10 +371,10 @@ function JobRows({ jobs }: { jobs: MyJob[] }) {
         <li key={job.jobId}>
           <Link to={`/cong-viec/${job.jobId}`} className={jobTile}>
             <span className="flex min-w-0 flex-col gap-1">
-              <span className="text-label font-semibold break-words">
+              <span className="text-label font-semibold wrap-anywhere">
                 {job.left ? t('screen.job.segments.left', { job: job.title }) : job.title}
               </span>
-              <span className="text-caption text-muted-foreground break-words">{job.productName}</span>
+              <span className="text-caption text-muted-foreground wrap-anywhere">{job.productName}</span>
             </span>
             <span className="mt-auto flex flex-col gap-3">
               <span>

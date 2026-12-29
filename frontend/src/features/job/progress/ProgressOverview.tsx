@@ -214,7 +214,7 @@ function MilestoneCard({
   return (
     <Card as="li" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 className="text-h3 break-words">{t('screen.progress.milestone', { n: milestone.number, title: milestone.title })}</h3>
+        <h3 className="text-h3 wrap-anywhere">{t('screen.progress.milestone', { n: milestone.number, title: milestone.title })}</h3>
         <span className="flex flex-wrap gap-2">
           {milestone.overdueSince && (
             <StatusBadge tone="problem">

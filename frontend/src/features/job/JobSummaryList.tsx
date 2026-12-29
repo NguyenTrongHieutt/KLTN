@@ -28,8 +28,8 @@ export function JobSummaryList({
             className={jobTile}
           >
             <span className="flex min-w-0 flex-col gap-1">
-              <span className="text-label font-semibold break-words">{job.title}</span>
-              <span className="text-caption text-muted-foreground break-words">
+              <span className="text-label font-semibold wrap-anywhere">{job.title}</span>
+              <span className="text-caption text-muted-foreground wrap-anywhere">
                 {[
                   showProduct ? job.productName : '',
                   job.jobTypes.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(', '),

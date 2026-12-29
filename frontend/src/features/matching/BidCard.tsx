@@ -59,7 +59,7 @@ export function BidCard({
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="flex flex-wrap items-center gap-2">
-          <span id={`${ids}-name`} className="text-label font-semibold break-words">
+          <span id={`${ids}-name`} className="text-label font-semibold wrap-anywhere">
             {bidder.displayName}
           </span>
           {application.invited && (
@@ -85,7 +85,7 @@ export function BidCard({
             {experienceText(bidder.yearsOfExperience)} ({t('screen.person.selfDeclared')})
           </span>
         </p>
-        <p className="line-clamp-3 text-body-sm break-words whitespace-pre-line">{application.approach}</p>
+        <p className="line-clamp-3 text-body-sm wrap-anywhere whitespace-pre-line">{application.approach}</p>
         <p className="text-caption text-muted-foreground">{proofSummary(application)}</p>
       </section>
       <section aria-label={t('screen.matching.bid.history')} className="flex flex-col gap-2">
@@ -188,7 +188,7 @@ export function BidderSheet({
               {t('screen.matching.days', { n: application.timelineDays })}
             </p>
             <p className="text-caption text-muted-foreground">{t('screen.matching.bid.approach')}</p>
-            <p className="text-body-sm break-words whitespace-pre-line">{application.approach}</p>
+            <p className="text-body-sm wrap-anywhere whitespace-pre-line">{application.approach}</p>
             <p className="text-caption text-muted-foreground">{t('screen.matching.proof.heading')}</p>
             <ProofList proof={application.proof} />
           </section>

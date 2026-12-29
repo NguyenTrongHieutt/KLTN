@@ -34,7 +34,7 @@ export function NoCrewBanner({ jobId }: { jobId: string }) {
   return (
     <div role="status" className={banner}>
       <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
-      <p className="min-w-60 flex-1 break-words">{t('screen.crew.noCrew.mentor')}</p>
+      <p className="min-w-60 flex-1 wrap-anywhere">{t('screen.crew.noCrew.mentor')}</p>
       <RecruitLink jobId={jobId} />
     </div>
   )
@@ -70,7 +70,7 @@ function NoMemberBanner({ jobId }: { jobId: string }) {
   return (
     <div className={banner}>
       <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
-      <p role="status" className="min-w-60 flex-1 break-words">
+      <p role="status" className="min-w-60 flex-1 wrap-anywhere">
         {t(text)}
       </p>
       <RecruitLink jobId={jobId} />
@@ -171,7 +171,7 @@ export function NoCrewAlert({ jobId, mentor }: { jobId: string; mentor: string }
   return (
     <div role="status" className="flex gap-3 rounded-md border-l-4 border-info bg-info-soft p-4 text-body-sm">
       <Info aria-hidden="true" className="size-5 shrink-0 text-primary" />
-      <p className="break-words">{t('screen.crew.noCrew.customer', { mentor })}</p>
+      <p className="wrap-anywhere">{t('screen.crew.noCrew.customer', { mentor })}</p>
     </div>
   )
 }

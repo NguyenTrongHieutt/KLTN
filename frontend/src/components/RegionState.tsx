@@ -9,6 +9,8 @@ export const STILL_LOADING_MS = 10_000
 interface RegionQuery {
   isPending: boolean
   isError: boolean
+  /** TanStack Query's own flag: the error came with no data to show. Without it, `isError` decides. */
+  isLoadingError?: boolean
   error: unknown
   refetch: () => unknown
 }
@@ -16,7 +18,9 @@ interface RegionQuery {
 /**
  * One region of a screen (UX-DR18, UX-DR26): its Skeleton on the first load, "Vẫn đang tải…" with
  * Retry after 10 s, its own inline error with Retry when the first load fails, and its content
- * otherwise. Polled refreshes after the first load stay silent; the rest of the screen keeps working.
+ * otherwise. Polled refreshes after the first load stay silent; the rest of the screen keeps working. A refresh that
+ * fails after the first load keeps the content too (`isLoadingError`), so a list or a half-filled form never gives way
+ * to the error line while its data is still there.
  */
 export function RegionState({
   query,
@@ -43,7 +47,7 @@ export function RegionState({
       </div>
     )
   }
-  if (query.isError) {
+  if (query.isLoadingError ?? query.isError) {
     return (
       <div className="flex flex-wrap items-center gap-3 rounded-md border-l-4 border-destructive bg-destructive-soft p-4" role="alert">
         <span className="text-body-sm">{problemMessage(query.error).text}</span>

@@ -91,7 +91,7 @@ function Recruiting({ job, recruitment }: { job: MentorJob; recruitment: Recruit
       {recruitment.state === 'AGREEMENT' && !recruitment.signedMember && (
         <div role="alert" className="flex gap-3 rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
           <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
-          <p className="break-words">{t('screen.recruitment.r7')}</p>
+          <p className="wrap-anywhere">{t('screen.recruitment.r7')}</p>
         </div>
       )}
       <Settings
@@ -366,7 +366,7 @@ function Applicants({ jobId }: { jobId: string }) {
             <Card as="ul" padding="none" className="flex flex-col divide-y divide-border">
               {closed.map((application) => (
                 <li key={application.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-body-sm">
-                  <span className="font-semibold break-words">{application.applicant.displayName}</span>
+                  <span className="font-semibold wrap-anywhere">{application.applicant.displayName}</span>
                   <span className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">{closedLabel(application)}</span>
                 </li>
               ))}
@@ -431,7 +431,7 @@ function ApplicantCardItem({
   return (
     <Card as="li" aria-labelledby={`${ids}-name`} className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span id={`${ids}-name`} className="text-label font-semibold break-words">
+        <span id={`${ids}-name`} className="text-label font-semibold wrap-anywhere">
           {applicant.displayName}
         </span>
         {picked && application.signDueAt ? (
@@ -453,7 +453,7 @@ function ApplicantCardItem({
       </section>
       <section aria-label={t('screen.recruitment.posted')} className="flex flex-col gap-2">
         <p className="text-caption font-semibold text-muted-foreground">{t('screen.recruitment.posted')}</p>
-        <p className="text-body-sm break-words whitespace-pre-line">{application.note}</p>
+        <p className="text-body-sm wrap-anywhere whitespace-pre-line">{application.note}</p>
         {application.skills.length > 0 ? (
           <SkillChips names={application.skills.map((skill) => skill.name)} />
         ) : (
@@ -551,11 +551,11 @@ function CrewList({ crew }: { crew: RecruitmentMember[] }) {
           {crew.map((member) => (
             <li key={member.rowId} className="flex flex-col gap-1 px-4 py-3 text-body-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold break-words">{member.name}</span>
+                <span className="font-semibold wrap-anywhere">{member.name}</span>
                 <span className="text-muted-foreground">{memberText(member)}</span>
               </div>
               {member.leftNote && (
-                <p className="text-caption text-muted-foreground break-words whitespace-pre-line">
+                <p className="text-caption text-muted-foreground wrap-anywhere whitespace-pre-line">
                   {t('screen.recruitment.memberLeftNote', { note: member.leftNote })}
                 </p>
               )}

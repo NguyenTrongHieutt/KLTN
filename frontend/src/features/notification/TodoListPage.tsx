@@ -176,8 +176,8 @@ function RunningJob({ job }: { job: MyJob }) {
     <Link to={`/cong-viec/${job.jobId}`} className={tile}>
       <span className="flex flex-wrap items-start justify-between gap-2">
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-h3 break-words text-foreground">{job.title}</span>
-          <span className="text-caption text-muted-foreground break-words">
+          <span className="text-h3 wrap-anywhere text-foreground">{job.title}</span>
+          <span className="text-caption text-muted-foreground wrap-anywhere">
             {/* A Crew member's row carries no Product name before the Job starts: no separator hanging in front. */}
             {[job.productName, roleLabel(job.role)].filter(Boolean).join(' · ')}
           </span>
@@ -212,7 +212,7 @@ function Products() {
             {list.slice(0, 6).map((product) => (
               <li key={product.id}>
                 <Link to={`/san-pham/${product.id}`} className={tile}>
-                  <span className="text-label font-semibold break-words text-foreground">{product.name}</span>
+                  <span className="text-label font-semibold wrap-anywhere text-foreground">{product.name}</span>
                   <span className="flex flex-wrap items-center gap-2">
                     {product.sourceStatus && <SourceStatusBadge status={product.sourceStatus} />}
                     {jobs.data && (
@@ -277,7 +277,7 @@ function Recommended() {
               className="flex items-center gap-3 px-4 py-3 text-inherit no-underline hover:bg-muted/60"
             >
               <span className="flex min-w-0 grow flex-col gap-1">
-                <span className="text-label font-semibold break-words">{post.title}</span>
+                <span className="text-label font-semibold wrap-anywhere">{post.title}</span>
                 <span className="flex flex-wrap items-center gap-2">
                   <PhaseBadge phase={post.phase} />
                   {/* The phase badge already says a Mentor is sought; the line stays for the Crew's open places. */}

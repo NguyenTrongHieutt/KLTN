@@ -39,7 +39,7 @@ export function FitMetricsList({
             <dt className="text-muted-foreground">
               <TermHint term={row.term} />
             </dt>
-            <dd className="break-words">{row.value}</dd>
+            <dd className="wrap-anywhere">{row.value}</dd>
           </div>
         ))}
       </dl>

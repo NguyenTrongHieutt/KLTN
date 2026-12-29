@@ -187,7 +187,7 @@ function Bubble({ message, kind }: { message: ChatMessage; kind: 'JOB_CHAT_MESSA
         )}
       >
         {message.body && (
-          <p className="break-words whitespace-pre-wrap">
+          <p className="wrap-anywhere whitespace-pre-wrap">
             <MessageText text={message.body} />
           </p>
         )}

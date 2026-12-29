@@ -123,7 +123,7 @@ export function AdminUsersPage() {
                       aria-current={row.id === accountId ? 'page' : undefined}
                       className={cn('flex flex-col gap-0.5 p-3 text-body-sm hover:bg-muted', row.id === accountId && 'bg-primary-soft')}
                     >
-                      <span className="text-label font-semibold break-words">{nameOf(row)}</span>
+                      <span className="text-label font-semibold wrap-anywhere">{nameOf(row)}</span>
                       <span className="text-caption text-muted-foreground">
                         {[
                           row.status ? t(`screen.admin.users.status.${row.status}` as MessageKey) : '',
@@ -220,7 +220,7 @@ function UserDetail({ user }: { user: AdminUser }) {
     <>
       <Card as="section" aria-labelledby="user-heading" className="flex flex-col gap-3 text-body-sm">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <h2 id="user-heading" className="text-h3 break-words">
+          <h2 id="user-heading" className="text-h3 wrap-anywhere">
             {nameOf(user)}
           </h2>
           {user.lockedAt && (
@@ -233,13 +233,13 @@ function UserDetail({ user }: { user: AdminUser }) {
           {user.githubLogin && (
             <>
               <dt className="text-muted-foreground">{t('screen.admin.users.github')}</dt>
-              <dd className="break-words">@{user.githubLogin}</dd>
+              <dd className="wrap-anywhere">@{user.githubLogin}</dd>
             </>
           )}
           {user.email && (
             <>
               <dt className="text-muted-foreground">{t('screen.admin.users.email')}</dt>
-              <dd className="break-words">{user.email}</dd>
+              <dd className="wrap-anywhere">{user.email}</dd>
             </>
           )}
           <dt className="text-muted-foreground">{t('screen.admin.users.createdAt')}</dt>
@@ -256,7 +256,7 @@ function UserDetail({ user }: { user: AdminUser }) {
           {user.lockReason && (
             <>
               <dt className="text-muted-foreground">{t('screen.admin.users.lockReason')}</dt>
-              <dd className="break-words">{user.lockReason}</dd>
+              <dd className="wrap-anywhere">{user.lockReason}</dd>
             </>
           )}
         </dl>
@@ -287,7 +287,7 @@ function UserDetail({ user }: { user: AdminUser }) {
             {user.feedback.comments.length > 0 && (
               <ul className="flex flex-col gap-1">
                 {user.feedback.comments.map((comment, index) => (
-                  <li key={index} className="rounded-md bg-muted p-2 break-words whitespace-pre-line">
+                  <li key={index} className="rounded-md bg-muted p-2 wrap-anywhere whitespace-pre-line">
                     {comment}
                   </li>
                 ))}
@@ -314,7 +314,7 @@ function UserDetail({ user }: { user: AdminUser }) {
             {user.customerFeedback.comments.length > 0 && (
               <ul className="flex flex-col gap-1">
                 {user.customerFeedback.comments.map((comment, index) => (
-                  <li key={index} className="rounded-md bg-muted p-2 break-words whitespace-pre-line">
+                  <li key={index} className="rounded-md bg-muted p-2 wrap-anywhere whitespace-pre-line">
                     {comment}
                   </li>
                 ))}
@@ -340,7 +340,7 @@ function UserDetail({ user }: { user: AdminUser }) {
                   {t(`screen.admin.users.action.${action.action}` as MessageKey)} · {formatDayMonthTime(action.actedAt)}
                   {action.actedBy ? ` · ${action.actedBy}` : ''}
                 </span>
-                <span className="break-words text-muted-foreground">{action.reason}</span>
+                <span className="wrap-anywhere text-muted-foreground">{action.reason}</span>
               </li>
             ))}
           </ul>
@@ -499,7 +499,7 @@ function ReasonDialog({ user, action, onClose }: { user: AdminUser; action?: Ask
         <DialogPopup>
           {action && (
             <form onSubmit={submit} className="flex flex-col gap-4">
-              <Dialog.Title className="text-h2 break-words">
+              <Dialog.Title className="text-h2 wrap-anywhere">
                 {t(`screen.admin.users.ask.${action}` as MessageKey, { name: nameOf(user) })}
               </Dialog.Title>
               <p className="text-body-sm">{t(`screen.admin.users.effects.${action}` as MessageKey)}</p>

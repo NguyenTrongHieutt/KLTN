@@ -58,7 +58,7 @@ export function ComparisonView<T extends { id: string }>({
   const title = (item: T) => (
     <span className="flex flex-wrap items-center justify-between gap-2">
       <span className="flex flex-wrap items-center gap-2">
-        <span className="text-label font-semibold break-words">{name(item)}</span>
+        <span className="text-label font-semibold wrap-anywhere">{name(item)}</span>
         {extra?.(item)}
       </span>
       <Button type="button" variant="ghost" size="compact" onClick={() => onRemove(item)}>
@@ -89,7 +89,7 @@ export function ComparisonView<T extends { id: string }>({
                   {row.label}
                 </th>
                 {items.map((item) => (
-                  <td key={item.id} className="border-b border-border p-3 break-words">
+                  <td key={item.id} className="border-b border-border p-3 wrap-anywhere">
                     {cellOf(row, item, login(item), histories)}
                   </td>
                 ))}
@@ -119,7 +119,7 @@ export function ComparisonView<T extends { id: string }>({
         className="sticky top-0 z-10 flex flex-wrap gap-x-4 gap-y-1 rounded-md border border-border bg-card px-4 py-2 text-label font-semibold shadow-raised"
       >
         {items.map((item) => (
-          <li key={item.id} className="break-words">
+          <li key={item.id} className="wrap-anywhere">
             {name(item)}
           </li>
         ))}
@@ -131,7 +131,7 @@ export function ComparisonView<T extends { id: string }>({
             {rows.map((row) => (
               <div key={row.key} className="flex flex-col gap-1">
                 <dt className="text-caption text-muted-foreground">{row.label}</dt>
-                <dd className="break-words">{cellOf(row, item, login(item), histories)}</dd>
+                <dd className="wrap-anywhere">{cellOf(row, item, login(item), histories)}</dd>
               </div>
             ))}
           </dl>

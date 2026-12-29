@@ -84,7 +84,7 @@ function DisputeList({ current }: { current?: string }) {
                     row.id === current && 'border-primary',
                   )}
                 >
-                  <span className="text-label font-semibold break-words">{row.jobTitle}</span>
+                  <span className="text-label font-semibold wrap-anywhere">{row.jobTitle}</span>
                   <span className="text-caption text-muted-foreground">
                     {[
                       t(`screen.admin.disputes.openedBy.${row.openedBy}` as MessageKey),
@@ -121,7 +121,7 @@ function Detail({ data }: { data: AdminDispute }) {
   const fail = (failure: unknown) => setError(refusalText(failure))
   return (
     <Card as="section" className="flex flex-col gap-4 text-body-sm">
-      <h2 className="text-h3 break-words">{data.jobTitle}</h2>
+      <h2 className="text-h3 wrap-anywhere">{data.jobTitle}</h2>
       <p className="text-caption text-muted-foreground">
         {t(`screen.admin.disputes.openedBy.${data.openedBy}` as MessageKey)} · {formatDayMonthTime(data.openedAt)} ·{' '}
         {t(`screen.admin.disputes.concern.${data.concern}` as MessageKey)}
@@ -132,7 +132,7 @@ function Detail({ data }: { data: AdminDispute }) {
       )}
       <div className="flex flex-col gap-1">
         <span className="text-label">{t('screen.admin.disputes.reason')}</span>
-        <p className="break-words whitespace-pre-line">{data.reason}</p>
+        <p className="wrap-anywhere whitespace-pre-line">{data.reason}</p>
       </div>
       <p>
         {data.held
@@ -148,7 +148,7 @@ function Detail({ data }: { data: AdminDispute }) {
           <span className="text-caption text-muted-foreground">
             {t(`screen.admin.disputes.statementBy.${statement.side}` as MessageKey, { time: formatDayMonthTime(statement.submittedAt) })}
           </span>
-          <p className="break-words whitespace-pre-line">{statement.text}</p>
+          <p className="wrap-anywhere whitespace-pre-line">{statement.text}</p>
         </div>
       ))}
       {data.status === 'OPEN' && data.statements.length > 0 && (
@@ -237,7 +237,7 @@ function Outcome({ data, onRetry, pending }: { data: AdminDispute; onRetry: () =
           next: t(`screen.admin.disputes.nextOption.${decision.nextState}` as MessageKey),
         })}
       </p>
-      <p className="break-words whitespace-pre-line">{decision.reasoning}</p>
+      <p className="wrap-anywhere whitespace-pre-line">{decision.reasoning}</p>
       {execution && (
         <p className="text-caption">
           {t('screen.admin.disputes.step', { k: Math.min(4, execution.step + (execution.status === 'DONE' ? 0 : 1)) })} ·{' '}
@@ -246,7 +246,7 @@ function Outcome({ data, onRetry, pending }: { data: AdminDispute; onRetry: () =
       )}
       {execution?.status === 'EXECUTION_FAILED' && (
         <>
-          <p className="text-caption text-destructive break-words">
+          <p className="text-caption text-destructive wrap-anywhere">
             {t('screen.admin.disputes.failure', { failure: execution.failure ?? '' })}
           </p>
           <div>

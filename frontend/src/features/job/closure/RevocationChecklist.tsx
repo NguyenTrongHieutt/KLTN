@@ -78,7 +78,7 @@ function Steps({ items }: { items: Item[] }) {
       {items.map((item) => (
         <li key={item.accessId} className="flex items-center gap-2">
           <span aria-hidden="true">{item.done ? '✓' : '○'}</span>
-          <span className="break-words">{t('screen.closure.revocation.step', { system: item.system })}</span>
+          <span className="wrap-anywhere">{t('screen.closure.revocation.step', { system: item.system })}</span>
           <span className="text-caption text-muted-foreground">
             {t(item.done ? 'screen.closure.stepDone' : 'screen.closure.stepPending')}
           </span>
@@ -133,7 +133,7 @@ function CustomerChecklist({
             key={`${item.accessId}-${item.memberLogin ?? ''}`}
             className="flex flex-col gap-1.5 rounded-md border border-border bg-card p-3"
           >
-            <p className="font-semibold break-words">
+            <p className="font-semibold wrap-anywhere">
               {item.memberLogin
                 ? t('screen.closure.revocation.memberItem', { system: item.system, login: item.memberLogin })
                 : item.system}{' '}

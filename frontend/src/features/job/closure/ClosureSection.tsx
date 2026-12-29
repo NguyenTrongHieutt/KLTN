@@ -241,7 +241,7 @@ function Step({ done, text }: { done: boolean; text: string }) {
       ) : (
         <Circle aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       )}
-      <span className="break-words">{text}</span>
+      <span className="wrap-anywhere">{text}</span>
       <span className="text-caption text-muted-foreground">
         {t(done ? 'screen.closure.stepDone' : 'screen.closure.stepPending')}
       </span>
@@ -275,7 +275,7 @@ export function DeletionChecklist({ jobId, deletion }: { jobId: string; deletion
               disabled={row.confirmedAt != null || !(deletion.ended || deletion.left) || confirm.isPending}
               onChange={() => setAsking(item)}
             />
-            <span className="break-words">{t(`screen.closure.deletion.${item}` as MessageKey)}</span>
+            <span className="wrap-anywhere">{t(`screen.closure.deletion.${item}` as MessageKey)}</span>
             {row.confirmedAt && (
               <span className="text-caption text-muted-foreground">
                 {t('screen.closure.deletion.confirmedAt', { time: formatDayMonthTime(row.confirmedAt) })}

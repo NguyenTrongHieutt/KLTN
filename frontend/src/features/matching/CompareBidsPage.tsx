@@ -55,7 +55,7 @@ function rows(): Row[] {
     {
       key: 'approach',
       label: t('screen.matching.compare.rowApproach'),
-      cell: (application) => <span className="break-words whitespace-pre-line">{application.approach}</span>,
+      cell: (application) => <span className="wrap-anywhere whitespace-pre-line">{application.approach}</span>,
     },
     {
       key: 'proof',

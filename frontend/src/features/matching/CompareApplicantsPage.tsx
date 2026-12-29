@@ -40,7 +40,7 @@ function rows(): Row[] {
       label: t('screen.recruitment.comparison.rowPosted'),
       cell: (application) => (
         <span className="flex flex-col gap-1.5">
-          <span className="break-words whitespace-pre-line">{application.note}</span>
+          <span className="wrap-anywhere whitespace-pre-line">{application.note}</span>
           {application.skills.length > 0 ? (
             <SkillChips names={application.skills.map((skill) => skill.name)} />
           ) : (

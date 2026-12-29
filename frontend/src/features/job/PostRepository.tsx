@@ -15,7 +15,7 @@ export function PostRepository({ repository, compact = false }: { repository?: J
   const languages = repository.languages
   if (compact) {
     return (
-      <span className="flex flex-wrap items-center gap-1.5 text-caption break-words">
+      <span className="flex flex-wrap items-center gap-1.5 text-caption wrap-anywhere">
         <GitBranch aria-hidden="true" className="size-4 shrink-0 text-primary" />
         <span className="font-semibold">{t('screen.jobPost.repository')}</span>
         {languages.length > 0 && <span className="text-muted-foreground">· {languages.join(', ')}</span>}

@@ -99,11 +99,11 @@ function Person({
         <div className="flex min-w-0 grow flex-col gap-1">
           {onPage ? (
             <div className="flex flex-wrap items-center gap-2">
-              <PageHeading className="break-words">{name}</PageHeading>
+              <PageHeading className="wrap-anywhere">{name}</PageHeading>
               {!person.own && <ReportUserMenu login={person.githubLogin ?? username} name={name} />}
             </div>
           ) : (
-            <p className="text-h3 break-words">{name}</p>
+            <p className="text-h3 wrap-anywhere">{name}</p>
           )}
           {person.memberSince && (
             <p className="text-caption text-muted-foreground">
@@ -126,7 +126,7 @@ function Person({
           <span className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">{t('screen.person.selfDeclared')}</span>
         </div>
         <p className="text-body-sm">{experienceText(person.yearsOfExperience)}</p>
-        {person.experience && <p className="text-body-sm break-words whitespace-pre-line">{person.experience}</p>}
+        {person.experience && <p className="text-body-sm wrap-anywhere whitespace-pre-line">{person.experience}</p>}
         {person.links.length > 0 && (
           <div className="flex flex-col gap-1">
             <p className="text-caption text-muted-foreground">{t('screen.person.links')}</p>

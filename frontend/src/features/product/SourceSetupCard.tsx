@@ -98,7 +98,7 @@ function StatusDetail({ product, fresh }: { product: LinkedProduct; fresh?: Sour
       const install = fresh?.installUrl ?? product.installUrl
       return (
         <Problem>
-          <p className="text-body-sm break-words">{t('screen.product.wizard.appMissing', { repo })}</p>
+          <p className="text-body-sm wrap-anywhere">{t('screen.product.wizard.appMissing', { repo })}</p>
           {install && (
             <>
               <GitHubAction href={install}>{t('screen.product.wizard.install')}</GitHubAction>
@@ -112,7 +112,7 @@ function StatusDetail({ product, fresh }: { product: LinkedProduct; fresh?: Sour
       const settings = fresh?.settingsUrl ?? product.sourceApp?.settingsUrl
       return (
         <Problem>
-          <p className="text-body-sm break-words">{t('screen.product.setup.wrongRepository', { repo })}</p>
+          <p className="text-body-sm wrap-anywhere">{t('screen.product.setup.wrongRepository', { repo })}</p>
           {settings && (
             <>
               <GitHubAction href={settings}>{t('screen.product.wizard.reselect')}</GitHubAction>
@@ -126,7 +126,7 @@ function StatusDetail({ product, fresh }: { product: LinkedProduct; fresh?: Sour
     case 'WORKFLOW_MISMATCH':
       return (
         <Problem>
-          <p className="text-label font-semibold break-words">
+          <p className="text-label font-semibold wrap-anywhere">
             {product.sourceStatus === 'WORKFLOW_MISSING'
               ? t('screen.product.wizard.workflowMissing', { repo })
               : t('screen.product.wizard.workflowMismatch')}

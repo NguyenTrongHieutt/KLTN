@@ -288,7 +288,7 @@ function CrewLine({ crew, confirmedCrew, state }: { crew: string[]; confirmedCre
         <Users aria-hidden="true" className="size-4 text-primary" />
         <span className="font-semibold">{t('screen.crew.customer.title')}:</span>
         {shown.length > 0 ? (
-          <span className="font-mono break-words">{shown.join(' · ')}</span>
+          <span className="font-mono wrap-anywhere">{shown.join(' · ')}</span>
         ) : (
           <span className="text-muted-foreground">
             {t(state === 'AGREEMENT' ? 'screen.crew.customer.none' : 'screen.crew.customer.carriesOn')}
@@ -449,7 +449,7 @@ function ChoiceDialog({
         <DialogBackdrop className="z-[60]" />
         <DialogPopup className="z-[70] gap-3">
           <div className="flex items-start justify-between gap-3">
-            <Dialog.Title className="text-h2 break-words">{title}</Dialog.Title>
+            <Dialog.Title className="text-h2 wrap-anywhere">{title}</Dialog.Title>
             <Dialog.Close aria-label={t('screen.shared.close')} className="rounded-md p-1 text-muted-foreground hover:bg-muted">
               <X aria-hidden="true" className="size-5" />
             </Dialog.Close>

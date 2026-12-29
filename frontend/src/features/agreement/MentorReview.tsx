@@ -42,7 +42,7 @@ export function CustomerFeedback({
           <p className="font-semibold">
             {t('screen.agreement.review.changeTitle', { n: request.versionNo, time: formatDayMonthTime(request.createdAt) })}
           </p>
-          <p className="break-words whitespace-pre-line">{request.note}</p>
+          <p className="wrap-anywhere whitespace-pre-line">{request.note}</p>
           {order && (
             <>
               <p>{t('screen.agreement.review.proposedOrder')}</p>
@@ -68,7 +68,7 @@ export function CustomerFeedback({
                 {targetLabel(content, comment.targetKind, comment.targetId)} ·{' '}
                 {t('screen.agreement.review.customerComment', { time: formatDayMonthTime(comment.createdAt) })}
               </span>
-              <span className="break-words whitespace-pre-line">{comment.body}</span>
+              <span className="wrap-anywhere whitespace-pre-line">{comment.body}</span>
             </li>
           ))}
         </ul>

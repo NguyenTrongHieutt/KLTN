@@ -103,7 +103,7 @@ function Overview({ job }: { job: Job }) {
           <Link to="/cong-viec" className="text-primary underline-offset-4 hover:underline">
             {t('screen.job.detail.breadcrumb')}
           </Link>{' '}
-          / <span className="break-words">{job.title}</span>
+          / <span className="wrap-anywhere">{job.title}</span>
         </nav>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
@@ -113,7 +113,7 @@ function Overview({ job }: { job: Job }) {
               <JobPhaseBadge jobId={job.id} />
             </div>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <p className="text-caption text-muted-foreground break-words">
+              <p className="text-caption text-muted-foreground wrap-anywhere">
                 {job.productName} · {types}
               </p>
               <JobRoleLine jobId={job.id} />
@@ -163,7 +163,7 @@ function Overview({ job }: { job: Job }) {
                   .filter((application) => application.status === 'ON_HOLD')
                   .map((application) => (
                     <li key={application.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-body-sm">
-                      <span className="break-words">{application.mentor.displayName}</span>
+                      <span className="wrap-anywhere">{application.mentor.displayName}</span>
                       <span className="text-caption text-muted-foreground">
                         {formatVnd(application.priceVnd)} <TestTag /> ·{' '}
                         {t('screen.matching.days', { n: application.timelineDays })}
@@ -374,7 +374,7 @@ function JobPost({ job }: { job: Job }) {
           answer && (
             <div key={field} className="flex flex-col gap-1 text-body-sm">
               <p className="text-label font-semibold">{t(`screen.job.detail.${field}`)}</p>
-              <p className="break-words whitespace-pre-line">{answer}</p>
+              <p className="wrap-anywhere whitespace-pre-line">{answer}</p>
             </div>
           ),
       )}
@@ -424,7 +424,7 @@ function Aside({ job, lapsesAt }: { job: Job; lapsesAt: string }) {
         <h3 id="job-product" className="text-h3">
           {t('screen.job.detail.product')}
         </h3>
-        <Link to={`/san-pham/${job.productId}`} className="break-words text-primary underline-offset-4 hover:underline">
+        <Link to={`/san-pham/${job.productId}`} className="wrap-anywhere text-primary underline-offset-4 hover:underline">
           {job.productName}
         </Link>
       </Card>

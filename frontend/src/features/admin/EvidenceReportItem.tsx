@@ -65,7 +65,7 @@ export function EvidenceReportItem({ report }: { report: EvidenceReport }) {
               {t('screen.admin.disputes.evidence.returnedMark')}
             </StatusBadge>
             {report.returnReason && (
-              <span className="break-words whitespace-pre-line">
+              <span className="wrap-anywhere whitespace-pre-line">
                 {t('screen.admin.disputes.evidence.returnReason', { reason: report.returnReason })}
               </span>
             )}
@@ -85,14 +85,14 @@ export function EvidenceReportItem({ report }: { report: EvidenceReport }) {
         <tbody>
           {report.criteria.map((criterion) => (
             <tr key={criterion.criterionId} className="border-t border-border align-top">
-              <td className="py-1 pr-2 break-words">
+              <td className="py-1 pr-2 wrap-anywhere">
                 {criterion.number}. {criterion.statement}
               </td>
-              <td className="py-1 pr-2 break-words">
+              <td className="py-1 pr-2 wrap-anywhere">
                 {mark(criterion.reportedMet)}
                 {criterion.reportNote ? ` · ${criterion.reportNote}` : ''}
               </td>
-              <td className="py-1 break-words">
+              <td className="py-1 wrap-anywhere">
                 {mark(criterion.customerMet)}
                 {criterion.customerComment ? ` · ${criterion.customerComment}` : ''}
               </td>
@@ -127,7 +127,7 @@ function ReportEvidence({ report }: { report: EvidenceReport }) {
           <span className="text-caption font-semibold text-muted-foreground">
             {t('screen.admin.disputes.evidence.noPreviewReason')}
           </span>
-          <span className="break-words whitespace-pre-wrap">{noPreviewReason}</span>
+          <span className="wrap-anywhere whitespace-pre-wrap">{noPreviewReason}</span>
         </p>
       )}
       {links.length > 0 && (

@@ -47,7 +47,7 @@ type AgreementMilestone = AgreementContent['milestones'][number]
 export function RepositoryLine({ repository, note }: { repository?: AgreementContent['repository']; note?: ReactNode }) {
   return (
     <Card as="section" aria-label={t('screen.agreement.repositoryTitle')} className="flex flex-col gap-1 text-body-sm">
-      <p className="break-words">
+      <p className="wrap-anywhere">
         <span className="font-semibold">{t('screen.agreement.repositoryTitle')}:</span>{' '}
         {repository ? (
           <span className="font-mono break-all">{repository.fullName}</span>
@@ -105,7 +105,7 @@ export function AgreementContentView({
           <Commentable review={review} kind="SCOPE" label={t('screen.agreement.review.target.SCOPE')}>
             <h2 className="text-h3">{t('screen.agreement.scope')}</h2>
           </Commentable>
-          <p className="text-body-sm break-words whitespace-pre-line">{content.scope}</p>
+          <p className="text-body-sm wrap-anywhere whitespace-pre-line">{content.scope}</p>
           {content.codeJob && <p className="text-body-sm text-muted-foreground">{t('screen.agreement.codeStatement')}</p>}
           {content.skills.length > 0 && (
             <ul className="flex flex-wrap gap-1.5">
@@ -152,7 +152,7 @@ export function AgreementContentView({
                     label={t('screen.agreement.review.target.EXTERNAL_ACCESS', { system: entry.system })}
                   >
                     <span className="flex min-w-0 grow flex-wrap items-center justify-between gap-2">
-                      <span className="break-words">
+                      <span className="wrap-anywhere">
                         {entry.system} · {entry.purpose}
                       </span>
                       <span
@@ -234,7 +234,7 @@ function MilestoneView({
           )
         }
       >
-        <h3 className="text-h3 break-words">
+        <h3 className="text-h3 wrap-anywhere">
           {t('screen.agreement.milestone', { n: index + 1 })} · {milestone.title}
         </h3>
       </Commentable>
@@ -253,7 +253,7 @@ function MilestoneView({
       <p className="text-label font-semibold">{t('screen.agreement.criteriaTitle')}</p>
       <ol className="flex list-decimal flex-col gap-2 pl-5 text-body-sm">
         {milestone.criteria.map((criterion, c) => (
-          <li key={criterion.id} className="break-words">
+          <li key={criterion.id} className="wrap-anywhere">
             <Commentable
               review={review}
               kind="CRITERION"
@@ -329,7 +329,7 @@ function Commentable({
           <span className="block text-caption text-muted-foreground">
             {t('screen.agreement.review.yourComment', { time: formatDayMonthTime(comment.createdAt) })}
           </span>
-          <span className="break-words whitespace-pre-line">{comment.body}</span>
+          <span className="wrap-anywhere whitespace-pre-line">{comment.body}</span>
         </p>
       ))}
       {open && review && (

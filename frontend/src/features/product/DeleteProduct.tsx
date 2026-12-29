@@ -71,7 +71,7 @@ export function DeleteProduct({ product }: { product: Product }) {
           <DialogBackdrop />
           <DialogPopup tone="danger">
             <div className="flex items-start justify-between gap-3">
-              <Dialog.Title className="text-h2 break-words">
+              <Dialog.Title className="text-h2 wrap-anywhere">
                 {t('screen.product.detail.deleteTitle', { product: product.name })}
               </Dialog.Title>
               <Dialog.Close

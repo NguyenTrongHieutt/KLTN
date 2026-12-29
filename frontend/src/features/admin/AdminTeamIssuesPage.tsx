@@ -67,7 +67,7 @@ function IssueList({ current }: { current?: string }) {
                     row.id === current && 'border-primary',
                   )}
                 >
-                  <span className="text-label font-semibold break-words">{row.jobTitle}</span>
+                  <span className="text-label font-semibold wrap-anywhere">{row.jobTitle}</span>
                   <span className="text-caption text-muted-foreground">
                     {[
                       t('screen.admin.teamIssues.subject'),
@@ -108,7 +108,7 @@ function Detail({ data }: { data: AdminTeamIssue }) {
   const open = data.phase === 'ESCALATED'
   return (
     <Card as="section" className="flex flex-col gap-4 text-body-sm">
-      <h2 className="text-h3 break-words">{data.jobTitle}</h2>
+      <h2 className="text-h3 wrap-anywhere">{data.jobTitle}</h2>
       <p className="text-caption text-muted-foreground">
         {t('screen.admin.teamIssues.subject')} ·{' '}
         {t('screen.admin.teamIssues.people', { raiser: data.raiserName ?? '', mentor: data.mentorName ?? '' })} ·{' '}
@@ -116,7 +116,7 @@ function Detail({ data }: { data: AdminTeamIssue }) {
       </p>
       <div className="flex flex-col gap-1">
         <span className="text-label">{t('screen.admin.teamIssues.reason')}</span>
-        <p className="break-words whitespace-pre-line">{data.reason}</p>
+        <p className="wrap-anywhere whitespace-pre-line">{data.reason}</p>
       </div>
       <p>
         {data.answerKind == null
@@ -174,7 +174,7 @@ function Outcome({ data }: { data: AdminTeamIssue }) {
       <p className="font-semibold">
         {t(decision.ratingRemoved ? 'screen.admin.teamIssues.decision.outcomeRemoved' : 'screen.admin.teamIssues.decision.outcomeKept')}
       </p>
-      <p className="break-words whitespace-pre-line">{decision.reasoning}</p>
+      <p className="wrap-anywhere whitespace-pre-line">{decision.reasoning}</p>
       <p className="text-caption text-muted-foreground">
         {t('screen.admin.teamIssues.decision.at', { time: formatDayMonthTime(decision.decidedAt) })}
       </p>
@@ -276,7 +276,7 @@ function Evidence({ data }: { data: AdminTeamIssue }) {
         {tab === 'rating' && data.rating && (
           <div className="flex flex-col gap-1 rounded-md bg-muted p-3">
             <p className="font-semibold">{t('screen.admin.teamIssues.evidence.stars', { n: data.rating.stars })}</p>
-            <p className="break-words whitespace-pre-line">{data.rating.comment}</p>
+            <p className="wrap-anywhere whitespace-pre-line">{data.rating.comment}</p>
             {data.rating.hiddenAt && (
               <p className="text-caption text-muted-foreground">{t('screen.admin.teamIssues.evidence.hidden')}</p>
             )}
@@ -301,7 +301,7 @@ function ChatEvidence({ jobId }: { jobId: string }) {
                 <p className="text-caption text-muted-foreground">
                   {message.author} · {formatDayMonthTime(message.sentAt)}
                 </p>
-                <p className="break-words whitespace-pre-line">
+                <p className="wrap-anywhere whitespace-pre-line">
                   <MessageText text={message.body} />
                 </p>
               </li>

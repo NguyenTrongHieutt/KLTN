@@ -268,7 +268,7 @@ function Results({
     if (filter.q) {
       return (
         <Card padding="none" className="flex flex-col items-center gap-3 text-center px-4 py-10">
-          <p aria-live="polite" className="text-label font-semibold break-words">
+          <p aria-live="polite" className="text-label font-semibold wrap-anywhere">
             {t('screen.jobPost.noMatchKeyword', { q: filter.q })}
           </p>
           <p className="text-body-sm text-muted-foreground">{t('screen.jobPost.noMatchKeywordBody')}</p>
@@ -299,7 +299,7 @@ function Results({
     <section aria-labelledby="job-posts" className="flex flex-col gap-3">
       {filter.q ? (
         <div className="flex flex-col gap-0.5">
-          <h2 id="job-posts" aria-live="polite" className="text-h2 break-words">
+          <h2 id="job-posts" aria-live="polite" className="text-h2 wrap-anywhere">
             {t('screen.jobPost.resultsHeading', { q: filter.q, n: data.total })}
           </h2>
           <p className="text-caption text-muted-foreground">{t('screen.jobPost.resultsNote')}</p>
@@ -453,7 +453,7 @@ function Recommended({ posts }: { posts: RecommendedPost[] }) {
                 className={cn('flex h-full flex-col gap-2 p-4 text-inherit no-underline md:p-5', cardSurface, cardInteractive)}
               >
                 <span className="flex flex-wrap items-start justify-between gap-2">
-                  <span className="text-h3 break-words">{post.title}</span>
+                  <span className="text-h3 wrap-anywhere">{post.title}</span>
                   {post.invited && (
                     <StatusBadge tone="waiting">
                       {t('screen.jobPost.recommend.invited')}
@@ -466,7 +466,7 @@ function Recommended({ posts }: { posts: RecommendedPost[] }) {
                     <span className="text-body-sm font-semibold">{needText(post.need, post.openSlots)}</span>
                   )}
                 </span>
-                <span className="text-caption text-muted-foreground break-words">{postMeta(post)}</span>
+                <span className="text-caption text-muted-foreground wrap-anywhere">{postMeta(post)}</span>
                 <SignalChips signals={post.signals} />
               </Link>
             </li>
@@ -549,7 +549,7 @@ function PostItem({
         <span className="flex flex-wrap items-center gap-2">
           <Link
             to={`/tim-viec/${post.id}`}
-            className="text-h3 break-words text-inherit no-underline after:absolute after:inset-0 after:rounded-lg hover:underline"
+            className="text-h3 wrap-anywhere text-inherit no-underline after:absolute after:inset-0 after:rounded-lg hover:underline"
           >
             {post.title}
           </Link>
@@ -559,7 +559,7 @@ function PostItem({
         {post.need !== 'MENTOR' && (
           <span className="text-body-sm font-semibold">{needText(post.need, post.recruitment?.openSlots)}</span>
         )}
-        <span className="text-caption text-muted-foreground break-words">{postMeta(post)}</span>
+        <span className="text-caption text-muted-foreground wrap-anywhere">{postMeta(post)}</span>
         <PostRepository repository={post.repository} compact />
         {post.skills.length > 0 && (
           <span className="flex flex-wrap gap-1.5">
@@ -571,17 +571,17 @@ function PostItem({
           </span>
         )}
         {post.recruitment && post.recruitment.skills.length > 0 && (
-          <span className="text-caption break-words">
+          <span className="text-caption wrap-anywhere">
             {t('screen.jobPost.sought', { skills: post.recruitment.skills.join(', ') })}
           </span>
         )}
         {post.recruitment?.note && (
-          <span className="line-clamp-2 text-caption break-words whitespace-pre-line text-muted-foreground">
+          <span className="line-clamp-2 text-caption wrap-anywhere whitespace-pre-line text-muted-foreground">
             {post.recruitment.note}
           </span>
         )}
         {post.mentor && (
-          <span className="text-caption break-words">
+          <span className="text-caption wrap-anywhere">
             {rich(post.selfMentored ? 'screen.jobPost.selfMentor' : 'screen.jobPost.mentor', {
               name: post.mentor.githubLogin ? (
                 <Link
@@ -596,7 +596,7 @@ function PostItem({
             })}
           </span>
         )}
-        {customer && <span className="text-caption text-muted-foreground break-words">{customer}</span>}
+        {customer && <span className="text-caption text-muted-foreground wrap-anywhere">{customer}</span>}
       </div>
       {applied ? (
         <StatusBadge tone="done">

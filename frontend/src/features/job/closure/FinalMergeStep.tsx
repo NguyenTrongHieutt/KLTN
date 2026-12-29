@@ -176,7 +176,7 @@ function BranchUse({ branch }: { branch: string }) {
         {t('screen.closure.finalMerge.use.title')}
       </h4>
       <ol aria-labelledby={heading} className="flex list-decimal flex-col gap-2 ps-5 text-body-sm">
-        <li className="break-words">{t('screen.closure.finalMerge.use.newRepo', { branch })}</li>
+        <li className="wrap-anywhere">{t('screen.closure.finalMerge.use.newRepo', { branch })}</li>
         <li>{t('screen.closure.finalMerge.use.ownCode')}</li>
         <li>
           {t('screen.closure.finalMerge.use.git')}

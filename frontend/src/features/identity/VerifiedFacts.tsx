@@ -44,7 +44,7 @@ export function VerifiedFactLines({ facts, compact = false }: { facts: VerifiedF
             <span className="text-caption text-muted-foreground">{source(fact)}</span>
           </span>
           {fact.kind === 'STUDENT' && fact.verifiedAt && (fact.school || fact.name || fact.major) && (
-            <span className="ps-5.5 text-caption break-words">
+            <span className="ps-5.5 text-caption wrap-anywhere">
               {[fact.school, fact.name, fact.major].filter((part): part is string => !!part).join(' · ')}{' '}
               <span className="text-muted-foreground">({t('screen.person.fact.declared')})</span>
             </span>

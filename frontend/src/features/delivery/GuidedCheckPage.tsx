@@ -217,14 +217,14 @@ function Check({ jobId, report }: { jobId: string; report: DeliveryReport }) {
     return (
       <section aria-labelledby={`${ids}-criterion`} className="flex flex-col gap-4">
         <p className="text-label text-muted-foreground">{t('screen.handover.check.step', { k: step + 1, n: total })}</p>
-        <h1 id={`${ids}-criterion`} className="text-h1 break-words">
+        <h1 id={`${ids}-criterion`} className="text-h1 wrap-anywhere">
           {criterion.statement}
         </h1>
         <div className="flex flex-col gap-1 rounded-md bg-muted p-3 text-body-sm">
           <h2 className="text-label">{t('screen.handover.check.howTo')}</h2>
           <ol className="ml-5 list-decimal">
             {steps(criterion.checkSteps).map((line, index) => (
-              <li key={index} className="break-words">
+              <li key={index} className="wrap-anywhere">
                 {line}
               </li>
             ))}
@@ -244,7 +244,7 @@ function Check({ jobId, report }: { jobId: string; report: DeliveryReport }) {
           {report.preview.noPreviewReason && (
             <p className="flex flex-col gap-0.5">
               <span className="text-label">{t('screen.handover.preview.reasonLabel')}</span>
-              <span className="break-words whitespace-pre-wrap">{report.preview.noPreviewReason}</span>
+              <span className="wrap-anywhere whitespace-pre-wrap">{report.preview.noPreviewReason}</span>
             </p>
           )}
           <HandoverLinkList links={report.links} />
@@ -255,7 +255,7 @@ function Check({ jobId, report }: { jobId: string; report: DeliveryReport }) {
           <figcaption className="text-caption text-muted-foreground">
             {t(report.byMember ? 'screen.handover.check.memberNote' : 'screen.handover.check.mentorNote')}
           </figcaption>
-          <blockquote className="break-words whitespace-pre-wrap">{criterion.note}</blockquote>
+          <blockquote className="wrap-anywhere whitespace-pre-wrap">{criterion.note}</blockquote>
         </figure>
         <fieldset className="flex flex-wrap gap-4 text-body">
           <legend className="sr-only">{criterion.statement}</legend>
@@ -339,10 +339,10 @@ function Check({ jobId, report }: { jobId: string; report: DeliveryReport }) {
           return (
             <li key={criterion.criterionId} className="flex items-start justify-between gap-3 rounded-md border border-border p-3 text-body-sm">
               <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="font-semibold break-words">{criterion.statement}</span>
+                <span className="font-semibold wrap-anywhere">{criterion.statement}</span>
                 <span>{t(current?.met === false ? 'screen.handover.check.notMet' : 'screen.handover.check.met')}</span>
                 {current?.met === false && current.comment.trim() && (
-                  <span className="break-words whitespace-pre-wrap text-muted-foreground">{current.comment}</span>
+                  <span className="wrap-anywhere whitespace-pre-wrap text-muted-foreground">{current.comment}</span>
                 )}
               </span>
               <Button type="button" variant="ghost" size="compact" onClick={() => setDraft({ ...draft, step: index })}>
@@ -457,7 +457,7 @@ function Check({ jobId, report }: { jobId: string; report: DeliveryReport }) {
                     where the handover really holds the Mentor's confirmation.
                   */}
                   {report.code?.teamCodeConfirmedAt && (
-                    <span className="mt-2 block break-words">
+                    <span className="mt-2 block wrap-anywhere">
                       {t(report.byMember ? 'notice.teamCode.customerSelfMentored' : 'notice.teamCode.customer', {
                         mentor: report.mentorName || t('screen.split.erased'),
                       })}

@@ -96,7 +96,7 @@ function Queues({ failures }: { failures: Failures }) {
           <li key={execution.disputeId} className="flex flex-wrap items-start justify-between gap-3 p-4 text-body-sm">
             <div className="flex min-w-0 grow flex-col gap-0.5">
               <span>{t('screen.admin.failures.executionLine', { step: execution.step + 1 })}</span>
-              <span className="text-caption text-muted-foreground break-words">
+              <span className="text-caption text-muted-foreground wrap-anywhere">
                 {formatDayMonthTime(execution.failedAt)} · {execution.failure}
               </span>
             </div>

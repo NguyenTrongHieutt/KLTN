@@ -47,7 +47,7 @@ export function MentorCrewSection({ jobId, crew }: { jobId: string; crew: Mentor
           {crew.members.map((member) => (
             <li key={member.rowId} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-body-sm">
               <span className="flex flex-wrap items-baseline gap-2">
-                <span className="font-semibold break-words">{member.name}</span>
+                <span className="font-semibold wrap-anywhere">{member.name}</span>
                 {member.githubLogin && <span className="font-mono text-muted-foreground">@{member.githubLogin}</span>}
               </span>
               <span className="text-muted-foreground">{t('screen.crew.mentor.joined', { date: formatDayMonth(member.joinedAt) })}</span>

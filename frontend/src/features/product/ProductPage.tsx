@@ -70,7 +70,7 @@ function ProductJob({ product }: { product: Product }) {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <Link
                   to={`/cong-viec/${job.id}`}
-                  className="min-w-0 text-label font-semibold break-words text-primary underline-offset-4 hover:underline"
+                  className="min-w-0 text-label font-semibold wrap-anywhere text-primary underline-offset-4 hover:underline"
                 >
                   {job.title}
                 </Link>
@@ -125,7 +125,7 @@ function JobRelations({ job }: { job: Job }) {
   }
   return (
     <div className="flex flex-col gap-2 text-body-sm">
-      {mentor !== undefined && <p className="break-words">{mentor}</p>}
+      {mentor !== undefined && <p className="wrap-anywhere">{mentor}</p>}
       {(job.continuesFrom || job.continuedBy.length > 0) && (
         <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-[max-content_1fr]">
           {job.continuesFrom && (
@@ -159,7 +159,7 @@ function JobRelations({ job }: { job: Job }) {
 /** A Job on the other side of a continuation: its Product's name as the link to that Product, and the Job's title. */
 function Continuation({ job }: { job: NonNullable<Job['continuesFrom']> }) {
   return (
-    <span className="flex flex-wrap items-baseline gap-x-2 break-words">
+    <span className="flex flex-wrap items-baseline gap-x-2 wrap-anywhere">
       <Link to={`/san-pham/${job.productId}`} className="font-semibold text-primary underline-offset-4 hover:underline">
         {job.productName}
       </Link>
@@ -175,11 +175,11 @@ function ProductDetail({ product }: { product: Product }) {
         <Link to="/san-pham" className="text-primary underline-offset-4 hover:underline">
           {t('screen.product.detail.breadcrumb')}
         </Link>{' '}
-        / <span className="break-words">{product.name}</span>
+        / <span className="wrap-anywhere">{product.name}</span>
       </nav>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <PageHeading className="break-words">{product.name}</PageHeading>
+          <PageHeading className="wrap-anywhere">{product.name}</PageHeading>
         </div>
         {isLinked(product) && (
           <div className="flex flex-wrap items-start gap-3">
@@ -197,7 +197,7 @@ function ProductDetail({ product }: { product: Product }) {
           </div>
         )}
       </div>
-      <p className="text-body-sm break-words">{product.description}</p>
+      <p className="text-body-sm wrap-anywhere">{product.description}</p>
       {/* From 1024 px: the Job and the setup in the main column, the information and the deletion beside them. */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-6">

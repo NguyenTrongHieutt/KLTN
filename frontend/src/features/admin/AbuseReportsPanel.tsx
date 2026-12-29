@@ -59,8 +59,8 @@ export function AbuseReportsPanel() {
                       {t(`screen.admin.reports.kind.${row.kind}` as MessageKey)} ·{' '}
                       {t(`screen.admin.reports.status.${row.status}` as MessageKey)}
                     </span>
-                    <span className="text-label font-semibold break-words">{row.label}</span>
-                    <span className="line-clamp-2 break-words">{row.reason}</span>
+                    <span className="text-label font-semibold wrap-anywhere">{row.label}</span>
+                    <span className="line-clamp-2 wrap-anywhere">{row.reason}</span>
                     <span className="text-caption text-muted-foreground">
                       {[
                         row.reporterName,
@@ -106,7 +106,7 @@ function Detail({ data }: { data: AbuseReport }) {
     <Card as="section" className="flex flex-col gap-4 text-body-sm">
       <div className="flex flex-col gap-1">
         <span className="text-caption text-muted-foreground">{t(`screen.admin.reports.kind.${data.kind}` as MessageKey)}</span>
-        <h2 className="text-h3 break-words">{data.label}</h2>
+        <h2 className="text-h3 wrap-anywhere">{data.label}</h2>
         <p className="text-caption text-muted-foreground">
           {t('screen.admin.reports.filedBy', {
             name: data.reporterName ?? t('screen.admin.reports.erased'),
@@ -131,12 +131,12 @@ function Detail({ data }: { data: AbuseReport }) {
       </div>
       <div className="flex flex-col gap-1">
         <span className="text-label">{t('screen.admin.reports.reason')}</span>
-        <p className="break-words whitespace-pre-line">{data.reason}</p>
+        <p className="wrap-anywhere whitespace-pre-line">{data.reason}</p>
       </div>
       {data.reportedText && (
         <div className="flex flex-col gap-1 rounded-md border border-border p-3">
           <span className="text-label">{t('screen.admin.reports.item')}</span>
-          <p className="break-words whitespace-pre-line">{data.reportedText}</p>
+          <p className="wrap-anywhere whitespace-pre-line">{data.reportedText}</p>
         </div>
       )}
       {data.itemReadable && <ReportedItem data={data} />}
@@ -148,7 +148,7 @@ function Detail({ data }: { data: AbuseReport }) {
       {!open ? (
         <div className="flex flex-col gap-1 rounded-md bg-muted p-3">
           <p className="font-semibold">{t(`screen.admin.reports.status.${data.status}` as MessageKey)}</p>
-          {data.outcome && <p className="break-words whitespace-pre-line">{data.outcome}</p>}
+          {data.outcome && <p className="wrap-anywhere whitespace-pre-line">{data.outcome}</p>}
           {data.decidedAt && <p className="text-caption text-muted-foreground">{formatDayMonthTime(data.decidedAt)}</p>}
         </div>
       ) : !data.assignedToMe ? (
@@ -192,7 +192,7 @@ function ReportedItem({ data }: { data: AbuseReport }) {
             <p className="text-caption text-muted-foreground">
               {message.data.author} · {formatDayMonthTime(message.data.sentAt)}
             </p>
-            <p className="break-words whitespace-pre-line">
+            <p className="wrap-anywhere whitespace-pre-line">
               <MessageText text={message.data.body} />
             </p>
           </>

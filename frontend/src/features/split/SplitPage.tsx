@@ -82,7 +82,7 @@ export function SplitPage() {
             {t('screen.split.back')}
           </Link>
           <PageHeading>{t('screen.split.title')}</PageHeading>
-          {cards[0]?.jobTitle && <p className="text-caption text-muted-foreground break-words">{cards[0].jobTitle}</p>}
+          {cards[0]?.jobTitle && <p className="text-caption text-muted-foreground wrap-anywhere">{cards[0].jobTitle}</p>}
         </div>
       )}
       <TestModeBanner />
@@ -334,7 +334,7 @@ function partyOf(card: SplitCard, partyId: string): SplitParty | undefined {
 function PartyName({ party }: { party: SplitParty | undefined }) {
   return (
     <>
-      <span className="break-words">
+      <span className="wrap-anywhere">
         {party?.name || (party?.erased ? t('screen.split.erased') : t('screen.split.noName'))}
       </span>
       {party?.mentor && <span className="text-caption text-muted-foreground"> · {t('screen.split.mentorMark')}</span>}

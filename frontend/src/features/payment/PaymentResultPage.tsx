@@ -92,7 +92,7 @@ function Outcome({ order, slow }: { order: PaymentOrder; slow: boolean }) {
         )}
         <dl className="mt-2 grid w-full grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-border pt-4 text-left text-body-sm">
           <dt className="text-muted-foreground">{t('screen.payment.result.job')}</dt>
-          <dd className="break-words">{order.jobTitle}</dd>
+          <dd className="wrap-anywhere">{order.jobTitle}</dd>
           <dt className="text-muted-foreground">{t('screen.payment.result.item')}</dt>
           <dd>{t('screen.payment.result.itemValue', { n: order.number })}</dd>
           <dt className="text-muted-foreground">{t('screen.payment.result.reference')}</dt>

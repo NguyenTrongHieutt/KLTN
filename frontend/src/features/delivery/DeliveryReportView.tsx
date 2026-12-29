@@ -43,7 +43,7 @@ export function DeliveryReportView({ report }: { report: DeliveryReport }) {
   return (
     <article aria-labelledby="delivery-report" className="flex flex-col gap-5">
       <header className="flex flex-col gap-1">
-        <h2 id="delivery-report" className="text-h2 break-words">
+        <h2 id="delivery-report" className="text-h2 wrap-anywhere">
           {t('screen.handover.report.title', { n: report.number, title: report.milestoneTitle })}
         </h2>
         <p className="text-body-sm text-muted-foreground">
@@ -94,7 +94,7 @@ export function DeliveryReportView({ report }: { report: DeliveryReport }) {
           {report.returned.reason && (
             <figure className="flex flex-col gap-0.5">
               <figcaption className="text-label">{t('screen.handover.voided.returnReason')}</figcaption>
-              <blockquote className="break-words whitespace-pre-wrap">{report.returned.reason}</blockquote>
+              <blockquote className="wrap-anywhere whitespace-pre-wrap">{report.returned.reason}</blockquote>
             </figure>
           )}
         </div>
@@ -112,7 +112,7 @@ export function DeliveryReportView({ report }: { report: DeliveryReport }) {
       */}
       {customer && report.decision && report.code?.teamCodeConfirmedAt && (
         <Alert tone="info">
-          <p className="break-words">
+          <p className="wrap-anywhere">
             {t(report.byMember ? 'notice.teamCode.customerSelfMentored' : 'notice.teamCode.customer', {
               mentor: report.mentorName || t('screen.split.erased'),
             })}
@@ -152,7 +152,7 @@ export function DeliveryReportView({ report }: { report: DeliveryReport }) {
         <ol className="flex flex-col gap-3">
           {report.criteria.map((criterion) => (
             <Card as="li" key={criterion.criterionId} className="flex flex-col gap-2 text-body-sm">
-              <p className="font-semibold break-words">
+              <p className="font-semibold wrap-anywhere">
                 {t('screen.handover.report.criterion', { n: criterion.number, statement: criterion.statement })}
               </p>
               <p className="flex items-center gap-1.5">
@@ -171,10 +171,10 @@ export function DeliveryReportView({ report }: { report: DeliveryReport }) {
                       : 'screen.handover.report.selfNotMet',
                 )}
               </p>
-              <p className="break-words whitespace-pre-wrap">{criterion.note}</p>
+              <p className="wrap-anywhere whitespace-pre-wrap">{criterion.note}</p>
               <div className="rounded-md bg-muted p-3">
                 <p className="text-label">{t('screen.handover.report.checkSteps')}</p>
-                <p className="break-words whitespace-pre-wrap">{criterion.checkSteps}</p>
+                <p className="wrap-anywhere whitespace-pre-wrap">{criterion.checkSteps}</p>
               </div>
               {checks.get(criterion.criterionId) && (
                 <p className="flex flex-col gap-0.5 border-l-2 border-border pl-2">
@@ -182,7 +182,7 @@ export function DeliveryReportView({ report }: { report: DeliveryReport }) {
                     {t(checks.get(criterion.criterionId)?.met ? 'screen.handover.report.customerMet' : 'screen.handover.report.customerNotMet')}
                   </span>
                   {checks.get(criterion.criterionId)?.comment && (
-                    <span className="break-words whitespace-pre-wrap">{checks.get(criterion.criterionId)?.comment}</span>
+                    <span className="wrap-anywhere whitespace-pre-wrap">{checks.get(criterion.criterionId)?.comment}</span>
                   )}
                 </p>
               )}
@@ -267,7 +267,7 @@ function EvidenceSection({ report }: { report: DeliveryReport }) {
           {noPreviewReason && (
             <p className="flex flex-col gap-0.5">
               <span className="text-label">{t('screen.handover.preview.reasonLabel')}</span>
-              <span className="break-words whitespace-pre-wrap">{noPreviewReason}</span>
+              <span className="wrap-anywhere whitespace-pre-wrap">{noPreviewReason}</span>
             </p>
           )}
         </div>
@@ -319,7 +319,7 @@ function CodeSections({ report, code }: { report: DeliveryReport; code: Code }) 
             {code.commits.map((commit) => (
               <li key={commit.sha} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <code className="font-mono text-caption">{commit.sha.slice(0, 7)}</code>
-                <span className="min-w-0 break-words">{commit.message}</span>
+                <span className="min-w-0 wrap-anywhere">{commit.message}</span>
               </li>
             ))}
           </ul>

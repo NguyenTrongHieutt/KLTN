@@ -18,7 +18,7 @@ export function CrewJobCard({ job }: { job: MyJob }) {
     <Card as="article" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <h3 className="text-h3 break-words">{job.title}</h3>
+          <h3 className="text-h3 wrap-anywhere">{job.title}</h3>
           <p className="text-caption text-muted-foreground">{job.productName}</p>
         </div>
         <StatusBadge tone="done">

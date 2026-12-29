@@ -235,7 +235,7 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-1">
-        <h1 className="text-h1 break-words">
+        <h1 className="text-h1 wrap-anywhere">
           {t('screen.handover.form.heading', { n: preflight.milestone.number, title: preflight.milestone.title })}
         </h1>
         <p className="text-body-sm text-muted-foreground">{t('screen.handover.form.lead')}</p>
@@ -273,10 +273,10 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
             return (
               <Card as="li" key={criterion.criterionId} className="flex flex-col gap-2 text-body-sm">
                 <fieldset className="flex flex-col gap-2">
-                  <legend className="font-semibold break-words">
+                  <legend className="font-semibold wrap-anywhere">
                     {t('screen.handover.report.criterion', { n: criterion.number, statement: criterion.statement })}
                   </legend>
-                  <p className="rounded-md bg-muted p-2 break-words whitespace-pre-wrap">
+                  <p className="rounded-md bg-muted p-2 wrap-anywhere whitespace-pre-wrap">
                     <span className="text-label">{t('screen.handover.report.checkSteps')}: </span>
                     {criterion.checkSteps}
                   </p>
@@ -346,7 +346,7 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
               onChange={(event) => setTeamCode(event.target.checked)}
               className="mt-0.5 size-5 shrink-0 accent-primary"
             />
-            <span className="text-body-sm break-words">{t('notice.teamCode.checkbox')}</span>
+            <span className="text-body-sm wrap-anywhere">{t('notice.teamCode.checkbox')}</span>
           </label>
           <p className="text-caption text-muted-foreground">
             {t('notice.teamCode.versionLine', { version: TEAM_CODE_NOTICE_VERSION })}

@@ -314,18 +314,18 @@ function DraftForm({
 function FollowUpSummary({ followUp }: { followUp: FollowUp }) {
   return (
     <>
-      <p className="text-label font-semibold break-words">{followUp.title}</p>
-      <p className="text-caption text-muted-foreground break-words">
+      <p className="text-label font-semibold wrap-anywhere">{followUp.title}</p>
+      <p className="text-caption text-muted-foreground wrap-anywhere">
         {[
           followUp.recommendationText,
           typesText(followUp.jobTypes),
           t('screen.followUps.effortDays', { n: followUp.effortDays }),
         ].join(' · ')}
       </p>
-      <p className="break-words whitespace-pre-line">{followUp.scope}</p>
+      <p className="wrap-anywhere whitespace-pre-line">{followUp.scope}</p>
       <ul className="list-disc pl-5">
         {followUp.criteria.map((line, index) => (
-          <li key={index} className="break-words">
+          <li key={index} className="wrap-anywhere">
             {line}
           </li>
         ))}

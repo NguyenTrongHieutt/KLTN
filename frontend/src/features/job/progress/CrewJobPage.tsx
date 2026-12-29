@@ -63,7 +63,7 @@ function Content({ me }: { me: CrewMe }) {
         </Link>
         <PageHeading>{me.title}</PageHeading>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <p className="text-caption text-muted-foreground break-words">{me.productName}</p>
+          <p className="text-caption text-muted-foreground wrap-anywhere">{me.productName}</p>
           <JobRoleLine jobId={jobId} />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -48,7 +48,7 @@ function ProductList() {
       )}
       {deleted?.sourceApp && deleted.repository && (
         <section role="status" className="flex flex-col gap-2 rounded-md border-l-4 border-info bg-info-soft p-4">
-          <p className="text-label font-semibold break-words">
+          <p className="text-label font-semibold wrap-anywhere">
             {t('screen.product.detail.deletedGuidance', { product: deleted.name })}
           </p>
           <SourceAppGuidance repository={deleted.repository} sourceApp={deleted.sourceApp} />
@@ -89,17 +89,17 @@ function ProductCard({ product, jobs }: { product: Product; jobs?: JobSummary[] 
           {/* The whole card opens the Product: the link's hit area covers it. */}
           <Link
             to={`/san-pham/${product.id}`}
-            className="text-h3 break-words text-inherit no-underline after:absolute after:inset-0 after:rounded-lg hover:underline"
+            className="text-h3 wrap-anywhere text-inherit no-underline after:absolute after:inset-0 after:rounded-lg hover:underline"
           >
             {product.name}
           </Link>
           {isLinked(product) && <SourceStatusBadge status={product.sourceStatus} />}
         </div>
       </div>
-      <p className="text-body-sm break-words text-muted-foreground">{product.description}</p>
+      <p className="text-body-sm wrap-anywhere text-muted-foreground">{product.description}</p>
       {job ? (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-body-sm font-semibold break-words">{job.title}</span>
+          <span className="text-body-sm font-semibold wrap-anywhere">{job.title}</span>
           <JobStateBadge state={job.state} />
         </div>
       ) : (

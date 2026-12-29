@@ -501,7 +501,7 @@ function VerifiedZone({ profile }: { profile: Profile }) {
                 <VerifiedLine>
                   {t('screen.profile.verified.studentLine', { date: formatCalendarDate(student.validUntil) })}
                 </VerifiedLine>
-                <p className="text-caption break-words text-muted-foreground">
+                <p className="text-caption wrap-anywhere text-muted-foreground">
                   {t('screen.profile.verified.methodSchoolEmail', {
                     school: student.school,
                     month: formatMonthYear(student.verifiedAt),
@@ -543,7 +543,7 @@ function FactRow({ label, children }: { label: string; children: ReactNode }) {
 
 function VerifiedLine({ children }: { children: ReactNode }) {
   return (
-    <p className="flex items-start gap-2 text-body-sm font-semibold break-words">
+    <p className="flex items-start gap-2 text-body-sm font-semibold wrap-anywhere">
       <BadgeCheck aria-hidden="true" className="size-4 shrink-0 translate-y-0.5 text-success" />
       {children}
     </p>
@@ -564,7 +564,7 @@ function Declared({ label, value }: { label: string; value: string }) {
   return (
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="text-muted-foreground">{label}:</span>
-      <span className="break-words">{value}</span>
+      <span className="wrap-anywhere">{value}</span>
       <span className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold text-muted-foreground">
         {t('screen.profile.verified.declared')}
       </span>

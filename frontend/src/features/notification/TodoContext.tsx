@@ -9,5 +9,5 @@ export function TodoContext({ todo }: { todo: TodoItem }) {
   if (text === '') {
     return null
   }
-  return <span className="block text-caption text-muted-foreground break-words">{text}</span>
+  return <span className="block text-caption text-muted-foreground wrap-anywhere">{text}</span>
 }

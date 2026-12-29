@@ -233,7 +233,7 @@ function RatingList({
                 <ReportAbuseMenu targets={[{ kind: 'RATING', targetId: rating.id }]} label={t('screen.report.ratingMore')} />
               )}
             </span>
-            <span className="break-words whitespace-pre-line">{rating.comment}</span>
+            <span className="wrap-anywhere whitespace-pre-line">{rating.comment}</span>
           </li>
         ))}
       </ul>

@@ -70,7 +70,7 @@ function JobCard({ job }: { job: TeamIssuePanel }) {
   return (
     <Card as="article" aria-labelledby={`${ids}-title`} className="flex flex-col gap-3">
       <div className="flex flex-col gap-0.5">
-        <h3 id={`${ids}-title`} className="text-h3 break-words">
+        <h3 id={`${ids}-title`} className="text-h3 wrap-anywhere">
           {job.title}
         </h3>
         <p className="text-caption text-muted-foreground">
@@ -197,10 +197,10 @@ export function IssueLine({
   const outcome = outcomeText(issue)
   return (
     <li className="flex flex-col gap-1 rounded-md bg-muted p-3 text-body-sm">
-      <p className="font-semibold break-words">
+      <p className="font-semibold wrap-anywhere">
         {audience === 'mentor' ? t('screen.teamIssue.from', { name: issue.raiserName ?? '', subject }) : subject}
       </p>
-      <p className="break-words whitespace-pre-line">{issue.reason}</p>
+      <p className="wrap-anywhere whitespace-pre-line">{issue.reason}</p>
       {answer && <p>{answer}</p>}
       <p className="text-caption text-muted-foreground">{phaseText(issue, audience)}</p>
       {outcome && <p className="text-caption text-muted-foreground">{outcome}</p>}

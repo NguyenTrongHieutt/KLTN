@@ -224,7 +224,7 @@ function Statements({ jobId, data, mode }: { jobId: string; data: JobDispute; mo
       {mode !== 'normal' && (
         <div className="rounded-md bg-background p-3">
           <p className="text-caption text-muted-foreground">{t('screen.dispute.openedReason')}</p>
-          <p className="break-words whitespace-pre-line">{open.reason}</p>
+          <p className="wrap-anywhere whitespace-pre-line">{open.reason}</p>
         </div>
       )}
       {open.statements.map((statement) => (
@@ -232,7 +232,7 @@ function Statements({ jobId, data, mode }: { jobId: string; data: JobDispute; mo
           <p className="text-caption text-muted-foreground">
             {t(`screen.dispute.statementBy.${statement.side}` as MessageKey, { time: formatDayMonthTime(statement.submittedAt) })}
           </p>
-          <p className="break-words whitespace-pre-line">{statement.text}</p>
+          <p className="wrap-anywhere whitespace-pre-line">{statement.text}</p>
         </div>
       ))}
       {crewSide && !open.canState && open.statements.some((statement) => statement.side === 'CREW') && (
@@ -284,7 +284,7 @@ function Decided({ decided }: { decided: NonNullable<JobDispute['decided']> }) {
           {t('screen.dispute.decidedAmounts', { release: formatVnd(decided.releaseVnd), refund: formatVnd(decided.refundVnd) })}
         </p>
       )}
-      <p className="break-words whitespace-pre-line">{t('screen.dispute.reasoning', { reasoning: decided.reasoning })}</p>
+      <p className="wrap-anywhere whitespace-pre-line">{t('screen.dispute.reasoning', { reasoning: decided.reasoning })}</p>
     </div>
   )
 }

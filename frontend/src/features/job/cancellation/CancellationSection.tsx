@@ -144,7 +144,7 @@ function Content({ jobId, data }: { jobId: string; data: Cancellation }) {
             {t(`screen.cancellation.openBy.${proposal.proposer}` as MessageKey)} ·{' '}
             {t(proposal.scope === 'REMAINING' ? 'screen.cancellation.scopeREMAINING' : 'screen.cancellation.scopeJOB')}
           </span>
-          <p className="break-words whitespace-pre-line">{proposal.reason}</p>
+          <p className="wrap-anywhere whitespace-pre-line">{proposal.reason}</p>
           {selfMentored ? (
             <SelfMentoredStatus proposal={proposal} member={member} noActiveMember={!!data.noMember} />
           ) : (
@@ -172,7 +172,7 @@ function Content({ jobId, data }: { jobId: string; data: Cancellation }) {
       )}
       {refusedProposal && (
         <div className="flex flex-col gap-1 rounded-md bg-muted p-3 text-body-sm">
-          <p className="break-words whitespace-pre-line">{refusedProposal.reason}</p>
+          <p className="wrap-anywhere whitespace-pre-line">{refusedProposal.reason}</p>
           {member && refusedProposal.myAnswer && (
             <p className="text-label">
               {refusedProposal.myAnswer === 'REFUSED'

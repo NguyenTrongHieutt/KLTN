@@ -117,7 +117,7 @@ export function WorkflowFallback({ file, branch, repo }: { file: WorkflowFile; b
   return (
     <div className="flex flex-col gap-2 rounded-md bg-muted p-3">
       <p className="text-caption font-semibold">{t('screen.product.wizard.fallbackHeading')}</p>
-      <p className="text-body-sm break-words">{t('screen.product.wizard.fallbackBody', { path: file.path, branch, repo })}</p>
+      <p className="text-body-sm wrap-anywhere">{t('screen.product.wizard.fallbackBody', { path: file.path, branch, repo })}</p>
       <div className="flex flex-wrap gap-2">
         <a
           href={`data:text/yaml;charset=utf-8,${encodeURIComponent(file.content)}`}

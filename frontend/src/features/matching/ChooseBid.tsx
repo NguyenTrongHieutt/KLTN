@@ -54,7 +54,7 @@ export function ChooseDialog({
         <DialogBackdrop />
         <DialogPopup size="lg">
           <div className="flex items-start justify-between gap-3">
-            <Dialog.Title className="text-h2 break-words">{t('screen.matching.choose.title', { mentor })}</Dialog.Title>
+            <Dialog.Title className="text-h2 wrap-anywhere">{t('screen.matching.choose.title', { mentor })}</Dialog.Title>
             <Dialog.Close aria-label={t('screen.shared.close')} className="rounded-md p-1 text-muted-foreground hover:bg-muted">
               <X aria-hidden="true" className="size-5" />
             </Dialog.Close>

@@ -132,7 +132,7 @@ function MilestoneEntry({
   return (
     <Card as="li" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="min-w-0 text-label font-semibold break-words">
+        <h3 className="min-w-0 text-label font-semibold wrap-anywhere">
           {t('screen.product.detail.milestone', { n: milestone.number, title: milestone.title })}
         </h3>
         <span
@@ -239,7 +239,7 @@ function CodeLine({ merge }: { merge?: NonNullable<ReturnType<typeof useFinalMer
   if (merge?.outcome === 'MERGED') {
     const branch = merge.merge?.branch
     return (
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm break-words">
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm wrap-anywhere">
         <span>
           {branch
             ? t('screen.product.detail.codeMerged', { branch, repository: merge.repository })

@@ -81,7 +81,7 @@ export function SkillSuggestionsPanel({ categories }: { categories: Category[] }
               {queue.data.map((suggestion) => (
                 <li key={suggestion.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
                   <div className="flex min-w-0 grow flex-col gap-0.5">
-                    <span className="text-label font-semibold break-words">{suggestion.name}</span>
+                    <span className="text-label font-semibold wrap-anywhere">{suggestion.name}</span>
                     <span className="text-caption text-muted-foreground">
                       {t('screen.admin.catalog.suggestions.by', {
                         name: suggestion.suggesterName ?? t('screen.admin.catalog.suggestions.erased'),
@@ -89,7 +89,7 @@ export function SkillSuggestionsPanel({ categories }: { categories: Category[] }
                       })}
                       {suggestion.categoryName ? ` · ${suggestion.categoryName}` : ''}
                     </span>
-                    {suggestion.note && <span className="break-words">{suggestion.note}</span>}
+                    {suggestion.note && <span className="wrap-anywhere">{suggestion.note}</span>}
                     {suggestion.inactiveSkill && suggestion.status === 'OPEN' && (
                       <span className="text-caption text-warning">
                         {t('screen.admin.catalog.suggestions.inactive', { name: suggestion.inactiveSkill.name })}

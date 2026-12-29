@@ -154,7 +154,7 @@ function Unlink({ blockers }: { blockers: GitHubLinkBlocker[] }) {
           <p>{t('screen.verification.github.blockersHeading')}</p>
           <ul className="list-disc pl-5">
             {blockers.map((blocker) => (
-              <li key={`${blocker.reason}-${blocker.subjectId}`} className="break-words">
+              <li key={`${blocker.reason}-${blocker.subjectId}`} className="wrap-anywhere">
                 {blockerText(blocker)}
               </li>
             ))}

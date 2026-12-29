@@ -102,7 +102,7 @@ export function AdminJobsPage() {
                         aria-current={job.id === jobId ? 'page' : undefined}
                         className={cn('flex flex-col gap-0.5 p-3 text-body-sm hover:bg-muted', job.id === jobId && 'bg-primary-soft')}
                       >
-                        <span className="text-label font-semibold break-words">{job.title}</span>
+                        <span className="text-label font-semibold wrap-anywhere">{job.title}</span>
                         <span className="text-caption text-muted-foreground">
                           {[
                             t(`screen.admin.jobs.state.${job.state}` as MessageKey),
@@ -160,7 +160,7 @@ function JobPanel({ jobId }: { jobId: string }) {
 function JobDetail({ job }: { job: OversightJob }) {
   return (
     <Card as="section" aria-labelledby="job-heading" className="flex flex-col gap-3 text-body-sm">
-      <h2 id="job-heading" className="text-h3 break-words">
+      <h2 id="job-heading" className="text-h3 wrap-anywhere">
         {job.title}
       </h2>
       <p className="text-muted-foreground">

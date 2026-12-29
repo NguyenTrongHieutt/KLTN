@@ -148,14 +148,14 @@ function SentApplication({ application }: { application: CrewApplication }) {
     <section aria-label={t('screen.crewApply.readTitle')} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <PageHeading>{t('screen.crewApply.readTitle')}</PageHeading>
-        <p className="text-body-sm break-words text-muted-foreground">{application.jobTitle}</p>
+        <p className="text-body-sm wrap-anywhere text-muted-foreground">{application.jobTitle}</p>
       </div>
       <CrewApplicationState application={application} view={false} />
       <p className="text-body-sm text-muted-foreground">{t('screen.crewApply.readLead')}</p>
       <Card className="flex flex-col gap-3 text-body-sm">
         <div className="flex flex-col gap-1">
           <p className="text-label font-semibold">{t('screen.crewApply.note')}</p>
-          <p className="break-words whitespace-pre-line">{application.note}</p>
+          <p className="wrap-anywhere whitespace-pre-line">{application.note}</p>
         </div>
         {application.skills.length > 0 && (
           <div className="flex flex-col gap-1.5">
@@ -348,21 +348,21 @@ function CrewApplyFields({
     <form onSubmit={submit} noValidate aria-label={t('screen.crewApply.heading')} className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
         <PageHeading>{t('screen.crewApply.heading')}</PageHeading>
-        <p className="text-body-sm break-words text-muted-foreground">{post.title}</p>
+        <p className="text-body-sm wrap-anywhere text-muted-foreground">{post.title}</p>
         <p className="text-body-sm text-muted-foreground">
           {t(own ? 'screen.crewApply.leadSelfMentored' : 'screen.crewApply.lead')}
         </p>
       </div>
       {recruitment && (
         <Card as="section" aria-label={t('screen.jobPost.detail.crewNote')} className="flex flex-col gap-2 text-body-sm">
-          <p className="font-semibold break-words">
+          <p className="font-semibold wrap-anywhere">
             {recruitment.skills.length > 0
               ? t(own ? 'screen.crewApply.askSelfMentored' : 'screen.crewApply.ask', {
                   skills: recruitment.skills.join(', '),
                 })
               : t(own ? 'screen.crewApply.askAnySelfMentored' : 'screen.crewApply.askAny')}
           </p>
-          {recruitment.note && <p className="break-words whitespace-pre-line">{recruitment.note}</p>}
+          {recruitment.note && <p className="wrap-anywhere whitespace-pre-line">{recruitment.note}</p>}
         </Card>
       )}
       <FormField
@@ -444,7 +444,7 @@ function CrewApplyFields({
                       className={inputClass}
                     />
                   ) : (
-                    <p className="text-body-sm break-words text-muted-foreground">{links[item.key].caption}</p>
+                    <p className="text-body-sm wrap-anywhere text-muted-foreground">{links[item.key].caption}</p>
                   )}
                 </li>
               )

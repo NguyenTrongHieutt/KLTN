@@ -103,7 +103,7 @@ function SummaryStatus({ portfolio, date }: { portfolio: JobPortfolio; date: str
         <p key={line}>{line}</p>
       ))}
       {showText && (
-        <p className="break-words whitespace-pre-line">
+        <p className="wrap-anywhere whitespace-pre-line">
           <span className="text-label">{t('screen.portfolioSection.summary')}: </span>
           {portfolio.summaryText}
         </p>
@@ -288,7 +288,7 @@ function OwnEntryCard({ entry }: { entry: OwnEntry }) {
         <h3 className="text-h3">{t('screen.portfolioSection.mine')}</h3>
         {entry.selfMentored && <StatusBadge tone="neutral">{t('screen.reputation.selfMentoredTag')}</StatusBadge>}
       </div>
-      <p className="break-words">
+      <p className="wrap-anywhere">
         {[
           entry.jobTypes.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(' · '),
           t('screen.portfolioSection.milestones', { n: entry.milestones }),

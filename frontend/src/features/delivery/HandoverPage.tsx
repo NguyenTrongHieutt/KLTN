@@ -206,7 +206,7 @@ function HandoverListPanel({ list, jobId, current }: { list: HandoverList; jobId
                 handover.id === current ? 'border-primary bg-primary-soft' : 'border-border bg-card hover:bg-muted',
               )}
             >
-              <span className="font-semibold break-words">
+              <span className="font-semibold wrap-anywhere">
                 {t('screen.handover.item', { n: handover.number, title: handover.milestoneTitle })}
               </span>
               <span className="text-caption text-muted-foreground">

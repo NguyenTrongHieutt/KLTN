@@ -134,7 +134,7 @@ function Signing({ commitment, panel }: { commitment: Commitment; panel: Panel }
       )}
       <div className="flex flex-col gap-2">
         <h3 className="text-label font-semibold">{t('screen.commitment.scope')}</h3>
-        <p className="text-body-sm break-words whitespace-pre-line">
+        <p className="text-body-sm wrap-anywhere whitespace-pre-line">
           {panel.scope ?? t(own ? 'screen.commitment.noScopeSelfMentored' : 'screen.commitment.noScope')}
         </p>
       </div>
@@ -148,7 +148,7 @@ function Signing({ commitment, panel }: { commitment: Commitment; panel: Panel }
           <ol className="flex flex-col divide-y divide-border rounded-md border border-border">
             {panel.milestones.map((milestone, index) => (
               <li key={`${index}-${milestone.title}`} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5 text-body-sm">
-                <span className="font-semibold break-words">
+                <span className="font-semibold wrap-anywhere">
                   {t('screen.commitment.milestone', { n: index + 1, title: milestone.title })}
                 </span>
                 <span className="flex flex-wrap items-center gap-2 text-muted-foreground">

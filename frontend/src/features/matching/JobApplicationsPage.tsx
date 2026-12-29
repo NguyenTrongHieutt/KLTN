@@ -90,7 +90,7 @@ function BidList({ job }: { job: Job }) {
           <Link to="/cong-viec" className="text-primary underline-offset-4 hover:underline">
             {t('screen.job.detail.breadcrumb')}
           </Link>{' '}
-          / <span className="break-words">{job.title}</span>
+          / <span className="wrap-anywhere">{job.title}</span>
         </nav>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">

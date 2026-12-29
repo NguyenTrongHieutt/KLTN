@@ -177,7 +177,7 @@ function Intro({ onStart }: { onStart: () => void }) {
 function VerifiedFacts({ verification }: { verification: Verification }) {
   return (
     <div className="flex flex-col gap-3">
-      <p className="flex items-start gap-2 text-body-sm font-semibold break-words">
+      <p className="flex items-start gap-2 text-body-sm font-semibold wrap-anywhere">
         <BadgeCheck aria-hidden="true" className="size-4 shrink-0 translate-y-0.5 text-success" />
         {t('screen.verification.student.verified')}
       </p>
@@ -212,7 +212,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
+      <dd className="min-w-0 wrap-anywhere">{children}</dd>
     </>
   )
 }
@@ -221,7 +221,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 function Declared({ value }: { value: string }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span className="break-words">{value}</span>
+      <span className="wrap-anywhere">{value}</span>
       <span className="text-caption text-muted-foreground">{t('screen.verification.student.declared')}</span>
     </span>
   )
@@ -488,7 +488,7 @@ function CodeStep({
   return (
     <form noValidate onSubmit={confirmCode} className="flex flex-col gap-4">
       <div role="status" className="flex flex-col gap-0.5">
-        <p className="text-body-sm break-words">
+        <p className="text-body-sm wrap-anywhere">
           {t('screen.verification.student.codeStep', { school: pending.school })}
         </p>
         <p className="text-caption text-muted-foreground">

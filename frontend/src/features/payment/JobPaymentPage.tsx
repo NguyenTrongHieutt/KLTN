@@ -204,7 +204,7 @@ function MentorMilestone({ jobId, milestone }: { jobId: string; milestone: Mento
   return (
     <Card as="article" className="flex flex-col gap-2 text-body-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-h3 break-words">{t('screen.payment.row', { n: milestone.number, title: milestone.title })}</h3>
+        <h3 className="text-h3 wrap-anywhere">{t('screen.payment.row', { n: milestone.number, title: milestone.title })}</h3>
         <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-semibold', STATE_TONE[milestone.state] ?? 'bg-muted')}>
           {t(`screen.payment.milestoneState.${milestone.state}` as MessageKey)}
         </span>
@@ -266,7 +266,7 @@ function SplitReleases({ jobId, milestone }: { jobId: string; milestone: MentorF
         <ul className="flex flex-col gap-1">
           {milestone.releases.map((release, index) => (
             <li key={`${release.name}-${index}`} className="flex flex-wrap items-center gap-2 tabular-nums">
-              <span className="font-semibold break-words">{partyName(release)}</span>
+              <span className="font-semibold wrap-anywhere">{partyName(release)}</span>
               <span className="text-caption text-muted-foreground">{t(`screen.payment.mentor.role.${release.role}` as MessageKey)}</span>
               <span>
                 {formatVnd(release.amountVnd)} <TestTag />
@@ -338,7 +338,7 @@ function MemberSplits({ jobId }: { jobId: string }) {
           ) : (
             milestones.map((milestone) => (
               <Card key={milestone.milestoneId} as="article" className="flex flex-col gap-2 text-body-sm">
-                <h3 className="text-h3 break-words">
+                <h3 className="text-h3 wrap-anywhere">
                   {t('screen.payment.row', { n: milestone.number, title: milestone.title })}
                 </h3>
                 <SplitReleases jobId={jobId} milestone={milestone} />
@@ -444,7 +444,7 @@ function Funding({ funding }: { funding: JobFunding }) {
                 const key = stateKey(milestone, next)
                 return (
                   <tr key={milestone.milestoneId} className="border-b border-border align-top last:border-b-0">
-                    <td className="px-4 py-3 break-words">{t('screen.payment.row', { n: milestone.number, title: milestone.title })}</td>
+                    <td className="px-4 py-3 wrap-anywhere">{t('screen.payment.row', { n: milestone.number, title: milestone.title })}</td>
                     <td className="px-4 py-3 tabular-nums">{formatVnd(milestone.priceVnd)}</td>
                     <td className="px-4 py-3 tabular-nums">{formatVnd(milestone.fundedVnd + milestone.topUpVnd)}</td>
                     <td className="px-4 py-3 tabular-nums">

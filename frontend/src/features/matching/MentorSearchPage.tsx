@@ -139,7 +139,7 @@ function FindMentors({ job }: { job: Job }) {
           <Link to="/cong-viec" className="text-primary underline-offset-4 hover:underline">
             {t('screen.job.detail.breadcrumb')}
           </Link>{' '}
-          / <span className="break-words">{job.title}</span>
+          / <span className="wrap-anywhere">{job.title}</span>
         </nav>
         <div className="flex flex-wrap items-center gap-2">
           <PageHeading>{job.title}</PageHeading>
@@ -354,7 +354,7 @@ function MentorHeading({ mentor }: { mentor: MentorResult }) {
         {initials(mentor.displayName)}
       </span>
       <div className="flex min-w-0 flex-col gap-1">
-        <p className="text-label font-semibold break-words">{mentor.displayName}</p>
+        <p className="text-label font-semibold wrap-anywhere">{mentor.displayName}</p>
         <VerifiedFactChips facts={mentor.verified} />
         <p className="text-caption text-muted-foreground">
           {experienceText(mentor.yearsOfExperience)} ({t('screen.person.selfDeclared')})

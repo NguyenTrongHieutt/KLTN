@@ -78,12 +78,12 @@ export function PortfolioSection({
           {entries.map((entry) => (
             <Card as="li" key={`${entry.title}-${entry.closedAt}`} className="flex flex-col gap-1">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-label font-semibold break-words">
+                <p className="text-label font-semibold wrap-anywhere">
                   {entry.title || t('screen.reputation.portfolioFacts.untitled')}
                 </p>
                 {entry.selfMentored && <StatusBadge tone="neutral">{t('screen.reputation.selfMentoredTag')}</StatusBadge>}
               </div>
-              {entry.productName && <p className="text-caption break-words">{entry.productName}</p>}
+              {entry.productName && <p className="text-caption wrap-anywhere">{entry.productName}</p>}
               <p className="text-caption text-muted-foreground">
                 {[
                   entry.jobTypes.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(' · '),
@@ -93,9 +93,9 @@ export function PortfolioSection({
               </p>
               <EntryFacts entry={entry} />
               {entry.skills.length > 0 && (
-                <p className="text-caption text-muted-foreground break-words">{entry.skills.join(' · ')}</p>
+                <p className="text-caption text-muted-foreground wrap-anywhere">{entry.skills.join(' · ')}</p>
               )}
-              {entry.summary && <p className="text-body-sm break-words whitespace-pre-line">{entry.summary}</p>}
+              {entry.summary && <p className="text-body-sm wrap-anywhere whitespace-pre-line">{entry.summary}</p>}
             </Card>
           ))}
         </ul>

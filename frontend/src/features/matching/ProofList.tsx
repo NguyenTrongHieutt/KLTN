@@ -17,7 +17,7 @@ export function ProofList({ proof }: { proof: BidProof[] }) {
     <ul className="flex flex-col gap-2">
       {proof.map((item) => (
         <li key={item.position} className="flex flex-col gap-1 rounded-md border border-border px-4 py-2.5 text-body-sm">
-          <span className="break-words">{item.caption}</span>
+          <span className="wrap-anywhere">{item.caption}</span>
           {item.kind === 'FILE' && item.fileUrl ? (
             <a
               href={item.fileUrl}

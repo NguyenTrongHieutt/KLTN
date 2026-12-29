@@ -91,7 +91,7 @@ function AgreementTab({ disputeId }: { disputeId: string }) {
                 time: formatDayMonthTime(version.confirmedAt),
               })}
             </p>
-            <p className="break-words whitespace-pre-line">{version.scope}</p>
+            <p className="wrap-anywhere whitespace-pre-line">{version.scope}</p>
             {version.milestones.map((milestone) => (
               <div key={milestone.milestoneId} className="flex flex-col gap-0.5">
                 <p className="text-label">
@@ -117,7 +117,7 @@ function AgreementTab({ disputeId }: { disputeId: string }) {
                 )}
                 <ol className="list-decimal pl-5 text-caption">
                   {milestone.criteria.map((criterion) => (
-                    <li key={criterion.criterionId} className="break-words">
+                    <li key={criterion.criterionId} className="wrap-anywhere">
                       {criterion.statement}
                     </li>
                   ))}
@@ -169,7 +169,7 @@ function ChatMessages({ chat }: { chat: ReturnType<typeof useJobChatEvidence> | 
             <p className="text-caption text-muted-foreground">
               {message.author} · {formatDayMonthTime(message.sentAt)}
             </p>
-            <p className="break-words whitespace-pre-line">
+            <p className="wrap-anywhere whitespace-pre-line">
               <MessageText text={message.body} />
             </p>
           </li>
@@ -186,7 +186,7 @@ function DecisionsTab({ disputeId }: { disputeId: string }) {
       {decisions.data && decisions.data.length === 0 && <Empty />}
       <ol className="flex flex-col gap-1">
         {decisions.data?.map((line, index) => (
-          <li key={`${line.kind}-${index}`} className="rounded-md bg-muted p-3 break-words">
+          <li key={`${line.kind}-${index}`} className="rounded-md bg-muted p-3 wrap-anywhere">
             <span className="text-caption text-muted-foreground">{formatDayMonthTime(line.at)} · </span>
             {t(`screen.admin.disputes.evidence.decision.${line.kind}` as MessageKey, {
               n: line.versionNo ?? line.milestoneNumber ?? 0,
@@ -281,7 +281,7 @@ function AuditTab({ disputeId }: { disputeId: string }) {
       {audit.data && audit.data.items.length === 0 && <Empty />}
       <ol className="flex flex-col gap-1">
         {audit.data?.items.map((entry) => (
-          <li key={entry.id} className="rounded-md bg-muted px-3 py-2 text-caption break-words">
+          <li key={entry.id} className="rounded-md bg-muted px-3 py-2 text-caption wrap-anywhere">
             <span className="text-muted-foreground">
               {formatDayMonthTime(entry.occurredAt)} ·{' '}
               {entry.system ? t('screen.admin.disputes.evidence.system') : (entry.actorName ?? '')} ·{' '}

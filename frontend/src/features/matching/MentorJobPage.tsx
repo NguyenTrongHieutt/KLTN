@@ -61,7 +61,7 @@ function Overview({ job }: { job: MentorJob }) {
           <Link to="/cong-viec" className="text-primary underline-offset-4 hover:underline">
             {t('screen.job.detail.breadcrumb')}
           </Link>{' '}
-          / <span className="break-words">{job.title}</span>
+          / <span className="wrap-anywhere">{job.title}</span>
         </nav>
         <div className="flex flex-wrap items-center gap-2">
           <PageHeading>{job.title}</PageHeading>
@@ -69,7 +69,7 @@ function Overview({ job }: { job: MentorJob }) {
           <JobPhaseBadge jobId={job.id} />
         </div>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <p className="text-caption text-muted-foreground break-words">
+          <p className="text-caption text-muted-foreground wrap-anywhere">
             {t('screen.nda.meta', { product: job.productName, types, date: formatDayMonth(job.selectedAt) })}
           </p>
           <JobRoleLine jobId={job.id} />

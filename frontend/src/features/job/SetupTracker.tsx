@@ -145,7 +145,7 @@ function StepLine({ setup }: { setup: Setup }) {
       </h2>
       <p aria-live="polite" className="flex min-w-0 grow basis-0 flex-wrap items-center gap-x-2 gap-y-1 text-body-sm">
         <Icon aria-hidden="true" className={`size-5 shrink-0 ${TONES[state] ?? ''}`} />
-        <span className="break-words">
+        <span className="wrap-anywhere">
           {current
             ? t('screen.job.setup.compactStep', {
                 n: index + 1,
@@ -475,7 +475,7 @@ function ShaConfirmationCard({ setup, head, moved }: { setup: Setup; head: Head;
         </p>
       )}
       <div className="flex flex-col gap-1">
-        {repo && <p className="text-body-sm break-words">{t('screen.job.setup.card.source', { repo })}</p>}
+        {repo && <p className="text-body-sm wrap-anywhere">{t('screen.job.setup.card.source', { repo })}</p>}
         <p className="flex flex-wrap items-center gap-1 text-body-sm">
           <span>
             {rich('screen.job.setup.card.head', { sha: <Sha sha={head.sha} />, date: formatDayMonthTime(head.readAt) })}
@@ -500,7 +500,7 @@ function ShaConfirmationCard({ setup, head, moved }: { setup: Setup; head: Head;
           onChange={(event) => setTickedSha(event.target.checked ? head.sha : undefined)}
           className="mt-0.5 size-5 shrink-0 accent-primary"
         />
-        <span className="text-body-sm break-words">
+        <span className="text-body-sm wrap-anywhere">
           {rich('notice.selfConfirmation.checkbox', {
             repo: repo ?? t('term.sourceRepository.label'),
             shortSha: <Sha sha={head.sha} />,
@@ -664,7 +664,7 @@ function People({ people, customer }: { people: Person[]; customer: boolean }) {
       {people.map((person, index) => (
         // Lines of one person sit closer together than two people do, so a hint reads as its own row's.
         <li key={`${person.role}-${index}`} className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption">
-          <span className="font-semibold break-words">{personName(person, customer)}</span>
+          <span className="font-semibold wrap-anywhere">{personName(person, customer)}</span>
           {person.role === 'CUSTOMER' && (
             <span className="text-muted-foreground">· {t('screen.job.setup.customerRead')}</span>
           )}

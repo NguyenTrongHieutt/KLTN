@@ -86,7 +86,7 @@ function History({ history }: { history: CustomerHistory }) {
       </div>
       {history.jobs.map((job) => (
         <section key={job.jobId} aria-labelledby={`history-${job.jobId}`} className="flex flex-col gap-3">
-          <h3 id={`history-${job.jobId}`} className="text-h3 break-words">
+          <h3 id={`history-${job.jobId}`} className="text-h3 wrap-anywhere">
             <Link to={`/cong-viec/${job.jobId}/thanh-toan`} className="text-foreground underline-offset-4 hover:underline">
               {job.title}
             </Link>

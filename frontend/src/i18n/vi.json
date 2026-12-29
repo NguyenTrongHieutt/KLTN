@@ -11,7 +11,9 @@
     "loading": "Đang tải…",
     "retry": "Thử lại",
     "stillLoading": "Vẫn đang tải…",
-    "offline": "Mất kết nối · đang thử lại"
+    "offline": "Mất kết nối · đang thử lại",
+    "showMore": "Xem thêm",
+    "showLess": "Thu gọn"
   },
   "error": {
     "unexpected": "Đã có lỗi. Hãy thử lại sau ít phút.",

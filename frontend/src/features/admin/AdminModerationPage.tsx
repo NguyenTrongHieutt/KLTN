@@ -94,13 +94,13 @@ function ModerationList({ kind }: { kind: ContentKind }) {
               {items.data.map((item) => (
                 <li key={item.id} className="flex flex-wrap items-start justify-between gap-3 p-4 text-body-sm">
                   <div className="flex min-w-0 grow flex-col gap-1">
-                    <span className="text-label font-semibold break-words">{item.title}</span>
-                    {item.excerpt && <span className="line-clamp-2 break-words text-muted-foreground">{item.excerpt}</span>}
+                    <span className="text-label font-semibold wrap-anywhere">{item.title}</span>
+                    {item.excerpt && <span className="line-clamp-2 wrap-anywhere text-muted-foreground">{item.excerpt}</span>}
                     <span className="text-caption text-muted-foreground">
                       {[item.authorName, formatDayMonthTime(item.createdAt)].filter(Boolean).join(' · ')}
                     </span>
                     {item.hiddenReason && (
-                      <span className="text-caption text-destructive break-words">
+                      <span className="text-caption text-destructive wrap-anywhere">
                         {t('screen.admin.moderation.hiddenBecause', { reason: item.hiddenReason })}
                       </span>
                     )}
@@ -153,7 +153,7 @@ function HideDialog({ kind, item, onClose }: { kind: ContentKind; item?: Moderat
         <DialogPopup>
           {item && (
             <form onSubmit={submit} className="flex flex-col gap-4">
-              <Dialog.Title className="text-h2 break-words">
+              <Dialog.Title className="text-h2 wrap-anywhere">
                 {t('screen.admin.moderation.ask', { title: item.title })}
               </Dialog.Title>
               <p className="text-body-sm">{t(`screen.admin.moderation.effects.${kind}` as MessageKey)}</p>

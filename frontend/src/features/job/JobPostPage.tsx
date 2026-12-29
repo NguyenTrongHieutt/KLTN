@@ -98,7 +98,7 @@ function GatePage({ title, children }: { title?: string; children: ReactNode }) 
         {title && (
           <>
             {' '}
-            / <span className="break-words">{title}</span>
+            / <span className="wrap-anywhere">{title}</span>
           </>
         )}
       </nav>
@@ -215,7 +215,7 @@ function Post({ post, invitation }: { post: JobPost; invitation: MentorInvitatio
           <Link to="/tim-viec" className="text-primary underline-offset-4 hover:underline">
             {t('screen.jobPost.detail.breadcrumb')}
           </Link>{' '}
-          / <span className="break-words">{post.title}</span>
+          / <span className="wrap-anywhere">{post.title}</span>
         </nav>
         <div className="flex flex-wrap items-center gap-2">
           <PageHeading>{post.title}</PageHeading>
@@ -226,12 +226,12 @@ function Post({ post, invitation }: { post: JobPost; invitation: MentorInvitatio
         {post.need !== 'MENTOR' && (
           <p className="text-body-sm font-semibold">{needText(post.need, post.recruitment?.openSlots)}</p>
         )}
-        <p className="text-caption text-muted-foreground break-words">{meta.join(' · ')}</p>
+        <p className="text-caption text-muted-foreground wrap-anywhere">{meta.join(' · ')}</p>
       </div>
       {invitation?.status === 'OPEN' && (
         <div role="note" className="flex gap-3 rounded-md border-l-4 border-info bg-info-soft p-4 text-body-sm">
           <Info aria-hidden="true" className="size-5 shrink-0 text-primary" />
-          <p className="break-words">{t('screen.jobPost.invitation.note')}</p>
+          <p className="wrap-anywhere">{t('screen.jobPost.invitation.note')}</p>
         </div>
       )}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -242,7 +242,7 @@ function Post({ post, invitation }: { post: JobPost; invitation: MentorInvitatio
                 answer && (
                   <div key={field} className="flex flex-col gap-1 text-body-sm">
                     <p className="text-label font-semibold">{t(`screen.jobPost.detail.${field}`)}</p>
-                    <p className="break-words whitespace-pre-line">{answer}</p>
+                    <p className="wrap-anywhere whitespace-pre-line">{answer}</p>
                   </div>
                 ),
             )}
@@ -288,13 +288,13 @@ function Post({ post, invitation }: { post: JobPost; invitation: MentorInvitatio
             <h3 id="post-product" className="text-h3">
               {t('screen.jobPost.detail.product')}
             </h3>
-            <p className="break-words">
+            <p className="wrap-anywhere">
               {t('screen.jobPost.detail.builtWith', {
                 product: post.productName,
                 tools: post.productTools.map((tool) => t(`screen.product.tools.${tool}` as MessageKey)).join(', '),
               })}
             </p>
-            <p className="break-words whitespace-pre-line text-muted-foreground">{post.productDescription}</p>
+            <p className="wrap-anywhere whitespace-pre-line text-muted-foreground">{post.productDescription}</p>
             <PostRepository repository={post.repository} />
           </Card>
         </aside>
@@ -362,7 +362,7 @@ function CrewAction({
         {t('screen.jobPost.detail.crewHeading')}
       </h2>
       {mentor && (
-        <p className="text-body-sm break-words">
+        <p className="text-body-sm wrap-anywhere">
           {rich(post.selfMentored ? 'screen.jobPost.detail.crewSelfMentor' : 'screen.jobPost.detail.crewMentor', {
             name: mentor.githubLogin ? (
               <Link to={personPath(mentor.githubLogin)} className="text-primary underline-offset-4 hover:underline">
@@ -390,7 +390,7 @@ function CrewAction({
       {recruitment.note && (
         <div className="flex flex-col gap-1 text-body-sm">
           <p className="text-label font-semibold">{t('screen.jobPost.detail.crewNote')}</p>
-          <p className="break-words whitespace-pre-line">{recruitment.note}</p>
+          <p className="wrap-anywhere whitespace-pre-line">{recruitment.note}</p>
         </div>
       )}
       {left ? (
@@ -417,7 +417,7 @@ function CrewApplicationArea({ jobId, selfMentored }: { jobId: string; selfMento
   const busy = runningCrewJob(jobs.data, jobId)
   if (busy) {
     return (
-      <p role="status" className="text-body-sm font-semibold break-words">
+      <p role="status" className="text-body-sm font-semibold wrap-anywhere">
         {t('reason.matching.ON_ANOTHER_CREW', { job: busy.title })}
       </p>
     )

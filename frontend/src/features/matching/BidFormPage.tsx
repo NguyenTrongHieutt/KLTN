@@ -138,7 +138,7 @@ function SentBid({ application }: { application: Application }) {
     <section aria-label={t('screen.matching.applied.readTitle')} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <PageHeading>{t('screen.matching.applied.readTitle')}</PageHeading>
-        <p className="text-body-sm break-words text-muted-foreground">{application.jobTitle}</p>
+        <p className="text-body-sm wrap-anywhere text-muted-foreground">{application.jobTitle}</p>
       </div>
       <p role="status" className="text-label font-semibold">
         {bidStateText(application)}
@@ -152,7 +152,7 @@ function SentBid({ application }: { application: Application }) {
         </p>
         <div className="flex flex-col gap-1">
           <p className="text-label font-semibold">{t('screen.matching.apply.approach')}</p>
-          <p className="break-words whitespace-pre-line">{application.approach}</p>
+          <p className="wrap-anywhere whitespace-pre-line">{application.approach}</p>
         </div>
         <div className="flex flex-col gap-1.5">
           <h2 className="text-label font-semibold">{t('screen.matching.proof.heading')}</h2>
@@ -325,7 +325,7 @@ function BidForm({ post }: { post: JobPost }) {
     <form onSubmit={submit} noValidate aria-label={t('screen.matching.apply.heading')} className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
         <PageHeading>{t('screen.matching.apply.heading')}</PageHeading>
-        <p className="text-body-sm break-words text-muted-foreground">{post.title}</p>
+        <p className="text-body-sm wrap-anywhere text-muted-foreground">{post.title}</p>
         <p className="text-body-sm text-muted-foreground">{t('screen.matching.apply.lead')}</p>
       </div>
       {atLimit && <CapacityBanners capacity={capacity.data} />}
@@ -424,7 +424,7 @@ function BidForm({ post }: { post: JobPost }) {
                       className={inputClass}
                     />
                   ) : (
-                    <p className="text-body-sm break-words text-muted-foreground">{links[item.key].caption}</p>
+                    <p className="text-body-sm wrap-anywhere text-muted-foreground">{links[item.key].caption}</p>
                   )}
                 </li>
               )

@@ -55,7 +55,7 @@ function ItemHeading({ item, level }: { item: ExternalAccessItem; level: 2 | 3 }
   const Heading = level === 2 ? 'h3' : 'h4'
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <Heading className={cn('break-words', level === 2 ? 'text-h3' : 'text-label font-semibold')}>
+      <Heading className={cn('wrap-anywhere', level === 2 ? 'text-h3' : 'text-label font-semibold')}>
         {item.system} · {item.purpose}
       </Heading>
       <span

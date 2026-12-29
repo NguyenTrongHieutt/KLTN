@@ -268,8 +268,8 @@ function ContinueNotClosed({ job }: { job: Job }) {
     <>
       <PageHeading>{t('screen.job.form.newTitle')}</PageHeading>
       <Alert tone="warning">
-        <p className="break-words">{t('screen.job.form.continueNotClosed', { title: job.title })}</p>
-        <Link to={`/san-pham/${job.productId}`} className="w-fit font-semibold break-words text-primary underline-offset-4 hover:underline">
+        <p className="wrap-anywhere">{t('screen.job.form.continueNotClosed', { title: job.title })}</p>
+        <Link to={`/san-pham/${job.productId}`} className="w-fit font-semibold wrap-anywhere text-primary underline-offset-4 hover:underline">
           {t('screen.job.form.continueBack', { product: job.productName })}
         </Link>
       </Alert>
@@ -581,7 +581,7 @@ function JobForm({
         <p className="text-body-sm text-muted-foreground">{t('screen.job.form.lead')}</p>
       </div>
       {continues && (
-        <p role="note" className="rounded-md bg-muted p-3 text-body-sm break-words">
+        <p role="note" className="rounded-md bg-muted p-3 text-body-sm wrap-anywhere">
           {t('screen.job.form.continues', { title: continues.title, product: continues.productName })}
         </p>
       )}
@@ -968,7 +968,7 @@ function ProductStep({
     <Card as="section" aria-labelledby={headingId} className="flex flex-col gap-4">
       <CardHeader id={headingId} title={t('screen.job.form.product.heading')} description={t('screen.job.form.product.lead')} />
       {copiedFrom && (
-        <p role="note" className="rounded-md bg-muted p-3 text-body-sm break-words">
+        <p role="note" className="rounded-md bg-muted p-3 text-body-sm wrap-anywhere">
           {t('screen.job.form.product.copied', { name: copiedFrom })}
         </p>
       )}

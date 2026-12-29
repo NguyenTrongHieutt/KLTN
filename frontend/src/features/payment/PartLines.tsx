@@ -60,7 +60,7 @@ export function PartLines({
             <tr key={`${line.milestoneId}-${index}`} className="border-b border-border align-top last:border-b-0">
               <td className="px-4 py-2.5">
                 {job && (
-                  <p className="font-semibold break-words">{line.jobTitle || t('screen.payment.balance.deletedJob')}</p>
+                  <p className="font-semibold wrap-anywhere">{line.jobTitle || t('screen.payment.balance.deletedJob')}</p>
                 )}
                 <p className={cn(job ? 'text-caption text-muted-foreground' : 'font-semibold')}>
                   {line.milestoneTitle
@@ -83,7 +83,7 @@ export function PartLines({
                   {line.role === 'MENTOR' &&
                     line.crew.map((part, partIndex) => (
                       <p key={`${part.name}-${partIndex}`} className="tabular-nums">
-                        <span className="break-words">{partyName(part)}</span> {formatVnd(part.amountVnd)} <TestTag />
+                        <span className="wrap-anywhere">{partyName(part)}</span> {formatVnd(part.amountVnd)} <TestTag />
                         {part.percent != null && (
                           <span className="text-caption text-muted-foreground">
                             {' '}

@@ -119,8 +119,8 @@ function Changes({ request }: { request: ChangeRequest }) {
         ))}
       </ul>
       <FullChanges request={request} />
-      {request.description && <p className="break-words whitespace-pre-line">{request.description}</p>}
-      {request.impact && <p className="break-words">{t('screen.changeRequest.impactLabel', { impact: request.impact })}</p>}
+      {request.description && <p className="wrap-anywhere whitespace-pre-line">{request.description}</p>}
+      {request.impact && <p className="wrap-anywhere">{t('screen.changeRequest.impactLabel', { impact: request.impact })}</p>}
     </>
   )
 }
@@ -189,7 +189,7 @@ function FullChanges({ request }: { request: ChangeRequest }) {
   return (
     <ul className="flex flex-col gap-0.5">
       {lines.map((line, index) => (
-        <li key={`${index}-${line}`} className="break-words">
+        <li key={`${index}-${line}`} className="wrap-anywhere">
           {line}
         </li>
       ))}
@@ -994,7 +994,7 @@ function Versions({ jobId }: { jobId: string }) {
             <span className="text-label">
               {t('screen.changeRequest.version', { n: version.versionNo, date: formatDayMonthTime(version.confirmedAt) })}
             </span>
-            <span className="text-caption break-words">{version.scope}</span>
+            <span className="text-caption wrap-anywhere">{version.scope}</span>
             {version.milestones.map((milestone, index) => (
               <span key={milestone.id} className="text-caption">
                 {t('screen.changeRequest.milestone', { n: index + 1, title: milestone.title })}: {due(milestone.dueOn)}

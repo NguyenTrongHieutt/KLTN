@@ -155,7 +155,7 @@ function Categories({ categories }: { categories: Category[] }) {
       <ul className="flex flex-col divide-y divide-border text-body-sm">
         {categories.map((category, index) => (
           <li key={category.id} className="flex flex-wrap items-center gap-2 py-2">
-            <span className={cn('min-w-0 grow break-words', !category.active && 'text-muted-foreground line-through')}>
+            <span className={cn('min-w-0 grow wrap-anywhere', !category.active && 'text-muted-foreground line-through')}>
               {category.name}
               <span className="ml-1 text-caption text-muted-foreground">
                 {t('screen.admin.catalog.activeSkills', { n: category.activeSkills })}
@@ -369,16 +369,16 @@ function Skills({ categories }: { categories: Category[] }) {
               {skills.data.items.map((skill) => (
                 <li key={skill.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
                   <div className="flex min-w-0 grow flex-col gap-0.5">
-                    <span className={cn('text-label font-semibold break-words', !skill.active && 'text-muted-foreground line-through')}>
+                    <span className={cn('text-label font-semibold wrap-anywhere', !skill.active && 'text-muted-foreground line-through')}>
                       {skill.name}
                     </span>
                     <span className="text-caption text-muted-foreground">
                       {skill.categoryName}
                       {skill.active ? '' : ` · ${t('screen.admin.catalog.retired')}`}
                     </span>
-                    <span className="break-words">{skill.hint}</span>
+                    <span className="wrap-anywhere">{skill.hint}</span>
                     {(skill.matchLanguages.length > 0 || skill.matchTools.length > 0) && (
-                      <span className="text-caption text-muted-foreground break-words">
+                      <span className="text-caption text-muted-foreground wrap-anywhere">
                         {t('screen.admin.catalog.matches', { keys: [...skill.matchLanguages, ...skill.matchTools].join(', ') })}
                       </span>
                     )}
