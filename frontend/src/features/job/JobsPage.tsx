@@ -11,12 +11,12 @@ import { useMyCrewApplications, type CrewApplication } from '@/features/matching
 import { crewApplicationStateText } from '@/features/matching/crewText'
 import type { TodoItem } from '@/features/notification/api'
 import { useTodos } from '@/features/notification/hooks'
+import { ExternalAccessSection } from '@/features/agreement/ExternalAccessSection'
 import { TeamIssueSection } from '@/features/teamIssue/TeamIssueSection'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatDayMonth } from '@/lib/dates'
 import { formatVnd } from '@/lib/money'
 import { cn } from '@/lib/utils'
-import { CrewJobCard } from './CrewJobCard'
 import { useJobs, type JobState, type JobSummary } from './jobApi'
 import { useMyJobs, type MyJob, type RoleInJob } from './jobRoleApi'
 import { JobStateBadge } from './JobStateBadge'
@@ -49,6 +49,20 @@ const CREW_PILL: Partial<Record<CrewApplication['status'], MessageKey>> = {
 
 /** A bid still in play counts in "Việc tôi hướng dẫn" (UX-DR86): sent, picked, or on hold. */
 const PENDING: ApplicationStatus[] = ['SUBMITTED', 'SELECTED', 'ON_HOLD']
+
+/**
+ * The bids listed beside the Jobs the user mentors: a chosen bid whose Job is one of them is that Job now. Its row
+ * would list the Job twice, and nothing about it still waits (seen 2026-11-24), so the neutral count leaves it out too.
+ */
+function besideMentored(jobs: MyJob[], bids: Application[]): Application[] {
+  const mentored = new Set(jobs.filter((job) => job.role === 'MENTOR').map((job) => job.jobId))
+  return bids.filter((bid) => !(bid.status === 'SELECTED' && mentored.has(bid.jobId)))
+}
+
+/** A narrow screen scrolls the segments sideways: the chosen one is brought into the row's view. */
+function showChosen(button: HTMLButtonElement | null) {
+  button?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+}
 
 /**
  * CUS-7 "Công việc" (`/cong-viec`, FR-9, UX-DR66, UX-DR86, Story 20.6), the one list of every Job the user holds a
@@ -89,7 +103,7 @@ function Segments({ jobs, bids, crew }: { jobs: MyJob[]; bids: Application[]; cr
   const todoQuery = useTodos()
   const todos = todoQuery.data?.items ?? []
   const [params, setParams] = useSearchParams()
-  const pending = bids.filter((bid) => PENDING.includes(bid.status))
+  const pending = besideMentored(jobs, bids).filter((bid) => PENDING.includes(bid.status))
   const shown = SEGMENTS.filter(
     (segment) =>
       jobs.some((job) => SEGMENT_OF[job.role] === segment) ||
@@ -137,16 +151,17 @@ function Segments({ jobs, bids, crew }: { jobs: MyJob[]; bids: Application[]; cr
         <div
           role="group"
           aria-label={t('screen.job.segments.label')}
-          className="flex flex-wrap gap-1 self-start rounded-lg bg-card p-1 shadow-card"
+          className="flex max-w-full gap-1 self-start overflow-x-auto rounded-lg bg-card p-1 shadow-card"
         >
           {shown.map((segment) => (
             <button
               key={segment}
               type="button"
+              ref={segment === current ? showChosen : undefined}
               aria-pressed={segment === current}
               onClick={() => setParams({ 'vai-tro': segment }, { replace: true })}
               className={cn(
-                'inline-flex min-h-tap-min md:min-h-control-compact items-center gap-2 rounded-md px-3 text-label',
+                'inline-flex min-h-tap-min md:min-h-control-compact shrink-0 items-center gap-2 rounded-md px-3 text-label whitespace-nowrap',
                 segment === current ? 'bg-primary-soft font-semibold text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
               )}
             >
@@ -262,10 +277,7 @@ const BID_GROUP_OF: Record<ApplicationStatus, BidGroup> = {
  * Post.
  */
 function MentoredJobs({ jobs, bids }: { jobs: MyJob[]; bids: Application[] }) {
-  // A chosen bid whose Job is listed above is that Job now: its row under "Đơn đang chờ" would list the Job twice,
-  // and nothing about it still waits (seen 2026-11-24).
-  const mentored = new Set(jobs.map((job) => job.jobId))
-  const open = bids.filter((bid) => !(bid.status === 'SELECTED' && mentored.has(bid.jobId)))
+  const open = besideMentored(jobs, bids)
   const running = jobs.filter((job) => GROUP_OF[job.state] !== 'Ended')
   const past = jobs.filter((job) => GROUP_OF[job.state] === 'Ended')
   return (
@@ -387,8 +399,11 @@ function JoinedJobs({ jobs, crew }: { jobs: MyJob[]; crew: CrewApplication[] }) 
           <h2 id="jobs-joined" className="text-h2">
             {t('screen.crew.student.activeTitle')}
           </h2>
+          <JobRows jobs={active} />
+          {/* FR-66: the account for the Customer's invitations is given here, under the tile. A member is on at most
+              one running Crew, so the section needs no Job name of its own. */}
           {active.map((job) => (
-            <CrewJobCard key={job.jobId} job={job} />
+            <ExternalAccessSection key={job.jobId} jobId={job.jobId} level={3} />
           ))}
         </section>
       )}

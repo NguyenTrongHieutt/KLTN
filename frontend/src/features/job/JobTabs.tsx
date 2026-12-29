@@ -86,6 +86,52 @@ export function SelfMentoredJobTabs({
 }
 
 /**
+ * A Crew member's Job tabs, on every screen of theirs: the ways their Tổng quan has always offered, under the same
+ * conditions and in the same order. "Tổng quan"; "Bàn giao" (JOB-5) from Active on and on a Cancelled Job, for an active
+ * member; "Trao đổi nhóm" (JOB-8); "Thỏa thuận", read-only, for an active member (FR-75, AD-41); "Phân chia tiền" and
+ * "Thanh toán" for a party of a split, active or former. The tab of the page that is open is always in the row.
+ */
+export function CrewJobTabs({
+  jobId,
+  state,
+  former,
+  current,
+}: {
+  jobId: string
+  state: string
+  /** A member the Crew no longer counts (AD-41). */
+  former: boolean
+  current: 'overview' | 'handover' | 'crewChat' | 'agreement' | 'split' | 'payment'
+}) {
+  // Only the party's own splits answer (Story 22.2): for anyone else the read is not-found.
+  const splits = useJobSplits(jobId)
+  const party = (splits.data?.length ?? 0) > 0
+  // `job` keeps no record of J7: a Job cancelled before it never started, and the handovers then answer not-found.
+  const handover = !former && (hasStarted(state) || state === 'CANCELLED')
+  return (
+    <JobTabRow
+      current={current}
+      tabs={[
+        { key: 'overview', to: `/cong-viec/${jobId}`, label: t('screen.job.detail.overview') },
+        ...(handover || current === 'handover'
+          ? [{ key: 'handover', to: `/cong-viec/${jobId}/ban-giao`, label: t('screen.handover.tab') }]
+          : []),
+        { key: 'crewChat', to: `/cong-viec/${jobId}/trao-doi-nhom`, label: t('screen.crewChat.tab') },
+        ...(!former || current === 'agreement'
+          ? [{ key: 'agreement', to: `/cong-viec/${jobId}/thoa-thuan`, label: t('screen.agreement.tab') }]
+          : []),
+        ...(party || current === 'split'
+          ? [{ key: 'split', to: `/cong-viec/${jobId}/phan-chia`, label: t('screen.split.tab') }]
+          : []),
+        ...(party || current === 'payment'
+          ? [{ key: 'payment', to: `/cong-viec/${jobId}/thanh-toan`, label: t('screen.payment.tab') }]
+          : []),
+      ]}
+    />
+  )
+}
+
+/**
  * The Customer's Job tabs (UX-DR17) as routes: "Tổng quan" always; "Bàn giao" (JOB-5) from Active on, second as in
  * every role's row; "Đơn ứng tuyển ({n})" with "Tìm người hướng dẫn" while the Job Post takes Applications (UX-DR66);
  * "Trò chuyện" from Agreement on, with the unread dot; "Thỏa thuận" once the Mentor shared a draft; "Thanh toán" once

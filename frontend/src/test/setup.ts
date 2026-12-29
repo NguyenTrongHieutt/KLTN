@@ -30,6 +30,8 @@ if (!window.matchMedia) {
  */
 beforeEach(() => {
   pinToday('2026-07-01T05:00:00Z')
+  // A form's local draft (the bid, the Guided Check) belongs to the test that typed it.
+  window.sessionStorage.clear()
 })
 
 /** jsdom has no scrollTo. The layouts restore the scroll position on navigation; in tests there is nothing to scroll. */

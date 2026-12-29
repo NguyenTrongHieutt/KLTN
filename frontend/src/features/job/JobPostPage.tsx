@@ -1,4 +1,5 @@
 import { jobAside, jobHeaderCard } from '@/features/job/jobFrame'
+import { UserRoundX } from 'lucide-react'
 import { Fragment, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
@@ -23,7 +24,7 @@ import { useMyCrewApplications, type CrewApplication } from '@/features/matching
 import { crewApplicationStateText, runningCrewJob } from '@/features/matching/crewText'
 import { useMentorInvitation, type MentorInvitation } from '@/features/matching/invitationApi'
 import { FindWorkGate } from './FindWorkGate'
-import { roleLabel, useJobRole, useMyJobs, youAreText, type JobRoleView } from './jobRoleApi'
+import { useJobRole, useMyJobs, youAreText, type JobRoleView } from './jobRoleApi'
 import { useCustomerRating, useJobPost, type JobPost } from './jobPostApi'
 import { PhaseBadge } from './PhaseBadge'
 import { PostRepository } from './PostRepository'
@@ -31,7 +32,10 @@ import { PostScreenshots } from './PostScreenshots'
 import { needText } from './phaseText'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
+import { EmptyState } from '@/components/ui/empty-state'
 import { ClampedText } from '@/components/ui/clamped-text'
+
+const STANDALONE_LINK = 'inline-flex min-h-tap-min items-center text-primary underline-offset-4 hover:underline md:min-h-6'
 
 /**
  * MEN-3 Chi tiết công việc (`/tim-viec/{jobId}`, FR-12, FR-13, UX-DR98) for every user: a listed Job's Post (the
@@ -93,21 +97,23 @@ function JobPostDetail({ postId }: { postId: string | undefined }) {
   )
 }
 
+/** "Tìm việc / {title}": the way back to the list, at a touch height on the phone, beside a title that may wrap. */
+function Breadcrumb({ title }: { title?: string }) {
+  return (
+    <nav aria-label={t('screen.jobPost.detail.breadcrumb')} className="flex items-center gap-1 text-caption text-muted-foreground">
+      <Link to="/tim-viec" className={cn(STANDALONE_LINK, 'shrink-0')}>
+        {t('screen.jobPost.detail.breadcrumb')}
+      </Link>
+      {title && <span className="min-w-0 wrap-anywhere">/ {title}</span>}
+    </nav>
+  )
+}
+
 /** A page of MEN-3 with nothing but a breadcrumb back to "Tìm việc" and its content. */
 function GatePage({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <Page>
-      <nav aria-label={t('screen.jobPost.detail.breadcrumb')} className="text-caption text-muted-foreground">
-        <Link to="/tim-viec" className="text-primary underline-offset-4 hover:underline">
-          {t('screen.jobPost.detail.breadcrumb')}
-        </Link>
-        {title && (
-          <>
-            {' '}
-            / <span className="wrap-anywhere">{title}</span>
-          </>
-        )}
-      </nav>
+      <Breadcrumb title={title} />
       {children}
     </Page>
   )
@@ -132,13 +138,19 @@ function LapsedInvitation({ invitation }: { invitation: MentorInvitation }) {
 function NoLongerOpen() {
   return (
     <GatePage>
-      <Card padding="none" role="status" className="flex flex-col items-center gap-3 text-center px-4 py-10">
-        <PageHeading className="text-h3">{t('screen.jobPost.detail.goneTitle')}</PageHeading>
-        <p className="text-body-sm text-muted-foreground">{t('screen.jobPost.detail.goneBody')}</p>
-        <Link to="/tim-viec" className={buttonVariants()}>
-          {t('screen.jobPost.detail.findOther')}
-        </Link>
-      </Card>
+      <div role="status">
+        <EmptyState
+          icon={UserRoundX}
+          titleAs="div"
+          title={<PageHeading className="text-h3">{t('screen.jobPost.detail.goneTitle')}</PageHeading>}
+          description={t('screen.jobPost.detail.goneBody')}
+          action={
+            <Link to="/tim-viec" className={buttonVariants()}>
+              {t('screen.jobPost.detail.findOther')}
+            </Link>
+          }
+        />
+      </div>
     </GatePage>
   )
 }
@@ -166,11 +178,16 @@ function ApplicationOnly({ application }: { application: CrewApplication }) {
  * person signs here in the Commitment panel, since the pick may have filled the last place (Story 21.5).
  */
 function RoleOnly({ jobId, role }: { jobId: string; role: JobRoleView }) {
+  // The Post is gone, so the Job's name comes from the user's own Jobs: the page says which Job it is.
+  const title = useMyJobs().data?.find((job) => job.jobId === jobId)?.title
   return (
-    <GatePage>
-      <PageHeading className="sr-only">{t('screen.jobPost.title')}</PageHeading>
+    <Page>
+      <div className={jobHeaderCard}>
+        <Breadcrumb title={title} />
+        <PageHeading className={title ? 'text-h2 md:text-h1' : 'sr-only'}>{title ?? t('screen.jobPost.title')}</PageHeading>
+      </div>
       {role.crewKind === 'ASSIGNED' ? <CommitmentPanel jobId={jobId} /> : <RoleNotice jobId={jobId} role={role} />}
-    </GatePage>
+    </Page>
   )
 }
 
@@ -181,8 +198,8 @@ function RoleOnly({ jobId, role }: { jobId: string; role: JobRoleView }) {
 function RoleNotice({ jobId, role }: { jobId: string; role: JobRoleView }) {
   return (
     <Card role="status" className="flex flex-col gap-3">
-      <p className="text-label font-semibold">
-        {role.left ? youAreText(role) : t('screen.jobPost.detail.role', { role: roleLabel(role.role) })}
+      <p className="text-h3">
+        {role.left ? youAreText(role) : t('screen.jobPost.detail.role', { role: t(`screen.shared.todo.role.${role.role}`) })}
       </p>
       <Link to={`/cong-viec/${jobId}`} className={cn(buttonVariants({ variant: 'secondary' }), 'w-fit')}>
         {t('screen.jobPost.detail.openJob')}
@@ -229,12 +246,7 @@ function Post({ post, invitation }: { post: JobPost; invitation: MentorInvitatio
   return (
     <>
       <div className={jobHeaderCard}>
-        <nav aria-label={t('screen.jobPost.detail.breadcrumb')} className="text-caption text-muted-foreground">
-          <Link to="/tim-viec" className="text-primary underline-offset-4 hover:underline">
-            {t('screen.jobPost.detail.breadcrumb')}
-          </Link>{' '}
-          / <span className="wrap-anywhere">{post.title}</span>
-        </nav>
+        <Breadcrumb title={post.title} />
         <div className="flex flex-wrap items-center gap-2">
           <PageHeading className="text-h2 md:text-h1">{post.title}</PageHeading>
           <PhaseBadge phase={post.phase} />
@@ -279,10 +291,13 @@ function Post({ post, invitation }: { post: JobPost; invitation: MentorInvitatio
             {post.skills.length > 0 && (
               <div className="flex flex-col gap-1.5">
                 <h2 className="text-label font-semibold">{t('screen.jobPost.detail.skills')}</h2>
-                <ul className="flex flex-col gap-1.5">
+                <ul className="flex flex-col gap-3 md:gap-1.5">
                   {post.skills.map((skill) => (
-                    <li key={skill.id} className="flex flex-wrap items-baseline gap-2 text-body-sm">
-                      <span className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">{skill.name}</span>
+                    // Phone: every description under its chip. From 768 px: beside it.
+                    <li key={skill.id} className="flex flex-col gap-0.5 text-body-sm md:flex-row md:items-baseline md:gap-2">
+                      <span className="w-fit shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">
+                        {skill.name}
+                      </span>
                       {skill.hint && <span className="text-caption text-muted-foreground">{skill.hint}</span>}
                     </li>
                   ))}
@@ -346,16 +361,16 @@ function ActionArea({ post }: { post: JobPost }) {
     return <CrewAction post={post} recruitment={post.recruitment} />
   }
   return (
-    <Card as="p" role="status" className="text-body-sm">
-      {t('screen.jobPost.detail.notTaking')}
-    </Card>
+    <div role="status">
+      <EmptyState compact icon={UserRoundX} title={t('screen.jobPost.detail.notTaking')} />
+    </div>
   )
 }
 
 /**
  * "Xin vào nhóm" while the Mentor recruits (UX-DR98, UX-DR103): the Mentor's name linked to their public profile, "Còn
- * {n} chỗ", the Skills sought and the Mentor's note; then the button to FND-2, or the user's pending application with
- * "Xem" and "Rút", or one that ended with a new one possible, or the gate of a member who left this Job (R3) or is on
+ * {n} chỗ", the Skills sought and the Mentor's note; then the button to FND-2. A pending application comes first
+ * instead, under "Đơn xin vào nhóm của bạn", with "Xem" and "Rút". Or one that ended with a new one possible, or the gate of a member who left this Job (R3) or is on
  * another running Crew (X8).
  */
 function CrewAction({
@@ -368,16 +383,24 @@ function CrewAction({
   left?: boolean
 }) {
   const mentor = post.mentor
+  const selfMentored = post.selfMentored === true
+  const mine = useMyCrewApplications()
+  const jobs = useMyJobs()
+  const latest = mine.data?.find((application) => application.jobId === post.id)
+  // The same condition as CrewApplicationArea, which would otherwise show this application at the card's end.
+  const sent =
+    !left && !jobs.isPending && !runningCrewJob(jobs.data, post.id) && latest?.status === 'PENDING' ? latest : undefined
   return (
     <Card as="section" aria-labelledby="crew-heading" className="flex flex-col gap-3">
       <h2 id="crew-heading" className="text-h3">
-        {t('screen.jobPost.detail.crewHeading')}
+        {t(sent ? 'screen.crewApply.readTitle' : 'screen.jobPost.detail.crewHeading')}
       </h2>
+      {sent && <CrewApplicationState application={sent} selfMentored={selfMentored} />}
       {mentor && (
         <p className="text-body-sm wrap-anywhere">
           {rich(post.selfMentored ? 'screen.jobPost.detail.crewSelfMentor' : 'screen.jobPost.detail.crewMentor', {
             name: mentor.githubLogin ? (
-              <Link to={personPath(mentor.githubLogin)} className="text-primary underline-offset-4 hover:underline">
+              <Link to={personPath(mentor.githubLogin)} className={cn(STANDALONE_LINK, 'max-w-full')}>
                 {mentor.displayName}
               </Link>
             ) : (
@@ -412,7 +435,7 @@ function CrewAction({
           {t('reason.matching.CREW_REJOIN_REFUSED')}
         </p>
       ) : (
-        <CrewApplicationArea jobId={post.id} selfMentored={post.selfMentored === true} />
+        !sent && <CrewApplicationArea jobId={post.id} selfMentored={selfMentored} />
       )}
     </Card>
   )

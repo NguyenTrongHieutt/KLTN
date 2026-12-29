@@ -545,7 +545,8 @@ describe('JOB-10, for everyone in the split', () => {
     renderAt('/cong-viec/j1/phan-chia/m1')
 
     expect(await screen.findByText('Chờ bạn xác nhận trước 06/11')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Về công việc' })).toHaveAttribute('href', '/cong-viec')
+    const main = screen.getByRole('main')
+    expect(within(main).getByRole('link', { name: 'Công việc' })).toHaveAttribute('href', '/cong-viec')
   })
 
   it('links a bare row, which keeps its title, away from the Job’s not-found', { timeout: 20_000 }, async () => {
@@ -553,14 +554,31 @@ describe('JOB-10, for everyone in the split', () => {
     renderAt('/cong-viec/j1/phan-chia')
 
     expect(await screen.findByText('Sửa sổ đặt bàn')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Về công việc' })).toHaveAttribute('href', '/cong-viec')
+    const main = screen.getByRole('main')
+    expect(within(main).getByRole('link', { name: 'Công việc' })).toHaveAttribute('href', '/cong-viec')
   })
 
-  it('links a live Job to its screen', { timeout: 20_000 }, async () => {
-    backend([proposed({ ...member })])
+  it('gives a member of a live Job their Job tabs', { timeout: 20_000 }, async () => {
+    backend([proposed({ ...member })], {
+      ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () =>
+        json({ jobId: 'j1', title: 'Sửa sổ đặt bàn', productName: 'Sổ đặt bàn Quán Mây', state: 'ACTIVE', former: false }),
+    })
     renderAt('/cong-viec/j1/phan-chia')
 
-    expect(await screen.findByRole('link', { name: 'Về công việc' })).toHaveAttribute('href', '/cong-viec/j1')
+    expect(await screen.findByRole('link', { name: 'Tổng quan' })).toHaveAttribute('href', '/cong-viec/j1')
+    expect(screen.getByRole('link', { name: 'Phân chia tiền' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('heading', { level: 1, name: 'Sửa sổ đặt bàn' })).toBeInTheDocument()
+  })
+
+  it('sends a member of no split to Tổng quan', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/splits': () => json({ status: 404, code: 'NOT_FOUND' }, 404),
+    })
+    const router = renderAt('/cong-viec/j1/phan-chia')
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/cong-viec/j1'))
   })
 
   it('says the money waits until the split is final, in EXPERIENCE.md’s words', { timeout: 20_000 }, async () => {
@@ -972,16 +990,14 @@ describe('The ways to JOB-10', () => {
     )
   })
 
-  it('keeps it hidden with no split yet', { timeout: 20_000 }, async () => {
+  it('keeps it hidden with no split yet, and sends its route to Tổng quan', { timeout: 20_000 }, async () => {
     backend([], {
       ...inEveryJob('MENTOR'),
       'GET /api/v1/mentor/jobs/j1': () => json(mentorJob),
     })
-    renderAt('/cong-viec/j1/phan-chia')
+    const router = renderAt('/cong-viec/j1/phan-chia')
 
-    expect(
-      await screen.findByText('Chưa có giai đoạn nào được nghiệm thu, nên chưa có gì để phân chia.'),
-    ).toBeInTheDocument()
+    await waitFor(() => expect(router.state.location.pathname).toBe('/cong-viec/j1'))
     expect(await screen.findByRole('link', { name: 'Tuyển thành viên' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Phân chia tiền' })).toBeNull()
   })

@@ -40,6 +40,7 @@ import { PickDialog, WithdrawPickDialog } from './PickDialogs'
 import { SkillChips } from './SkillChips'
 import { FitMetricsList } from './FitMetrics'
 import { MentorTabHeader } from './MentorTabHeader'
+import { JobTabBody } from '@/features/job/progress/JobInfoAside'
 import { useJobRole } from '@/features/job/jobRoleApi'
 import { useMentorJob, type MentorJob } from './mentorJobApi'
 import { ProofList } from './ProofList'
@@ -92,22 +93,24 @@ function Recruiting({ job, recruitment }: { job: MentorJob; recruitment: Recruit
   return (
     <>
       <MentorTabHeader job={job} current="recruitment" />
-      {recruitment.state === 'AGREEMENT' && !recruitment.signedMember && (
-        <Alert tone="warning">
-          {/* In a Self-mentored Job the reader is the Customer, who pays Milestone 1 themselves. */}
-          <p className="wrap-anywhere">
-            {t(role.data?.role === 'CUSTOMER_MENTOR' ? 'screen.recruitment.r7SelfMentored' : 'screen.recruitment.r7')}
-          </p>
-        </Alert>
-      )}
-      <Settings
-        key={recruitment.crewVersion}
-        jobId={job.id}
-        recruitment={recruitment}
-        selfMentored={role.data?.role === 'CUSTOMER_MENTOR'}
-      />
-      <Applicants jobId={job.id} />
-      <CrewList crew={recruitment.crew} />
+      <JobTabBody jobId={job.id} state={job.state}>
+        {recruitment.state === 'AGREEMENT' && !recruitment.signedMember && (
+          <Alert tone="warning">
+            {/* In a Self-mentored Job the reader is the Customer, who pays Milestone 1 themselves. */}
+            <p className="wrap-anywhere">
+              {t(role.data?.role === 'CUSTOMER_MENTOR' ? 'screen.recruitment.r7SelfMentored' : 'screen.recruitment.r7')}
+            </p>
+          </Alert>
+        )}
+        <Settings
+          key={recruitment.crewVersion}
+          jobId={job.id}
+          recruitment={recruitment}
+          selfMentored={role.data?.role === 'CUSTOMER_MENTOR'}
+        />
+        <Applicants jobId={job.id} />
+        <CrewList crew={recruitment.crew} />
+      </JobTabBody>
     </>
   )
 }

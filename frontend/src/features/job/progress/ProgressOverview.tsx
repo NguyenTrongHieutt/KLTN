@@ -1,4 +1,5 @@
 import { Ban, ExternalLink, ShieldAlert, Users } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
@@ -10,6 +11,7 @@ import { DriftWarning } from '@/features/job/DriftWarning'
 import { CancellationSection } from '@/features/job/cancellation/CancellationSection'
 import { ClosureSection } from '@/features/job/closure/ClosureSection'
 import { useClosure } from '@/features/job/closure/closureApi'
+import { jobBody, jobBodyWithAside } from '@/features/job/jobFrame'
 import { useJobRole } from '@/features/job/jobRoleApi'
 import { milestoneStateText, milestoneStatusTone } from '@/features/job/jobStateText'
 import { ownGitHubLink, ownLinkSettled, ownRow, useSetup } from '@/features/job/setupApi'
@@ -20,6 +22,7 @@ import { t, type MessageKey } from '@/i18n/t'
 import { formatCalendarDayMonth, formatDayMonth } from '@/lib/dates'
 import { formatVnd } from '@/lib/money'
 import { isNotFound } from '@/lib/problemMessage'
+import { cn } from '@/lib/utils'
 import { JobInfoCard } from './JobInfoAside'
 import { objectNames } from '@/features/agreement/handoverObjects'
 import { useJobProgress, type JobProgress, type MilestoneProgress } from './progressApi'
@@ -44,23 +47,44 @@ export function ProgressOverview({
   jobId,
   audience,
   optional = false,
+  children,
 }: {
   jobId: string
   audience: ProgressAudience
   optional?: boolean
+  /** The page's own last cards, at the end of the main column so every card of it has one width. */
+  children?: ReactNode
 }) {
   const progress = useJobProgress(jobId)
   if (optional && progress.isError && isNotFound(progress.error)) {
-    return null
+    return <>{children}</>
   }
   return (
-    <RegionState query={progress} skeleton={<Skeleton className="h-96 w-full" />}>
-      {progress.data && <Content jobId={jobId} audience={audience} progress={progress.data} />}
-    </RegionState>
+    <>
+      <RegionState query={progress} skeleton={<Skeleton className="h-96 w-full" />}>
+        {progress.data && (
+          <Content jobId={jobId} audience={audience} progress={progress.data}>
+            {children}
+          </Content>
+        )}
+      </RegionState>
+      {/* A failed read keeps the page's own cards. While it is on its way they wait, so they are mounted once. */}
+      {progress.isError && !progress.data && children}
+    </>
   )
 }
 
-function Content({ jobId, audience, progress }: { jobId: string; audience: ProgressAudience; progress: JobProgress }) {
+function Content({
+  jobId,
+  audience,
+  progress,
+  children,
+}: {
+  jobId: string
+  audience: ProgressAudience
+  progress: JobProgress
+  children?: ReactNode
+}) {
   const role = useJobRole(jobId).data?.role
   // The Customer of a Self-mentored Job runs the Crew too, and this read gives a Customer no member (DESIGN.md, Crew
   // line). Only while the Job runs: every Crew row is released when it ends.
@@ -68,7 +92,7 @@ function Content({ jobId, audience, progress }: { jobId: string; audience: Progr
     audience === 'customer' && role === 'CUSTOMER_MENTOR' && (progress.state === 'ACTIVE' || progress.state === 'CLOSING')
   const nextToFund = progress.milestones.find((milestone) => milestone.state === 'PLANNED')?.milestoneId
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+    <div className={cn(jobBody, jobBodyWithAside)}>
       <div className="flex min-w-0 flex-col gap-6">
         {progress.repositories !== false && (audience === 'crew' || (audience === 'mentor' && progress.assessment)) && (
           <p role="note" className="flex gap-2 rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
@@ -137,6 +161,7 @@ function Content({ jobId, audience, progress }: { jobId: string; audience: Progr
           </section>
         )}
         {ownCrew && <OwnCrewSection jobId={jobId} />}
+        {children}
       </div>
       <JobInfoCard progress={progress} audience={audience} />
     </div>

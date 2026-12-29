@@ -1,9 +1,8 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { jobAside, jobHeaderCard } from '@/features/job/jobFrame'
+import { jobAside, jobBody, jobBodyWithAside } from '@/features/job/jobFrame'
 import { X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
@@ -11,8 +10,7 @@ import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { NoCrewBanner } from '@/features/crew/NoCrew'
-import { JobPhaseBadge, JobRoleLine } from '@/features/job/ByJobRole'
-import { JobStateBadge } from '@/features/job/JobStateBadge'
+import { JobHeaderCard } from '@/features/job/JobHeader'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { t, type MessageKey } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
@@ -20,7 +18,6 @@ import { formatDayMonth, formatDayMonthTime } from '@/lib/dates'
 import { isNotFound, problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { MentorJobTabs } from './MentorJobTabs'
-import { StageStrip } from '@/features/job/StageStrip'
 import { useDeclineSelection, useMentorJob, useSignNda, type MentorJob } from './mentorJobApi'
 import { NDA_VERSION } from './nda'
 import { CommitEmailNotice, NdaText } from './NdaText'
@@ -61,32 +58,19 @@ function Overview({ job }: { job: MentorJob }) {
   const types = job.jobTypes.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(', ')
   return (
     <>
-      <div className={jobHeaderCard}>
-        <nav aria-label={t('screen.job.detail.breadcrumb')} className="text-caption text-muted-foreground">
-          <Link to="/cong-viec" className="text-primary underline-offset-4 hover:underline">
-            {t('screen.job.detail.breadcrumb')}
-          </Link>{' '}
-          / <span className="wrap-anywhere">{job.title}</span>
-        </nav>
-        <div className="flex flex-wrap items-center gap-2">
-          <PageHeading className="text-h2 md:text-h1">{job.title}</PageHeading>
-          <JobStateBadge state={job.state} audience="mentor" />
-          <JobPhaseBadge jobId={job.id} />
-        </div>
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <p className="text-caption text-muted-foreground wrap-anywhere">
-            {t('screen.nda.meta', { product: job.productName, types, date: formatDayMonth(job.selectedAt) })}
-          </p>
-          <JobRoleLine jobId={job.id} />
-        </div>
-        <StageStrip state={job.state} />
+      <JobHeaderCard
+        title={job.title}
+        state={job.state}
+        meta={t('screen.nda.meta', { product: job.productName, types, date: formatDayMonth(job.selectedAt) })}
+        namedStages
+      >
         <MentorJobTabs jobId={job.id} state={job.state} current="overview" payment={job.agreementConfirmed} />
-      </div>
+      </JobHeaderCard>
       <NoCrewBanner jobId={job.id} />
       {(job.state === 'ACTIVE' || job.state === 'CLOSING') && <BusyBanner jobId={job.id} />}
       {job.state === 'STARTING' && <DriftWarning jobId={job.id} />}
       {job.state === 'SELECTING' ? (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <div className={cn(jobBody, jobBodyWithAside)}>
           <NdaPanel job={job} />
           <aside className={jobAside}>
             <Card as="section" aria-labelledby="after-signing" className="flex flex-col gap-2">

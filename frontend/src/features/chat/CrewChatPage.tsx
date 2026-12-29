@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react'
-import { headerCard } from '@/components/ui/card-surface'
-import { Link, Navigate, useParams } from 'react-router'
-import { PageHeading } from '@/app/PageHeading'
+import { Navigate, useParams } from 'react-router'
 import { usePageTitle } from '@/app/usePageTitle'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
+import { CrewJobHeader, CrewTabBody } from '@/features/crew/CrewJobHeader'
 import { useCrewMe } from '@/features/crew/crewApi'
-import { ByJobRole, JobRoleLine } from '@/features/job/ByJobRole'
+import { ByJobRole } from '@/features/job/ByJobRole'
 import { JobHeader } from '@/features/job/JobHeader'
 import { useJobRole } from '@/features/job/jobRoleApi'
 import { mentorMeta } from '@/features/job/jobMeta'
@@ -94,17 +93,12 @@ function StudentCrewChat({ jobId }: { jobId: string }) {
   }
   return (
     <Frame>
-      <div className={headerCard}>
-        <Link to={`/cong-viec/${jobId}`} className="w-fit text-label text-muted-foreground underline-offset-4 hover:underline">
-          {t('screen.agreement.crew.backJob')}
-        </Link>
-        {/* The thread's own heading says "Trao đổi trong nhóm thực hiện": no second line for it under the title. */}
-        <PageHeading>{chat.data?.title ?? t('screen.crewChat.tab')}</PageHeading>
-        <JobRoleLine jobId={jobId} />
-      </div>
-      <RegionState query={chat} skeleton={<Skeleton className="h-96 w-full" />}>
-        {chat.data && <CrewThread jobId={jobId} chat={chat.data} audience={audience} />}
-      </RegionState>
+      <CrewJobHeader jobId={jobId} current="crewChat" />
+      <CrewTabBody jobId={jobId}>
+        <RegionState query={chat} skeleton={<Skeleton className="h-96 w-full" />}>
+          {chat.data && <CrewThread jobId={jobId} chat={chat.data} audience={audience} />}
+        </RegionState>
+      </CrewTabBody>
     </Frame>
   )
 }

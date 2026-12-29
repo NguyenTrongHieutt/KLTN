@@ -7,7 +7,7 @@ import { createQueryClient } from '@/app/queryClient'
 import { routes } from '@/app/routes'
 import { Toaster } from '@/components/Toaster'
 import { fakeBackend, json, signedInUser, inEveryJob } from '@/test/fakeBackend'
-import { DisputeSection } from './DisputeSection'
+import { DisputeSection, DisputeTrigger } from './DisputeSection'
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
@@ -27,6 +27,8 @@ function renderSection() {
   render(
     <QueryClientProvider client={createQueryClient()}>
       <Toaster>
+        {/* The Job header draws the button and the page the panel; here both stand side by side. */}
+        <DisputeTrigger jobId="j1" />
         <DisputeSection jobId="j1" />
       </Toaster>
     </QueryClientProvider>,

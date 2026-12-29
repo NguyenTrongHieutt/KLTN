@@ -336,6 +336,8 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
   it('lets a Crew member read the report, with the criteria, and nothing more', { timeout: 20_000 }, async () => {
     fakeBackend(signedInUser, {
       ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () =>
+        json({ jobId: 'j1', title: 'Đánh giá sổ đặt bàn', productName: 'Sổ đặt bàn Quán Mây', state: 'ACTIVE', former: false }),
       'GET /api/v1/boards/j1/handovers': () => json(list({ audience: 'CREW' })),
       'GET /api/v1/handovers/h1': () => json(report({ audience: 'CREW' })),
     })

@@ -612,7 +612,8 @@ describe('CUS-7 "Việc tôi tham gia" counts the pending Crew Applications (UX-
     const applications = (await screen.findByRole('heading', { name: /Đơn xin vào nhóm/ })).closest('section')!
     expect(within(applications).getByRole('link', { name: /Thêm đăng nhập Zalo/ })).toBeInTheDocument()
     expect(within(applications).queryByRole('link', { name: /Sửa lỗi đặt bàn/ })).toBeNull()
-    expect(screen.getByRole('heading', { name: 'Đang tham gia' })).toBeInTheDocument()
+    const joined = screen.getByRole('heading', { name: 'Đang tham gia' }).closest('section')!
+    expect(within(joined).getByRole('link', { name: /Sửa lỗi đặt bàn/ })).toHaveAttribute('href', '/cong-viec/j1')
   })
 
   it('counts a pending application beside the Jobs the user mentors', { timeout: 15_000 }, async () => {

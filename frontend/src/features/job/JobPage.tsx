@@ -1,10 +1,8 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { TestTag } from '@/components/TestTag'
-import { jobAside, jobHeaderCard } from '@/features/job/jobFrame'
 import { Clock, TriangleAlert, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
-import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
@@ -23,19 +21,18 @@ import { MentorJobPage } from '@/features/matching/MentorJobPage'
 import { useCancelSelection } from '@/features/matching/mentorJobApi'
 import { formatVnd } from '@/lib/money'
 import { NoCrewAlert, NoCrewBanner } from '@/features/crew/NoCrew'
-import { ByJobRole, JobPhaseBadge, JobRoleLine } from './ByJobRole'
+import { ByJobRole } from './ByJobRole'
 import { LeaverRevocations } from './closure/RevocationChecklist'
 import { useJob, useWithdrawJob, type Job } from './jobApi'
 import { IntermediaryReadSwitch } from './IntermediaryReadSwitch'
+import { JobHeaderCard } from './JobHeader'
 import { JobTabs } from './JobTabs'
-import { JobStateBadge } from './JobStateBadge'
 import { RepositoryLinkPanel } from './link/RepositoryLinkPanel'
 import { SelfMentorSwitch } from './SelfMentorSwitch'
 import { hasStarted } from '@/features/job/jobState'
 import { DisputeSection } from '@/features/dispute/DisputeSection'
 import { CancellationSection } from './cancellation/CancellationSection'
 import { SetupTracker } from './SetupTracker'
-import { StageStrip } from './StageStrip'
 import { CrewJobPage } from './progress/CrewJobPage'
 import { ProgressOverview } from './progress/ProgressOverview'
 import { Page } from '@/components/ui/page'
@@ -45,7 +42,7 @@ import { ClampedText } from '@/components/ui/clamped-text'
 import { BusyBanner } from './BusyBanner'
 import { DriftWarning } from './DriftWarning'
 import { PostScreenshots } from './PostScreenshots'
-import { JobTabBody } from './progress/JobInfoAside'
+import { JobTabBody, PostingInfoCard } from './progress/JobInfoAside'
 import { StatusBadge } from '@/components/ui/status-badge'
 
 /**
@@ -102,36 +99,20 @@ function Overview({ job }: { job: Job }) {
   const link = <RepositoryLinkPanel job={job} returnTo={`/cong-viec/${job.id}`} />
   return (
     <>
-      <div className={jobHeaderCard}>
-        <nav aria-label={t('screen.job.detail.breadcrumb')} className="text-caption text-muted-foreground">
-          <Link to="/cong-viec" className="text-primary underline-offset-4 hover:underline">
-            {t('screen.job.detail.breadcrumb')}
-          </Link>{' '}
-          / <span className="wrap-anywhere">{job.title}</span>
-        </nav>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          {/* A basis, so a long title wraps beside the actions and they drop below only on a narrow screen. */}
-          <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <PageHeading className="text-h2 md:text-h1">{job.title}</PageHeading>
-              <JobStateBadge state={job.state} />
-              <JobPhaseBadge jobId={job.id} />
-            </div>
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <p className="text-caption text-muted-foreground wrap-anywhere">
-                {job.productName} · {types}
-              </p>
-              <JobRoleLine jobId={job.id} />
-            </div>
-          </div>
-          {job.state === 'OPEN' && (
-            <div className="flex flex-wrap items-start gap-3 sm:justify-end">
+      <JobHeaderCard
+        title={job.title}
+        state={job.state}
+        meta={`${job.productName} · ${types}`}
+        namedStages
+        actions={
+          job.state === 'OPEN' && (
+            <>
               <SelfMentorSwitch job={job} openBids={bids.data?.length} />
               <Withdraw job={job} />
-            </div>
-          )}
-        </div>
-        <StageStrip state={job.state} />
+            </>
+          )
+        }
+      >
         <JobTabs
           jobId={job.id}
           state={job.state}
@@ -142,7 +123,7 @@ function Overview({ job }: { job: Job }) {
           payment={job.agreementConfirmed}
           handover={hasStarted(job.state)}
         />
-      </div>
+      </JobHeaderCard>
       {job.mentor && <NoCrewAlert jobId={job.id} mentor={job.mentor.displayName} />}
       {job.selfMentored && <NoCrewBanner jobId={job.id} />}
       <LeaverRevocations jobId={job.id} />
@@ -158,7 +139,10 @@ function Overview({ job }: { job: Job }) {
               {t('screen.matching.selecting.body', { mentor: job.mentor.displayName, date: formatDayMonth(job.ndaDueAt) })}
             </p>
             {job.mentor.githubLogin && (
-              <Link to={personPath(job.mentor.githubLogin)} className="w-fit text-body-sm text-primary underline-offset-4 hover:underline">
+              <Link
+                to={personPath(job.mentor.githubLogin)}
+                className="inline-flex min-h-tap-min w-fit items-center text-body-sm text-primary underline-offset-4 hover:underline md:min-h-6"
+              >
                 {t('screen.matching.selecting.profile')}
               </Link>
             )}
@@ -188,22 +172,18 @@ function Overview({ job }: { job: Job }) {
           {link}
         </JobTabBody>
       ) : open && job.lapsesAt ? (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
-          <div className="flex min-w-0 flex-col gap-6">
-            <NextSteps lapsesAt={job.lapsesAt} jobId={job.id} bids={bids} />
-            <JobPost job={job} />
-            {link}
-            <CleanBeforeStart productId={job.productId} />
-          </div>
-          <Aside job={job} lapsesAt={job.lapsesAt} />
-        </div>
+        <JobTabBody jobId={job.id} aside={<PostingInfoCard job={job} lapsesAt={job.lapsesAt} />}>
+          <NextSteps lapsesAt={job.lapsesAt} jobId={job.id} bids={bids} />
+          <JobPost job={job} />
+          {link}
+          <CleanBeforeStart productId={job.productId} />
+        </JobTabBody>
       ) : hasStarted(job.state) || job.state === 'CANCELLED' ? (
-        <>
-          <ProgressOverview jobId={job.id} audience="customer" optional={job.state === 'CANCELLED'} />
+        <ProgressOverview jobId={job.id} audience="customer" optional={job.state === 'CANCELLED'}>
           {/* R84: the Customer's switch for reading the Intermediary Repository on GitHub, while its repositories exist. */}
           <IntermediaryReadSwitch jobId={job.id} />
           {link}
-        </>
+        </ProgressOverview>
       ) : (
         <JobTabBody jobId={job.id} state={job.state}>
           {job.state === 'AGREEMENT' && (
@@ -375,7 +355,7 @@ function NextSteps({
           {applications > 0 ? (
             <Link
               to={`/cong-viec/${jobId}/ung-tuyen`}
-              className="w-fit text-body-sm text-primary underline-offset-4 hover:underline"
+              className="inline-flex min-h-tap-min w-fit items-center text-body-sm text-primary underline-offset-4 hover:underline md:min-h-6"
             >
               {t('screen.matching.overviewOpen')}
             </Link>
@@ -462,32 +442,6 @@ function JobPost({ job }: { job: Job }) {
       )}
       {job.screenshots.length > 0 && <PostScreenshots screenshots={job.screenshots} labelAs="h3" />}
     </Card>
-  )
-}
-
-function Aside({ job, lapsesAt }: { job: Job; lapsesAt: string }) {
-  return (
-    <aside className={jobAside}>
-      <Card as="section" aria-labelledby="job-upcoming" className="flex flex-col gap-2">
-        <h3 id="job-upcoming" className="text-h3">
-          {t('screen.job.detail.upcoming')}
-        </h3>
-        <div className="flex items-center justify-between gap-2 text-body-sm">
-          <span>{t('screen.job.detail.lapses')}</span>
-          <StatusBadge tone="neutral">
-            {formatDayMonth(lapsesAt)}
-          </StatusBadge>
-        </div>
-      </Card>
-      <Card as="section" aria-labelledby="job-product" className="flex flex-col gap-1.5 text-body-sm">
-        <h3 id="job-product" className="text-h3">
-          {t('screen.job.detail.product')}
-        </h3>
-        <Link to={`/san-pham/${job.productId}`} className="wrap-anywhere text-primary underline-offset-4 hover:underline">
-          {job.productName}
-        </Link>
-      </Card>
-    </aside>
   )
 }
 

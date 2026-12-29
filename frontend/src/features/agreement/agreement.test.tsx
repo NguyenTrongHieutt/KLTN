@@ -585,6 +585,8 @@ describe('JOB-6 read-only for the Crew (FR-75, FR-81, UX-DR125, Story 25.1b)', (
     const opened: unknown[] = []
     fakeBackend(signedInUser, {
       ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () =>
+        json({ jobId: 'j1', title: 'Sửa lỗi đặt bàn và thêm nhắc lịch', productName: 'Sổ đặt bàn Quán Mây', state: 'ACTIVE', former: false }),
       'GET /api/v1/crew/jobs/j1/agreement': () => json(read()),
       [READ]: async (request) => {
         opened.push(await request.json())
@@ -594,7 +596,8 @@ describe('JOB-6 read-only for the Crew (FR-75, FR-81, UX-DR125, Story 25.1b)', (
     renderAt('/cong-viec/j1/thoa-thuan')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Sửa lỗi đặt bàn và thêm nhắc lịch' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Về trang công việc' })).toHaveAttribute('href', '/cong-viec/j1')
+    expect(screen.getByRole('link', { name: 'Tổng quan' })).toHaveAttribute('href', '/cong-viec/j1')
+    expect(screen.getByRole('link', { name: 'Thỏa thuận' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByText('Bạn chỉ đọc được thỏa thuận này')).toBeInTheDocument()
     expect(await screen.findByText('Bạn là: Thành viên nhóm')).toBeInTheDocument()
     expect(screen.getByText(/^Bản nháp 2, người hướng dẫn gửi cho khách hàng lúc .* Nội dung còn có thể thay đổi/)).toBeInTheDocument()
@@ -734,6 +737,8 @@ describe('JOB-6 read-only for the Crew (FR-75, FR-81, UX-DR125, Story 25.1b)', (
   it('shows an active member nothing of Change Requests in a normal Job', { timeout: 20_000 }, async () => {
     const asked = fakeBackend(signedInUser, {
       ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () =>
+        json({ jobId: 'j1', title: 'Sửa lỗi đặt bàn và thêm nhắc lịch', productName: 'Sổ đặt bàn Quán Mây', state: 'ACTIVE', former: false }),
       'GET /api/v1/crew/jobs/j1/agreement': () => json(read({ versions: [confirmedOne], shown: confirmedOne })),
       [READ]: async () => noted(),
       [CHANGES]: () => json({ status: 404, code: 'NOT_FOUND' }, 404),

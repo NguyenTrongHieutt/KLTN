@@ -5,13 +5,17 @@ import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { t, type MessageKey } from '@/i18n/t'
 import { isNotFound } from '@/lib/problemMessage'
+import { cn } from '@/lib/utils'
 import { redirectTo } from '@/lib/redirect'
+import { useMyJobs } from './jobRoleApi'
 import { useSetup } from './setupApi'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
+
+const STANDALONE_LINK = 'inline-flex min-h-tap-min items-center text-primary underline-offset-4 hover:underline md:min-h-6'
 
 /**
  * Where the Customer's read invitation to-do and notification lead (R5, UX-DR118, Story 23.7):
@@ -26,6 +30,7 @@ export function IntermediaryInvitationPage() {
   usePageTitle(t('screen.job.intermediary.title'))
   const { jobId } = useParams()
   const setup = useSetup(jobId)
+  const title = useMyJobs().data?.find((job) => job.jobId === jobId)?.title
   const url = setup.data?.people.find((person) => person.role === 'CUSTOMER' && person.githubUrl)?.githubUrl
   useEffect(() => {
     if (url) {
@@ -46,7 +51,7 @@ export function IntermediaryInvitationPage() {
       icon={FolderGit2}
       title={t(`screen.job.intermediary.${none}` as MessageKey)}
       action={
-        <Link to={`/cong-viec/${jobId ?? ''}`} className="text-body-sm text-primary underline-offset-4 hover:underline">
+        <Link to={`/cong-viec/${jobId ?? ''}`} className={cn(STANDALONE_LINK, 'text-body-sm')}>
           {t(switchedOff ? 'screen.job.intermediary.offBack' : 'screen.job.intermediary.back')}
         </Link>
       }
@@ -54,6 +59,19 @@ export function IntermediaryInvitationPage() {
   )
   return (
     <Page width="reading">
+      <nav aria-label={t('screen.job.form.breadcrumbJobs')} className="flex items-center gap-1 text-caption text-muted-foreground">
+        <Link to="/cong-viec" className={cn(STANDALONE_LINK, 'shrink-0')}>
+          {t('screen.job.form.breadcrumbJobs')}
+        </Link>
+        {title && (
+          <>
+            <span>/</span>
+            <Link to={`/cong-viec/${jobId ?? ''}`} className={cn(STANDALONE_LINK, 'min-w-0 wrap-anywhere')}>
+              {title}
+            </Link>
+          </>
+        )}
+      </nav>
       <PageHeading>{t('screen.job.intermediary.title')}</PageHeading>
       {noSetup ? (
         noInvitation

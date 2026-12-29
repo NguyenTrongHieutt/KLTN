@@ -1,6 +1,8 @@
+import { ChevronDown } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n/t'
+import { cn } from '@/lib/utils'
 
 const TOOLS = ['LOVABLE', 'BOLT', 'REPLIT', 'V0', 'BASE44', 'CURSOR', 'CLAUDE_CODE', 'CODEX', 'OTHER'] as const
 
@@ -15,14 +17,16 @@ export function PauseSyncHelp() {
     <>
       <Button
         type="button"
-        variant="ghost"
+        variant="link"
         size="compact"
-        className="self-start"
+        // No side padding, so it starts where the sentence above it does.
+        className="self-start px-0"
         aria-expanded={open}
         aria-controls={`${ids}-pause`}
         onClick={() => setOpen(!open)}
       >
         {t('screen.agreement.review.pauseLink')}
+        <ChevronDown aria-hidden="true" className={cn('size-4 transition-transform motion-reduce:transition-none', open && 'rotate-180')} />
       </Button>
       {open && (
         <div id={`${ids}-pause`} className="flex flex-col gap-1 rounded-md bg-muted p-3 text-body-sm">

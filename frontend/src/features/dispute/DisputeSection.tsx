@@ -18,12 +18,11 @@ import { cn } from '@/lib/utils'
 import { useJobDispute, type JobDispute } from './disputeApi'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 
-
 /**
  * The Frozen banner "Đang tranh chấp — tiền và mọi thời hạn tạm dừng" for every party while a Dispute is
- * open (UX-DR22), and "Mở tranh chấp" with the Open-Dispute dialog for the Customer and the Mentor
- * (UX-DR56): the reason, what freezes, what continues, and the other side's statement period. While it is
- * open, the other side sends its one statement with "Gửi trình bày" (FR-52), and both sides read them.
+ * open (UX-DR22), and the decision once one is made. While it is open, the other side sends its one statement with
+ * "Gửi trình bày" (FR-52), and both sides read them. "Mở tranh chấp" is {@link DisputeTrigger}, an action of the Job
+ * header (EXPERIENCE.md, "Job header"); until a Dispute is open, that button is where `#tranh-chap` leads.
  * <p>
  * In a Self-mentored Job (Story 25.7c, AD-47) the two sides are the Customer and the Crew, never a Mentor: the
  * texts name the Crew ("nhóm thực hiện"); a member who was on the Crew side when the Dispute opened (`onSide`) reads
@@ -37,8 +36,19 @@ export function DisputeSection({ jobId, selfMentoredOnly = false }: { jobId: str
   // An auxiliary part of the page: nothing while loading or when the read fails.
   return dispute.data &&
     (!selfMentoredOnly || dispute.data.selfMentored) &&
-    (dispute.data.open || dispute.data.canOpen || dispute.data.decided) ? (
+    (dispute.data.open || dispute.data.decided) ? (
     <Content jobId={jobId} data={dispute.data} />
+  ) : null
+}
+
+/**
+ * "Mở tranh chấp" with the Open-Dispute dialog, for who the server says may open one (UX-DR56): the reason, what
+ * freezes, what continues, and the other side's statement period.
+ */
+export function DisputeTrigger({ jobId, selfMentoredOnly = false }: { jobId: string; selfMentoredOnly?: boolean }) {
+  const dispute = useJobDispute(jobId)
+  return dispute.data && (!selfMentoredOnly || dispute.data.selfMentored) ? (
+    <OpenDispute jobId={jobId} data={dispute.data} />
   ) : null
 }
 
@@ -56,7 +66,8 @@ function modeOf(data: JobDispute): Mode {
   return data.onSide || !data.open ? 'member' : 'later'
 }
 
-function Content({ jobId, data }: { jobId: string; data: JobDispute }) {
+/** Stays mounted once the Dispute is open, so what the send says on success is still said. */
+function OpenDispute({ jobId, data }: { jobId: string; data: JobDispute }) {
   const mode = modeOf(data)
   const ids = useId()
   const toasts = useToasts()
@@ -75,26 +86,8 @@ function Content({ jobId, data }: { jobId: string; data: JobDispute }) {
       ])
     },
   })
-  if (data.open) {
-    return (
-      <div id="tranh-chap">
-        {/* The sentence alone is the live region: the statements and their form below are not read out with it. */}
-        <Alert tone="warning" icon={Pause} title={<span role="status">{t('screen.dispute.banner')}</span>}>
-          {mode === 'later' ? (
-            // Joined after it opened: not on its Crew side, so neither the reason nor the statements are theirs to read.
-            <p className="text-muted-foreground">{t('screen.dispute.notOnSide')}</p>
-          ) : (
-            <p className="text-muted-foreground">
-              {t(`screen.dispute.openedBy.${data.open.openedBy}` as MessageKey, { time: formatDayMonthTime(data.open.openedAt) })}
-            </p>
-          )}
-          {(data.audience !== 'CREW' || mode === 'member') && <Statements jobId={jobId} data={data} mode={mode} />}
-        </Alert>
-      </div>
-    )
-  }
-  if (data.decided && !data.canOpen) {
-    return <Decided id="tranh-chap" decided={data.decided} />
+  if (data.open || !data.canOpen) {
+    return null
   }
   const send = () => {
     setError(undefined)
@@ -107,14 +100,10 @@ function Content({ jobId, data }: { jobId: string; data: JobDispute }) {
     })
   }
   return (
-    <div id="tranh-chap" className="flex flex-col gap-3">
-      {/* A Job that goes on after a decision may be disputed again: the decision stays above the button. */}
-      {data.decided && <Decided decided={data.decided} />}
-      <div className="flex justify-end">
-        <Button type="button" variant="secondary" onClick={() => setAsking(true)}>
-          {t('screen.dispute.open')}
-        </Button>
-      </div>
+    <div id="tranh-chap" className="scroll-mt-24">
+      <Button type="button" variant="secondary" onClick={() => setAsking(true)}>
+        {t('screen.dispute.open')}
+      </Button>
       <Dialog.Root open={asking} onOpenChange={(next) => !next && setAsking(false)}>
         <Dialog.Portal>
           <DialogBackdrop className="z-[60]" />
@@ -153,6 +142,31 @@ function Content({ jobId, data }: { jobId: string; data: JobDispute }) {
       </Dialog.Root>
     </div>
   )
+}
+
+/** The open Dispute's banner, or the decision of the last one. */
+function Content({ jobId, data }: { jobId: string; data: JobDispute }) {
+  const mode = modeOf(data)
+  if (data.open) {
+    return (
+      <div id="tranh-chap">
+        {/* The sentence alone is the live region: the statements and their form below are not read out with it. */}
+        <Alert tone="warning" icon={Pause} title={<span role="status">{t('screen.dispute.banner')}</span>}>
+          {mode === 'later' ? (
+            // Joined after it opened: not on its Crew side, so neither the reason nor the statements are theirs to read.
+            <p className="text-muted-foreground">{t('screen.dispute.notOnSide')}</p>
+          ) : (
+            <p className="text-muted-foreground">
+              {t(`screen.dispute.openedBy.${data.open.openedBy}` as MessageKey, { time: formatDayMonthTime(data.open.openedAt) })}
+            </p>
+          )}
+          {(data.audience !== 'CREW' || mode === 'member') && <Statements jobId={jobId} data={data} mode={mode} />}
+        </Alert>
+      </div>
+    )
+  }
+  // A Job that goes on after a decision may be disputed again: the button that does it is then `#tranh-chap`.
+  return data.decided ? <Decided id={data.canOpen ? undefined : 'tranh-chap'} decided={data.decided} /> : null
 }
 
 /** What the Open-Dispute dialog says, line by line, to each reader: the sides are named for the Job's mode. */

@@ -19,7 +19,7 @@ import { useProfile, type Profile } from '@/features/identity/profileApi'
 import { useSession } from '@/features/identity/useSession'
 import { ReadSessionAgain } from '@/features/job/FindWorkGate'
 import { useJobPost, type JobPost } from '@/features/job/jobPostApi'
-import { roleLabel, useJobRole, useMyJobs, type JobRoleView, type MyJob } from '@/features/job/jobRoleApi'
+import { useJobRole, useMyJobs, type JobRoleView, type MyJob } from '@/features/job/jobRoleApi'
 import { t } from '@/i18n/t'
 import { formatDayMonth } from '@/lib/dates'
 import { formatSize } from '@/lib/fileSize'
@@ -94,7 +94,8 @@ function CrewApplyRoute({ postId }: { postId: string }) {
     return <SentApplication application={pending} selfMentored={post.data?.selfMentored === true} />
   }
   if (role.data) {
-    return <RoleGate jobId={postId} role={role.data} />
+    const title = jobs.data?.find((job) => job.jobId === postId)?.title
+    return <RoleGate jobId={postId} role={role.data} title={title} />
   }
   if (post.isError && isNotFound(post.error)) {
     return <Gate text={t('reason.matching.RECRUITMENT_CLOSED')} />
@@ -142,15 +143,16 @@ function Gate({ title = t('screen.crewApply.notRecruiting'), text }: { title?: s
  * The Job's own people never join its Crew (AD-43): "Đây là công việc bạn đăng.", their role, or for a member who left
  * "Bạn đã rời công việc này nên không xin vào lại được." (R3), with the way to the Job.
  */
-function RoleGate({ jobId, role }: { jobId: string; role: JobRoleView }) {
+function RoleGate({ jobId, role, title }: { jobId: string; role: JobRoleView; title?: string }) {
   const text =
     role.crewKind === 'FORMER'
       ? t('reason.matching.CREW_REJOIN_REFUSED')
       : role.role === 'CUSTOMER' || role.role === 'CUSTOMER_MENTOR'
         ? t('reason.matching.ROLE_TAKEN')
-        : t('reason.matching.ROLE_IN_JOB_TAKEN', { role: roleLabel(role.role) })
+        : t('reason.matching.ROLE_IN_JOB_TAKEN', { role: t(`screen.shared.todo.role.${role.role}`) })
   return (
     <Card role="status" className="flex flex-col gap-3">
+      {title && <p className="text-body-sm wrap-anywhere text-muted-foreground">{title}</p>}
       <PageHeading className="text-h3">{text}</PageHeading>
       <Link to={`/cong-viec/${jobId}`} className={cn(buttonVariants({ variant: 'secondary' }), 'w-fit')}>
         {t('screen.jobPost.detail.openJob')}
@@ -232,9 +234,17 @@ function CrewApplyFields({
   const fileInput = useRef<HTMLInputElement>(null)
   const recruitment = post.recruitment
   const [note, setNote] = useState('')
-  const [skillIds, setSkillIds] = useState<string[]>(() =>
+  const [prefilled] = useState<string[]>(() =>
     (profile?.skills ?? []).filter((skill) => skill.active).map((skill) => skill.id).slice(0, MAX_CREW_SKILLS),
   )
+  const [skillIds, setSkillIds] = useState(prefilled)
+  // The hint says the Skills came from the profile only when some did; an unread profile claims neither.
+  const skillsHint =
+    prefilled.length > 0
+      ? 'screen.crewApply.skillsHint'
+      : profile
+        ? 'screen.crewApply.skillsHintEmpty'
+        : 'screen.crewApply.skillsHintMax'
   const [acknowledged, setAcknowledged] = useState(false)
   const [order, setOrder] = useState<string[]>([])
   const [links, setLinks] = useState<Record<string, LinkDraft>>({})
@@ -420,22 +430,34 @@ function CrewApplyFields({
         />
       </FormField>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${ids}-skills`} className="text-label">
-          {t('screen.crewApply.skills')}
-        </label>
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <label htmlFor={`${ids}-skills`} className="text-label">
+            {t('screen.crewApply.skills')}
+          </label>
+          <span id={`${ids}-skills-optional`} className="text-caption text-muted-foreground">
+            {t('screen.matching.apply.optional')}
+          </span>
+        </div>
         <SkillPicker
           id={`${ids}-skills`}
           value={skillIds}
           onChange={setSkillIds}
           known={profile?.skills}
           max={MAX_CREW_SKILLS}
-          describedBy={`${ids}-skills-hint`}
+          describedBy={`${ids}-skills-optional ${ids}-skills-hint`}
         />
         <p id={`${ids}-skills-hint`} className="text-caption text-muted-foreground">
-          {t('screen.crewApply.skillsHint')}
+          {t(skillsHint)}
         </p>
       </div>
       <Card as="section" aria-labelledby={`${ids}-proof`} className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <h2 id={`${ids}-proof`} className="text-h3">
+            {t('screen.matching.apply.proofHeading')}
+          </h2>
+          <span className="text-caption text-muted-foreground">{t('screen.matching.apply.optional')}</span>
+        </div>
+        <p className="text-caption text-muted-foreground">{t('screen.matching.apply.proofHint')}</p>
         <div role="note">
           <Alert tone="info">
             {/* N-27's variant (Story 25.3): in a Self-mentored Job the Customer is the one who reads the application. */}
@@ -444,10 +466,6 @@ function CrewApplyFields({
               : t('notice.proofConfidentiality', { who: t('screen.crewApply.proofWho') })}
           </Alert>
         </div>
-        <h2 id={`${ids}-proof`} className="text-h3">
-          {t('screen.matching.apply.proofHeading')}
-        </h2>
-        <p className="text-caption text-muted-foreground">{t('screen.matching.apply.proofHint')}</p>
         {items.length > 0 && (
           <ul className="flex flex-col gap-3">
             {items.map((item) => {

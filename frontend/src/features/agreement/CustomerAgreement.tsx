@@ -326,7 +326,10 @@ export function FreezeCommitment({ checked, onChange }: { checked: boolean; onCh
         <input type="checkbox" className="mt-1" checked={checked} onChange={(event) => onChange(event.target.checked)} />
         <span>{t('screen.agreement.review.n6')}</span>
       </label>
-      <PauseSyncHelp />
+      {/* In line with the checkbox's text: the box (16 px) and the gap (12 px). */}
+      <div className="flex flex-col gap-2 pl-7">
+        <PauseSyncHelp />
+      </div>
     </Card>
   )
 }

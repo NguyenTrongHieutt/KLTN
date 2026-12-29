@@ -2,18 +2,19 @@ import { useQueryClient } from '@tanstack/react-query'
 import { PackageOpen } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
-import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { hasChat, useJobChat } from '@/features/chat/chatApi'
-import { ByJobRole, JobRoleLine } from '@/features/job/ByJobRole'
-import { useJob } from '@/features/job/jobApi'
-import { jobHeaderCard } from '@/features/job/jobFrame'
+import { CrewJobHeader } from '@/features/crew/CrewJobHeader'
+import { useCrewMe } from '@/features/crew/crewApi'
+import { ByJobRole } from '@/features/job/ByJobRole'
+import { useJob, type JobState } from '@/features/job/jobApi'
 import { JobHeader } from '@/features/job/JobHeader'
 import { customerMeta, mentorMeta } from '@/features/job/jobMeta'
 import { JobTabs } from '@/features/job/JobTabs'
+import { JobTabBody } from '@/features/job/progress/JobInfoAside'
 import { MentorJobTabs } from '@/features/matching/MentorJobTabs'
 import { useMentorJob } from '@/features/matching/mentorJobApi'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
@@ -46,7 +47,7 @@ export function HandoverPage() {
       mentor={() => <MentorHandovers jobId={jobId ?? ''} handoverId={handoverId} />}
       // The handover decision is the Customer's (acceptance, revision request, return): the Customer's side.
       customerMentor={() => <CustomerHandovers jobId={jobId ?? ''} handoverId={handoverId} />}
-      crew={() => <Content jobId={jobId ?? ''} handoverId={handoverId} header={null} />}
+      crew={() => <CrewHandovers jobId={jobId ?? ''} handoverId={handoverId} />}
     />
   )
 }
@@ -65,6 +66,7 @@ function CustomerHandovers({ jobId, handoverId }: { jobId: string; handoverId: s
     <Content
       jobId={jobId}
       handoverId={handoverId}
+      state={job.data?.state}
       header={
         <RegionState query={job} skeleton={<Skeleton className="h-24 w-full" />}>
           {job.data && (
@@ -98,6 +100,7 @@ function MentorHandovers({ jobId, handoverId }: { jobId: string; handoverId: str
     <Content
       jobId={jobId}
       handoverId={handoverId}
+      state={job.data?.state}
       header={
         <RegionState query={job} skeleton={<Skeleton className="h-24 w-full" />}>
           {job.data && (
@@ -111,7 +114,48 @@ function MentorHandovers({ jobId, handoverId }: { jobId: string; handoverId: str
   )
 }
 
-function Content({ jobId, handoverId, header }: { jobId: string; handoverId: string | undefined; header: ReactNode }) {
+function CrewHandovers({ jobId, handoverId }: { jobId: string; handoverId: string | undefined }) {
+  const me = useCrewMe(jobId)
+  const list = useHandovers(jobId)
+  // The tab exists from Active on and on a Cancelled Job, so before that the route goes to Tổng quan.
+  if (me.data && !hasStarted(me.data.state) && me.data.state !== 'CANCELLED') {
+    return <Navigate to={`/cong-viec/${jobId}`} replace />
+  }
+  return (
+    <Content
+      jobId={jobId}
+      handoverId={handoverId}
+      state={me.data?.state}
+      header={
+        <CrewJobHeader
+          jobId={jobId}
+          current="handover"
+          // FR-32: in a Self-mentored Job the members hand over, so the line says so once the list has answered.
+          status={
+            list.data && (
+              <p className="text-caption text-muted-foreground">
+                {t(list.data.canHandOver ? 'screen.handover.membersHandOver' : 'screen.handover.readOnly')}
+              </p>
+            )
+          }
+        />
+      }
+    />
+  )
+}
+
+function Content({
+  jobId,
+  handoverId,
+  state,
+  header,
+}: {
+  jobId: string
+  handoverId: string | undefined
+  /** The Job's state, once read: from Active on the tab's body has the side column. */
+  state?: JobState
+  header: ReactNode
+}) {
   const list = useHandovers(jobId)
   const report = useHandover(handoverId)
   const wide = useMatchMedia('(min-width: 1024px)')
@@ -123,61 +167,49 @@ function Content({ jobId, handoverId, header }: { jobId: string; handoverId: str
   const empty = list.data?.handovers.length === 0 && !handoverId
   return (
     <Page>
-      {header ?? (
-        <div className={jobHeaderCard}>
-          <Link to={`/cong-viec/${jobId}`} className="w-fit text-label text-muted-foreground underline-offset-4 hover:underline">
-            {t('screen.handover.back')}
-          </Link>
-          <PageHeading>{list.data?.title ?? t('screen.handover.tab')}</PageHeading>
-          {/* FR-32: in a Self-mentored Job the members hand over, so the line says so once the list has answered. */}
+      {header}
+      <JobTabBody jobId={jobId} state={state}>
+        <RegionState query={list} skeleton={<Skeleton className="h-48 w-full" />}>
           {list.data && (
-            <p className="text-body-sm text-muted-foreground">
-              {t(list.data.canHandOver ? 'screen.handover.membersHandOver' : 'screen.handover.readOnly')}
-            </p>
+            // One tree for both shapes, so the copy's banner is not remounted when the first handover appears.
+            <div
+              className={cn(
+                empty ? 'flex min-w-0 flex-col gap-3' : 'grid grid-cols-1 gap-5 xl:grid-cols-[240px_minmax(0,1fr)]',
+              )}
+            >
+              <div className={empty ? 'contents' : 'flex min-w-0 flex-col gap-3'}>
+                {list.data.audience !== 'CUSTOMER' && !list.data.assessment && <CopyingHandover jobId={jobId} />}
+                {(!empty || list.data.waiting) && (
+                  <HandoverListPanel list={list.data} jobId={jobId} current={handoverId} />
+                )}
+              </div>
+              <div className="min-w-0">
+                {empty ? (
+                  <EmptyState icon={PackageOpen} title={t('screen.handover.none')} />
+                ) : !handoverId && wide ? (
+                  // From 1024 px the list and the report are both on screen, so the latest handover opens at once.
+                  <Navigate replace to={`/cong-viec/${jobId}/ban-giao/${list.data.handovers[list.data.handovers.length - 1].id}`} />
+                ) : handoverId ? (
+                  <>
+                    {/* Below 1024 px the opened report hides the list, so this leads back to it. */}
+                    <Link
+                      to={`/cong-viec/${jobId}/ban-giao`}
+                      className="mb-3 inline-flex min-h-tap-min items-center text-label text-muted-foreground underline-offset-4 hover:underline lg:hidden"
+                    >
+                      {t('screen.handover.list')}
+                    </Link>
+                    <RegionState query={report} skeleton={<Skeleton className="h-96 w-full" />}>
+                      {report.data && <DeliveryReportView report={report.data} />}
+                    </RegionState>
+                  </>
+                ) : (
+                  <p className="text-body-sm text-muted-foreground">{t('screen.handover.pick')}</p>
+                )}
+              </div>
+            </div>
           )}
-          <JobRoleLine jobId={jobId} />
-        </div>
-      )}
-      <RegionState query={list} skeleton={<Skeleton className="h-48 w-full" />}>
-        {list.data && (
-          // One tree for both shapes, so the copy's banner is not remounted when the first handover appears.
-          <div
-            className={cn(
-              empty ? 'flex min-w-0 flex-col gap-3' : 'grid grid-cols-1 gap-5 lg:grid-cols-[320px_minmax(0,1fr)]',
-            )}
-          >
-            <div className={empty ? 'contents' : 'flex min-w-0 flex-col gap-3'}>
-              {list.data.audience !== 'CUSTOMER' && !list.data.assessment && <CopyingHandover jobId={jobId} />}
-              {(!empty || list.data.waiting) && (
-                <HandoverListPanel list={list.data} jobId={jobId} current={handoverId} />
-              )}
-            </div>
-            <div className="min-w-0">
-              {empty ? (
-                <EmptyState icon={PackageOpen} title={t('screen.handover.none')} />
-              ) : !handoverId && wide ? (
-                // From 1024 px the list and the report sit side by side, so the latest handover opens at once.
-                <Navigate replace to={`/cong-viec/${jobId}/ban-giao/${list.data.handovers[list.data.handovers.length - 1].id}`} />
-              ) : handoverId ? (
-                <>
-                  {/* Below 1024 px the opened report hides the list, so this leads back to it. */}
-                  <Link
-                    to={`/cong-viec/${jobId}/ban-giao`}
-                    className="mb-3 inline-flex min-h-tap-min items-center text-label text-muted-foreground underline-offset-4 hover:underline lg:hidden"
-                  >
-                    {t('screen.handover.list')}
-                  </Link>
-                  <RegionState query={report} skeleton={<Skeleton className="h-96 w-full" />}>
-                    {report.data && <DeliveryReportView report={report.data} />}
-                  </RegionState>
-                </>
-              ) : (
-                <p className="text-body-sm text-muted-foreground">{t('screen.handover.pick')}</p>
-              )}
-            </div>
-          </div>
-        )}
-      </RegionState>
+        </RegionState>
+      </JobTabBody>
     </Page>
   )
 }

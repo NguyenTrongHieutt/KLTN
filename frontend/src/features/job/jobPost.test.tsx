@@ -497,7 +497,7 @@ describe('MEN-3, one Job Post (FR-12)', () => {
     })
     renderAt('/tim-viec/j1')
 
-    expect(await screen.findByText('Bạn là Khách hàng của công việc này.')).toBeInTheDocument()
+    expect(await screen.findByText('Bạn là khách hàng của công việc này.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Mở công việc' })).toHaveAttribute('href', '/cong-viec/j1')
     expect(screen.queryByRole('heading', { name: 'Chào giá làm người hướng dẫn' })).toBeNull()
     expect(screen.queryByLabelText('Giá đề xuất')).toBeNull()
@@ -507,7 +507,7 @@ describe('MEN-3, one Job Post (FR-12)', () => {
     fakeBackend(signedInUser, { ...inEveryJob('MENTOR') })
     renderAt('/tim-viec/j9')
 
-    expect(await screen.findByText('Bạn là Người hướng dẫn của công việc này.')).toBeInTheDocument()
+    expect(await screen.findByText('Bạn là người hướng dẫn của công việc này.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Mở công việc' })).toHaveAttribute('href', '/cong-viec/j9')
   })
 
@@ -522,7 +522,7 @@ describe('MEN-3, one Job Post (FR-12)', () => {
 
     expect(await screen.findByText('Bạn là: Thành viên nhóm · đã rời')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Mở công việc' })).toHaveAttribute('href', '/cong-viec/j1')
-    expect(screen.queryByText('Bạn là Thành viên nhóm của công việc này.')).toBeNull()
+    expect(screen.queryByText('Bạn là thành viên nhóm của công việc này.')).toBeNull()
   })
 
   it('shows the Customer average when there are Ratings', { timeout: 15_000 }, async () => {

@@ -1,16 +1,15 @@
 import { ReceiptText } from 'lucide-react'
 import { Link, Navigate, useParams } from 'react-router'
-import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
 import { hasChat, mayHaveChat, useJobChat } from '@/features/chat/chatApi'
+import { CrewJobHeader } from '@/features/crew/CrewJobHeader'
 import { useCrewMe } from '@/features/crew/crewApi'
-import { ByJobRole, JobRoleLine } from '@/features/job/ByJobRole'
+import { ByJobRole } from '@/features/job/ByJobRole'
 import { useJob, type Job } from '@/features/job/jobApi'
-import { jobHeaderCard } from '@/features/job/jobFrame'
 import { JobHeader } from '@/features/job/JobHeader'
 import { customerMeta } from '@/features/job/jobMeta'
 import { JobTabs } from '@/features/job/JobTabs'
@@ -88,41 +87,32 @@ function CrewPayment({ jobId, left }: { jobId: string; left: boolean }) {
   const lines = balance.data?.lines.filter((line) => line.jobId === jobId) ?? []
   return (
     <Page>
-      <div className={jobHeaderCard}>
-        <Link
-          to={`/cong-viec/${jobId}`}
-          className="w-fit text-label text-muted-foreground underline-offset-4 hover:underline"
-        >
-          {t('screen.split.back')}
-        </Link>
-        <RegionState query={me} skeleton={<Skeleton className="h-10 w-full" />}>
-          {me.data && <PageHeading>{t('screen.payment.title', { job: me.data.title })}</PageHeading>}
-        </RegionState>
-        <JobRoleLine jobId={jobId} />
-      </div>
-      <TestModeBanner />
-      <section aria-labelledby="crew-parts-heading" className="flex flex-col gap-3">
-        <h2 id="crew-parts-heading" className="text-h2">
-          {t('screen.payment.history.partsTitle')}
-        </h2>
-        {/* In a Self-mentored Job the Customer drafts the split and reads every part (AD-29). */}
-        <p className="text-body-sm text-muted-foreground">
-          {t(me.data?.selfMentored ? 'screen.payment.crew.leadSelfMentored' : 'screen.payment.crew.lead')}
-        </p>
-        <RegionState query={balance} skeleton={<Skeleton className="h-32 w-full" />}>
-          {balance.data &&
-            (lines.length === 0 ? (
-              <EmptyState
-                compact
-                icon={ReceiptText}
-                title={t('screen.payment.crew.emptyTitle')}
-                description={t('screen.payment.crew.emptyHelper')}
-              />
-            ) : (
-              <PartLines lines={lines} crew={false} job={false} left={left} />
-            ))}
-        </RegionState>
-      </section>
+      <CrewJobHeader jobId={jobId} current="payment" />
+      <JobTabBody jobId={jobId} state={me.data?.state}>
+        <TestModeBanner />
+        <section aria-labelledby="crew-parts-heading" className="flex flex-col gap-3">
+          <h2 id="crew-parts-heading" className="text-h2">
+            {t('screen.payment.history.partsTitle')}
+          </h2>
+          {/* In a Self-mentored Job the Customer drafts the split and reads every part (AD-29). */}
+          <p className="text-body-sm text-muted-foreground">
+            {t(me.data?.selfMentored ? 'screen.payment.crew.leadSelfMentored' : 'screen.payment.crew.lead')}
+          </p>
+          <RegionState query={balance} skeleton={<Skeleton className="h-32 w-full" />}>
+            {balance.data &&
+              (lines.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={ReceiptText}
+                  title={t('screen.payment.crew.emptyTitle')}
+                  description={t('screen.payment.crew.emptyHelper')}
+                />
+              ) : (
+                <PartLines lines={lines} crew={false} job={false} left={left} />
+              ))}
+          </RegionState>
+        </section>
+      </JobTabBody>
     </Page>
   )
 }
@@ -606,7 +596,10 @@ function Funding({ funding, selfMentored }: { funding: JobFunding; selfMentored:
                 </span>
                 <span className="flex items-center gap-3">
                   <OrderBadge status={order.status} />
-                  <Link to={`/thanh-toan/${order.id}`} className="text-primary underline-offset-4 hover:underline">
+                  <Link
+                    to={`/thanh-toan/${order.id}`}
+                    className="inline-flex min-h-tap-min items-center text-primary underline-offset-4 hover:underline md:min-h-6"
+                  >
                     {t('screen.payment.orderOpen')}
                   </Link>
                 </span>

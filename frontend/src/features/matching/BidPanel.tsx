@@ -61,21 +61,6 @@ export function BidPanel({ postId }: { postId: string }) {
 
 /** The user's bid on MEN-3, with "Xem" and, before selection, "Rút". */
 function BidState({ application }: { application: Application }) {
-  const [confirming, setConfirming] = useState(false)
-  const withdraw = useWithdrawApplication()
-  const toasts = useToasts()
-  const confirm = () =>
-    withdraw.mutate(application.id, {
-      onSuccess: () => {
-        setConfirming(false)
-        toasts.success(t('screen.matching.applied.withdrawn'))
-      },
-      onError: (error) => {
-        setConfirming(false)
-        toasts.error(problemMessage(error, { module: 'matching' }).text)
-      },
-    })
-  const withdrawable = application.status === 'SUBMITTED' || application.status === 'ON_HOLD'
   return (
     <Card as="section" aria-labelledby="bid-heading" className="flex flex-col gap-2">
       <h2 id="bid-heading" className="text-h3">
@@ -94,12 +79,37 @@ function BidState({ application }: { application: Application }) {
         <Link to={`/tim-viec/${application.jobId}/chao-gia`} className={buttonVariants({ variant: 'secondary' })}>
           {t('screen.matching.applied.view')}
         </Link>
-        {withdrawable && (
-          <Button type="button" variant="secondary" onClick={() => setConfirming(true)}>
-            {t('screen.matching.applied.withdraw')}
-          </Button>
-        )}
+        <WithdrawBid application={application} />
       </div>
+    </Card>
+  )
+}
+
+/** "Rút" behind a confirmation while the bid can still be withdrawn, on MEN-3 and on the sent bid (FND-1). */
+export function WithdrawBid({ application }: { application: Application }) {
+  const [confirming, setConfirming] = useState(false)
+  const withdraw = useWithdrawApplication()
+  const toasts = useToasts()
+  const confirm = () =>
+    withdraw.mutate(application.id, {
+      onSuccess: () => {
+        setConfirming(false)
+        toasts.success(t('screen.matching.applied.withdrawn'))
+      },
+      onError: (error) => {
+        setConfirming(false)
+        toasts.error(problemMessage(error, { module: 'matching' }).text)
+      },
+    })
+  const withdrawable = application.status === 'SUBMITTED' || application.status === 'ON_HOLD'
+  // The dialog stays mounted once the bid is withdrawn, so the withdrawal's own messages still arrive.
+  return (
+    <>
+      {withdrawable && (
+        <Button type="button" variant="secondary" onClick={() => setConfirming(true)}>
+          {t('screen.matching.applied.withdraw')}
+        </Button>
+      )}
       <Dialog.Root open={confirming} onOpenChange={setConfirming}>
         <Dialog.Portal>
           <DialogBackdrop />
@@ -123,6 +133,6 @@ function BidState({ application }: { application: Application }) {
           </DialogPopup>
         </Dialog.Portal>
       </Dialog.Root>
-    </Card>
+    </>
   )
 }

@@ -217,6 +217,19 @@ describe('CUS-7, the Jobs of every role (UX-DR66, UX-DR86)', () => {
     expect(await screen.findByRole('link', { name: /Sửa lỗi giỏ hàng/ })).toHaveAttribute('href', '/tim-viec/j9')
   })
 
+  it('leaves a chosen bid whose Job is already listed out of the waiting count', async () => {
+    fakeBackend(signedInUser, {
+      'GET /api/v1/my-jobs': () => json([held('a', 'Việc A của tôi', 'CUSTOMER'), held('j9', 'Sửa lỗi giỏ hàng', 'MENTOR')]),
+      'GET /api/v1/mentor/applications': () =>
+        json([{ id: 'ap1', jobId: 'j9', jobTitle: 'Sửa lỗi giỏ hàng', status: 'SELECTED', priceVnd: 1500000, timelineDays: 7, submittedAt: '2026-10-20T03:00:00Z' }]),
+    })
+    renderAt('/cong-viec?vai-tro=huong-dan')
+
+    const segments = await screen.findByRole('group', { name: 'Vai trò của bạn trong công việc' })
+    expect(within(segments).getByRole('button', { name: /Việc tôi hướng dẫn/ })).toHaveAccessibleName('Việc tôi hướng dẫn')
+    expect(screen.queryByRole('heading', { name: /Đơn đang chờ/ })).toBeNull()
+  })
+
   it('shows only the Crew list, with no Toggle Group, and marks a Job the user left', async () => {
     fakeBackend(signedInUser, {
       'GET /api/v1/my-jobs': () => json([held('c', 'Việc C đã rời', 'CREW', { crewKind: 'FORMER', left: true, state: 'ACTIVE' })]),
@@ -811,6 +824,20 @@ const openJob = {
 }
 
 const call = (request: Request) => `${request.method} ${new URL(request.url, 'http://localhost').pathname}`
+
+describe('CUS-6 edits a Draft only', () => {
+  it("sends an old address of a published Job's form to the Job's page", { timeout: 15_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json({ ...draft, state: 'OPEN', openedAt: '2026-10-20T03:00:00Z' }),
+    })
+    const router = renderAt('/cong-viec/j1/sua')
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/cong-viec/j1'))
+    expect(screen.queryByRole('button', { name: 'Đăng tin' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Lưu nháp' })).toBeNull()
+  })
+})
 
 describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
   it('saves the Draft, shows N-3, publishes it, and lands on JOB-1', { timeout: 20_000 }, async () => {

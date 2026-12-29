@@ -546,13 +546,14 @@ describe("JOB-7 for a Crew member: their own lines of the Job (D1, UX-DR106)", (
     })
     renderAt('/cong-viec/j2/thanh-toan')
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Thanh toán · Sửa lỗi đặt bàn' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sửa lỗi đặt bàn' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Thanh toán', current: 'page' })).toBeInTheDocument()
     expect(await screen.findByText('Chờ phân chia')).toBeInTheDocument()
     expect(screen.getByText(/^700\.000 VND/)).toBeInTheDocument()
     expect(screen.queryByText(/555\.000/)).toBeNull()
     expect(screen.queryByText('Việc khác')).toBeNull()
     expect(screen.getByText('Giao dịch thử nghiệm — không dùng tiền thật')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Về công việc' })).toHaveAttribute('href', '/cong-viec/j2')
+    expect(screen.getByRole('link', { name: 'Tổng quan' })).toHaveAttribute('href', '/cong-viec/j2')
     expect(screen.getAllByText('Bạn là: Thành viên nhóm')).toHaveLength(3)
   })
 
