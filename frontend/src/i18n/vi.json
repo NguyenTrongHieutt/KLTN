@@ -2627,6 +2627,8 @@
         "waiting": "{n} người được chọn đang chờ ký",
         "recruit": "Tuyển thành viên",
         "empty": "Chưa có thành viên nào ký cam kết. Bạn chọn người từ đơn xin vào nhóm ở mục Tuyển thành viên.",
+        "confirmedCrew": "Thành viên có tên trong thỏa thuận đã xác nhận:",
+        "confirmedNone": "Thỏa thuận đã xác nhận không có tên thành viên nào.",
         "joined": "Tham gia từ {date}",
         "note": "Khách hàng chỉ thấy GitHub username của các thành viên đã ký. Sau khi ký, không ai bị bỏ khỏi nhóm; chỉ họ tự rời.",
         "noteSelfMentored": "Sau khi ký, không ai bị bỏ khỏi nhóm; chỉ họ tự rời."

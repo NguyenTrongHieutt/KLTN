@@ -107,6 +107,8 @@ function MentorAgreement({ jobId }: { jobId: string }) {
   // A Cancelled Job keeps its confirmed Agreement, to read only (UX-DR17). A draft never confirmed has nothing to show,
   // and is never opened for editing or confirming.
   const cancelled = job.data?.state === 'CANCELLED'
+  // J9 and J10 release every Crew row: an ended Job says who the confirmed version named, not that nobody signed.
+  const ended = cancelled || job.data?.state === 'CLOSED'
   if (job.data && (cancelled ? !job.data.agreementConfirmed : !hasChat(job.data.state))) {
     return <Navigate to={`/cong-viec/${job.data.id}`} replace />
   }
@@ -118,7 +120,7 @@ function MentorAgreement({ jobId }: { jobId: string }) {
             title={job.data.title}
             state={job.data.state}
             meta={mentorMeta(job.data)}
-            status={crew.data && <CrewHeaderLine crew={crew.data} />}
+            status={crew.data && !(ended && crew.data.members.length === 0) && <CrewHeaderLine crew={crew.data} />}
           >
             <MentorJobTabs
               jobId={job.data.id}
@@ -163,7 +165,13 @@ function MentorAgreement({ jobId }: { jobId: string }) {
           {draft.data?.confirmed && <ExternalAccessSection jobId={jobId} selfMentored={alone} />}
           {draft.data?.confirmed && <ChangeRequestSection jobId={jobId} />}
           <RegionState query={crew} skeleton={<Skeleton className="h-64 w-full" />}>
-            {crew.data && <MentorCrewSection jobId={jobId} crew={crew.data} />}
+            {crew.data && (
+              <MentorCrewSection
+                jobId={jobId}
+                crew={crew.data}
+                ended={ended ? { confirmedCrew: draft.data?.confirmed?.crew ?? [] } : undefined}
+              />
+            )}
           </RegionState>
           {job.data && draft.data && crew.data && !draft.data.confirmed && !alone && !cancelled && (
             <ConfirmCard job={job.data} draft={draft.data} crewVersion={crew.data.crewVersion} />

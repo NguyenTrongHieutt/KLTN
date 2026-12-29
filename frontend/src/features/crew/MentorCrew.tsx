@@ -29,8 +29,18 @@ export function CrewHeaderLine({ crew }: { crew: MentorCrew }) {
  * JOB-6's "Nhóm thực hiện" for the Mentor (FR-75, UX-DR102, Story 21.5): the members who signed, with their GitHub
  * usernames and join dates, which is all the Customer sees of them; no share and no remove action, since nobody who
  * signed is removed. The Crew comes from JOB-9's Crew Applications, and the confirmation waits for no member (R7).
+ * J9 and J10 release every row, so an ended Job (`ended`) names the members of its confirmed Agreement instead of
+ * saying that nobody signed.
  */
-export function MentorCrewSection({ jobId, crew }: { jobId: string; crew: MentorCrew }) {
+export function MentorCrewSection({
+  jobId,
+  crew,
+  ended,
+}: {
+  jobId: string
+  crew: MentorCrew
+  ended?: { confirmedCrew: string[] }
+}) {
   const ids = useId()
   // The Customer of a Self-mentored Job reads this too: the note's word on what "the Customer" sees is not theirs.
   const selfMentored = useJobRole(jobId).data?.role === 'CUSTOMER_MENTOR'
@@ -45,7 +55,24 @@ export function MentorCrewSection({ jobId, crew }: { jobId: string; crew: Mentor
         </Link>
       </div>
       {crew.members.length === 0 ? (
-        <EmptyState bare compact icon={Users} title={t('screen.crew.mentor.empty')} />
+        ended ? (
+          ended.confirmedCrew.length > 0 ? (
+            <div className="flex flex-col gap-1 text-body-sm">
+              <p className="text-muted-foreground">{t('screen.crew.mentor.confirmedCrew')}</p>
+              <ul className="flex flex-wrap gap-x-3 gap-y-1">
+                {ended.confirmedCrew.map((login) => (
+                  <li key={login} className="min-w-0 font-mono break-all">
+                    @{login}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="text-body-sm text-muted-foreground">{t('screen.crew.mentor.confirmedNone')}</p>
+          )
+        ) : (
+          <EmptyState bare compact icon={Users} title={t('screen.crew.mentor.empty')} />
+        )
       ) : (
         <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
           {crew.members.map((member) => (

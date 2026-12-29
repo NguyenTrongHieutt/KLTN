@@ -247,3 +247,23 @@ describe('JOB-8 "Trao đổi nhóm" (FR-77, UX-DR80)', () => {
     expect(screen.queryByRole('textbox', { name: 'Tin nhắn' })).toBeNull()
   })
 })
+
+describe('JOB-8 in a Cancelled Job, to read only (UX-DR17)', () => {
+  for (const role of ['MENTOR', 'CUSTOMER_MENTOR'] as const) {
+    it(`shows the ${role} the thread with no composer, even while the chat's own read still says it is open`, { timeout: 20_000 }, async () => {
+      fakeBackend(signedInUser, {
+        ...inEveryJob(role),
+        'GET /api/v1/mentor/jobs/j1': () => json({ ...mentorJob, state: 'CANCELLED' }),
+        // What a cancellation made on this very page leaves in the cache until the chat is read again.
+        'GET /api/v1/jobs/j1/crew-chat': () => json(crewChat()),
+        'GET /api/v1/crew-chats/cc1/messages': () => json({ items: [message()], hasOlder: false }),
+      })
+      renderAt('/cong-viec/j1/trao-doi-nhom')
+
+      expect(await screen.findByText('Vy viết giúp anh ghi chú cài đặt cho chị Lan nhé')).toBeInTheDocument()
+      expect(screen.getByText('Công việc đã kết thúc. Cuộc trò chuyện chỉ còn để xem.')).toBeInTheDocument()
+      expect(screen.queryByRole('textbox', { name: 'Tin nhắn' })).toBeNull()
+      expect(screen.getByRole('link', { name: /Trao đổi nhóm/, current: 'page' })).toBeInTheDocument()
+    })
+  }
+})

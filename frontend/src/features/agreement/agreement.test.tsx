@@ -804,3 +804,46 @@ describe('JOB-6 read-only for the Crew (FR-75, FR-81, UX-DR125, Story 25.1b)', (
     expect(await screen.findByRole('heading', { name: 'Không tìm thấy nội dung này.' })).toBeInTheDocument()
   })
 })
+
+describe('JOB-6 in a Cancelled Job, for the one who drafted the Agreement (UX-DR17)', () => {
+  const confirmed = {
+    versionNo: 1,
+    draftVersionNo: 1,
+    crew: ['minhtq'],
+    liveAccessIds: [],
+    freezeCommitted: true,
+    approvedAt: '2026-11-26T03:00:00Z',
+    confirmedAt: '2026-11-26T03:00:00Z',
+    content: draft().content,
+  }
+
+  for (const role of ['MENTOR', 'CUSTOMER_MENTOR'] as const) {
+    it(`shows the ${role} the confirmed Agreement to read, with who it named and nothing to edit or confirm`, { timeout: 20_000 }, async () => {
+      mentorBackend(draft({ confirmed, selfMentored: role === 'CUSTOMER_MENTOR' }), {
+        ...inEveryJob(role),
+        'GET /api/v1/mentor/jobs/j1': () => json({ ...mentorJob, state: 'CANCELLED', agreementConfirmed: true }),
+      })
+      renderAt('/cong-viec/j1/thoa-thuan')
+
+      expect((await screen.findAllByText(/Thỏa thuận · phiên bản 1/)).length).toBeGreaterThan(0)
+      expect(screen.getByRole('link', { name: 'Thỏa thuận', current: 'page' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Gửi cho khách hàng' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Xác nhận thỏa thuận' })).toBeNull()
+      // Every Crew row is released at the cancellation: the page names the members of the confirmed version.
+      expect(await screen.findByText('@minhtq')).toBeInTheDocument()
+      expect(screen.queryByText(/Chưa có thành viên nào ký cam kết/)).toBeNull()
+      expect(screen.queryByText(/chưa có thành viên nào ký/)).toBeNull()
+    })
+  }
+
+  it('leads the Mentor back to the overview when the Agreement was never confirmed', { timeout: 20_000 }, async () => {
+    mentorBackend(draft(), {
+      'GET /api/v1/mentor/jobs/j1': () => json({ ...mentorJob, state: 'CANCELLED', agreementConfirmed: false }),
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    expect(await screen.findByRole('link', { name: 'Tổng quan', current: 'page' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Gửi cho khách hàng' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Thỏa thuận' })).toBeNull()
+  })
+})

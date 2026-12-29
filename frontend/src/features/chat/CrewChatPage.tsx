@@ -48,7 +48,7 @@ function MentorCrewChat({ jobId }: { jobId: string }) {
   if (job.isError && isNotFound(job.error)) {
     return <NotFoundScreen />
   }
-  // A Cancelled Job keeps its Crew Chat, to read only (UX-DR17); one cancelled before its Agreement never had one.
+  // A Cancelled Job keeps its Crew Chat, to read only (UX-DR17), until its data is deleted: then this read is not-found.
   const noChat = job.data?.state === 'CANCELLED' && chat.isError && isNotFound(chat.error)
   if (job.data && (!mayHaveChat(job.data.state) || noChat)) {
     return <Navigate to={`/cong-viec/${job.data.id}`} replace />
@@ -65,7 +65,15 @@ function MentorCrewChat({ jobId }: { jobId: string }) {
       {job.data && (
         <JobTabBody jobId={jobId} state={job.data.state}>
           <RegionState query={chat} skeleton={<Skeleton className="h-96 w-full" />}>
-            {chat.data && <CrewThread jobId={jobId} chat={chat.data} audience={audience} />}
+            {/* The Job's state closes the thread too: a cancellation made on this page refreshes the Job, while the
+                chat's own read may still say it is open. */}
+            {chat.data && (
+              <CrewThread
+                jobId={jobId}
+                chat={job.data.state === 'CANCELLED' ? { ...chat.data, closed: true } : chat.data}
+                audience={audience}
+              />
+            )}
           </RegionState>
         </JobTabBody>
       )}

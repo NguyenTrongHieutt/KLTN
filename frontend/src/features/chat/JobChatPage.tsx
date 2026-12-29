@@ -38,8 +38,8 @@ export function JobChatPage() {
 }
 
 /**
- * A Cancelled Job keeps its chat, to read only (UX-DR17); one cancelled before its Agreement never had one, which only
- * the chat's own read tells: its not-found answer sends the reader back to the overview.
+ * A Cancelled Job keeps its chat, to read only (UX-DR17), until its data is deleted. Only the chat's own read tells
+ * that: its not-found answer sends the reader back to the overview.
  */
 function useNoChat(jobId: string, state: string | undefined): boolean {
   const chat = useJobChat(state === 'CANCELLED' ? jobId : undefined)
@@ -62,7 +62,7 @@ function CustomerChat({ jobId }: { jobId: string }) {
         {job.data && <CustomerHeader job={job.data} />}
       </RegionState>
       <JobTabBody jobId={jobId} state={job.data?.state}>
-        <JobChatPanel jobId={jobId} side="customer" />
+        <JobChatPanel jobId={jobId} side="customer" ended={job.data?.state === 'CANCELLED'} />
       </JobTabBody>
     </Frame>
   )
@@ -99,7 +99,7 @@ function MentorChat({ jobId }: { jobId: string }) {
         {job.data && <MentorHeader job={job.data} />}
       </RegionState>
       <JobTabBody jobId={jobId} state={job.data?.state}>
-        <JobChatPanel jobId={jobId} side="mentor" />
+        <JobChatPanel jobId={jobId} side="mentor" ended={job.data?.state === 'CANCELLED'} />
       </JobTabBody>
     </Frame>
   )
@@ -113,7 +113,7 @@ function MentorHeader({ job }: { job: MentorJob }) {
   )
 }
 
-function JobChatPanel({ jobId, side }: { jobId: string; side: 'customer' | 'mentor' }) {
+function JobChatPanel({ jobId, side, ended }: { jobId: string; side: 'customer' | 'mentor'; ended: boolean }) {
   const chat = useJobChat(jobId)
   // The panel waits for the Chat, so a closed one never offers a composer first.
   return (
@@ -123,7 +123,9 @@ function JobChatPanel({ jobId, side }: { jobId: string; side: 'customer' | 'ment
         heading={t(side === 'customer' ? 'screen.chat.withMentor' : 'screen.chat.withCustomer')}
         audience={t(side === 'customer' ? 'screen.chat.onlyMentor' : 'screen.chat.onlyCustomer')}
         placeholder={t(side === 'customer' ? 'screen.chat.placeholderMentor' : 'screen.chat.placeholderCustomer')}
-        readOnlyNote={chat.data?.readOnly ? t('screen.chat.readOnly') : undefined}
+        // The Job's state closes the chat too: a cancellation made on this page refreshes the Job, while the chat's own
+        // read may still say it is open.
+        readOnlyNote={chat.data?.readOnly || ended ? t('screen.chat.readOnly') : undefined}
         archives={chat.data?.archives}
       />
     </RegionState>

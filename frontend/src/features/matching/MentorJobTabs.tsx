@@ -44,7 +44,7 @@ function MentorOnlyJobTabs({
   payment?: boolean
 }) {
   // A Cancelled Job keeps what it had, to read only (UX-DR17): a tab shows when its page opens, so the chats are asked
-  // for, and the Agreement shows once it was confirmed.
+  // for, and the Agreement shows once it was confirmed. The tab of the page that is open is always in the row.
   const live = hasChat(state)
   const ask = mayHaveChat(state)
   const chat = useJobChat(ask ? jobId : undefined)
@@ -58,10 +58,10 @@ function MentorOnlyJobTabs({
         ...(hasStarted(state)
           ? [{ key: 'handover', to: `/cong-viec/${jobId}/ban-giao`, label: t('screen.handover.tab') }]
           : []),
-        ...(live || chat.data
+        ...(live || chat.data || current === 'chat'
           ? [{ key: 'chat', to: `/cong-viec/${jobId}/tro-chuyen`, label: t('screen.chat.tab'), dot: chat.data?.unread }]
           : []),
-        ...(live || crewChat.data
+        ...(live || crewChat.data || current === 'crewChat'
           ? [
               {
                 key: 'crewChat',
@@ -71,7 +71,7 @@ function MentorOnlyJobTabs({
               },
             ]
           : []),
-        ...(live || (ask && payment)
+        ...(live || (ask && payment) || current === 'agreement'
           ? [{ key: 'agreement', to: `/cong-viec/${jobId}/thoa-thuan`, label: t('screen.agreement.tab') }]
           : []),
         ...(RECRUITS.includes(state)
