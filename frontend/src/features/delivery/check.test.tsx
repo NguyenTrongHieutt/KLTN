@@ -109,9 +109,12 @@ describe('JOB-5 guided check (FR-33, FR-34, UX-DR33)', () => {
     await user.click(screen.getByRole('button', { name: 'Tiếp' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Hãy chọn Đạt hoặc Chưa đạt trước khi tiếp tục.')
     await user.click(screen.getByRole('radio', { name: 'Đạt' }))
+    // The answer takes the line away, and the next step's title takes the focus.
+    expect(screen.queryByRole('alert')).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Tiếp' }))
 
     expect(await screen.findByText('Tiêu chí 2/2')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Có giải thích thuật ngữ' })).toHaveFocus()
     await user.click(screen.getByRole('radio', { name: 'Chưa đạt' }))
     await user.type(screen.getByRole('textbox', { name: 'Nhận xét của bạn (không bắt buộc)' }), 'Thiếu ba thuật ngữ.')
     await user.click(screen.getByRole('button', { name: 'Tiếp' }))

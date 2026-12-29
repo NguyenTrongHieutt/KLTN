@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { BadgeCheck, TriangleAlert, X } from 'lucide-react'
+import { BadgeCheck, X } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { z } from 'zod'
@@ -29,6 +29,8 @@ import {
 import { identityReason, verificationMessage } from './verificationMessages'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 import { Card } from '@/components/ui/card'
+import { Alert } from '@/components/ui/alert'
+import { StatusBadge, type StatusTone } from '@/components/ui/status-badge'
 
 const email = z.string().trim().min(1, 'required').max(254, 'tooLong').pipe(z.email('email'))
 
@@ -42,13 +44,13 @@ function isStale(error: unknown): boolean {
 }
 
 /** The row's status chip: verified, verified with renewal open, or not (lapsed included). */
-function statusOf(verification: Verification): { label: MessageKey; tone: string } {
+function statusOf(verification: Verification): { label: MessageKey; tone: StatusTone } {
   if (verification.status === 'VERIFIED') {
     return verification.renewalOpen
-      ? { label: 'screen.verification.student.renewalDue', tone: 'bg-warning-soft text-warning' }
-      : { label: 'screen.verification.student.verified', tone: 'bg-success-soft text-success' }
+      ? { label: 'screen.verification.student.renewalDue', tone: 'waiting' }
+      : { label: 'screen.verification.student.verified', tone: 'done' }
   }
-  return { label: 'screen.verification.student.unverified', tone: 'bg-muted text-foreground' }
+  return { label: 'screen.verification.student.unverified', tone: 'neutral' }
 }
 
 /**
@@ -74,11 +76,7 @@ export function StudentEmailRow() {
           {t('screen.verification.student.name')}
         </h2>
         <span className="text-caption text-muted-foreground">{t('screen.verification.student.optional')}</span>
-        {status && (
-          <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-semibold', status.tone)}>
-            {t(status.label)}
-          </span>
-        )}
+        {status && <StatusBadge tone={status.tone}>{t(status.label)}</StatusBadge>}
       </div>
       <RegionState query={verification} skeleton={<Skeleton className="h-28 w-full" />}>
         {data && <StudentEmailBody verification={data} />}
@@ -139,14 +137,16 @@ function StudentEmailBody({ verification }: { verification: Verification }) {
       )}
       {verified && <VerifiedFacts verification={verification} />}
       {renewal && step === null && verification.verifiedUntil && (
-        <div className="flex flex-wrap items-center gap-3 rounded-md border-l-4 border-warning bg-warning-soft p-4">
-          <p className="min-w-0 grow text-body-sm">
-            {t('screen.verification.student.renewal', { date: formatCalendarDate(verification.verifiedUntil) })}
-          </p>
-          <Button type="button" size="compact" onClick={start}>
-            {t('screen.verification.student.renew')}
-          </Button>
-        </div>
+        <Alert
+          tone="warning"
+          action={
+            <Button type="button" size="compact" onClick={start}>
+              {t('screen.verification.student.renew')}
+            </Button>
+          }
+        >
+          <p>{t('screen.verification.student.renewal', { date: formatCalendarDate(verification.verifiedUntil) })}</p>
+        </Alert>
       )}
       {showWays && emailWay}
       {verified && <Unlink />}
@@ -230,21 +230,18 @@ function Declared({ value }: { value: string }) {
 /** Once the badge expired: it is gone, nothing else changes, and "Xác minh lại" starts again. */
 function ExpiredAlert({ verifiedUntil, onVerifyAgain }: { verifiedUntil: string; onVerifyAgain: () => void }) {
   return (
-    <div
+    <Alert
+      tone="warning"
       role="status"
-      className="flex flex-wrap items-center gap-3 rounded-md border-l-4 border-warning bg-warning-soft p-4"
+      title={t('screen.verification.student.expiredTitle', { date: formatCalendarDayMonth(verifiedUntil) })}
+      action={
+        <Button type="button" size="compact" onClick={onVerifyAgain}>
+          {t('screen.verification.student.verifyAgain')}
+        </Button>
+      }
     >
-      <TriangleAlert aria-hidden="true" className="size-6 shrink-0 text-warning" />
-      <div className="flex min-w-0 grow flex-col gap-0.5">
-        <p className="text-label font-semibold">
-          {t('screen.verification.student.expiredTitle', { date: formatCalendarDayMonth(verifiedUntil) })}
-        </p>
-        <p className="text-body-sm">{t('screen.verification.student.expiredBody')}</p>
-      </div>
-      <Button type="button" size="compact" onClick={onVerifyAgain}>
-        {t('screen.verification.student.verifyAgain')}
-      </Button>
-    </div>
+      <p>{t('screen.verification.student.expiredBody')}</p>
+    </Alert>
   )
 }
 
@@ -552,7 +549,7 @@ function Unlink() {
               <Dialog.Title className="text-h2">{t('screen.verification.student.unlinkTitle')}</Dialog.Title>
               <Dialog.Close
                 aria-label={t('screen.verification.student.cancel')}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted"
+                className="-mt-2 -mr-2 flex size-tap-min shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted md:mt-0 md:mr-0 md:size-9"
               >
                 <X aria-hidden="true" className="size-5" />
               </Dialog.Close>

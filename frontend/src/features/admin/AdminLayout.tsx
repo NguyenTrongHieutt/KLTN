@@ -1,8 +1,8 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { Menu } from '@base-ui/react/menu'
 import { Menu as MenuIcon, X } from 'lucide-react'
-import { useState } from 'react'
-import { Navigate, NavLink, Outlet, ScrollRestoration, useNavigate } from 'react-router'
+import { useState, type ReactNode } from 'react'
+import { Navigate, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router'
 import { MAIN_ID } from '@/app/PublicLayout'
 import { useFocusHeadingOnNavigate } from '@/app/useFocusHeadingOnNavigate'
 import { Toaster } from '@/components/Toaster'
@@ -72,21 +72,31 @@ function AdminShell({ session }: { session: Session }) {
             <Dialog.Root open={sheet} onOpenChange={setSheet}>
               <Dialog.Trigger
                 aria-label={t('screen.admin.shell.openMenu')}
-                className={cn(buttonVariants({ variant: 'ghost', size: 'compact' }), 'px-2 lg:hidden')}
+                className={cn(
+                  buttonVariants({ variant: 'ghost', size: 'compact' }),
+                  'min-w-tap-min px-2 md:min-w-0 lg:hidden',
+                )}
               >
                 <MenuIcon aria-hidden="true" />
               </Dialog.Trigger>
               <Dialog.Portal>
                 <DialogBackdrop className="lg:hidden" />
-                <Dialog.Popup className="fixed inset-y-0 left-0 z-50 w-60 border-r border-border bg-card lg:hidden">
+                <Dialog.Popup className="fixed inset-y-0 left-0 z-50 w-60 overflow-y-auto overscroll-contain border-r border-border bg-card lg:hidden">
                   <Dialog.Title className="sr-only">{t('screen.admin.shell.navLabel')}</Dialog.Title>
-                  <Dialog.Close
-                    aria-label={t('screen.admin.shell.closeMenu')}
-                    className={cn(buttonVariants({ variant: 'ghost', size: 'compact' }), 'absolute top-2 right-2 px-2')}
-                  >
-                    <X aria-hidden="true" />
-                  </Dialog.Close>
-                  <Sidebar onNavigate={() => setSheet(false)} />
+                  <Sidebar
+                    onNavigate={() => setSheet(false)}
+                    close={
+                      <Dialog.Close
+                        aria-label={t('screen.admin.shell.closeMenu')}
+                        className={cn(
+                          buttonVariants({ variant: 'ghost', size: 'compact' }),
+                          'min-w-tap-min shrink-0 px-2 md:min-w-0',
+                        )}
+                      >
+                        <X aria-hidden="true" />
+                      </Dialog.Close>
+                    }
+                  />
                 </Dialog.Popup>
               </Dialog.Portal>
             </Dialog.Root>
@@ -105,24 +115,33 @@ function AdminShell({ session }: { session: Session }) {
   )
 }
 
-function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+function Sidebar({ onNavigate, close }: { onNavigate?: () => void; close?: ReactNode }) {
   const overview = useAdminOverview()
+  const { pathname } = useLocation()
   return (
     <nav aria-label={t('screen.admin.shell.navLabel')} className="flex flex-col gap-0.5 px-3 py-4">
-      <p className="flex items-center gap-2 px-3 pb-4">
-        <span className="text-h2 font-bold tracking-tight text-primary">{t('app.name')}</span>
-        <span className="whitespace-nowrap rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">{t('screen.admin.badge')}</span>
-      </p>
+      {/* In the sheet the close button stands in the title's row, so it covers nothing. */}
+      <div className="flex items-start justify-between gap-2 pb-4">
+        <p className="flex min-w-0 flex-wrap items-center gap-2 px-3">
+          <span className="text-h3 font-bold tracking-tight text-primary">{t('app.name')}</span>
+          <span className="whitespace-nowrap rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">{t('screen.admin.badge')}</span>
+        </p>
+        {close}
+      </div>
       {ADMIN_DESTINATIONS.map((destination) => (
         <NavLink
           key={destination.to}
           to={destination.to}
-          end
+          // A chosen account or case keeps its destination lit; only "Tổng quan" is the exact path alone.
+          end={destination.to === '/quan-tri'}
           onClick={onNavigate}
           className={({ isActive }) =>
             cn(
-              'flex min-h-10 items-center gap-3 rounded-lg px-3 text-label no-underline',
-              isActive ? 'bg-primary-soft font-semibold text-primary' : 'text-foreground hover:bg-muted',
+              'flex min-h-tap-min lg:min-h-10 items-center gap-3 rounded-lg px-3 text-label no-underline',
+              // Team Issues are a tab of "Tranh chấp" under a path of their own.
+              isActive || (destination.to === '/quan-tri/tranh-chap' && pathname.startsWith('/quan-tri/khieu-nai-noi-bo'))
+                ? 'bg-primary-soft font-semibold text-primary'
+                : 'text-foreground hover:bg-muted',
             )
           }
         >
@@ -163,7 +182,7 @@ function AdminAccountMenu({ name }: { name: string }) {
     <Menu.Root>
       <Menu.Trigger
         aria-label={t('screen.admin.shell.account', { name })}
-        className="flex size-9 items-center justify-center rounded-full bg-primary-soft text-label text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="flex size-11 md:size-9 items-center justify-center rounded-full bg-primary-soft text-label text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         {initials}
       </Menu.Trigger>

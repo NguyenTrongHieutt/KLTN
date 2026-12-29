@@ -55,10 +55,12 @@ function LeaveDialog({ me, onClose }: { me: CrewMe; onClose: () => void }) {
         <DialogBackdrop />
         <DialogPopup>
           <div className="flex items-start justify-between gap-3">
-            <Dialog.Title className="text-h2 wrap-anywhere">{t('screen.crew.leave.title', { job: me.title })}</Dialog.Title>
+            <Dialog.Title className="min-w-0 text-h2 wrap-anywhere">
+              {t('screen.crew.leave.title', { job: me.title })}
+            </Dialog.Title>
             <Dialog.Close
               aria-label={t('screen.shared.close')}
-              className="rounded-md p-1 text-muted-foreground hover:bg-muted"
+              className="inline-flex min-h-tap-min min-w-tap-min shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted md:min-h-control-compact md:min-w-control-compact"
             >
               <X aria-hidden="true" className="size-5" />
             </Dialog.Close>
@@ -66,8 +68,8 @@ function LeaveDialog({ me, onClose }: { me: CrewMe; onClose: () => void }) {
           <Dialog.Description className="flex flex-col gap-3 text-body-sm">
             <span>{notice(me)}</span>
             {me.forfeitMilestones.length > 0 && (
-              <span className="flex gap-3 rounded-md border-l-4 border-warning bg-warning-soft p-3">
-                <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
+              <span className="flex gap-3 rounded-md border-l-4 border-warning bg-warning-soft p-4">
+                <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-warning" />
                 <span className="wrap-anywhere">{t('screen.crew.leave.forfeit', { n: me.forfeitMilestones.join(', ') })}</span>
               </span>
             )}

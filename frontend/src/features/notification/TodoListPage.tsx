@@ -11,6 +11,7 @@ import { buttonVariants } from '@/components/ui/button-variants'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Page } from '@/components/ui/page'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { useSession } from '@/features/identity/useSession'
 import { JobStateBadge } from '@/features/job/JobStateBadge'
 import { PhaseBadge } from '@/features/job/PhaseBadge'
@@ -80,7 +81,7 @@ function SectionTitle({
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <h2 id={id} className={side ? 'text-h2 xl:text-h3' : 'text-h2'}>
         {title}
-        {count !== undefined && (
+        {count !== undefined && count > 0 && (
           <span className="ms-2 font-normal text-muted-foreground">{t('screen.job.groupCount', { n: count })}</span>
         )}
       </h2>
@@ -99,7 +100,7 @@ function Todos() {
         skeleton={
           <div className="flex flex-col gap-3">
             {[0, 1].map((row) => (
-              <Skeleton key={row} className="h-16 w-full" />
+              <Skeleton key={row} className="h-20 w-full rounded-lg" />
             ))}
           </div>
         }
@@ -139,7 +140,16 @@ function RunningJobs() {
           </Link>
         }
       />
-      <RegionState query={jobs} skeleton={<Skeleton className="h-24 w-full rounded-lg" />}>
+      <RegionState
+        query={jobs}
+        skeleton={
+          <div className="flex flex-col gap-3">
+            {[0, 1].map((row) => (
+              <Skeleton key={row} className="h-32 w-full rounded-lg" />
+            ))}
+          </div>
+        }
+      >
         {running.length > 0 ? (
           <ul aria-label={t('screen.shared.overview.listJobs')} className="flex flex-col gap-3">
             {running.map((job) => (
@@ -175,14 +185,22 @@ function RunningJob({ job }: { job: MyJob }) {
   return (
     <Link to={`/cong-viec/${job.jobId}`} className={tile}>
       <span className="flex flex-wrap items-start justify-between gap-2">
-        <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-h3 wrap-anywhere text-foreground">{job.title}</span>
+        {/* `basis-48`: a long title wraps beside the badges instead of pushing them under it. */}
+        <span className="flex min-w-0 grow basis-48 flex-col gap-0.5">
+          <span className="line-clamp-2 text-h3 wrap-anywhere text-foreground" title={job.title}>
+            {job.title}
+          </span>
           <span className="text-caption text-muted-foreground wrap-anywhere">
             {/* A Crew member's row carries no Product name before the Job starts: no separator hanging in front. */}
             {[job.productName, roleLabel(job.role)].filter(Boolean).join(' · ')}
           </span>
         </span>
-        <JobStateBadge state={job.state} audience={audienceOf(job.role)} />
+        <span className="flex flex-wrap items-center gap-2">
+          <JobStateBadge state={job.state} audience={audienceOf(job.role)} />
+          {job.role === 'CUSTOMER_MENTOR' && (
+            <StatusBadge tone="neutral">{t('screen.reputation.selfMentoredTag')}</StatusBadge>
+          )}
+        </span>
       </span>
       <StageStrip state={job.state} compact />
     </Link>
@@ -208,12 +226,14 @@ function Products() {
       />
       <RegionState query={products} skeleton={<Skeleton className="h-20 w-full rounded-lg" />}>
         {list.length > 0 ? (
-          <ul aria-label={t('screen.shared.overview.listProducts')} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
+          <ul aria-label={t('screen.shared.overview.listProducts')} className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-1">
             {list.slice(0, 6).map((product) => (
               <li key={product.id}>
                 <Link to={`/san-pham/${product.id}`} className={tile}>
-                  <span className="text-label font-semibold wrap-anywhere text-foreground">{product.name}</span>
-                  <span className="flex flex-wrap items-center gap-2">
+                  <span className="line-clamp-2 text-label font-semibold wrap-anywhere text-foreground" title={product.name}>
+                    {product.name}
+                  </span>
+                  <span className="mt-auto flex flex-wrap items-center gap-2">
                     {product.sourceStatus && <SourceStatusBadge status={product.sourceStatus} />}
                     {jobs.data && (
                       <span className="text-caption text-muted-foreground">
@@ -277,7 +297,9 @@ function Recommended() {
               className="flex items-center gap-3 px-4 py-3 text-inherit no-underline hover:bg-muted/60"
             >
               <span className="flex min-w-0 grow flex-col gap-1">
-                <span className="text-label font-semibold wrap-anywhere">{post.title}</span>
+                <span className="line-clamp-2 text-label font-semibold wrap-anywhere" title={post.title}>
+                  {post.title}
+                </span>
                 <span className="flex flex-wrap items-center gap-2">
                   <PhaseBadge phase={post.phase} />
                   {/* The phase badge already says a Mentor is sought; the line stays for the Crew's open places. */}

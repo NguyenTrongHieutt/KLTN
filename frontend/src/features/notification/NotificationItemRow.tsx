@@ -35,13 +35,17 @@ export function NotificationItemRow({
   item,
   offline,
   onOpen,
+  compact = false,
 }: {
   item: NotificationItem
   offline: boolean
   onOpen?: () => void
+  /** In the bell's popover the body keeps two lines, so one long notification does not push the others out. */
+  compact?: boolean
 }) {
   const markRead = useMarkRead()
   const Icon = ICONS[item.icon] ?? Bell
+  const title = notificationTitle(item)
   const body = notificationBody(item)
 
   function open() {
@@ -64,8 +68,18 @@ export function NotificationItemRow({
         <Icon className="size-5" />
       </span>
       <span className="flex min-w-0 grow flex-col gap-0.5">
-        <span className={cn('text-label', !item.read && 'font-semibold')}>{notificationTitle(item)}</span>
-        {body && <span className="text-body-sm text-muted-foreground">{body}</span>}
+        <span title={title} className={cn('line-clamp-3 text-label wrap-anywhere', !item.read && 'font-semibold')}>
+          {title}
+        </span>
+        {/* A body may quote a reason of 2,000 characters; the page the row opens shows it whole. */}
+        {body && (
+          <span
+            title={body}
+            className={cn('text-body-sm text-muted-foreground wrap-anywhere', compact ? 'line-clamp-2' : 'line-clamp-4')}
+          >
+            {body}
+          </span>
+        )}
         <span className="text-caption text-muted-foreground">{formatDayMonthTime(item.createdAt)}</span>
       </span>
       {!item.read && (

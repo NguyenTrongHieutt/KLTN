@@ -230,6 +230,9 @@ describe('FND-1, a bid with a quote and proof (UX-DR99, FR-13)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Gửi chào giá' }))
     expect(await screen.findByText('Hãy đánh dấu ô xác nhận trước khi gửi chào giá.')).toBeInTheDocument()
+    // The summary at the top takes the focus and links to the field (UX-DR44).
+    const summaryLink = screen.getByRole('link', { name: 'Ô xác nhận: Hãy đánh dấu ô xác nhận trước khi gửi chào giá.' })
+    expect(summaryLink.closest('[role="alert"]')).toHaveFocus()
     await user.click(screen.getByRole('checkbox', { name: /Tôi hiểu mã tôi và nhóm làm/ }))
     await user.click(screen.getByRole('button', { name: 'Gửi chào giá' }))
 

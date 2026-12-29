@@ -144,8 +144,8 @@ function RatingForm({ jobId, ratee }: { jobId: string; ratee: Ratee }) {
     )
   }
   return (
-    <fieldset className="flex flex-col gap-2 rounded-md border border-border bg-background p-3">
-      <legend className="px-1 text-label">{rateeLabel(ratee)}</legend>
+    <fieldset className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-background p-3">
+      <legend className="max-w-full px-1 text-label wrap-anywhere">{rateeLabel(ratee)}</legend>
       <span id={`${ids}-stars`} className="text-body-sm">
         {t('screen.rating.stars')}
       </span>
@@ -277,8 +277,8 @@ function PrivateFeedback({ jobId, ratings }: { jobId: string; ratings: Ratings }
     )
   }
   return (
-    <fieldset className="flex flex-col gap-2 rounded-md border border-border bg-background p-3">
-      <legend className="px-1 text-label">
+    <fieldset className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-background p-3">
+      <legend className="max-w-full px-1 text-label wrap-anywhere">
         {t(self ? 'screen.rating.selfFeedbackHeading' : 'screen.rating.feedbackHeading')}
       </legend>
       <p className="text-body-sm">{t(self ? 'screen.rating.selfFeedbackNote' : 'screen.rating.feedbackNote')}</p>

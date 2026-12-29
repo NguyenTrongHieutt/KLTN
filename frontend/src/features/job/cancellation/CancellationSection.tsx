@@ -3,6 +3,7 @@ import { useId, useState } from 'react'
 import { inputClass } from '@/components/formField-props'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
+import { ClampedText } from '@/components/ui/clamped-text'
 import { t, type MessageKey } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
 import { formatDayMonth } from '@/lib/dates'
@@ -16,7 +17,7 @@ import {
   type CancellationProposal,
 } from './cancellationApi'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
-import { Card } from '@/components/ui/card'
+import { Card, CardHeader } from '@/components/ui/card'
 
 /**
  * JOB-1's "Hủy công việc" (FR-40, UX-DR16): either side proposes cancelling the Job or its remaining
@@ -28,6 +29,7 @@ import { Card } from '@/components/ui/card'
  * Mentor, cancels at once on their word alone; with one, the proposal waits for every member who was active when it was
  * sent, each of whom answers once (agree or refuse), the Customer reads "Chờ k/n thành viên đồng ý", and a refusal
  * ends it. Nobody confirms it: "Xác nhận hủy" does not exist in the mode.
+ * A Cancelled Job keeps the proposal that cancelled it readable: what was cancelled, on whose word, and why.
  */
 export function CancellationSection({ jobId }: { jobId: string }) {
   const cancellation = useCancellation(jobId)
@@ -40,10 +42,28 @@ export function CancellationSection({ jobId }: { jobId: string }) {
     data?.selfMentored === true &&
     data.proposal?.status === 'REFUSED' &&
     ['AGREEMENT', 'STARTING', 'ACTIVE'].includes(data.state)
+  // Only the proposal that took effect: a Job cancelled another way may still hold a withdrawn or a refused one.
+  if (data?.state === 'CANCELLED' && data.proposal?.status === 'CONFIRMED') {
+    return <Cancelled proposal={data.proposal} />
+  }
   if (!data || (!canPropose && !data.canCancelAlone && !refused && (!data.proposal || data.proposal.status !== 'OPEN'))) {
     return null
   }
   return <Content jobId={jobId} data={data} />
+}
+
+function Cancelled({ proposal }: { proposal: CancellationProposal }) {
+  const ids = useId()
+  const by = t(`screen.cancellation.cancelled.by.${proposal.proposer}` as MessageKey)
+  const scope = t(proposal.scope === 'REMAINING' ? 'screen.cancellation.scopeREMAINING' : 'screen.cancellation.scopeJOB')
+  return (
+    <Card as="section" aria-labelledby={`${ids}-title`} className="flex flex-col gap-3">
+      <CardHeader id={`${ids}-title`} title={t('screen.cancellation.cancelled.title')} description={`${by} · ${scope}`} />
+      <ClampedText lines={6} className="text-body-sm">
+        {proposal.reason}
+      </ClampedText>
+    </Card>
+  )
 }
 
 function failure(error: unknown): string {
@@ -144,7 +164,7 @@ function Content({ jobId, data }: { jobId: string; data: Cancellation }) {
             {t(`screen.cancellation.openBy.${proposal.proposer}` as MessageKey)} ·{' '}
             {t(proposal.scope === 'REMAINING' ? 'screen.cancellation.scopeREMAINING' : 'screen.cancellation.scopeJOB')}
           </span>
-          <p className="wrap-anywhere whitespace-pre-line">{proposal.reason}</p>
+          <ClampedText lines={6}>{proposal.reason}</ClampedText>
           {selfMentored ? (
             <SelfMentoredStatus proposal={proposal} member={member} noActiveMember={!!data.noMember} />
           ) : (
@@ -172,7 +192,7 @@ function Content({ jobId, data }: { jobId: string; data: Cancellation }) {
       )}
       {refusedProposal && (
         <div className="flex flex-col gap-1 rounded-md bg-muted p-3 text-body-sm">
-          <p className="wrap-anywhere whitespace-pre-line">{refusedProposal.reason}</p>
+          <ClampedText lines={6}>{refusedProposal.reason}</ClampedText>
           {member && refusedProposal.myAnswer && (
             <p className="text-label">
               {refusedProposal.myAnswer === 'REFUSED'
@@ -321,9 +341,9 @@ function Content({ jobId, data }: { jobId: string; data: Cancellation }) {
               <span>{t('screen.cancellation.confirmPlanned')}</span>
               <span>{t('screen.cancellation.confirmEnd')}</span>
             </Dialog.Description>
-            <div className="flex flex-wrap justify-end gap-3">
+            <div className="flex flex-wrap justify-between gap-3">
               <Button type="button" variant="secondary" onClick={() => setAsking(false)}>
-                {t('screen.cancellation.cancel')}
+                {t('screen.shared.back')}
               </Button>
               <Button
                 type="button"
@@ -368,9 +388,9 @@ function Content({ jobId, data }: { jobId: string; data: Cancellation }) {
                   </>
                 )}
               </Dialog.Description>
-              <div className="flex flex-wrap justify-end gap-3">
+              <div className="flex flex-wrap justify-between gap-3">
                 <Button type="button" variant="secondary" onClick={() => setSending(false)}>
-                  {t('screen.cancellation.cancel')}
+                  {t('screen.shared.back')}
                 </Button>
                 <Button
                   type="button"
@@ -415,9 +435,9 @@ function Content({ jobId, data }: { jobId: string; data: Cancellation }) {
                   {answerError}
                 </p>
               )}
-              <div className="flex flex-wrap justify-end gap-3">
+              <div className="flex flex-wrap justify-between gap-3">
                 <Button type="button" variant="secondary" onClick={() => setAnswering(undefined)}>
-                  {t('screen.cancellation.cancel')}
+                  {t('screen.shared.back')}
                 </Button>
                 <Button
                   type="button"

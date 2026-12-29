@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
 import { apiClient, unwrap } from '@/lib/apiClient'
 
@@ -70,7 +70,14 @@ export function useEvidenceAudit(disputeId: string, page: number) {
       ),
     retry: false,
     staleTime: Infinity,
+    // The pager stays while the next page loads.
+    placeholderData: keepPreviousData,
   })
+}
+
+/** A chat's pages of 50, newest first; the next one holds what was said before this one's first message. */
+export function olderPage(page: { hasOlder: boolean; items: { id: string }[] }): string | undefined {
+  return page.hasOlder && page.items.length > 0 ? page.items[0].id : undefined
 }
 
 /**
@@ -78,10 +85,16 @@ export function useEvidenceAudit(disputeId: string, page: number) {
  * (Story 25.7c); the same audited read, kept as the other tabs are.
  */
 export function useCrewChatDisputeEvidence(jobId: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: [...EVIDENCE_QUERY_KEY, 'crew-chat', jobId],
-    queryFn: () =>
-      unwrap(apiClient.GET('/api/v1/boards/{boardId}/crew-chat/messages', { params: { path: { boardId: jobId } } })),
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        apiClient.GET('/api/v1/boards/{boardId}/crew-chat/messages', {
+          params: { path: { boardId: jobId }, query: { before: pageParam } },
+        }),
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: olderPage,
     retry: false,
     staleTime: Infinity,
   })
@@ -89,11 +102,17 @@ export function useCrewChatDisputeEvidence(jobId: string) {
 
 /** "Trò chuyện": the Job Chat, which `chat` serves under the assignee's grant and audits. */
 export function useJobChatEvidence(jobId: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: [...EVIDENCE_QUERY_KEY, 'job-chat', jobId],
-    queryFn: () => unwrap(apiClient.GET('/api/v1/jobs/{jobId}/chat/messages', { params: { path: { jobId } } })),
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        apiClient.GET('/api/v1/jobs/{jobId}/chat/messages', {
+          params: { path: { jobId }, query: { before: pageParam } },
+        }),
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: olderPage,
     retry: false,
     staleTime: Infinity,
   })
 }
-

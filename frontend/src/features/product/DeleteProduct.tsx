@@ -58,12 +58,7 @@ export function DeleteProduct({ product }: { product: Product }) {
         {t('screen.product.detail.deleteBody')}
         {product.repositoryFullName && ` ${t('screen.product.detail.deleteBodyGithub')}`}
       </p>
-      <Button
-        type="button"
-        variant="secondary"
-        className="w-fit border-destructive text-destructive"
-        onClick={() => setOpen(true)}
-      >
+      <Button type="button" variant="destructive" className="w-fit" onClick={() => setOpen(true)}>
         {t('screen.product.detail.delete')}
       </Button>
       <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -71,12 +66,12 @@ export function DeleteProduct({ product }: { product: Product }) {
           <DialogBackdrop />
           <DialogPopup tone="danger">
             <div className="flex items-start justify-between gap-3">
-              <Dialog.Title className="text-h2 wrap-anywhere">
+              <Dialog.Title className="min-w-0 text-h2 wrap-anywhere">
                 {t('screen.product.detail.deleteTitle', { product: product.name })}
               </Dialog.Title>
               <Dialog.Close
                 aria-label={t('screen.shared.close')}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted"
+                className="-mt-2 -mr-2 flex size-tap-min shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted md:mt-0 md:mr-0 md:size-9"
               >
                 <X aria-hidden="true" className="size-5" />
               </Dialog.Close>

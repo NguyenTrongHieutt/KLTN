@@ -339,6 +339,23 @@ describe('The Final Merge on the Customer’s own Actions (FR-37, UX-DR116, Stor
     await vi.waitFor(() => expect(read).toBe(true))
     expect(screen.queryByText(/Merge vào repo nguồn/)).toBeNull()
   })
+
+  /** While a closure proposal waits: the row stands already, with no run and no deadline to speak of. */
+  it('draws no heading over nothing for a row with no run and no deadline', async () => {
+    let read = false
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/final-merge': () => {
+        read = true
+        return json({ ...requested, deadlineAt: null, choice: { ...requested.choice, deadlineAt: null } })
+      },
+    })
+    renderStep()
+
+    await vi.waitFor(() => expect(read).toBe(true))
+    await new Promise((done) => setTimeout(done, 50))
+    expect(screen.queryByRole('heading')).toBeNull()
+  })
 })
 
 describe('A Final Merge that could not run (FR-38, D10, Story 23.10c)', () => {

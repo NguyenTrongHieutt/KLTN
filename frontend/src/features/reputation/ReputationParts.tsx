@@ -4,7 +4,6 @@ import { formatMonthYear } from '@/lib/dates'
 import type { HeadingLevel } from './headingLevel'
 import { LevelHeading } from './LevelHeading'
 import type { PortfolioEntry } from './historyApi'
-import { Card } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
 
 /**
@@ -49,8 +48,8 @@ export function RatingLine({
 }
 
 /**
- * "Hồ sơ năng lực" (FR-50): entries the platform makes from real Jobs, or an empty line while there are
- * none. Each shows its facts from records, the Rating once visible, the summary the Customer approved,
+ * "Hồ sơ năng lực" (FR-50): entries the platform makes from real Jobs; its caller leaves the section out while
+ * there are none. Each shows its facts from records, the Rating once visible, the summary the Customer approved,
  * and the Product name only if allowed.
  */
 export function PortfolioSection({
@@ -71,35 +70,36 @@ export function PortfolioSection({
         </LevelHeading>
         <span className="text-caption text-muted-foreground">{t('screen.reputation.portfolioNote')}</span>
       </div>
-      {entries.length === 0 ? (
-        <p className="text-body-sm text-muted-foreground">{t('screen.reputation.portfolioEmpty')}</p>
-      ) : (
-        <ul className="grid gap-3 md:grid-cols-2">
-          {entries.map((entry) => (
-            <Card as="li" key={`${entry.title}-${entry.closedAt}`} className="flex flex-col gap-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-label font-semibold wrap-anywhere">
-                  {entry.title || t('screen.reputation.portfolioFacts.untitled')}
-                </p>
-                {entry.selfMentored && <StatusBadge tone="neutral">{t('screen.reputation.selfMentoredTag')}</StatusBadge>}
-              </div>
-              {entry.productName && <p className="text-caption wrap-anywhere">{entry.productName}</p>}
-              <p className="text-caption text-muted-foreground">
-                {[
-                  entry.jobTypes.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(' · '),
-                  formatMonthYear(entry.closedAt),
-                  t('screen.reputation.milestones', { n: entry.milestones }),
-                ].join(' · ')}
+      {/* One column, so a long summary leaves no blank neighbour. Each entry is a bordered box, as on the Job: it
+          already sits inside a history's card. */}
+      <ul className="grid gap-3">
+        {entries.map((entry) => (
+          <li
+            key={`${entry.title}-${entry.closedAt}`}
+            className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-background p-3"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="min-w-0 text-label font-semibold wrap-anywhere">
+                {entry.title || t('screen.reputation.portfolioFacts.untitled')}
               </p>
-              <EntryFacts entry={entry} />
-              {entry.skills.length > 0 && (
-                <p className="text-caption text-muted-foreground wrap-anywhere">{entry.skills.join(' · ')}</p>
-              )}
-              {entry.summary && <p className="text-body-sm wrap-anywhere whitespace-pre-line">{entry.summary}</p>}
-            </Card>
-          ))}
-        </ul>
-      )}
+              {entry.selfMentored && <StatusBadge tone="neutral">{t('screen.reputation.selfMentoredTag')}</StatusBadge>}
+            </div>
+            {entry.productName && <p className="text-caption wrap-anywhere">{entry.productName}</p>}
+            <p className="text-caption text-muted-foreground">
+              {[
+                entry.jobTypes.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(' · '),
+                formatMonthYear(entry.closedAt),
+                t('screen.reputation.milestones', { n: entry.milestones }),
+              ].join(' · ')}
+            </p>
+            <EntryFacts entry={entry} />
+            {entry.skills.length > 0 && (
+              <p className="text-caption text-muted-foreground wrap-anywhere">{entry.skills.join(' · ')}</p>
+            )}
+            {entry.summary && <p className="text-body-sm wrap-anywhere whitespace-pre-line">{entry.summary}</p>}
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }

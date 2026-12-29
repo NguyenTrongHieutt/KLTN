@@ -1,6 +1,7 @@
 import { Combobox } from '@base-ui/react/combobox'
 import { Check, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { useCatalog } from '@/features/catalog/catalogApi'
 import { SuggestSkillDialog } from '@/features/catalog/SuggestSkillDialog'
 import { useSession } from '@/features/identity/useSession'
@@ -129,7 +130,7 @@ export function SkillPicker({
       >
         <Combobox.InputGroup
           className={cn(
-            'flex min-h-tap-min md:min-h-control-compact w-full cursor-text flex-wrap items-center gap-1.5 rounded-md border border-input bg-card px-2 py-1.5 md:py-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring',
+            'flex min-h-tap-min md:min-h-control-compact w-full cursor-text flex-wrap items-center gap-1.5 rounded-lg border border-input bg-card px-2 py-1.5 md:py-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring',
             invalid && 'border-destructive',
           )}
         >
@@ -182,9 +183,14 @@ export function SkillPicker({
                 <p className="px-3 py-2 text-body-sm text-muted-foreground">{t('screen.shared.skillPicker.loading')}</p>
               )}
               {catalog.isError && (
-                <p role="alert" className="px-3 py-2 text-body-sm text-destructive">
-                  {t('error.unexpected')}
-                </p>
+                <div className="flex flex-col items-start gap-2 px-3 py-2">
+                  <p role="alert" className="text-body-sm text-destructive">
+                    {t('error.unexpected')}
+                  </p>
+                  <Button type="button" variant="secondary" size="compact" onClick={() => catalog.refetch()}>
+                    {t('state.retry')}
+                  </Button>
+                </div>
               )}
               <Combobox.Empty>
                 {catalog.isSuccess && (

@@ -129,6 +129,21 @@ describe('ACC-1 "Bạn tự nhập" (Story 19.3, FR-3, FR-4, UX-DR44)', () => {
     expect(within(typed).getByRole('link', { name: 'github.com/a/1' })).toHaveAttribute('href', 'https://github.com/a/1')
   })
 
+  it('points out the link that is not an https address and ties the message to it', async () => {
+    const user = userEvent.setup()
+    fakeBackend(signedInUser, {
+      'GET /api/v1/profile': () => json(profileView({ displayName: 'Minh', links: ['https://a.vn', 'b.vn'] })),
+    })
+    renderAt('/ho-so')
+
+    await user.click(await screen.findByRole('button', { name: 'Lưu hồ sơ' }))
+
+    const wrong = screen.getByLabelText('Liên kết 2')
+    expect(wrong).toHaveAttribute('aria-invalid', 'true')
+    expect(wrong).toHaveAccessibleDescription('Mục này chưa đúng dạng.')
+    expect(screen.getByLabelText('Liên kết 1')).not.toHaveAttribute('aria-invalid')
+  })
+
   it('shows the student switch only with student details, off by default, and saves it', async () => {
     const user = userEvent.setup()
     const seen = fakeBackend(signedInUser, {

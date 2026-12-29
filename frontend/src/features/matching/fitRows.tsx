@@ -7,8 +7,8 @@ import { formatMonthYear } from '@/lib/dates'
 import type { FitMetrics as Metrics } from './applicationApi'
 
 /** "Chưa có dữ liệu", never a 0 shown as data (UX-DR101). */
-function empty(): string {
-  return t('screen.matching.fit.empty')
+function empty(): ReactNode {
+  return <span className="text-caption text-muted-foreground">{t('screen.matching.fit.empty')}</span>
 }
 
 function factName(kind: FactKind): string {
@@ -75,7 +75,9 @@ export function fitRows(metrics: Metrics | undefined): { term: TermKey; value: R
     { term: 'fitDoneMentor', value: jobs(metrics?.jobsAsMentor) },
     {
       term: 'fitDoneCrew',
-      value: metrics?.jobsAsCrew ? jobs(metrics.jobsAsCrew) + selfMentoredNote(metrics.selfMentoredJobsAsCrew) : empty(),
+      value: metrics?.jobsAsCrew
+        ? t('screen.matching.fit.jobs', { n: metrics.jobsAsCrew }) + selfMentoredNote(metrics.selfMentoredJobsAsCrew)
+        : empty(),
     },
     {
       term: 'fitOnTime',

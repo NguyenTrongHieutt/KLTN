@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { usePageTitle } from '@/app/usePageTitle'
 import { FormField } from '@/components/FormField'
@@ -160,7 +160,20 @@ function Check({ jobId, report }: { jobId: string; report: DeliveryReport }) {
 
   useEffect(() => writeDraft(report.id, draft), [report.id, draft])
 
-  const mark = (criterionId: string, next: Partial<Mark>) =>
+  // A step is not a route, so the move to another one focuses its title and brings it into view (not on arrival).
+  const heading = useRef<HTMLHeadingElement>(null)
+  const shownStep = useRef(step)
+  useEffect(() => {
+    if (shownStep.current === step) {
+      return
+    }
+    shownStep.current = step
+    heading.current?.focus({ preventScroll: true })
+    heading.current?.scrollIntoView?.({ block: 'start' })
+  }, [step])
+
+  const mark = (criterionId: string, next: Partial<Mark>) => {
+    setHint(undefined)
     setDraft({
       ...draft,
       marks: {
@@ -171,6 +184,7 @@ function Check({ jobId, report }: { jobId: string; report: DeliveryReport }) {
         },
       },
     })
+  }
   const notMet = report.criteria.filter((criterion) => draft.marks[criterion.criterionId]?.met === false)
 
   // D5 (Story 24.4b): the comments go as typed, and nothing checks or masks them.
@@ -214,10 +228,17 @@ function Check({ jobId, report }: { jobId: string; report: DeliveryReport }) {
   if (step < total) {
     const criterion = report.criteria[step]
     const current = draft.marks[criterion.criterionId]
+    const attached = report.links.length + report.files.length
     return (
       <section aria-labelledby={`${ids}-criterion`} className="flex flex-col gap-4">
         <p className="text-label text-muted-foreground">{t('screen.handover.check.step', { k: step + 1, n: total })}</p>
-        <h1 id={`${ids}-criterion`} className="text-h1 wrap-anywhere">
+        {/* The margin keeps "Tiêu chí k/n" in view under the sticky header when the step scrolls here. */}
+        <h1
+          ref={heading}
+          id={`${ids}-criterion`}
+          tabIndex={-1}
+          className="scroll-mt-[calc(var(--spacing-header-height)+2.5rem)] text-h3 wrap-anywhere focus:outline-none"
+        >
           {criterion.statement}
         </h1>
         <div className="flex flex-col gap-1 rounded-md bg-muted p-3 text-body-sm">
@@ -247,9 +268,17 @@ function Check({ jobId, report }: { jobId: string; report: DeliveryReport }) {
               <span className="wrap-anywhere whitespace-pre-wrap">{report.preview.noPreviewReason}</span>
             </p>
           )}
-          <HandoverLinkList links={report.links} />
-          {/* R92: the files to download beside the check, with the line that vibefix scans none of them. */}
-          <HandoverFileList files={report.files} />
+          {/* A long list of links and files folds away, so it does not push the choice of each step down. */}
+          {attached > 0 && (
+            <details open={attached <= 3} className="[&>*+*]:mt-2">
+              <summary className="min-h-tap-min cursor-pointer text-label md:min-h-control-compact">
+                {`${t('screen.handover.links.title')} (${attached})`}
+              </summary>
+              <HandoverLinkList links={report.links} />
+              {/* R92: the files to download beside the check, with the line that vibefix scans none of them. */}
+              <HandoverFileList files={report.files} />
+            </details>
+          )}
         </div>
         <figure className="flex flex-col gap-1 border-l-4 border-border pl-3 text-body-sm">
           <figcaption className="text-caption text-muted-foreground">
@@ -302,7 +331,14 @@ function Check({ jobId, report }: { jobId: string; report: DeliveryReport }) {
         )}
         <div className="flex justify-between gap-3">
           {step > 0 ? (
-            <Button type="button" variant="secondary" onClick={() => setDraft({ ...draft, step: step - 1 })}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setHint(undefined)
+                setDraft({ ...draft, step: step - 1 })
+              }}
+            >
               {t('screen.handover.check.previous')}
             </Button>
           ) : (
@@ -329,7 +365,12 @@ function Check({ jobId, report }: { jobId: string; report: DeliveryReport }) {
   const revise = notMet.length > 0 && decision.revisionAllowed
   return (
     <section aria-labelledby={`${ids}-summary`} className="flex flex-col gap-4">
-      <h1 id={`${ids}-summary`} className="text-h1">
+      <h1
+        ref={heading}
+        id={`${ids}-summary`}
+        tabIndex={-1}
+        className="scroll-mt-[calc(var(--spacing-header-height)+2.5rem)] text-h1 focus:outline-none"
+      >
         {t('screen.handover.check.summary')}
       </h1>
       <p className="text-body-sm text-muted-foreground">{t('screen.handover.check.summaryLead', { n: total })}</p>
@@ -362,9 +403,10 @@ function Check({ jobId, report }: { jobId: string; report: DeliveryReport }) {
           {error}
         </p>
       )}
-      <div className="flex flex-wrap items-start justify-end gap-3">
+      {/* On phones the actions stack with the primary one, the last here, on top. */}
+      <div className="flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-end">
         {decision.returnLimit != null && (
-          <span className="flex flex-col items-end gap-1">
+          <span className="flex flex-col items-stretch gap-1 sm:items-end">
             <Button
               type="button"
               variant="secondary"

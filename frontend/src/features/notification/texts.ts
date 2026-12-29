@@ -1,4 +1,4 @@
-import { roleLabel, type MyJob } from '@/features/job/jobRoleApi'
+import type { MyJob } from '@/features/job/jobRoleApi'
 import { t, type MessageKey } from '@/i18n/t'
 import vi from '@/i18n/vi.json'
 import type { NotificationItem, TodoItem } from './api'
@@ -24,21 +24,18 @@ export function showsDeadlineChip(todo: Pick<TodoItem, 'params' | 'deadlineAt' |
 }
 
 /**
- * A to-do's context line (UX-DR88, AD-27): "{job} · Bạn là {role}" for a Job's to-do that carries the recipient's
- * role, "{job}" for one that does not, and "Tài khoản" for the account's own. The Job's title comes from "Công
- * việc" (`/my-jobs`), never from a join across modules; a Job not listed there falls back to the to-do's own
- * `job` parameter, and with neither only the role is said.
+ * The two parts of the context line of a Job's to-do (UX-DR88, AD-27): the Job's title, and "Bạn là {role}" where the
+ * to-do carries the recipient's role, in the words of a sentence ("khách hàng tự hướng dẫn", DESIGN.md, To-do list
+ * item). The title comes from "Công việc" (`/my-jobs`), never from a join across modules; a Job not listed there
+ * falls back to the to-do's own `job` parameter. Either part may be absent.
  */
-export function todoContextText(todo: Pick<TodoItem, 'jobId' | 'role' | 'params'>, jobs: MyJob[] | undefined): string {
-  if (!todo.jobId) {
-    return t('screen.shared.todo.account')
-  }
+export function todoContextParts(
+  todo: Pick<TodoItem, 'jobId' | 'role' | 'params'>,
+  jobs: MyJob[] | undefined,
+): { job?: string; youAre?: string } {
   const job = jobs?.find((found) => found.jobId === todo.jobId)?.title ?? todo.params.job
-  if (!todo.role) {
-    return job ?? ''
-  }
-  const role = roleLabel(todo.role)
-  return job ? t('screen.shared.todo.context', { job, role }) : t('screen.shared.todo.contextRole', { role })
+  const role = todo.role && t(`screen.shared.todo.role.${todo.role}` as MessageKey)
+  return { job, youAre: role ? t('screen.shared.todo.contextRole', { role }) : undefined }
 }
 
 /** A notification's title: `notification.{type}.title` (EXPERIENCE.md, Notification Inventory). */

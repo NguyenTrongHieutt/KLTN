@@ -161,6 +161,20 @@ describe('JOB-1 portfolio section (FR-50, UX-DR55)', () => {
     expect(await within(section).findByText('Khách hàng đã duyệt tóm tắt.')).toBeInTheDocument()
   })
 
+  it('says the summary was not approved in time once the window ended, before the lapse is recorded', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(customerJob),
+      'GET /api/v1/boards/j1/progress': () => json(progress),
+      'GET /api/v1/boards/j1/portfolio': () => json(portfolioView({ audience: 'CUSTOMER', open: false, mine: null })),
+    })
+    renderAt('/cong-viec/j1')
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Hồ sơ năng lực' })).closest('section')!
+    expect(within(section).getByText('Tóm tắt không được duyệt kịp, nên hồ sơ năng lực không có tóm tắt.')).toBeInTheDocument()
+    expect(within(section).queryByText('Người hướng dẫn chưa viết tóm tắt.')).toBeNull()
+  })
+
   const crewRoutes = (mine: object) => ({
     ...inEveryJob('CREW'),
     'GET /api/v1/jobs/j1/crew/me': () =>

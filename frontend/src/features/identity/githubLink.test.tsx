@@ -134,9 +134,9 @@ describe('ACC-2, the GitHub row (FR-80, UX-DR91)', () => {
     expect(unlink).toHaveAccessibleDescription(/Bạn chưa bỏ liên kết GitHub được trong lúc có sản phẩm đã liên kết repo hoặc đơn đang chờ duyệt/)
     expect(screen.getByText('Sản phẩm Sổ đặt bàn Quán Mây')).toBeInTheDocument()
     expect(screen.getByText('Công việc Sửa lỗi đặt bàn')).toBeInTheDocument()
-    expect(screen.getByText('Cột mốc bạn đã tham gia chưa thanh toán xong · Trang đặt món')).toBeInTheDocument()
-    expect(screen.getByText('Tiền của một cột mốc bạn tham gia chưa chia xong · Báo cáo đặt bàn')).toBeInTheDocument()
-    expect(screen.getByText('Tiền của một cột mốc bạn tham gia chưa chia xong')).toBeInTheDocument()
+    expect(screen.getByText('Giai đoạn bạn đã tham gia chưa thanh toán xong · Trang đặt món')).toBeInTheDocument()
+    expect(screen.getByText('Tiền của một giai đoạn bạn tham gia chưa chia xong · Báo cáo đặt bàn')).toBeInTheDocument()
+    expect(screen.getByText('Tiền của một giai đoạn bạn tham gia chưa chia xong')).toBeInTheDocument()
     expect(screen.getByText('Một đơn chào giá đang mở')).toBeInTheDocument()
   })
 

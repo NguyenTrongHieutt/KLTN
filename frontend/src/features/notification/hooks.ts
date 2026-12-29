@@ -8,13 +8,26 @@ import {
   markRead,
   NOTIFICATION_QUERY_KEY,
   PAGE_SIZE,
+  type TodoList,
 } from './api'
 
-/** The caller's open to-dos in order: the strip, the to-do list, and the tab-bar count (FR-28). */
+/**
+ * The caller's open to-dos in order: the strip, the to-do list, and the tab-bar count (FR-28). A Job's list starts
+ * from that Job's to-dos in the whole list already read, so the strip does not leave the page while it is asked.
+ */
 export function useTodos(jobId?: string) {
+  const queryClient = useQueryClient()
   return useQuery({
     queryKey: [...NOTIFICATION_QUERY_KEY, 'todos', jobId ?? 'all'],
     queryFn: () => fetchTodos(jobId),
+    placeholderData: () => {
+      const all = jobId ? queryClient.getQueryData<TodoList>([...NOTIFICATION_QUERY_KEY, 'todos', 'all']) : undefined
+      if (!all) {
+        return undefined
+      }
+      const items = all.items.filter((todo) => todo.jobId === jobId)
+      return { items, total: items.length }
+    },
     refetchInterval: pollEvery(POLLING.todos),
     retry: false,
     meta: POLLED,

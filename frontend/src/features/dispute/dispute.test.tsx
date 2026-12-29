@@ -431,6 +431,34 @@ describe('JOB-1 Disputes (FR-52, UX-DR22, UX-DR56)', () => {
     expect(screen.queryByRole('button', { name: 'Mở tranh chấp' })).toBeNull()
   })
 
+  it('keeps an earlier decision above the button when the Job goes on and may be disputed again', async () => {
+    fakeBackend(signedInUser, {
+      'GET /api/v1/boards/j1/dispute': () =>
+        json({
+          jobId: 'j1',
+          audience: 'CUSTOMER',
+          canOpen: true,
+          open: null,
+          decided: {
+            id: 'd0',
+            decidedAt: '2026-10-18T03:00:00Z',
+            nextState: 'CONTINUE',
+            releaseVnd: 2_000_000,
+            refundVnd: 500_000,
+            reasoning: 'Phần đã bàn giao đúng một phần.',
+          },
+        }),
+    })
+    renderSection()
+
+    expect(await screen.findByText(/Tranh chấp đã được phân xử lúc/)).toBeInTheDocument()
+    expect(screen.getByText(/Giải ngân:/)).toHaveTextContent('2.000.000 VND')
+    expect(screen.getByText(/Hoàn lại:/)).toHaveTextContent('500.000 VND')
+    expect(screen.getByText('Lý do: Phần đã bàn giao đúng một phần.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mở tranh chấp' })).toBeInTheDocument()
+    expect(document.querySelectorAll('#tranh-chap')).toHaveLength(1)
+  })
+
   it('says the System opened it when a lock left the Job unable to go on (FR-59)', { timeout: 20_000 }, async () => {
     fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),

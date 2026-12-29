@@ -9,8 +9,10 @@ import { t } from '@/i18n/t'
 import { useMarkAllRead, useNotifications, useUnreadCount } from './hooks'
 import { NotificationItemRow } from './NotificationItemRow'
 import { formatDate } from '@/lib/dates'
+import { problemMessage } from '@/lib/problemMessage'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
+import { EmptyState } from '@/components/ui/empty-state'
 
 /**
  * ALL-1 (`/thong-bao`): the notifications of the last 90 days, newest first, with "Đánh dấu đã đọc
@@ -28,23 +30,25 @@ export function NotificationsPage() {
     <Page width="reading">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PageHeading>{t('screen.shared.notifications.heading')}</PageHeading>
-        <Button
-          variant="secondary"
-          size="compact"
-          disabled={offline || markAllRead.isPending || (unread.data ?? 0) === 0}
-          onClick={() => markAllRead.mutate()}
-        >
-          {t('screen.shared.notifications.markAllRead')}
-        </Button>
+        {(items.length > 0 || (unread.data ?? 0) > 0) && (
+          <Button
+            variant="secondary"
+            size="compact"
+            disabled={offline || markAllRead.isPending || (unread.data ?? 0) === 0}
+            onClick={() => markAllRead.mutate()}
+          >
+            {t('screen.shared.notifications.markAllRead')}
+          </Button>
+        )}
       </div>
       <RegionState
         query={notifications}
         skeleton={
-          <div className="flex flex-col gap-2">
+          <Card padding="none" className="flex flex-col divide-y divide-border overflow-hidden">
             {[0, 1, 2, 3].map((row) => (
-              <Skeleton key={row} className="h-16 w-full" />
+              <Skeleton key={row} className="h-20 w-full rounded-none" />
             ))}
-          </div>
+          </Card>
         }
       >
         {items.length > 0 ? (
@@ -64,10 +68,12 @@ export function NotificationsPage() {
             ))}
           </div>
         ) : (
-          <Card padding="none" className="flex flex-col items-center gap-3 text-center px-4 py-10">
-            <Bell aria-hidden="true" className="size-12 text-muted-foreground" />
-            <p className="text-h3">{t('screen.shared.notifications.empty')}</p>
-          </Card>
+          <EmptyState icon={Bell} title={t('screen.shared.notifications.empty')} />
+        )}
+        {notifications.isFetchNextPageError && (
+          <p role="alert" className="text-center text-body-sm text-destructive wrap-anywhere">
+            {problemMessage(notifications.error).text}
+          </p>
         )}
         {notifications.hasNextPage && (
           <Button

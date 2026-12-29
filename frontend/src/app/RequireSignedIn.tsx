@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router'
+import { Alert } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Page } from '@/components/ui/page'
 import { isAdministrator } from '@/features/identity/api'
 import { useSession } from '@/features/identity/useSession'
 import { t } from '@/i18n/t'
@@ -16,14 +19,22 @@ export function RequireSignedIn({ children }: { children: ReactNode }) {
   if (session.isPending) {
     return <ShellSkeleton />
   }
-  if (session.isError) {
+  // Only a first load that failed: a refresh that fails later keeps the app, and what was typed, on screen.
+  if (session.isLoadingError) {
     return (
-      <div className="flex flex-col items-start gap-2 p-gutter-mobile" role="alert">
-        <p>{t('error.unexpected')}</p>
-        <button type="button" className="text-primary underline" onClick={() => session.refetch()}>
-          {t('state.retry')}
-        </button>
-      </div>
+      <Page>
+        <Alert
+          tone="danger"
+          role="alert"
+          action={
+            <Button variant="secondary" onClick={() => session.refetch()}>
+              {t('state.retry')}
+            </Button>
+          }
+        >
+          <p>{t('error.unexpected')}</p>
+        </Alert>
+      </Page>
     )
   }
   const current = session.data

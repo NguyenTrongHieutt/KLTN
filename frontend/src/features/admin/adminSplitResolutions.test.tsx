@@ -906,7 +906,7 @@ describe('ADM-4 "Phân chia tiền" for a Self-mentored Job (UX-DR131)', () => {
 
     expect(await screen.findByText('Phần của tôi quá ít')).toBeInTheDocument()
     expect(screen.getByText(/^Khách hàng \(người soạn phân chia\) · /)).toBeInTheDocument()
-    expect(screen.getByText(/^Nguyễn Văn Minh · /)).toBeInTheDocument()
+    expect(screen.getByText(/^Nguyễn Văn Minh · \d\d:\d\d /)).toBeInTheDocument()
     expect(screen.queryByText(/Tối đa/)).toBeNull()
     expect(screen.queryByText(/Người hướng dẫn tối đa/)).toBeNull()
     expect(screen.queryByRole('textbox', { name: /Đỗ Mạnh Hùng/ })).toBeNull()

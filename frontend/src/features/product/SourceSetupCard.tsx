@@ -9,6 +9,7 @@ import { useSourceCheck, useWorkflowFile, type LinkedProduct, type SourceCheck }
 import { checkProblem, workflowActionsUrl } from './productText'
 import { GitHubAction, OutLink, SourceStatusBadge, WorkflowFileActions } from './WorkflowSetup'
 import { Card } from '@/components/ui/card'
+import { Alert } from '@/components/ui/alert'
 
 /**
  * CUS-4's compact Workflow setup card (UX-DR113, AD-45, Story 23.5c): the recorded Source App and workflow status as
@@ -82,16 +83,16 @@ function StatusDetail({ product, fresh }: { product: LinkedProduct; fresh?: Sour
       if (!product.sourceCheckedAt) {
         // Registered before the status was recorded: nothing is known yet, so nothing is claimed.
         return (
-          <p className="flex items-center gap-2 text-body-sm text-muted-foreground">
-            <Info aria-hidden="true" className="size-4 shrink-0" />
-            {t('screen.product.setup.notChecked', { repo })}
+          <p className="flex items-start gap-2 text-body-sm text-muted-foreground">
+            <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <span className="min-w-0 wrap-anywhere">{t('screen.product.setup.notChecked', { repo })}</span>
           </p>
         )
       }
       return (
-        <p role="status" className="flex items-center gap-2 text-body-sm text-success">
-          <CircleCheck aria-hidden="true" className="size-4 shrink-0" />
-          {t('screen.product.setup.ready', { repo })}
+        <p role="status" className="flex items-start gap-2 text-body-sm text-success">
+          <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span className="min-w-0 wrap-anywhere">{t('screen.product.setup.ready', { repo })}</span>
         </p>
       )
     case 'SOURCE_APP_MISSING': {
@@ -168,9 +169,8 @@ function WorkflowActions({ product, existing }: { product: LinkedProduct; existi
  */
 function Problem({ children }: { children: ReactNode }) {
   return (
-    <div role="alert" className="flex gap-3 rounded-md border-l-4 border-warning bg-warning-soft p-4">
-      <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
-      <div className="flex min-w-0 grow flex-col gap-2">{children}</div>
-    </div>
+    <Alert tone="warning" role="alert">
+      <div className="flex flex-col gap-2">{children}</div>
+    </Alert>
   )
 }

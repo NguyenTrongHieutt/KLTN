@@ -1,12 +1,15 @@
 import { BriefcaseBusiness, CircleCheck, FlaskConical, LockKeyhole, Package, Users } from 'lucide-react'
+import { Link } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { TermHint, TermScope } from '@/components/TermHint'
-import { signInUrl } from '@/features/identity/api'
+import { landingPath, signInUrl } from '@/features/identity/api'
+import { useSession } from '@/features/identity/useSession'
 import { rich } from '@/i18n/rich'
 import { t } from '@/i18n/t'
 import { cn } from '@/lib/utils'
+import { Alert } from '@/components/ui/alert'
 import { Card } from '@/components/ui/card'
 
 const STAGES = ['1', '2', '3', '4', '5', '6', '7'] as const
@@ -22,10 +25,13 @@ const ROLES = [
  * Vietnamese with "Đăng nhập bằng Google" on the first screen and the promises beside it, the seven Stages, the
  * test-money notice and the private-copies line side by side (the public-code notice went with public repositories,
  * Story 23.5), three cards that each explain one role, and "Đăng nhập bằng Google" again below them. One account
- * holds every role, a role per Job, so the cards pick nothing. The page takes the width of the header.
+ * holds every role, a role per Job, so the cards pick nothing. The page takes the width of the header. A visitor who is
+ * already signed in reads "Vào trang của bạn" in place of both sign-in buttons, as in the header.
  */
 export function LandingPage() {
   usePageTitle(t('screen.public.landing.title'))
+  const session = useSession().data
+  const signedInPath = session?.status === 'SIGNED_IN' ? landingPath(session) : undefined
 
   return (
     <TermScope>
@@ -36,9 +42,15 @@ export function LandingPage() {
             <PageHeading className="text-display-mobile md:text-display">{t('screen.public.landing.heading')}</PageHeading>
             <p className="text-body">{rich('screen.public.landing.lead', { mentor: <TermHint term="mentor" lower /> })}</p>
             <div className="flex flex-wrap gap-3">
-              <a href={signInUrl()} className={cn(buttonVariants(), 'w-full sm:w-auto')}>
-                {t('screen.public.landing.signIn')}
-              </a>
+              {signedInPath ? (
+                <Link to={signedInPath} className={cn(buttonVariants(), 'w-full sm:w-auto')}>
+                  {t('shell.goToApp')}
+                </Link>
+              ) : (
+                <a href={signInUrl()} className={cn(buttonVariants(), 'w-full sm:w-auto')}>
+                  {t('screen.public.landing.signIn')}
+                </a>
+              )}
               <a href="#cac-buoc" className={cn(buttonVariants({ variant: 'secondary' }), 'w-full sm:w-auto')}>
                 {t('screen.public.landing.seeStages')}
               </a>
@@ -96,7 +108,7 @@ export function LandingPage() {
             {t('screen.public.landing.noticesHeading')}
           </h2>
           <div className="grid gap-3 md:grid-cols-2">
-            <div className="flex gap-3 rounded-md border border-dashed border-test-mode bg-test-mode-soft p-4">
+            <div className="flex gap-3 rounded-lg border border-dashed border-test-mode bg-test-mode-soft p-4">
               <FlaskConical aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-test-mode" />
               <div className="flex min-w-0 flex-col gap-1">
                 <h3 className="text-label font-semibold">{t('screen.public.landing.testMoneyTitle')}</h3>
@@ -105,15 +117,12 @@ export function LandingPage() {
                 </p>
               </div>
             </div>
-            <div className="flex gap-3 rounded-md border-l-4 border-info bg-info-soft p-4">
-              <LockKeyhole aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-info" />
-              <div className="flex min-w-0 flex-col gap-1">
-                <h3 className="text-label font-semibold">
-                  {rich('screen.public.landing.privateCodeTitle', { github: <TermHint term="github" /> })}
-                </h3>
-                <p className="text-body-sm">{t('screen.public.landing.privateCodeBody')}</p>
-              </div>
-            </div>
+            <Alert tone="info" icon={LockKeyhole}>
+              <h3 className="text-label font-semibold">
+                {rich('screen.public.landing.privateCodeTitle', { github: <TermHint term="github" /> })}
+              </h3>
+              <p>{t('screen.public.landing.privateCodeBody')}</p>
+            </Alert>
           </div>
         </section>
 
@@ -135,9 +144,15 @@ export function LandingPage() {
               </Card>
             ))}
           </ul>
-          <a href={signInUrl()} className={cn(buttonVariants(), 'w-full sm:w-auto sm:self-start')}>
-            {t('screen.public.landing.signIn')}
-          </a>
+          {signedInPath ? (
+            <Link to={signedInPath} className={cn(buttonVariants(), 'w-full sm:w-auto sm:self-start')}>
+              {t('shell.goToApp')}
+            </Link>
+          ) : (
+            <a href={signInUrl()} className={cn(buttonVariants(), 'w-full sm:w-auto sm:self-start')}>
+              {t('screen.public.landing.signIn')}
+            </a>
+          )}
         </section>
       </div>
     </TermScope>

@@ -5,6 +5,7 @@ import type { Histories, ReputationHistory } from '@/features/reputation/history
 import { HistoryRegion } from '@/features/reputation/RoleHistories'
 import { t } from '@/i18n/t'
 import { useMatchMedia } from '@/lib/useMatchMedia'
+import { cn } from '@/lib/utils'
 import { Card } from '@/components/ui/card'
 
 /** Below this width the columns stack under a sticky header of names (UX-DR101). */
@@ -57,8 +58,8 @@ export function ComparisonView<T extends { id: string }>({
   const wide = useMatchMedia(WIDE)
   const title = (item: T) => (
     <span className="flex flex-wrap items-center justify-between gap-2">
-      <span className="flex flex-wrap items-center gap-2">
-        <span className="text-label font-semibold wrap-anywhere">{name(item)}</span>
+      <span className="flex min-w-0 flex-wrap items-center gap-2">
+        <span className="min-w-0 text-label font-semibold wrap-anywhere">{name(item)}</span>
         {extra?.(item)}
       </span>
       <Button type="button" variant="ghost" size="compact" onClick={() => onRemove(item)}>
@@ -68,15 +69,22 @@ export function ComparisonView<T extends { id: string }>({
     </span>
   )
   if (wide) {
+    // The names stay under the top bar while the rows scroll: no scrolling box around the table, which would hold the
+    // header inside it, and separate borders, which travel with a sticky cell.
+    const head = 'sticky top-header-height z-10 border-b border-border bg-card p-3'
     return (
-      <Card padding="none" className="relative overflow-x-auto">
-        <table className="w-full table-fixed border-collapse text-body-sm">
+      <Card padding="none" className="relative">
+        <table className="w-full table-fixed border-separate border-spacing-0 text-body-sm">
           <caption className="sr-only">{heading}</caption>
           <thead>
             <tr>
-              <td className="w-56 border-b border-border p-3" />
-              {items.map((item) => (
-                <th key={item.id} scope="col" className="border-b border-border p-3 text-left align-top">
+              <td className={cn(head, 'w-56 rounded-tl-lg')} />
+              {items.map((item, index) => (
+                <th
+                  key={item.id}
+                  scope="col"
+                  className={cn(head, 'text-left align-top', index === items.length - 1 && 'rounded-tr-lg')}
+                >
                   {title(item)}
                 </th>
               ))}
@@ -116,7 +124,7 @@ export function ComparisonView<T extends { id: string }>({
     <div className="flex flex-col gap-4">
       <ul
         aria-label={heading}
-        className="sticky top-0 z-10 flex flex-wrap gap-x-4 gap-y-1 rounded-md border border-border bg-card px-4 py-2 text-label font-semibold shadow-raised"
+        className="sticky top-header-height z-10 flex flex-wrap gap-x-4 gap-y-1 rounded-md border border-border bg-card px-4 py-2 text-label font-semibold shadow-raised"
       >
         {items.map((item) => (
           <li key={item.id} className="wrap-anywhere">

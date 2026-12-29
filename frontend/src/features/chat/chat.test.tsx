@@ -209,6 +209,18 @@ describe('JOB-4 "Trò chuyện" (FR-46, UX-DR25, UX-DR40)', () => {
     expect(screen.queryByText(/mã nguồn đang có gửi được ở đây/)).toBeNull()
   })
 
+  it('invites no message into a closed chat that has none', { timeout: 15_000 }, async () => {
+    customerChat({
+      'GET /api/v1/jobs/j1': () => json({ ...agreementJob, state: 'CLOSED' }),
+      'GET /api/v1/jobs/j1/chat': () => json({ chatId: 'c1', unread: false, readOnly: true }),
+      'GET /api/v1/jobs/j1/chat/messages': () => json({ items: [], hasOlder: false }),
+    })
+    renderAt('/cong-viec/j1/tro-chuyen')
+
+    expect(await screen.findByText('Chưa có tin nhắn.')).toBeInTheDocument()
+    expect(screen.queryByText(/Hãy chào hỏi/)).toBeNull()
+  })
+
   it('loads older messages on "Xem tin cũ hơn"', { timeout: 15_000 }, async () => {
     const user = userEvent.setup()
     customerChat({

@@ -1,8 +1,8 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp } from 'lucide-react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowDown, ArrowUp, Tags } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import type { components } from '@/api/schema'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
@@ -11,10 +11,13 @@ import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
+import { TabNav } from '@/components/ui/tab-nav'
 import { t } from '@/i18n/t'
 import { apiClient, unwrap } from '@/lib/apiClient'
 import { problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
+import { chipClass } from './listStyles'
 import { SkillSuggestionsPanel } from './SkillSuggestionsPanel'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 import { Card } from '@/components/ui/card'
@@ -68,26 +71,15 @@ export function AdminCatalogPage() {
 }
 
 function CatalogTabs({ suggestions }: { suggestions: boolean }) {
-  const tabs = [
-    { key: 'catalog', to: '/quan-tri/ky-nang', label: t('screen.admin.catalog.tabCatalog'), current: !suggestions },
-    { key: 'suggestions', to: '/quan-tri/ky-nang?tab=de-xuat', label: t('screen.admin.catalog.tabSuggestions'), current: suggestions },
-  ]
   return (
-    <nav aria-label={t('screen.admin.catalog.heading')} className="flex flex-wrap gap-2">
-      {tabs.map((tab) => (
-        <Link
-          key={tab.key}
-          to={tab.to}
-          aria-current={tab.current ? 'page' : undefined}
-          className={cn(
-            'flex min-h-control-compact items-center rounded-full border px-3 text-label focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-            tab.current ? 'border-primary bg-primary-soft text-foreground' : 'border-border bg-card text-muted-foreground hover:bg-muted',
-          )}
-        >
-          {tab.label}
-        </Link>
-      ))}
-    </nav>
+    <TabNav
+      label={t('screen.admin.catalog.heading')}
+      current={suggestions ? 'suggestions' : 'catalog'}
+      items={[
+        { key: 'catalog', to: '/quan-tri/ky-nang', label: t('screen.admin.catalog.tabCatalog') },
+        { key: 'suggestions', to: '/quan-tri/ky-nang?tab=de-xuat', label: t('screen.admin.catalog.tabSuggestions') },
+      ]}
+    />
   )
 }
 
@@ -155,43 +147,46 @@ function Categories({ categories }: { categories: Category[] }) {
       <ul className="flex flex-col divide-y divide-border text-body-sm">
         {categories.map((category, index) => (
           <li key={category.id} className="flex flex-wrap items-center gap-2 py-2">
-            <span className={cn('min-w-0 grow wrap-anywhere', !category.active && 'text-muted-foreground line-through')}>
+            {/* The name has its own line, so every row's buttons stand in the same place. */}
+            <span className={cn('w-full wrap-anywhere', !category.active && 'text-muted-foreground line-through')}>
               {category.name}
               <span className="ml-1 text-caption text-muted-foreground">
                 {t('screen.admin.catalog.activeSkills', { n: category.activeSkills })}
               </span>
             </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="compact"
-              aria-label={t('screen.admin.catalog.up', { name: category.name })}
-              disabled={index === 0 || reorder.isPending}
-              onClick={() => move(index, -1)}
-            >
-              <ArrowUp aria-hidden="true" className="size-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="compact"
-              aria-label={t('screen.admin.catalog.down', { name: category.name })}
-              disabled={index === categories.length - 1 || reorder.isPending}
-              onClick={() => move(index, 1)}
-            >
-              <ArrowDown aria-hidden="true" className="size-4" />
-            </Button>
-            <Button type="button" variant="secondary" size="compact" onClick={() => setRenaming(category)}>
-              {t('screen.admin.catalog.rename')}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="compact"
-              onClick={() => activate.mutate({ id: category.id, active: !category.active }, { onError: fail })}
-            >
-              {t(category.active ? 'screen.admin.catalog.retire' : 'screen.admin.catalog.restore')}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="compact"
+                aria-label={t('screen.admin.catalog.up', { name: category.name })}
+                disabled={index === 0 || reorder.isPending}
+                onClick={() => move(index, -1)}
+              >
+                <ArrowUp aria-hidden="true" className="size-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="compact"
+                aria-label={t('screen.admin.catalog.down', { name: category.name })}
+                disabled={index === categories.length - 1 || reorder.isPending}
+                onClick={() => move(index, 1)}
+              >
+                <ArrowDown aria-hidden="true" className="size-4" />
+              </Button>
+              <Button type="button" variant="secondary" size="compact" onClick={() => setRenaming(category)}>
+                {t('screen.admin.catalog.rename')}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="compact"
+                onClick={() => activate.mutate({ id: category.id, active: !category.active }, { onError: fail })}
+              >
+                {t(category.active ? 'screen.admin.catalog.retire' : 'screen.admin.catalog.restore')}
+              </Button>
+            </div>
           </li>
         ))}
       </ul>
@@ -279,6 +274,8 @@ function Skills({ categories }: { categories: Category[] }) {
         apiClient.GET('/api/v1/admin/catalog/skills', { params: { query: { q: query || undefined, categoryId, active, page } } }),
       ),
     retry: false,
+    // The rows and the pager stay while the next page loads.
+    placeholderData: keepPreviousData,
   })
   const toggle = useCatalogCommand(
     ({ id, value }: { id: string; value: boolean }) =>
@@ -287,11 +284,6 @@ function Skills({ categories }: { categories: Category[] }) {
       ),
     t('screen.admin.catalog.skillSaved'),
   )
-  const chip = (on: boolean) =>
-    cn(
-      'min-h-control-compact rounded-full border px-3 text-label focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-      on ? 'border-primary bg-primary-soft text-foreground' : 'border-border bg-card text-muted-foreground hover:bg-muted',
-    )
   const pages = Math.max(1, Math.ceil((skills.data?.total ?? 0) / (skills.data?.size ?? 25)))
 
   return (
@@ -333,7 +325,7 @@ function Skills({ categories }: { categories: Category[] }) {
               setCategoryId(categoryId === category.id ? undefined : category.id)
               setPage(0)
             }}
-            className={chip(categoryId === category.id)}
+            className={chipClass(categoryId === category.id)}
           >
             {category.name}
           </button>
@@ -349,7 +341,7 @@ function Skills({ categories }: { categories: Category[] }) {
               setActive(active === value ? undefined : value)
               setPage(0)
             }}
-            className={chip(active === value)}
+            className={chipClass(active === value)}
           >
             {t(value ? 'screen.admin.catalog.inUse' : 'screen.admin.catalog.retired')}
           </button>
@@ -363,12 +355,12 @@ function Skills({ categories }: { categories: Category[] }) {
       <RegionState query={skills} skeleton={<Skeleton className="h-64 w-full" />}>
         {skills.data &&
           (skills.data.items.length === 0 ? (
-            <p className="text-body-sm text-muted-foreground">{t('screen.admin.catalog.empty')}</p>
+            <EmptyState compact bare icon={Tags} title={t('screen.admin.catalog.empty')} />
           ) : (
             <ul aria-label={t('screen.admin.catalog.skills')} className="flex flex-col divide-y divide-border text-body-sm">
               {skills.data.items.map((skill) => (
                 <li key={skill.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
-                  <div className="flex min-w-0 grow flex-col gap-0.5">
+                  <div className="flex min-w-0 flex-[1_1_15rem] flex-col gap-0.5">
                     <span className={cn('text-label font-semibold wrap-anywhere', !skill.active && 'text-muted-foreground line-through')}>
                       {skill.name}
                     </span>
@@ -383,7 +375,7 @@ function Skills({ categories }: { categories: Category[] }) {
                       </span>
                     )}
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <Button type="button" variant="secondary" size="compact" onClick={() => setEditing(skill)}>
                       {t('screen.admin.catalog.edit')}
                     </Button>

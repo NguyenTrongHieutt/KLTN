@@ -1,3 +1,4 @@
+import type { StatusTone } from '@/components/ui/status-badge'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatCalendarDayMonth } from '@/lib/dates'
 import type { JobState } from './jobApi'
@@ -86,19 +87,30 @@ export function milestoneStateText(state: string, audience: JobAudience, context
   }
 }
 
-/** The tone of a Milestone's badge: waiting on the viewer, in progress, done, or neutral. */
-export function milestoneTone(state: string, audience: JobAudience, nextToFund: boolean): string {
+/** The tone of a Milestone's Status badge: waiting on the viewer, in progress, done, or neutral. */
+export function milestoneStatusTone(state: string, audience: JobAudience, nextToFund: boolean): StatusTone {
   if ((state === 'PLANNED' && nextToFund && audience === 'customer') || (state === 'SUBMITTED' && audience === 'customer')) {
-    return 'bg-warning-soft text-warning'
+    return 'waiting'
   }
   if (state === 'REVISION_REQUESTED' && audience === 'mentor') {
-    return 'bg-warning-soft text-warning'
+    return 'waiting'
   }
   if (state === 'ACCEPTED') {
-    return 'bg-success-soft text-success'
+    return 'done'
   }
   if (state === 'FUNDED' || state === 'SUBMITTED' || state === 'REVISION_REQUESTED') {
-    return 'bg-primary-soft text-primary'
+    return 'progress'
   }
-  return 'bg-muted text-muted-foreground'
+  return 'neutral'
+}
+
+const TONE_CLASSES: Partial<Record<StatusTone, string>> = {
+  waiting: 'bg-warning-soft text-warning',
+  progress: 'bg-primary-soft text-primary',
+  done: 'bg-success-soft text-success',
+}
+
+/** The same tone as class names, for a pill drawn by hand. A card uses StatusBadge with {@link milestoneStatusTone}. */
+export function milestoneTone(state: string, audience: JobAudience, nextToFund: boolean): string {
+  return TONE_CLASSES[milestoneStatusTone(state, audience, nextToFund)] ?? 'bg-muted text-muted-foreground'
 }

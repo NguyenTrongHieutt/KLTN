@@ -1,7 +1,9 @@
+import { PackageCheck } from 'lucide-react'
 import { Link } from 'react-router'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { Card } from '@/components/ui/card'
+import { EmptyState } from '@/components/ui/empty-state'
 import { HandoverFileList } from '@/features/delivery/HandoverFileList'
 import { HandoverLinkList } from '@/features/delivery/HandoverLinkList'
 import { OutsideLink } from '@/features/delivery/OutsideLink'
@@ -54,7 +56,7 @@ export function ProductDelivered({ jobId, jobState }: { jobId: string; jobState:
         {progress.data && (
           <>
             {/* A failed or slow handover read is said once, above the list, which keeps its Milestones. */}
-            <RegionState query={handovers} skeleton={<Skeleton className="h-8 w-full rounded-lg" />}>
+            <RegionState query={handovers} skeleton={null}>
               {null}
             </RegionState>
             <MilestoneList
@@ -85,7 +87,7 @@ function MilestoneList({
   reading: boolean
 }) {
   if (milestones.length === 0) {
-    return <p className="text-body-sm text-muted-foreground">{t('screen.product.detail.deliveredEmpty')}</p>
+    return <EmptyState compact icon={PackageCheck} title={t('screen.product.detail.deliveredEmpty')} />
   }
   const nextToFund = milestones.find((milestone) => milestone.state === 'PLANNED')?.milestoneId
   return (

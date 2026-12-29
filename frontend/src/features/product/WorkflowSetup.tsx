@@ -18,12 +18,21 @@ import {
 } from './productText'
 
 /** An outside link: a new tab without the opener, with its domain beside it (AD-35). */
-export function OutLink({ href, children }: { href: string; children: ReactNode }) {
+export function OutLink({
+  href,
+  rel = 'noopener noreferrer',
+  children,
+}: {
+  href: string
+  /** More than the default for an address a person typed, such as `nofollow`. */
+  rel?: string
+  children: ReactNode
+}) {
   return (
     <a
       href={href}
       target="_blank"
-      rel="noopener noreferrer"
+      rel={rel}
       className="inline-flex w-fit flex-wrap items-center gap-1 text-body-sm text-primary underline-offset-4 hover:underline"
     >
       {children}

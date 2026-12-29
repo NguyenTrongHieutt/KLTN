@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { inputClass } from '@/components/formField-props'
+import { FormField } from '@/components/FormField'
+import { fieldProps, inputClass } from '@/components/formField-props'
 import { useToasts } from '@/components/toasts'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
@@ -11,6 +12,7 @@ import { cn } from '@/lib/utils'
 import { useFollowUpCommand, useFollowUps, type FollowUp, type FollowUps } from './followUpApi'
 import { followUpProblem } from './followUpProblem'
 import { Card } from '@/components/ui/card'
+import { StatusBadge } from '@/components/ui/status-badge'
 
 const JOB_TYPES = [
   'BUG_FIX',
@@ -104,7 +106,7 @@ function MentorPart({ jobId, data }: { jobId: string; data: FollowUps }) {
         {data.followUps.map((followUp) => (
           <li key={followUp.id} className="flex flex-col gap-1 rounded-md border border-border bg-background p-3 text-body-sm">
             <FollowUpSummary followUp={followUp} />
-            {followUp.status === 'OPENED' && <OpenedLine followUp={followUp} />}
+            <FollowUpOutcome followUp={followUp} />
             {!data.submitted && (
               <div className="flex flex-wrap justify-end gap-2">
                 <Button type="button" variant="ghost" size="compact" onClick={() => setEditing(followUp)}>
@@ -205,6 +207,17 @@ function DraftForm({
     .map((line) => line.trim())
     .filter((line) => line !== '')
   const days = Number(effort)
+  const daysInRange = Number.isInteger(days) && days >= 1 && days <= 365
+  // The limits are said under their fields; an error shows only once the field holds something.
+  const criteriaError =
+    lines.length > 10
+      ? t('screen.followUps.criteriaTooMany')
+      : lines.some((line) => line.length > 300)
+        ? t('screen.followUps.criteriaTooLong')
+        : undefined
+  const effortError = effort !== '' && !daysInRange ? t('screen.followUps.effortOutOfRange') : undefined
+  const criteriaHelper = t('screen.followUps.criteriaHelper')
+  const effortHelper = t('screen.followUps.effortHelper')
   const ready =
     recommendation.trim() !== '' &&
     recommendation.trim().length <= 500 &&
@@ -212,10 +225,8 @@ function DraftForm({
     types.length > 0 &&
     scope.trim() !== '' &&
     lines.length > 0 &&
-    lines.length <= 10 &&
-    Number.isInteger(days) &&
-    days >= 1 &&
-    days <= 365
+    criteriaError === undefined &&
+    daysInRange
   const toggle = (type: string) =>
     setTypes((current) => (current.includes(type) ? current.filter((found) => found !== type) : [...current, type]))
   return (
@@ -243,8 +254,11 @@ function DraftForm({
         onChange={(event) => setTitle(event.target.value)}
         className={inputClass}
       />
-      <fieldset className="flex flex-col gap-1">
+      <fieldset aria-describedby={`${ids}-types-helper`} className="flex flex-col gap-1">
         <legend className="text-label">{t('screen.followUps.jobTypes')}</legend>
+        <p id={`${ids}-types-helper`} className="text-caption text-muted-foreground">
+          {t('screen.followUps.jobTypesHelper')}
+        </p>
         <div className="flex flex-wrap gap-x-4">
           {JOB_TYPES.map((type) => (
             <label key={type} className="flex min-h-tap-min md:min-h-control-compact items-center gap-2">
@@ -264,27 +278,30 @@ function DraftForm({
         onChange={(event) => setScope(event.target.value)}
         className={cn(inputClass, 'min-h-18')}
       />
-      <label htmlFor={`${ids}-criteria`} className="text-label">
-        {t('screen.followUps.criteria')}
-      </label>
-      <textarea
+      <FormField
         id={`${ids}-criteria`}
-        value={criteria}
-        onChange={(event) => setCriteria(event.target.value)}
-        className={cn(inputClass, 'min-h-18')}
-      />
-      <label htmlFor={`${ids}-effort`} className="text-label">
-        {t('screen.followUps.effort')}
-      </label>
-      <input
-        id={`${ids}-effort`}
-        type="number"
-        min={1}
-        max={365}
-        value={effort}
-        onChange={(event) => setEffort(event.target.value)}
-        className={cn(inputClass, 'w-32')}
-      />
+        label={t('screen.followUps.criteria')}
+        helper={criteriaHelper}
+        error={criteriaError}
+      >
+        <textarea
+          {...fieldProps(`${ids}-criteria`, criteriaError, criteriaHelper)}
+          value={criteria}
+          onChange={(event) => setCriteria(event.target.value)}
+          className={cn(inputClass, 'min-h-18')}
+        />
+      </FormField>
+      <FormField id={`${ids}-effort`} label={t('screen.followUps.effort')} helper={effortHelper} error={effortError}>
+        <input
+          {...fieldProps(`${ids}-effort`, effortError, effortHelper)}
+          type="number"
+          min={1}
+          max={365}
+          value={effort}
+          onChange={(event) => setEffort(event.target.value)}
+          className={cn(inputClass, 'w-32')}
+        />
+      </FormField>
       <div className="flex flex-wrap justify-end gap-3">
         <Button type="button" variant="ghost" onClick={onCancel}>
           {t('screen.followUps.cancel')}
@@ -316,35 +333,51 @@ function FollowUpSummary({ followUp }: { followUp: FollowUp }) {
     <>
       <p className="text-label font-semibold wrap-anywhere">{followUp.title}</p>
       <p className="text-caption text-muted-foreground wrap-anywhere">
-        {[
-          followUp.recommendationText,
-          typesText(followUp.jobTypes),
-          t('screen.followUps.effortDays', { n: followUp.effortDays }),
-        ].join(' · ')}
+        {[typesText(followUp.jobTypes), t('screen.followUps.effortDays', { n: followUp.effortDays })].join(' · ')}
       </p>
-      <p className="wrap-anywhere whitespace-pre-line">{followUp.scope}</p>
-      <ul className="list-disc pl-5">
-        {followUp.criteria.map((line, index) => (
-          <li key={index} className="wrap-anywhere">
-            {line}
-          </li>
-        ))}
-      </ul>
+      {/* Whole, on its own line: nowhere else does the Customer read it before deciding. */}
+      <p className="text-caption text-muted-foreground wrap-anywhere">{followUp.recommendationText}</p>
+      <details>
+        <summary className="min-h-tap-min cursor-pointer text-label md:min-h-control-compact">
+          {t('screen.followUps.scopeAndCriteria')}
+        </summary>
+        <p className="wrap-anywhere whitespace-pre-line">{followUp.scope}</p>
+        <ul className="mt-1 list-disc pl-5">
+          {followUp.criteria.map((line, index) => (
+            <li key={index} className="wrap-anywhere">
+              {line}
+            </li>
+          ))}
+        </ul>
+      </details>
     </>
   )
 }
 
-/** An opened follow-up: where its Draft Job Post is (CUS-6), the same destination "Mở để đăng tin" goes to. */
-function OpenedLine({ followUp }: { followUp: FollowUp }) {
+/**
+ * What became of a follow-up, the same in the Mentor's list and the Customer's: opened, with where its Draft Job Post
+ * is (CUS-6), the same destination "Mở để đăng tin" goes to, or skipped. One still waiting says nothing here: the
+ * list's lead already does.
+ */
+function FollowUpOutcome({ followUp }: { followUp: FollowUp }) {
+  if (followUp.status === 'DISCARDED') {
+    return <StatusBadge tone="neutral">{t('screen.followUps.discarded')}</StatusBadge>
+  }
+  if (followUp.status !== 'OPENED') {
+    return null
+  }
   return (
-    <p className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
-      {t('screen.followUps.opened')}
+    <div className="flex flex-wrap items-center gap-2">
+      <StatusBadge tone="done">{t('screen.followUps.opened')}</StatusBadge>
       {followUp.draftJobId && (
-        <Link to={`/cong-viec/${followUp.draftJobId}`} className="text-primary underline-offset-4 hover:underline">
+        <Link
+          to={`/cong-viec/${followUp.draftJobId}`}
+          className="text-caption text-primary underline-offset-4 hover:underline"
+        >
           {t('screen.followUps.openDraft')}
         </Link>
       )}
-    </p>
+    </div>
   )
 }
 
@@ -369,7 +402,7 @@ function CustomerPart({ jobId, data }: { jobId: string; data: FollowUps }) {
               <div className="flex flex-wrap justify-end gap-3">
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="ghost"
                   disabled={command.isPending}
                   onClick={() => command.mutate({ action: 'discard', followUpId: followUp.id }, { onError: fail })}
                 >
@@ -377,6 +410,7 @@ function CustomerPart({ jobId, data }: { jobId: string; data: FollowUps }) {
                 </Button>
                 <Button
                   type="button"
+                  variant="secondary"
                   disabled={command.isPending}
                   onClick={() =>
                     command.mutate(
@@ -396,10 +430,7 @@ function CustomerPart({ jobId, data }: { jobId: string; data: FollowUps }) {
                 </Button>
               </div>
             )}
-            {followUp.status === 'OPENED' && <OpenedLine followUp={followUp} />}
-            {followUp.status === 'DISCARDED' && (
-              <p className="text-caption text-muted-foreground">{t('screen.followUps.discarded')}</p>
-            )}
+            <FollowUpOutcome followUp={followUp} />
           </li>
         ))}
       </ul>

@@ -35,7 +35,7 @@ export function NextActionStrip({ jobId }: { jobId?: string }) {
         <div className="flex min-w-0 grow basis-0 flex-col gap-0.5">
           {jobId === undefined && <TodoContext todo={first} />}
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-label">{todoText(first)}</span>
+            <span className="min-w-0 text-label wrap-anywhere">{todoText(first)}</span>
             {first.deadlineAt && showsDeadlineChip(first) && (
               <DeadlineChip deadlineAt={first.deadlineAt} near={first.deadlineNear} />
             )}

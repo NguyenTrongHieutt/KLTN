@@ -1,5 +1,4 @@
 import { Bell, BriefcaseBusiness, House, Menu, Package, Search } from 'lucide-react'
-import { useEffect } from 'react'
 import { Link, NavLink, Outlet, ScrollRestoration, useMatch } from 'react-router'
 import { Toaster } from '@/components/Toaster'
 import { buttonVariants } from '@/components/ui/button-variants'
@@ -10,16 +9,18 @@ import { useSession } from '@/features/identity/useSession'
 import { useTodos, useUnreadCount } from '@/features/notification/hooks'
 import { NextActionStrip } from '@/features/notification/NextActionStrip'
 import { NotificationBell } from '@/features/notification/NotificationBell'
-import { t } from '@/i18n/t'
+import { t, type MessageKey } from '@/i18n/t'
 import { useMatchMedia } from '@/lib/useMatchMedia'
 import { cn } from '@/lib/utils'
-import { applyTheme, DEFAULT_THEME } from '@/theme/accountTheme'
 import { TOP_SEARCH_QUERY } from '@/features/job/findWorkUrl'
+import { NEW_JOB_PATH } from '@/features/job/newJobRoute'
 import { AppSidebar, SIDEBAR_ID, type Destination } from './AppSidebar'
 import { CreateMenu } from './CreateMenu'
+import { OfflineLine } from './OfflineLine'
 import { MAIN_ID } from './PublicLayout'
 import { RequireSignedIn } from './RequireSignedIn'
 import { TopSearch } from './TopSearch'
+import { useAccountTheme } from './useAccountTheme'
 import { useFocusHeadingOnNavigate } from './useFocusHeadingOnNavigate'
 import { usePollHealth } from './usePollHealth'
 import { useSidebarCollapsed } from './useSidebarCollapsed'
@@ -35,6 +36,12 @@ const DESTINATIONS: Destination[] = [
   { label: 'nav.products', to: '/san-pham', icon: Package },
   { label: 'nav.notifications', to: '/thong-bao', icon: Bell },
 ]
+
+/** The full phrase a tab cell with a count is read by; a bare number before the name says nothing. */
+const COUNT_LABELS: Record<string, MessageKey> = {
+  '/viec-can-lam': 'screen.shared.todo.tabCount',
+  '/thong-bao': 'screen.shared.notifications.bellUnread',
+}
 
 /** Under 360 px the tab bar keeps four cells, and "Thông báo" is reached through the bell (UX-DR85). */
 const NARROW = '(max-width: 359px)'
@@ -64,9 +71,9 @@ export function AppLayout() {
 
 function SignedInShell() {
   useFocusHeadingOnNavigate(MAIN_ID)
+  useAccountTheme()
   const session = useSession()
   const current = session.data
-  const theme = current?.account?.theme
   const todos = useTodos()
   const unread = useUnreadCount()
   const { offline } = usePollHealth()
@@ -74,17 +81,13 @@ function SignedInShell() {
   const desktop = useMatchMedia(DESKTOP)
   const wide = useMatchMedia(WIDE)
   const [collapsed, toggleSidebar] = useSidebarCollapsed()
-  const jobId = useMatch('/cong-viec/:jobId/*')?.params.jobId
+  // The new Job page (CUS-6) sits at an address shaped like a Job's: "moi" is no Job id, so the strip there shows
+  // the account's own next to-do, as on every page outside a Job.
+  const newJob = useMatch(NEW_JOB_PATH) !== null
+  const jobMatch = useMatch('/cong-viec/:jobId/*')
+  const jobId = newJob ? undefined : jobMatch?.params.jobId
   // Trang chủ lists the same to-dos first, so the strip would only repeat its first row there.
   const home = useMatch('/viec-can-lam') !== null
-  // The account's theme while signed in; light again after signing out (UX-DR5).
-  useEffect(() => {
-    if (!theme) {
-      return undefined
-    }
-    applyTheme(theme)
-    return () => applyTheme(DEFAULT_THEME)
-  }, [theme])
   if (!current) {
     return null
   }
@@ -146,11 +149,7 @@ function SignedInShell() {
           <AccountMenu session={current} offline={offline} />
         </div>
       </header>
-      {offline && (
-        <p role="status" className="border-b border-border bg-muted px-gutter-mobile py-1 text-center text-caption text-muted-foreground">
-          {t('state.offline')}
-        </p>
-      )}
+      {offline && <OfflineLine />}
       <div className="flex grow">
         {/* From 768 px the bell holds the notifications, so the sidebar lists four destinations (2026-11-23). */}
         <AppSidebar
@@ -172,16 +171,13 @@ function SignedInShell() {
         <ul className="flex">
           {tabs.map((destination) => {
             const count = counts[destination.to] ?? 0
+            const countLabel = COUNT_LABELS[destination.to]
             return (
               <li key={destination.to} className="flex-1">
                 <NavLink
                   to={destination.to}
-                  // Where this cell is the only door to "Thông báo", it says the unread count as the bell does.
-                  aria-label={
-                    destination.to === '/thong-bao' && count > 0
-                      ? t('screen.shared.notifications.bellUnread', { count })
-                      : undefined
-                  }
+                  // A cell with a count says it in words; "Thông báo" says its unread count as the bell does.
+                  aria-label={countLabel && count > 0 ? t(countLabel, { count }) : undefined}
                   className={({ isActive }) =>
                     cn(
                       'flex min-h-tab-bar-height flex-col items-center justify-center gap-0.5 px-0.5 text-caption',

@@ -21,7 +21,10 @@ export function bidStateText(application: Application): string {
     case 'SELECTED':
       return t('screen.matching.applied.selected')
     default:
-      return t(`screen.matching.applied.ended${application.status}` as MessageKey)
+      // Why it ended, in the jobs list's words; "Bạn đã rút" keeps this screen's own sentence.
+      return application.endReason && application.endReason !== 'WITHDRAWN'
+        ? t(`screen.matching.mentor.end_${application.endReason}` as MessageKey)
+        : t(`screen.matching.applied.ended${application.status}` as MessageKey)
   }
 }
 

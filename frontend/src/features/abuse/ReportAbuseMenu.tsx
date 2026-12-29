@@ -49,7 +49,10 @@ export function ReportAbuseMenu({ targets, label }: { targets: ReportTarget[]; l
   return (
     <>
       <Menu.Root>
-        <Menu.Trigger aria-label={label} className={buttonVariants({ variant: 'ghost', size: 'compact' })}>
+        <Menu.Trigger
+          aria-label={label}
+          className={buttonVariants({ variant: 'ghost', size: 'compact', className: 'min-w-tap-min md:min-w-0' })}
+        >
           <Ellipsis aria-hidden="true" className="size-4" />
         </Menu.Trigger>
         <Menu.Portal>

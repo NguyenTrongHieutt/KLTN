@@ -1,4 +1,4 @@
-import { TriangleAlert } from 'lucide-react'
+import { Alert } from '@/components/ui/alert'
 import { t } from '@/i18n/t'
 import type { MentorCapacity } from './jobPostApi'
 
@@ -14,13 +14,9 @@ export function CapacityBanners({ capacity }: { capacity: MentorCapacity | undef
   return (
     <>
       {capacity.reasons.includes('MENTOR_JOB_LIMIT') && (
-        <div role="status" className="flex gap-3 rounded-md border-l-4 border-warning bg-warning-soft p-4">
-          <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
-          <div className="flex flex-col gap-0.5">
-            <p className="text-label font-semibold">{t('screen.jobPost.jobLimit', { n: capacity.jobLimit })}</p>
-            <p className="text-body-sm">{t('screen.jobPost.jobLimitBody')}</p>
-          </div>
-        </div>
+        <Alert tone="warning" role="status" title={t('screen.jobPost.jobLimit', { n: capacity.jobLimit })}>
+          <p>{t('screen.jobPost.jobLimitBody')}</p>
+        </Alert>
       )}
     </>
   )

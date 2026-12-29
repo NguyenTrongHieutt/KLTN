@@ -1,17 +1,20 @@
+import { MessagesSquare } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { inputClass } from '@/components/formField-props'
-import { MessageText } from '@/components/MessageText'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
+import { ClampedText } from '@/components/ui/clamped-text'
+import { EmptyState } from '@/components/ui/empty-state'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatDayMonthTime } from '@/lib/dates'
 import { problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
+import { BackToList } from './BackToList'
 import { CaseTabs } from './CaseTabs'
 import {
   useAdminTeamIssue,
@@ -20,6 +23,9 @@ import {
   useTeamIssueCommand,
   type AdminTeamIssue,
 } from './adminTeamIssuesApi'
+import { EvidenceChat } from './EvidenceChat'
+import { rowClass } from './listStyles'
+import { PanelTabs } from './PanelTabs'
 import { StepUpDialog } from './StepUpDialog'
 import { Card } from '@/components/ui/card'
 
@@ -31,17 +37,28 @@ import { Card } from '@/components/ui/card'
  */
 export function AdminTeamIssuesPage() {
   const { teamIssueId } = useParams()
+  // The list's own query (the same key), so that "choose one" is said only when there is one to choose.
+  const issues = useAdminTeamIssues()
   usePageTitle(t('screen.admin.teamIssues.title'))
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6 px-gutter-mobile py-section-gap md:px-gutter-desktop">
       <PageHeading>{t('screen.admin.disputes.title')}</PageHeading>
       <CaseTabs current="teamIssues" />
       <div className="grid gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-        <IssueList current={teamIssueId} />
+        <div className={cn('flex min-w-0 flex-col gap-2', teamIssueId && 'hidden lg:flex')}>
+          <IssueList current={teamIssueId} />
+        </div>
         {teamIssueId ? (
-          <IssueDetail key={teamIssueId} teamIssueId={teamIssueId} />
+          <div className="flex min-w-0 flex-col gap-3">
+            <BackToList to="/quan-tri/khieu-nai-noi-bo" />
+            <IssueDetail key={teamIssueId} teamIssueId={teamIssueId} />
+          </div>
         ) : (
-          <p className="text-body-sm text-muted-foreground">{t('screen.admin.teamIssues.pick')}</p>
+          !!issues.data?.length && (
+            <Card as="p" dashed className="text-body-sm text-muted-foreground">
+              {t('screen.admin.teamIssues.pick')}
+            </Card>
+          )
         )}
       </div>
     </div>
@@ -54,20 +71,19 @@ function IssueList({ current }: { current?: string }) {
     <RegionState query={issues} skeleton={<Skeleton className="h-64 w-full" />}>
       {issues.data &&
         (issues.data.length === 0 ? (
-          <p className="text-body-sm text-muted-foreground">{t('screen.admin.teamIssues.empty')}</p>
+          <EmptyState compact icon={MessagesSquare} title={t('screen.admin.teamIssues.empty')} />
         ) : (
-          <ul className="flex flex-col gap-2">
+          <Card as="ul" padding="none" className="flex flex-col divide-y divide-border overflow-hidden">
             {issues.data.map((row) => (
               <li key={row.id}>
                 <Link
                   to={`/quan-tri/khieu-nai-noi-bo/${row.id}`}
                   aria-current={row.id === current ? 'page' : undefined}
-                  className={cn(
-                    'flex flex-col gap-0.5 rounded-md border border-border bg-card p-3 text-body-sm',
-                    row.id === current && 'border-primary',
-                  )}
+                  className={rowClass(row.id === current)}
                 >
-                  <span className="text-label font-semibold wrap-anywhere">{row.jobTitle}</span>
+                  <span className="text-label font-semibold line-clamp-2 wrap-anywhere" title={row.jobTitle}>
+                    {row.jobTitle}
+                  </span>
                   <span className="text-caption text-muted-foreground">
                     {[
                       t('screen.admin.teamIssues.subject'),
@@ -85,7 +101,7 @@ function IssueList({ current }: { current?: string }) {
                 </Link>
               </li>
             ))}
-          </ul>
+          </Card>
         ))}
     </RegionState>
   )
@@ -111,18 +127,24 @@ function Detail({ data }: { data: AdminTeamIssue }) {
       <h2 className="text-h3 wrap-anywhere">{data.jobTitle}</h2>
       <p className="text-caption text-muted-foreground">
         {t('screen.admin.teamIssues.subject')} ·{' '}
-        {t('screen.admin.teamIssues.people', { raiser: data.raiserName ?? '', mentor: data.mentorName ?? '' })} ·{' '}
+        {t('screen.admin.teamIssues.people', {
+          // An erased account has no name, and `||` covers the empty one too.
+          raiser: data.raiserName || t('screen.admin.splitResolutions.unnamed'),
+          mentor: data.mentorName || t('screen.admin.users.unnamed'),
+        })}{' '}
+        ·{' '}
         {t('screen.admin.teamIssues.escalatedAt', { time: formatDayMonthTime(data.escalatedAt) })}
       </p>
       <div className="flex flex-col gap-1">
         <span className="text-label">{t('screen.admin.teamIssues.reason')}</span>
-        <p className="wrap-anywhere whitespace-pre-line">{data.reason}</p>
+        <ClampedText lines={6}>{data.reason}</ClampedText>
       </div>
       <p>
         {data.answerKind == null
           ? t('screen.admin.teamIssues.answer.none')
           : t(`screen.admin.teamIssues.answer.${data.answerKind as 'KEEP' | 'WITHDRAW_RATING'}`)}
       </p>
+      {data.assignedToMe && <Evidence data={data} />}
       {error && (
         <p role="alert" className="text-destructive">
           {error}
@@ -132,6 +154,9 @@ function Detail({ data }: { data: AdminTeamIssue }) {
         <Outcome data={data} />
       ) : open && !data.assignedToMe ? (
         <div className="flex flex-col gap-2">
+          {data.assigned && (
+            <p className="text-caption text-muted-foreground">{t('screen.admin.splitResolutions.takenByOther')}</p>
+          )}
           <p className="text-caption text-muted-foreground">{t('screen.admin.teamIssues.takeNote')}</p>
           <div>
             <Button
@@ -143,23 +168,23 @@ function Detail({ data }: { data: AdminTeamIssue }) {
             </Button>
           </div>
         </div>
+      ) : open ? (
+        <DecisionForm
+          pending={command.isPending}
+          onDecide={(body, refused) =>
+            command.mutate(
+              { action: 'decide', body },
+              {
+                onSuccess: () => toasts.success(t('screen.admin.teamIssues.decision.decided')),
+                onError: refused,
+              },
+            )
+          }
+        />
       ) : (
-        open && (
-          <DecisionForm
-            pending={command.isPending}
-            onDecide={(body, refused) =>
-              command.mutate(
-                { action: 'decide', body },
-                {
-                  onSuccess: () => toasts.success(t('screen.admin.teamIssues.decision.decided')),
-                  onError: refused,
-                },
-              )
-            }
-          />
-        )
+        // It ended without an Administrator's decision: what ended it is the only thing left to say.
+        <p className="rounded-md bg-muted p-3">{t(`screen.teamIssue.ending.${data.ending ?? 'MOOT'}` as MessageKey)}</p>
       )}
-      {data.assignedToMe && <Evidence data={data} />}
     </Card>
   )
 }
@@ -234,6 +259,13 @@ function DecisionForm({
         onOpenChange={setStepUp}
         confirmLabel={t('screen.admin.teamIssues.decision.confirm')}
         pending={pending}
+        summary={
+          <p className="text-body-sm font-semibold">
+            {t('screen.admin.teamIssues.decision.summary', {
+              choice: t(remove ? 'screen.admin.teamIssues.decision.remove' : 'screen.admin.teamIssues.decision.keep'),
+            })}
+          </p>
+        }
         onConfirm={(code, refused) =>
           onDecide({ removeRating: remove, reasoning: reasoning.trim(), stepUpCode: code }, refused)
         }
@@ -254,35 +286,30 @@ function Evidence({ data }: { data: AdminTeamIssue }) {
       <h3 id="team-evidence" className="text-h3">
         {t('screen.admin.teamIssues.evidence.title')}
       </h3>
-      <div role="tablist" aria-label={t('screen.admin.teamIssues.evidence.title')} className="flex flex-wrap gap-2">
-        {EVIDENCE_TABS.map((option) => (
-          <button
-            key={option}
-            type="button"
-            role="tab"
-            aria-selected={tab === option}
-            onClick={() => setTab(option)}
-            className={cn(
-              'min-h-control-compact rounded-full border px-3 text-label focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-              tab === option ? 'border-primary bg-primary-soft text-foreground' : 'border-border bg-card text-muted-foreground hover:bg-muted',
-            )}
-          >
-            {t(`screen.admin.teamIssues.evidence.${option}` as MessageKey)}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel">
+      <PanelTabs
+        label={t('screen.admin.teamIssues.evidence.title')}
+        items={EVIDENCE_TABS.map((option) => ({
+          value: option,
+          label: t(`screen.admin.teamIssues.evidence.${option}` as MessageKey),
+        }))}
+        value={tab}
+        onChange={setTab}
+        panelClassName="max-h-[min(65dvh,40rem)] overflow-y-auto overscroll-contain"
+      >
         {tab === 'chat' && <ChatEvidence jobId={data.jobId} />}
-        {tab === 'rating' && data.rating && (
-          <div className="flex flex-col gap-1 rounded-md bg-muted p-3">
-            <p className="font-semibold">{t('screen.admin.teamIssues.evidence.stars', { n: data.rating.stars })}</p>
-            <p className="wrap-anywhere whitespace-pre-line">{data.rating.comment}</p>
-            {data.rating.hiddenAt && (
-              <p className="text-caption text-muted-foreground">{t('screen.admin.teamIssues.evidence.hidden')}</p>
-            )}
-          </div>
-        )}
-      </div>
+        {tab === 'rating' &&
+          (data.rating ? (
+            <div className="flex flex-col gap-1 rounded-md bg-muted p-3">
+              <p className="font-semibold">{t('screen.admin.teamIssues.evidence.stars', { n: data.rating.stars })}</p>
+              <p className="wrap-anywhere whitespace-pre-line">{data.rating.comment}</p>
+              {data.rating.hiddenAt && (
+                <p className="text-caption text-muted-foreground">{t('screen.admin.teamIssues.evidence.hidden')}</p>
+              )}
+            </div>
+          ) : (
+            <p className="text-muted-foreground">{t('screen.admin.disputes.evidence.empty')}</p>
+          ))}
+      </PanelTabs>
     </section>
   )
 }
@@ -290,24 +317,9 @@ function Evidence({ data }: { data: AdminTeamIssue }) {
 function ChatEvidence({ jobId }: { jobId: string }) {
   const chat = useCrewChatEvidence(jobId, true)
   return (
-    <RegionState query={chat} skeleton={<Skeleton className="h-24 w-full" />}>
-      {chat.data &&
-        (chat.data.items.length === 0 ? (
-          <p className="text-muted-foreground">{t('screen.admin.teamIssues.evidence.noMessages')}</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {chat.data.items.map((message) => (
-              <li key={message.id} className="flex flex-col gap-0.5 rounded-md bg-muted p-3">
-                <p className="text-caption text-muted-foreground">
-                  {message.author} · {formatDayMonthTime(message.sentAt)}
-                </p>
-                <p className="wrap-anywhere whitespace-pre-line">
-                  <MessageText text={message.body} />
-                </p>
-              </li>
-            ))}
-          </ul>
-        ))}
-    </RegionState>
+    <EvidenceChat
+      chat={chat}
+      empty={<p className="text-muted-foreground">{t('screen.admin.teamIssues.evidence.noMessages')}</p>}
+    />
   )
 }

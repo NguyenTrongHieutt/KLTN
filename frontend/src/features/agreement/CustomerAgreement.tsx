@@ -1,6 +1,6 @@
 import { PauseSyncHelp } from '@/features/job/PauseSyncHelp'
 import { Dialog } from '@base-ui/react/dialog'
-import { CircleCheck, Info, Users, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
 import { Navigate } from 'react-router'
 import { usePageTitle } from '@/app/usePageTitle'
@@ -8,6 +8,7 @@ import { inputClass } from '@/components/formField-props'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { hasChat, useJobChat } from '@/features/chat/chatApi'
 import { useJob, type Job } from '@/features/job/jobApi'
@@ -15,6 +16,7 @@ import { JobHeader } from '@/features/job/JobHeader'
 import { customerMeta } from '@/features/job/jobMeta'
 import { JobTabs } from '@/features/job/JobTabs'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
+import { rich } from '@/i18n/rich'
 import { t, type MessageKey } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
 import { formatDayMonth, formatDayMonthTime } from '@/lib/dates'
@@ -22,7 +24,7 @@ import { formatVnd } from '@/lib/money'
 import { isNotFound, problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { TestTag } from '@/components/TestTag'
-import { AgreementContentView } from './AgreementContent'
+import { AgreementContentView, ConfirmedCard } from './AgreementContent'
 import { ChangeRequestSection } from './ChangeRequestSection'
 import { ExternalAccessSection } from './ExternalAccessSection'
 import {
@@ -37,7 +39,7 @@ import { hasStarted } from '@/features/job/jobState'
 import { Page } from '@/components/ui/page'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 import { JobTabBody } from '@/features/job/progress/JobInfoAside'
-import { Card } from '@/components/ui/card'
+import { Card, CardHeader } from '@/components/ui/card'
 
 /**
  * The Customer's JOB-6 (FR-16, FR-17, UX-DR34): the shared versions with "Góp ý", "Lên"/"Xuống", the
@@ -55,37 +57,48 @@ export function CustomerAgreement({ jobId }: { jobId: string }) {
   if (job.data && !job.data.agreementShared) {
     return <Navigate to={`/cong-viec/${job.data.id}`} replace />
   }
+  // The confirmed card names its own version: the draft number beside it would read as a second one.
+  const confirmedShown = agreement.data?.confirmed?.draftVersionNo === agreement.data?.versionNo
   return (
     <Page>
-      <RegionState query={job} skeleton={<Skeleton className="h-24 w-full" />}>
+      <RegionState query={job} skeleton={<Skeleton className="h-44 w-full" />}>
         {job.data && <CustomerHeader job={job.data} />}
       </RegionState>
       <JobTabBody jobId={jobId} state={job.data?.state}>
-        <RegionState query={agreement} skeleton={<Skeleton className="h-96 w-full" />}>
-          {agreement.data && job.data && (
-            <div className="flex w-full flex-col gap-5">
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                {agreement.data.versions.length > 1 && (
-                  <VersionPicker
-                    versions={agreement.data.versions}
-                    value={agreement.data.versionNo}
-                    confirmed={agreement.data.confirmed}
-                    onChange={setVersion}
-                  />
+        <div className="flex w-full max-w-reading-max flex-col gap-6">
+          <RegionState query={agreement} skeleton={<Skeleton className="h-96 w-full" />}>
+            {agreement.data && job.data && (
+              <div
+                aria-busy={agreement.isPlaceholderData}
+                className={cn('flex w-full flex-col gap-5', agreement.isPlaceholderData && 'opacity-60')}
+              >
+                {(agreement.data.versions.length > 1 || !confirmedShown) && (
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    {agreement.data.versions.length > 1 && (
+                      <VersionPicker
+                        versions={agreement.data.versions}
+                        value={version ?? agreement.data.versionNo}
+                        confirmed={agreement.data.confirmed}
+                        onChange={setVersion}
+                      />
+                    )}
+                    {!confirmedShown && (
+                      <p className="text-body-sm text-muted-foreground">
+                        {t('screen.agreement.sentBy', {
+                          n: agreement.data.versionNo,
+                          time: formatDayMonthTime(agreement.data.sharedAt),
+                        })}
+                      </p>
+                    )}
+                  </div>
                 )}
-                <p className="text-body-sm text-muted-foreground">
-                  {t('screen.agreement.sentBy', {
-                    n: agreement.data.versionNo,
-                    time: formatDayMonthTime(agreement.data.sharedAt),
-                  })}
-                </p>
+                <Review key={`${agreement.data.versionNo}-${job.data.version}`} job={job.data} agreement={agreement.data} />
+                {agreement.data.confirmed && <ExternalAccessSection jobId={jobId} />}
               </div>
-              <Review key={`${agreement.data.versionNo}-${job.data.version}`} job={job.data} agreement={agreement.data} />
-              {agreement.data.confirmed && <ExternalAccessSection jobId={jobId} />}
-            </div>
-          )}
-        </RegionState>
-        {agreement.data?.confirmed && <ChangeRequestSection jobId={jobId} />}
+            )}
+          </RegionState>
+          {agreement.data?.confirmed && <ChangeRequestSection jobId={jobId} />}
+        </div>
       </JobTabBody>
     </Page>
   )
@@ -96,7 +109,9 @@ function Review({ job, agreement }: { job: Job; agreement: AgreementVersion }) {
   const confirmed = agreement.confirmed?.draftVersionNo === agreement.versionNo ? agreement.confirmed : undefined
   const reviewable = latest && !agreement.confirmed && job.state === 'AGREEMENT'
   const decidable = reviewable && !agreement.approvedAt && !agreement.changeRequested
-  const original = agreement.content.milestones.map((milestone) => milestone.id)
+  // An applied Change Request rewrites the confirmed content only, so the confirmed version reads from there.
+  const content = confirmed?.content ?? agreement.content
+  const original = content.milestones.map((milestone) => milestone.id)
   const [order, setOrder] = useState(original)
   const [live, setLive] = useState<Set<string>>(() => new Set(confirmed?.liveAccessIds ?? []))
   const [asking, setAsking] = useState<string>()
@@ -112,9 +127,9 @@ function Review({ job, agreement }: { job: Job; agreement: AgreementVersion }) {
       {agreement.quote && <Compare agreement={agreement} />}
       <CrewLine crew={agreement.crew} confirmedCrew={agreement.confirmed?.crew ?? []} state={job.state} />
       <AgreementContentView
-        content={agreement.content}
+        content={content}
         quotePrice={agreement.quote?.priceVnd}
-        milestones={inOrder(agreement.content.milestones, order)}
+        milestones={inOrder(content.milestones, order)}
         reworkDays={agreement.reworkDays}
         showRepository
         review={{
@@ -156,7 +171,7 @@ function Review({ job, agreement }: { job: Job; agreement: AgreementVersion }) {
             </Button>
           </div>
           {/* The line keeps its height once the approval is unblocked: at the foot of the page, removing it moved the buttons under the pointer. */}
-          <p id="approve-why" className="min-h-4.5 text-caption text-muted-foreground">
+          <p id="approve-why" className="min-h-4.5 text-right text-caption text-muted-foreground">
             {blocked &&
               t(blocked === 'order' ? 'screen.agreement.review.approveBlockedOrder' : 'screen.agreement.review.approveBlockedFreeze')}
           </p>
@@ -193,13 +208,11 @@ function Review({ job, agreement }: { job: Job; agreement: AgreementVersion }) {
 function Status({ agreement, confirmed, latest }: { agreement: AgreementVersion; confirmed?: ConfirmedAgreement; latest: boolean }) {
   if (confirmed) {
     return (
-      <Card as="section" role="status" className="flex flex-col gap-1 text-body-sm">
-        <p className="flex items-center gap-2 font-semibold">
-          <CircleCheck aria-hidden="true" className="size-5 text-success" />
-          {t('screen.agreement.review.confirmedLine')}
-        </p>
-        <p className="text-muted-foreground">{t('screen.agreement.review.confirmedAt', { time: formatDayMonthTime(confirmed.confirmedAt) })}</p>
-      </Card>
+      <ConfirmedCard
+        versionNo={confirmed.versionNo}
+        line={t('screen.agreement.review.confirmedLine')}
+        meta={t('screen.agreement.review.confirmedAt', { time: formatDayMonthTime(confirmed.confirmedAt) })}
+      />
     )
   }
   const text = !latest
@@ -209,12 +222,7 @@ function Status({ agreement, confirmed, latest }: { agreement: AgreementVersion;
       : agreement.changeRequested
         ? t('screen.agreement.review.statusChanges', { n: agreement.versionNo })
         : undefined
-  return text ? (
-    <p role="status" className="flex gap-2 rounded-md border-l-4 border-info bg-info-soft p-4 text-body-sm">
-      <Info aria-hidden="true" className="size-5 shrink-0 text-primary" />
-      {text}
-    </p>
-  ) : null
+  return text ? <Alert role="status">{text}</Alert> : null
 }
 
 /** The draft's price and timeline beside the Application's quote (FR-16), differing rows highlighted. */
@@ -227,7 +235,7 @@ function Compare({ agreement }: { agreement: AgreementVersion }) {
     agreement.agreementStartedAt,
     agreement.content.milestones.map((milestone) => milestone.dueOn),
   )
-  const rows: { label: MessageKey; value: ReactNode; quoted: string; same: boolean }[] = [
+  const rows: { label: MessageKey; value: ReactNode; quoted: ReactNode; same: boolean }[] = [
     {
       label: 'screen.agreement.review.comparePrice',
       value: agreement.content.priceVnd == null ? '—' : (
@@ -235,7 +243,11 @@ function Compare({ agreement }: { agreement: AgreementVersion }) {
           {formatVnd(agreement.content.priceVnd)} <TestTag />
         </>
       ),
-      quoted: formatVnd(quote.priceVnd),
+      quoted: (
+        <>
+          {formatVnd(quote.priceVnd)} <TestTag />
+        </>
+      ),
       same: agreement.content.priceVnd === quote.priceVnd,
     },
     {
@@ -258,7 +270,7 @@ function Compare({ agreement }: { agreement: AgreementVersion }) {
               <span className="font-semibold">{t(row.label)}:</span> {row.value}
             </span>
             <span className="text-caption">
-              {t('screen.agreement.review.quoteSide', { value: row.quoted })} ·{' '}
+              {rich('screen.agreement.review.quoteSide', { value: row.quoted })} ·{' '}
               <span className={cn('font-semibold', !row.same && 'text-warning')}>
                 {t(row.same ? 'screen.agreement.review.same' : 'screen.agreement.review.differs')}
               </span>
@@ -283,18 +295,21 @@ function CrewLine({ crew, confirmedCrew, state }: { crew: string[]; confirmedCre
     return null
   }
   return (
-    <Card as="section" className="flex flex-col gap-1 text-body-sm">
-      <p className="flex flex-wrap items-center gap-2">
-        <Users aria-hidden="true" className="size-4 text-primary" />
-        <span className="font-semibold">{t('screen.crew.customer.title')}:</span>
-        {shown.length > 0 ? (
-          <span className="font-mono wrap-anywhere">{shown.join(' · ')}</span>
-        ) : (
-          <span className="text-muted-foreground">
-            {t(state === 'AGREEMENT' ? 'screen.crew.customer.none' : 'screen.crew.customer.carriesOn')}
-          </span>
-        )}
-      </p>
+    <Card as="section" className="flex flex-col gap-2 text-body-sm">
+      <CardHeader title={t('screen.crew.customer.title')} />
+      {shown.length > 0 ? (
+        <ul className="flex flex-wrap gap-x-3 gap-y-1">
+          {shown.map((login) => (
+            <li key={login} className="min-w-0 font-mono break-all">
+              {login}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-muted-foreground">
+          {t(state === 'AGREEMENT' ? 'screen.crew.customer.none' : 'screen.crew.customer.carriesOn')}
+        </p>
+      )}
       <p className="text-caption text-muted-foreground">{t('screen.crew.customer.note')}</p>
     </Card>
   )
@@ -450,7 +465,10 @@ function ChoiceDialog({
         <DialogPopup className="z-[70] gap-3">
           <div className="flex items-start justify-between gap-3">
             <Dialog.Title className="text-h2 wrap-anywhere">{title}</Dialog.Title>
-            <Dialog.Close aria-label={t('screen.shared.close')} className="rounded-md p-1 text-muted-foreground hover:bg-muted">
+            <Dialog.Close
+              aria-label={t('screen.shared.close')}
+              className="inline-flex size-tap-min shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted md:size-8"
+            >
               <X aria-hidden="true" className="size-5" />
             </Dialog.Close>
           </div>

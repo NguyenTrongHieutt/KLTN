@@ -1,13 +1,16 @@
 import { FileText, Link2, Paperclip, X } from 'lucide-react'
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type ComponentProps, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
+import { ErrorSummary } from '@/components/ErrorSummary'
 import { FormField } from '@/components/FormField'
 import { fieldProps, inputClass } from '@/components/formField-props'
+import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
 import { TestTag } from '@/components/TestTag'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { MAX_UPLOAD_BYTES } from '@/features/files/uploadRules'
@@ -20,7 +23,7 @@ import { roleLabel, useJobRole, type JobRoleView } from '@/features/job/jobRoleA
 import { t } from '@/i18n/t'
 import { formatSize } from '@/lib/fileSize'
 import { formatVnd, groupDigits, parseVnd } from '@/lib/money'
-import { isNotFound, problemMessage, type ProblemLink } from '@/lib/problemMessage'
+import { isNotFound, type ProblemLink } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import {
   MAX_CAPTION,
@@ -80,6 +83,10 @@ function BidRoute({ postId }: { postId: string }) {
   if (mine.isPending || post.isPending || role.isPending) {
     return <Skeleton className="h-96 w-full" />
   }
+  // A failed read of the user's own bids must not pass for "no bid yet" and show the form again.
+  if (mine.isLoadingError) {
+    return <LoadFailed heading={t('screen.matching.apply.heading')} query={mine} />
+  }
   const sent = mine.data?.find((application) => application.jobId === postId)
   if (sent) {
     return <SentBid application={sent} />
@@ -87,20 +94,30 @@ function BidRoute({ postId }: { postId: string }) {
   if (role.data) {
     return <RoleGate jobId={postId} role={role.data} />
   }
-  if (post.isError || !post.data) {
-    return isNotFound(post.error) ? (
-      <NotOpen />
-    ) : (
-      <p role="alert" className="text-body-sm text-destructive">
-        {problemMessage(post.error).text}
-      </p>
-    )
+  if (post.isError && isNotFound(post.error)) {
+    return <NotOpen />
+  }
+  // A later read that fails keeps the form and what was typed into it.
+  if (!post.data) {
+    return <LoadFailed heading={t('screen.matching.apply.heading')} query={post} />
   }
   // A listed Job no longer looking for a Mentor (its Mentor recruits the Crew) takes no bid.
   if (post.data.phase !== 'FINDING_MENTOR') {
     return <NotOpen />
   }
   return <BidForm post={post.data} />
+}
+
+/** A first read that failed: the screen's heading, then the region's error with "Thử lại" (UX-DR26). */
+function LoadFailed({ heading, query }: { heading: string; query: ComponentProps<typeof RegionState>['query'] }) {
+  return (
+    <>
+      <PageHeading>{heading}</PageHeading>
+      <RegionState query={query} skeleton={null}>
+        {null}
+      </RegionState>
+    </>
+  )
 }
 
 /** A Job no longer Open, or hidden (UX-DR95): one plain reason and "Tìm việc khác". */
@@ -197,6 +214,8 @@ function BidForm({ post }: { post: JobPost }) {
   const [linkUrl, setLinkUrl] = useState('')
   const [linkCaption, setLinkCaption] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // Set at each send, not while typing: the summary takes the focus whenever its list of fields changes.
+  const [summary, setSummary] = useState<{ id: string; label: string; message: string }[]>([])
   const [proofError, setProofError] = useState<string>()
   const [refusal, setRefusal] = useState<{ text: string; link?: ProblemLink }>()
   const atLimit = capacity.data?.reasons.includes('MENTOR_JOB_LIMIT') ?? false
@@ -291,8 +310,9 @@ function BidForm({ post }: { post: JobPost }) {
     if (approach.trim() === '') {
       found.approach = t('screen.matching.apply.approachRequired')
     }
-    if (items.some((item) => caption(item).trim() === '')) {
-      found.proof = t('screen.matching.apply.captionRequired')
+    const uncaptioned = items.find((item) => caption(item).trim() === '')
+    if (uncaptioned) {
+      found.caption = t('screen.matching.apply.captionRequired')
     }
     if (items.length > MAX_PROOF) {
       found.proof = t('reason.matching.PROOF_LIMIT')
@@ -301,6 +321,21 @@ function BidForm({ post }: { post: JobPost }) {
       found.acknowledged = t('screen.matching.apply.acknowledgeRequired')
     }
     setErrors(found)
+    const fields: [key: string, id: string, label: string][] = [
+      ['price', `${ids}-price`, t('screen.matching.apply.price')],
+      ['days', `${ids}-days`, t('screen.matching.apply.days')],
+      ['approach', `${ids}-approach`, t('screen.matching.apply.approach')],
+      [
+        'caption',
+        `${ids}-${uncaptioned?.key}`,
+        t('screen.matching.apply.caption', {
+          name: uncaptioned?.kind === 'FILE' ? uncaptioned.upload.fileName : (uncaptioned?.url ?? ''),
+        }),
+      ],
+      ['proof', `${ids}-link`, t('screen.matching.apply.proofHeading')],
+      ['acknowledged', `${ids}-acknowledged`, t('screen.matching.apply.acknowledgeLabel')],
+    ]
+    setSummary(fields.flatMap(([key, id, label]) => (found[key] ? [{ id, label, message: found[key] }] : [])))
     if (Object.keys(found).length > 0 || priceVnd === undefined) {
       return
     }
@@ -328,6 +363,7 @@ function BidForm({ post }: { post: JobPost }) {
         <p className="text-body-sm wrap-anywhere text-muted-foreground">{post.title}</p>
         <p className="text-body-sm text-muted-foreground">{t('screen.matching.apply.lead')}</p>
       </div>
+      <ErrorSummary errors={summary} />
       {atLimit && <CapacityBanners capacity={capacity.data} />}
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField id={`${ids}-price`} label={t('screen.matching.apply.price')} error={errors.price}>
@@ -378,8 +414,8 @@ function BidForm({ post }: { post: JobPost }) {
         />
       </FormField>
       <Card as="section" aria-labelledby={`${ids}-proof`} className="flex flex-col gap-3">
-        <div role="note" className="rounded-md border-l-4 border-info bg-info-soft p-4 text-body-sm">
-          {t('notice.proofConfidentiality', { who: t('screen.matching.apply.proofWho') })}
+        <div role="note">
+          <Alert tone="info">{t('notice.proofConfidentiality', { who: t('screen.matching.apply.proofWho') })}</Alert>
         </div>
         <h2 id={`${ids}-proof`} className="text-h3">
           {t('screen.matching.apply.proofHeading')}
@@ -390,8 +426,9 @@ function BidForm({ post }: { post: JobPost }) {
             {items.map((item) => {
               const name = item.kind === 'FILE' ? item.upload.fileName : item.url
               const captionId = `${ids}-${item.key}`
+              const captionError = caption(item).trim() === '' ? errors.caption : undefined
               return (
-                <li key={item.key} className="flex flex-col gap-2 rounded-md border border-border p-3">
+                <li key={item.key} className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3 wrap-anywhere">
                   <div className="flex items-start gap-2 text-body-sm">
                     {item.kind === 'FILE' ? (
                       <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -408,6 +445,7 @@ function BidForm({ post }: { post: JobPost }) {
                       variant="ghost"
                       size="compact"
                       aria-label={t('screen.matching.apply.removeItem', { name })}
+                      className="min-w-tap-min md:min-w-0"
                       disabled={remove.isPending}
                       onClick={() => removeItem(item)}
                     >
@@ -415,14 +453,15 @@ function BidForm({ post }: { post: JobPost }) {
                     </Button>
                   </div>
                   {item.kind === 'FILE' ? (
-                    <input
-                      id={captionId}
-                      aria-label={t('screen.matching.apply.caption', { name })}
-                      maxLength={MAX_CAPTION}
-                      value={captions[item.key] ?? ''}
-                      onChange={(event) => setCaptions((current) => ({ ...current, [item.key]: event.target.value }))}
-                      className={inputClass}
-                    />
+                    <FormField id={captionId} label={t('screen.matching.apply.caption', { name })} error={captionError}>
+                      <input
+                        {...fieldProps(captionId, captionError)}
+                        maxLength={MAX_CAPTION}
+                        value={captions[item.key] ?? ''}
+                        onChange={(event) => setCaptions((current) => ({ ...current, [item.key]: event.target.value }))}
+                        className={inputClass}
+                      />
+                    </FormField>
                   ) : (
                     <p className="text-body-sm wrap-anywhere text-muted-foreground">{links[item.key].caption}</p>
                   )}
@@ -436,6 +475,7 @@ function BidForm({ post }: { post: JobPost }) {
           <FormField id={`${ids}-link`} label={t('screen.matching.apply.linkUrl')}>
             <input
               {...fieldProps(`${ids}-link`)}
+              aria-describedby={(proofError ?? errors.proof) ? `${ids}-proof-error` : undefined}
               type="url"
               inputMode="url"
               maxLength={2000}
@@ -481,7 +521,7 @@ function BidForm({ post }: { post: JobPost }) {
           </Button>
         </div>
         {(proofError ?? errors.proof) && (
-          <p role="alert" className="text-body-sm text-destructive">
+          <p id={`${ids}-proof-error`} role="alert" className="text-body-sm text-destructive">
             {proofError ?? errors.proof}
           </p>
         )}
@@ -489,29 +529,36 @@ function BidForm({ post }: { post: JobPost }) {
       <div className="flex flex-col gap-1">
         <label className="flex items-start gap-2 text-body-sm">
           <input
+            id={`${ids}-acknowledged`}
             type="checkbox"
             className="mt-1"
             checked={acknowledged}
             onChange={(event) => setAcknowledged(event.target.checked)}
             aria-invalid={errors.acknowledged ? true : undefined}
+            aria-describedby={errors.acknowledged ? `${ids}-acknowledged-error` : undefined}
           />
           <span>{t('screen.matching.apply.n5')}</span>
         </label>
         {errors.acknowledged && (
-          <p role="alert" className="text-body-sm text-destructive">
+          <p id={`${ids}-acknowledged-error`} role="alert" className="text-body-sm text-destructive">
             {errors.acknowledged}
           </p>
         )}
       </div>
       {refusal && (
-        <div role="alert" className="flex flex-col gap-1 rounded-md border-l-4 border-destructive bg-card p-4 text-body-sm">
-          <p>{refusal.text}</p>
-          {refusal.link && (
-            <Link to={refusal.link.href} className="w-fit text-primary underline-offset-4 hover:underline">
-              {refusal.link.label}
-            </Link>
-          )}
-        </div>
+        <Alert
+          tone="danger"
+          role="alert"
+          action={
+            refusal.link && (
+              <Link to={refusal.link.href} className="w-fit text-primary underline-offset-4 hover:underline">
+                {refusal.link.label}
+              </Link>
+            )
+          }
+        >
+          <p className="wrap-anywhere">{refusal.text}</p>
+        </Alert>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link to={`/tim-viec/${post.id}`} className={buttonVariants({ variant: 'secondary' })}>

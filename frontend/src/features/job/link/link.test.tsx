@@ -321,7 +321,7 @@ describe('"Liên kết kho GitHub (không bắt buộc)" on the Job page (Story 
       }),
     )
     // The repository now shows as linked, with "Đổi repo" and "Bỏ liên kết", and the step is closed.
-    const panel = await screen.findByRole('region', { name: 'Liên kết kho GitHub (không bắt buộc)' })
+    const panel = await screen.findByRole('region', { name: 'Kho GitHub của công việc' })
     expect(await within(panel).findByText('Đã liên kết')).toBeInTheDocument()
     expect(within(panel).getByRole('link', { name: /lan-nguyen\/so-dat-ban/ })).toHaveAttribute('href', linked.repositoryUrl)
     expect(within(panel).getByRole('button', { name: 'Đổi repo' })).toBeInTheDocument()
@@ -573,7 +573,7 @@ describe('changing and removing the link', () => {
     })
     renderAt('/cong-viec/j1')
 
-    const panel = await screen.findByRole('region', { name: 'Liên kết kho GitHub (không bắt buộc)' })
+    const panel = await screen.findByRole('region', { name: 'Kho GitHub của công việc' })
     expect(await within(panel).findByRole('link', { name: /lan-nguyen\/so-dat-ban/ })).toBeInTheDocument()
     await user.click(within(panel).getByRole('button', { name: 'Đổi repo' }))
     const field = await screen.findByLabelText('Đường dẫn repo trên GitHub')
@@ -640,7 +640,7 @@ describe('changing and removing the link', () => {
     })
     renderAt('/cong-viec/j1')
 
-    const panel = await screen.findByRole('region', { name: 'Liên kết kho GitHub (không bắt buộc)' })
+    const panel = await screen.findByRole('region', { name: 'Kho GitHub của công việc' })
     expect(await within(panel).findByText('Thỏa thuận nêu rõ repo này')).toBeInTheDocument()
     expect(
       within(panel).getByText('Đổi hoặc bỏ liên kết sẽ xóa các chữ ký đã có. Người hướng dẫn phải gửi lại thỏa thuận, rồi bạn duyệt lại.'),
@@ -668,7 +668,7 @@ describe('changing and removing the link', () => {
         'GET /api/v1/products/p1': () => json(linkedNow ? linked : unlinked),
       })
       const { unmount } = renderUnmountable('/cong-viec/j1')
-      const panel = await screen.findByRole('region', { name: 'Liên kết kho GitHub (không bắt buộc)' })
+      const panel = await screen.findByRole('region', { name: linkedNow ? 'Kho GitHub của công việc' : 'Liên kết kho GitHub (không bắt buộc)' })
       expect(await within(panel).findByText(title)).toBeInTheDocument()
       expect(within(panel).getByText(text)).toBeInTheDocument()
       unmount()
@@ -687,7 +687,7 @@ describe('changing and removing the link', () => {
         'GET /api/v1/products/p1': () => json(product),
       })
       const { unmount } = renderUnmountable('/cong-viec/j1')
-      const panel = await screen.findByRole('region', { name: 'Liên kết kho GitHub (không bắt buộc)' })
+      const panel = await screen.findByRole('region', { name: product === linked ? 'Kho GitHub của công việc' : 'Liên kết kho GitHub (không bắt buộc)' })
       expect(await within(panel).findByText(text)).toBeInTheDocument()
       expect(within(panel).queryByText(/chữ ký|xác nhận đã có/)).toBeNull()
       unmount()
@@ -853,6 +853,54 @@ describe('"Liên kết kho GitHub (không bắt buộc)" on the posting form (CU
     await waitFor(() => expect(redirectTo).toHaveBeenCalledWith('https://github.com/login/oauth/authorize?state=s'))
     expect(saves).toBe(2)
     expect(order).toEqual(['link', 'save', 'link', 'save'])
+  })
+
+  it('saves the Draft first at the gate of "Tôi tự hướng dẫn" too (FR-80, FR-85)', { timeout: 30_000 }, async () => {
+    const user = userEvent.setup()
+    const order: string[] = []
+    let saved: Record<string, unknown> | undefined
+    fakeBackend(
+      { ...signedInWithGoogle, selfMentoredJobs: true },
+      {
+        ...inEveryJob('CUSTOMER'),
+        'GET /api/v1/jobs/j1': () => json(draft),
+        'GET /api/v1/products/p1': () => json(unlinked),
+        'GET /api/v1/catalog': catalog,
+        'PUT /api/v1/jobs/j1': async (request) => {
+          order.push('save')
+          saved = await request.json()
+          return json(draft)
+        },
+        'POST /api/v1/identity/github/link': () => {
+          order.push('link')
+          return json({ authorizationUrl: 'https://github.com/login/oauth/authorize?state=s' })
+        },
+      },
+    )
+    renderAt('/cong-viec/j1/sua')
+
+    await user.click(await screen.findByRole('radio', { name: /^Tôi tự hướng dẫn/ }))
+    await user.click(await screen.findByRole('button', { name: /Liên kết GitHub/ }))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Trước khi liên kết GitHub' })).getByRole('button', { name: /Liên kết GitHub ↗/ }))
+
+    await waitFor(() => expect(redirectTo).toHaveBeenCalledWith('https://github.com/login/oauth/authorize?state=s'))
+    expect(order).toEqual(['link', 'save'])
+    expect(saved).toMatchObject({ selfMentored: true })
+  })
+
+  it('asks for "Lưu nháp" before the gate of "Tôi tự hướng dẫn" on a Draft not saved yet', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    fakeBackend(
+      { ...signedInWithGoogle, selfMentoredJobs: true },
+      { ...inEveryJob('CUSTOMER'), 'GET /api/v1/catalog': catalog },
+    )
+    renderAt('/cong-viec/moi')
+
+    await user.click(await screen.findByRole('radio', { name: /^Tôi tự hướng dẫn/ }))
+
+    expect(await screen.findByText('Hãy bấm “Lưu nháp” trước, rồi liên kết GitHub ngay tại đây.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Liên kết GitHub để tự hướng dẫn công việc này' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Liên kết GitHub/ })).toBeNull()
   })
 
   it('saves the Draft before the Source App install takes the browser away', { timeout: 30_000 }, async () => {
@@ -1226,7 +1274,7 @@ describe('the earlier Job\'s repository, offered to a Draft that continues it (S
     })
     renderAt('/cong-viec/j1')
 
-    const panel = await screen.findByRole('region', { name: 'Liên kết kho GitHub (không bắt buộc)' })
+    const panel = await screen.findByRole('region', { name: 'Kho GitHub của công việc' })
     expect(within(panel).queryByText(/Repo của công việc trước/)).toBeNull()
     await user.click(within(panel).getByRole('button', { name: 'Đổi repo' }))
     expect(await screen.findByLabelText('Đường dẫn repo trên GitHub')).toHaveValue('')

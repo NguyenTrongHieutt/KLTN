@@ -22,22 +22,32 @@ const MATCHING_REASONS = (vi as { reason: { matching: Record<string, string> } }
 /** The `VALIDATION` reasons that say themselves in the bid's words, which an application shares (AD-21). */
 const SHARED_VALIDATION = ['LINK_INVALID', 'PUBLIC_CODE_NOT_ACKNOWLEDGED']
 
+/** The states that name who reads and picks, which in a Self-mentored Job is the Customer. */
+const SELF_MENTORED_STATES = ['PENDING', 'EXPIRED', 'RECRUITMENT_CLOSED', 'PICK_WITHDRAWN']
+
 /**
  * An application's state as MEN-3, FND-2 and CUS-7 show it to its applicant (UX-DR103): sent with its lapse date,
  * picked with its signing deadline (Story 21.5), not picked, withdrawn, lapsed with why, a pick that ended, or joined.
+ * `selfMentored` is the Job post's, where the caller holds it: the application itself does not say.
  */
 export function crewApplicationStateText(
   application: Pick<CrewApplication, 'status' | 'endReason' | 'lapsesAt' | 'signDueAt'>,
+  selfMentored = false,
 ): string {
+  const words = (state: string) =>
+    selfMentored && SELF_MENTORED_STATES.includes(state) ? 'stateSelfMentored' : 'state'
   if (application.status === 'PENDING') {
-    return t('screen.crewApply.state.PENDING', { date: formatDayMonth(application.lapsesAt) })
+    return t(`screen.crewApply.${words('PENDING')}.PENDING` as MessageKey, {
+      date: formatDayMonth(application.lapsesAt),
+    })
   }
   if (application.status === 'PICKED') {
     return t('screen.crewApply.state.PICKED', {
       date: application.signDueAt ? formatDayMonthTime(application.signDueAt) : '',
     })
   }
-  return t(`screen.crewApply.state.${application.endReason ?? application.status}` as MessageKey)
+  const ended = application.endReason ?? application.status
+  return t(`screen.crewApply.${words(ended)}.${ended}` as MessageKey)
 }
 
 /** What a refused Crew Application needs to say itself: the user's role in the Job, and their running Crew Job. */

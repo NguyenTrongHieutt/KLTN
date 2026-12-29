@@ -1,10 +1,13 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Snowflake } from 'lucide-react'
+import { Pause } from 'lucide-react'
 import { useId, useState } from 'react'
 import { inputClass } from '@/components/formField-props'
+import { TestTag } from '@/components/TestTag'
 import { useToasts } from '@/components/toasts'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { ClampedText } from '@/components/ui/clamped-text'
 import { NOTIFICATION_QUERY_KEY } from '@/features/notification/api'
 import { t, type MessageKey } from '@/i18n/t'
 import { apiClient, unwrap } from '@/lib/apiClient'
@@ -74,14 +77,9 @@ function Content({ jobId, data }: { jobId: string; data: JobDispute }) {
   })
   if (data.open) {
     return (
-      <div
-        id="tranh-chap"
-        role="status"
-        className="flex gap-3 rounded-md border-l-4 border-info bg-info-soft p-4 text-body-sm"
-      >
-        <Snowflake aria-hidden="true" className="size-5 shrink-0 text-primary" />
-        <div className="flex min-w-0 grow flex-col gap-1">
-          <p className="font-semibold">{t('screen.dispute.banner')}</p>
+      <div id="tranh-chap">
+        {/* The sentence alone is the live region: the statements and their form below are not read out with it. */}
+        <Alert tone="warning" icon={Pause} title={<span role="status">{t('screen.dispute.banner')}</span>}>
           {mode === 'later' ? (
             // Joined after it opened: not on its Crew side, so neither the reason nor the statements are theirs to read.
             <p className="text-muted-foreground">{t('screen.dispute.notOnSide')}</p>
@@ -91,12 +89,12 @@ function Content({ jobId, data }: { jobId: string; data: JobDispute }) {
             </p>
           )}
           {(data.audience !== 'CREW' || mode === 'member') && <Statements jobId={jobId} data={data} mode={mode} />}
-        </div>
+        </Alert>
       </div>
     )
   }
   if (data.decided && !data.canOpen) {
-    return <Decided decided={data.decided} />
+    return <Decided id="tranh-chap" decided={data.decided} />
   }
   const send = () => {
     setError(undefined)
@@ -109,10 +107,14 @@ function Content({ jobId, data }: { jobId: string; data: JobDispute }) {
     })
   }
   return (
-    <div id="tranh-chap" className="flex justify-end">
-      <Button type="button" variant="secondary" onClick={() => setAsking(true)}>
-        {t('screen.dispute.open')}
-      </Button>
+    <div id="tranh-chap" className="flex flex-col gap-3">
+      {/* A Job that goes on after a decision may be disputed again: the decision stays above the button. */}
+      {data.decided && <Decided decided={data.decided} />}
+      <div className="flex justify-end">
+        <Button type="button" variant="secondary" onClick={() => setAsking(true)}>
+          {t('screen.dispute.open')}
+        </Button>
+      </div>
       <Dialog.Root open={asking} onOpenChange={(next) => !next && setAsking(false)}>
         <Dialog.Portal>
           <DialogBackdrop className="z-[60]" />
@@ -138,9 +140,9 @@ function Content({ jobId, data }: { jobId: string; data: JobDispute }) {
                 {error}
               </p>
             )}
-            <div className="flex flex-wrap justify-end gap-3">
+            <div className="flex flex-wrap justify-between gap-3">
               <Button type="button" variant="secondary" onClick={() => setAsking(false)}>
-                {t('screen.dispute.cancel')}
+                {t('screen.shared.back')}
               </Button>
               <Button type="button" variant="destructive" disabled={reason.trim() === '' || open.isPending} onClick={send}>
                 {t('screen.dispute.send')}
@@ -224,7 +226,7 @@ function Statements({ jobId, data, mode }: { jobId: string; data: JobDispute; mo
       {mode !== 'normal' && (
         <div className="rounded-md bg-background p-3">
           <p className="text-caption text-muted-foreground">{t('screen.dispute.openedReason')}</p>
-          <p className="wrap-anywhere whitespace-pre-line">{open.reason}</p>
+          <ClampedText lines={6}>{open.reason}</ClampedText>
         </div>
       )}
       {open.statements.map((statement) => (
@@ -232,7 +234,7 @@ function Statements({ jobId, data, mode }: { jobId: string; data: JobDispute; mo
           <p className="text-caption text-muted-foreground">
             {t(`screen.dispute.statementBy.${statement.side}` as MessageKey, { time: formatDayMonthTime(statement.submittedAt) })}
           </p>
-          <p className="wrap-anywhere whitespace-pre-line">{statement.text}</p>
+          <ClampedText lines={6}>{statement.text}</ClampedText>
         </div>
       ))}
       {crewSide && !open.canState && open.statements.some((statement) => statement.side === 'CREW') && (
@@ -274,17 +276,24 @@ function Statements({ jobId, data, mode }: { jobId: string; data: JobDispute; mo
   )
 }
 
-function Decided({ decided }: { decided: NonNullable<JobDispute['decided']> }) {
+function Decided({ decided, id }: { decided: NonNullable<JobDispute['decided']>; id?: string }) {
   return (
-    <div id="tranh-chap" role="status" className="flex flex-col gap-1 rounded-md bg-muted p-3 text-body-sm">
+    <div id={id} role="status" className="flex flex-col gap-1 rounded-md bg-muted p-3 text-body-sm">
       <p className="font-semibold">{t('screen.dispute.decided', { time: formatDayMonthTime(decided.decidedAt) })}</p>
       <p>{t(`screen.dispute.decidedNext.${decided.nextState}` as MessageKey)}</p>
       {decided.releaseVnd != null && decided.refundVnd != null && (
-        <p>
-          {t('screen.dispute.decidedAmounts', { release: formatVnd(decided.releaseVnd), refund: formatVnd(decided.refundVnd) })}
-        </p>
+        <>
+          <p>
+            {t('screen.dispute.decidedRelease')}{' '}
+            <span className="text-label font-bold tabular-nums">{formatVnd(decided.releaseVnd)}</span> <TestTag />
+          </p>
+          <p>
+            {t('screen.dispute.decidedRefund')}{' '}
+            <span className="text-label font-bold tabular-nums">{formatVnd(decided.refundVnd)}</span> <TestTag />
+          </p>
+        </>
       )}
-      <p className="wrap-anywhere whitespace-pre-line">{t('screen.dispute.reasoning', { reasoning: decided.reasoning })}</p>
+      <ClampedText lines={6}>{t('screen.dispute.reasoning', { reasoning: decided.reasoning })}</ClampedText>
     </div>
   )
 }

@@ -1,7 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
 import { apiClient, unwrap } from '@/lib/apiClient'
 import { OVERVIEW_QUERY_KEY } from './adminApi'
+import { olderPage } from './disputeEvidenceApi'
 
 export type AdminTeamIssueRow = components['schemas']['AdminTeamIssueRow']
 export type AdminTeamIssue = components['schemas']['AdminTeamIssueDetail']
@@ -54,10 +55,16 @@ export function useTeamIssueCommand(teamIssueId: string) {
 
 /** The Team Evidence Package's Crew Chat, read under the assignee's grant (AD-20). */
 export function useCrewChatEvidence(jobId: string, enabled: boolean) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ['admin', 'evidence', 'crew-chat', jobId],
-    queryFn: () =>
-      unwrap(apiClient.GET('/api/v1/boards/{boardId}/crew-chat/messages', { params: { path: { boardId: jobId } } })),
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        apiClient.GET('/api/v1/boards/{boardId}/crew-chat/messages', {
+          params: { path: { boardId: jobId }, query: { before: pageParam } },
+        }),
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: olderPage,
     enabled,
     retry: false,
   })

@@ -160,6 +160,34 @@ describe('JOB-8 "Trao đổi nhóm" (FR-77, UX-DR80)', () => {
     expect(screen.queryByRole('textbox', { name: 'Tin nhắn' })).toBeNull()
   })
 
+  it('tells a member of a Self-mentored Job that the Customer reads the thread (UX-DR122)', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () => json({ selfMentored: true }),
+      'GET /api/v1/jobs/j1/crew-chat': () => json(crewChat()),
+      'GET /api/v1/crew-chats/cc1/messages': () => json({ items: [], hasOlder: false }),
+    })
+    renderAt('/cong-viec/j1/trao-doi-nhom')
+
+    expect(
+      await screen.findByText('Chỉ khách hàng và các thành viên nhóm; quản trị viên có thể đọc khi phân xử tranh chấp'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Về trang công việc' })).toHaveAttribute('href', '/cong-viec/j1')
+  })
+
+  it('tells the Customer of a Self-mentored Job that only the team reads with them', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER_MENTOR'),
+      'GET /api/v1/mentor/jobs/j1': () => json(mentorJob),
+      'GET /api/v1/jobs/j1/crew-chat': () => json(crewChat()),
+      'GET /api/v1/crew-chats/cc1/messages': () => json({ items: [], hasOlder: false }),
+    })
+    renderAt('/cong-viec/j1/trao-doi-nhom')
+
+    expect(await screen.findByText('Chỉ bạn và các thành viên nhóm')).toBeInTheDocument()
+    expect(screen.queryByText(/khách hàng không xem được/)).toBeNull()
+  })
+
   it('is not found for a Customer', { timeout: 20_000 }, async () => {
     fakeBackend(signedInUser, inEveryJob('CUSTOMER'))
     renderAt('/cong-viec/j1/trao-doi-nhom')

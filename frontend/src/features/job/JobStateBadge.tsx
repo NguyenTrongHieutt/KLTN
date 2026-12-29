@@ -1,17 +1,9 @@
+import { StatusBadge, type StatusTone } from '@/components/ui/status-badge'
 import { cn } from '@/lib/utils'
 import type { JobState } from './jobApi'
 import { jobStateText, type JobAudience } from './jobStateText'
 
-type Tone = 'waiting' | 'progress' | 'done' | 'neutral'
-
-const TONE_CLASSES: Record<Tone, string> = {
-  waiting: 'bg-warning-soft text-warning',
-  progress: 'bg-primary-soft text-primary',
-  done: 'bg-success-soft text-success',
-  neutral: 'bg-muted text-foreground',
-}
-
-const TONES: Record<JobState, Tone> = {
+const TONES: Record<JobState, StatusTone> = {
   DRAFT: 'neutral',
   OPEN: 'progress',
   SELECTING: 'progress',
@@ -23,7 +15,7 @@ const TONES: Record<JobState, Tone> = {
   CANCELLED: 'neutral',
 }
 
-/** The read-only Status badge of a Job's state. */
+/** The read-only Status badge of a Job's state. A long state text wraps inside its pill, in a narrow tile. */
 export function JobStateBadge({
   state,
   audience = 'customer',
@@ -34,14 +26,11 @@ export function JobStateBadge({
   className?: string
 }) {
   return (
-    <span
-      className={cn(
-        'w-fit rounded-full px-2.5 py-0.5 text-caption font-semibold',
-        TONE_CLASSES[audience === 'mentor' && state === 'SELECTING' ? 'waiting' : TONES[state]],
-        className,
-      )}
+    <StatusBadge
+      tone={audience === 'mentor' && state === 'SELECTING' ? 'waiting' : TONES[state]}
+      className={cn('whitespace-normal', className)}
     >
       {jobStateText(state, audience)}
-    </span>
+    </StatusBadge>
   )
 }

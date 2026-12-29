@@ -86,6 +86,7 @@ const post = {
   deadline: '2026-11-10',
   openedAt: '2026-10-15T03:00:00Z',
   lapsesAt: '2026-10-29T03:00:00Z',
+  wantedObjects: [],
   screenshots: [{ fileId: 'f1', fileName: 'danh-sach-don.png', sizeBytes: 430_000, addedAt: '2026-10-15T03:00:00Z', url: '/api/v1/files/f1' }],
 }
 
@@ -307,7 +308,7 @@ describe('"Tìm việc" behind the GitHub gate (X1, FR-80, Story 20.1)', () => {
 describe('MEN-3, one Job Post (FR-12)', () => {
   it('shows the answers, Skills with hints, the Product, the Rating summary, and the bid', { timeout: 15_000 }, async () => {
     fakeBackend(signedInUser, {
-      'GET /api/v1/mentor/job-posts/j1': () => json(post),
+      'GET /api/v1/mentor/job-posts/j1': () => json({ ...post, wantedObjects: ['CODE', 'LINK'] }),
       'GET /api/v1/mentor/job-posts/j1/customer-rating': () => json({ count: 0 }),
       'GET /api/v1/mentor/capacity': () => capacity(),
     })
@@ -322,6 +323,10 @@ describe('MEN-3, one Job Post (FR-12)', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('Khách hàng muốn nó hoạt động thế nào?')).toBeInTheDocument()
     expect(screen.getByText(post.expected)).toBeInTheDocument()
+    // What the Customer wants to receive shows on the Post (EXPERIENCE.md).
+    expect(screen.getByRole('heading', { level: 2, name: 'Khách hàng muốn nhận gì?' })).toBeInTheDocument()
+    expect(screen.getByText('Mã nguồn, Liên kết')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Khách hàng' })).toBeInTheDocument()
     expect(screen.getByText('Dependency dựng giao diện web.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /danh-sach-don.png/ })).toHaveAttribute('href', '/api/v1/files/f1')
     expect(screen.getByText('Shop Gốm Bát Tràng, làm bằng Lovable.')).toBeInTheDocument()
@@ -437,7 +442,7 @@ describe('MEN-3, one Job Post (FR-12)', () => {
           lapsesAt: undefined,
           phase: 'RECRUITING',
           need: 'CREW',
-          recruitment: { openSlots: 2, skills: [], note: '' },
+          recruitment: { openSlots: 2, skills: [], note: 'Cần một bạn kiểm thử.' },
           ...own,
         }),
       'GET /api/v1/mentor/job-posts/j1/customer-rating': () => json({ count: 0 }),
@@ -447,6 +452,9 @@ describe('MEN-3, one Job Post (FR-12)', () => {
     const area = await screen.findByRole('region', { name: 'Xin vào nhóm' })
     expect(within(area).getByText('Khách hàng tự hướng dẫn: @lan-nguyen')).toBeInTheDocument()
     expect(within(area).queryByRole('link', { name: '@lan-nguyen' })).toBeNull()
+    // The note is the Customer's: this Job has no Mentor of its own.
+    expect(within(area).getByText('Lời nhắn của khách hàng')).toBeInTheDocument()
+    expect(within(area).queryByText('Lời nhắn của người hướng dẫn')).toBeNull()
   })
 
   it('shows what a recruiting Mentor seeks in "Xin vào nhóm", with no bid (UX-DR98)', { timeout: 15_000 }, async () => {
@@ -574,6 +582,44 @@ describe('MEN-3, one Job Post (FR-12)', () => {
   })
 })
 
+describe('MEN-2, what a card and a page past the end show', () => {
+  it('keeps the deadline beside "Đã ứng tuyển" for a Crew Application, and shortens a long list of Skills', { timeout: 15_000 }, async () => {
+    fakeBackend(signedInUser, {
+      'GET /api/v1/mentor/job-posts': () => page([{ ...summary, skills: ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7'] }]),
+      'GET /api/v1/mentor/crew-applications': () => json([{ id: 'c1', jobId: 'j1', status: 'PENDING' }]),
+      'GET /api/v1/catalog': catalog,
+    })
+    renderAt('/tim-viec')
+
+    const row = (await screen.findByRole('link', { name: 'Sửa lỗi mất đơn hàng' })).closest('li') as HTMLElement
+    expect(await within(row).findByText('Đã ứng tuyển')).toBeInTheDocument()
+    expect(within(row).getByText('Hạn 10/11')).toBeInTheDocument()
+    expect(within(row).getByText('A5')).toBeInTheDocument()
+    expect(within(row).queryByText('A6')).toBeNull()
+    expect(within(row).getByText('+2')).toBeInTheDocument()
+    expect(within(row).getByText('và 2 kỹ năng khác')).toBeInTheDocument()
+  })
+
+  it('leads back from a page past the end, and recommends nothing there', { timeout: 15_000 }, async () => {
+    const user = userEvent.setup()
+    const seen = fakeBackend(signedInUser, {
+      'GET /api/v1/mentor/job-posts': (request) =>
+        new URL(request.url, 'http://localhost').searchParams.get('page') === '4'
+          ? json({ items: [], page: 4, size: 20, total: 12 })
+          : page([summary]),
+      'GET /api/v1/catalog': catalog,
+    })
+    const router = renderAt('/tim-viec?trang=5')
+
+    expect(await screen.findByText('Trang này không còn công việc nào.')).toBeInTheDocument()
+    expect(seen.some((request) => request.url.includes('/mentor/recommendations'))).toBe(false)
+    await user.click(screen.getByRole('button', { name: 'Về trang đầu' }))
+
+    expect(await screen.findByRole('link', { name: 'Sửa lỗi mất đơn hàng' })).toBeInTheDocument()
+    expect(router.state.location.search).toBe('')
+  })
+})
+
 const keywordOf = (request: Request) => new URL(request.url, 'http://localhost').searchParams.get('q')
 
 describe('MEN-2, searching by keyword (FR-12, UX-DR47)', () => {
@@ -621,6 +667,25 @@ describe('MEN-2, searching by keyword (FR-12, UX-DR47)', () => {
 
     await waitFor(() => expect(router.state.location.search).toBe('?q=ban+hang+zalo'))
     expect(screen.queryByRole('button', { name: 'Bỏ bộ lọc' })).toBeNull()
+    // With no filter left, the advice and the button are about the keyword: one in the Search bar, one here.
+    expect(await screen.findByText('Hãy thử từ khóa ngắn hơn.')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Xóa từ khóa' })).toHaveLength(2)
+  })
+
+  it('says the wait once, with a retry, when the first search is refused as too fast', { timeout: 15_000 }, async () => {
+    fakeBackend(signedInUser, {
+      'GET /api/v1/mentor/job-posts': () =>
+        new Response(JSON.stringify({ status: 429, code: 'RATE_LIMITED' }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '42' },
+        }),
+      'GET /api/v1/catalog': catalog,
+    })
+    renderAt('/tim-viec?q=zalo')
+
+    expect(await screen.findByText('Bạn đang tìm hơi nhanh. Hãy đợi 42 giây rồi tìm lại.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('keeps the earlier results and says how long to wait when searching too fast', { timeout: 20_000 }, async () => {

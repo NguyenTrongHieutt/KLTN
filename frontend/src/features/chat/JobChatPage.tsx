@@ -48,7 +48,7 @@ function CustomerChat({ jobId }: { jobId: string }) {
   }
   return (
     <Frame>
-      <RegionState query={job} skeleton={<Skeleton className="h-96 w-full" />}>
+      <RegionState query={job} skeleton={<Skeleton className="h-44 w-full" />}>
         {job.data && <CustomerHeader job={job.data} />}
       </RegionState>
       <JobTabBody jobId={jobId} state={job.data?.state}>
@@ -84,7 +84,7 @@ function MentorChat({ jobId }: { jobId: string }) {
   }
   return (
     <Frame>
-      <RegionState query={job} skeleton={<Skeleton className="h-96 w-full" />}>
+      <RegionState query={job} skeleton={<Skeleton className="h-44 w-full" />}>
         {job.data && <MentorHeader job={job.data} />}
       </RegionState>
       <JobTabBody jobId={jobId} state={job.data?.state}>
@@ -104,15 +104,18 @@ function MentorHeader({ job }: { job: MentorJob }) {
 
 function JobChatPanel({ jobId, side }: { jobId: string; side: 'customer' | 'mentor' }) {
   const chat = useJobChat(jobId)
+  // The panel waits for the Chat, so a closed one never offers a composer first.
   return (
-    <ChatPanel
-      target={{ kind: 'job', jobId }}
-      heading={t(side === 'customer' ? 'screen.chat.withMentor' : 'screen.chat.withCustomer')}
-      audience={t(side === 'customer' ? 'screen.chat.onlyMentor' : 'screen.chat.onlyCustomer')}
-      placeholder={t(side === 'customer' ? 'screen.chat.placeholderMentor' : 'screen.chat.placeholderCustomer')}
-      readOnlyNote={chat.data?.readOnly ? t('screen.chat.readOnly') : undefined}
-      archives={chat.data?.archives}
-    />
+    <RegionState query={chat} skeleton={<Skeleton className="h-96 w-full" />}>
+      <ChatPanel
+        target={{ kind: 'job', jobId }}
+        heading={t(side === 'customer' ? 'screen.chat.withMentor' : 'screen.chat.withCustomer')}
+        audience={t(side === 'customer' ? 'screen.chat.onlyMentor' : 'screen.chat.onlyCustomer')}
+        placeholder={t(side === 'customer' ? 'screen.chat.placeholderMentor' : 'screen.chat.placeholderCustomer')}
+        readOnlyNote={chat.data?.readOnly ? t('screen.chat.readOnly') : undefined}
+        archives={chat.data?.archives}
+      />
+    </RegionState>
   )
 }
 

@@ -1,5 +1,6 @@
 import { Lock, Paperclip, Send, X } from 'lucide-react'
 import { Fragment, useEffect, useId, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
+import { inputClass } from '@/components/formField-props'
 import { MessageText } from '@/components/MessageText'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
@@ -59,7 +60,7 @@ export function ChatPanel({
 }: {
   target: ChatTarget
   heading: string
-  /** Who can read the thread, in the header. */
+  /** Who can read the thread, in the header; empty until it is known. */
   audience: string
   placeholder: string
   empty?: string
@@ -73,20 +74,24 @@ export function ChatPanel({
   const pages = messages.data?.pages ?? []
   const items = [...pages].reverse().flatMap((page) => page.items)
   const newest = items.at(-1)?.id
+  const newestMine = items.at(-1)?.mine
   const { mutate: read } = markRead
   const scroller = useRef<HTMLDivElement>(null)
+  // Whether the reader is at, or within 80 px of, the end of the thread.
+  const atEnd = useRef(true)
   useEffect(() => {
     if (newest) {
       read()
     }
   }, [newest, read])
-  // A new newest message scrolls the thread to the bottom; loading older ones above leaves the place as it is.
+  // A new newest message scrolls the thread to the bottom, unless the reader is further up and it is another's;
+  // loading older ones above leaves the place as it is.
   useEffect(() => {
     const thread = scroller.current
-    if (newest && thread) {
+    if (newest && thread && (atEnd.current || newestMine)) {
       thread.scrollTop = thread.scrollHeight
     }
-  }, [newest])
+  }, [newest, newestMine])
   return (
     <Card as="section"
       aria-label={t('screen.chat.message')}
@@ -94,10 +99,12 @@ export function ChatPanel({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
         <h2 className="text-h3">{heading}</h2>
-        <p className="flex items-center gap-1.5 text-caption text-muted-foreground">
-          <Lock aria-hidden="true" className="size-4" />
-          {audience}
-        </p>
+        {audience && (
+          <p className="flex items-center gap-1.5 text-caption text-muted-foreground">
+            <Lock aria-hidden="true" className="size-4" />
+            {audience}
+          </p>
+        )}
       </div>
       <RegionState query={messages} skeleton={<Skeleton className="h-48 w-full" />}>
         {/* The thread scrolls on its own, at most about two thirds of the window tall, so the composer stays in view
@@ -107,7 +114,11 @@ export function ChatPanel({
           role="region"
           aria-label={t('screen.chat.thread')}
           tabIndex={0}
-          className="-mx-1 flex max-h-[min(65dvh,40rem)] flex-col gap-3 overflow-y-auto overscroll-contain px-1"
+          onScroll={(event) => {
+            const thread = event.currentTarget
+            atEnd.current = thread.scrollHeight - thread.scrollTop - thread.clientHeight <= 80
+          }}
+          className="-mx-1 flex max-h-[min(65dvh,40rem)] min-h-48 flex-col gap-3 overflow-y-auto overscroll-contain px-1"
         >
           {messages.hasNextPage && (
             <Button
@@ -121,26 +132,27 @@ export function ChatPanel({
               {t('screen.chat.older')}
             </Button>
           )}
-          {items.length === 0 ? (
-            <p className="py-6 text-center text-body-sm text-muted-foreground">{empty}</p>
-          ) : (
-            <ol className="flex flex-col gap-3">
-              {items.map((message, index) => {
-                const day = dayLabel(message.sentAt)
-                const separator = index === 0 || dayLabel(items[index - 1].sentAt) !== day
-                return (
-                  <Fragment key={message.id}>
-                    {separator && (
-                      <li aria-hidden="true" className="text-center text-caption text-muted-foreground">
-                        {day}
-                      </li>
-                    )}
-                    <Bubble message={message} kind={target.kind === 'job' ? 'JOB_CHAT_MESSAGE' : 'CREW_CHAT_MESSAGE'} />
-                  </Fragment>
-                )
-              })}
-            </ol>
-          )}
+          {/* The log is there before the first message, so that one is announced too; older pages are not. */}
+          <div role="log" aria-live={messages.isFetchingNextPage ? 'off' : undefined}>
+            {items.length === 0 ? (
+              <p className="py-6 text-center text-body-sm text-muted-foreground">
+                {readOnlyNote ? t('screen.chat.emptyReadOnly') : empty}
+              </p>
+            ) : (
+              <ol className="flex flex-col gap-3">
+                {items.map((message, index) => {
+                  const day = dayLabel(message.sentAt)
+                  const separator = index === 0 || dayLabel(items[index - 1].sentAt) !== day
+                  return (
+                    <Fragment key={message.id}>
+                      {separator && <li className="text-center text-caption text-muted-foreground">{day}</li>}
+                      <Bubble message={message} kind={target.kind === 'job' ? 'JOB_CHAT_MESSAGE' : 'CREW_CHAT_MESSAGE'} />
+                    </Fragment>
+                  )
+                })}
+              </ol>
+            )}
+          </div>
         </div>
       </RegionState>
       <hr className="border-border" />
@@ -225,8 +237,10 @@ function Composer({ target, placeholder, archives }: { target: ChatTarget; place
       return
     }
     area.style.height = 'auto'
-    const line = Number.parseFloat(getComputedStyle(area).lineHeight) || 22
-    area.style.height = `${Math.min(area.scrollHeight, line * MAX_LINES + 16)}px`
+    const style = getComputedStyle(area)
+    const line = Number.parseFloat(style.lineHeight) || 22
+    const padding = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0)
+    area.style.height = `${Math.min(area.scrollHeight, line * MAX_LINES + padding)}px`
   }, [body])
 
   const submit = () => {
@@ -280,7 +294,7 @@ function Composer({ target, placeholder, archives }: { target: ChatTarget; place
             type="button"
             aria-label={t('screen.chat.removeFile', { name: file.name })}
             onClick={() => setFile(undefined)}
-            className="rounded p-0.5 text-muted-foreground hover:bg-background"
+            className="inline-flex size-tap-min shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-background md:size-8"
           >
             <X aria-hidden="true" className="size-4" />
           </button>
@@ -315,7 +329,7 @@ function Composer({ target, placeholder, archives }: { target: ChatTarget; place
           aria-label={t('screen.chat.message')}
           aria-describedby={`${ids}-hint`}
           placeholder={placeholder}
-          className="min-h-11 grow resize-none rounded-md border border-input bg-background px-3 py-2.5 text-body-sm focus-visible:outline-2 focus-visible:outline-ring"
+          className={cn(inputClass, 'min-w-0 grow resize-none')}
         />
         <Button
           type="button"

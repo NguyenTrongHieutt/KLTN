@@ -1,4 +1,4 @@
-import { BadgeCheck, Plus, Trash2 } from 'lucide-react'
+import { BadgeCheck, CircleAlert, Plus, Trash2 } from 'lucide-react'
 import { headerCard } from '@/components/ui/card-surface'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
@@ -231,10 +231,20 @@ function TypedForm({ profile }: { profile: Profile }) {
     .filter((field) => errors[field])
     .map((field) => ({ id: field, label: LABELS[field], message: errors[field] }))
 
+  /** Marks the entry of a list that fails its pattern, and ties the list's message to it. */
+  function entryError(list: 'links' | 'repositories', value: string) {
+    const pattern = list === 'links' ? LINK : REPOSITORY
+    const entry = value.trim()
+    if (!errors[list] || entry === '' || pattern.test(entry)) {
+      return {}
+    }
+    return { 'aria-invalid': true, 'aria-describedby': `${list}-error` }
+  }
+
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-5">
       {summary && listed.length > 0 && <ErrorSummary errors={listed} />}
-      <fieldset className="flex flex-col gap-2">
+      <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className="mb-1 text-label">{t('screen.profile.typed.kind')}</legend>
         <div className="flex flex-wrap gap-3">
           {(['INDIVIDUAL', 'BUSINESS'] as const).map((kind) => (
@@ -333,7 +343,12 @@ function TypedForm({ profile }: { profile: Profile }) {
           describedBy={['skillIds-helper', errors.skillIds ? 'skillIds-error' : null].filter(Boolean).join(' ')}
         />
       </FormField>
-      <fieldset id="links" tabIndex={-1} className="flex flex-col gap-2 focus:outline-none">
+      <fieldset
+        id="links"
+        tabIndex={-1}
+        aria-describedby={errors.links ? 'links-error' : undefined}
+        className="flex min-w-0 flex-col gap-2 focus:outline-none"
+      >
         <legend className="mb-1 text-label">{LABELS.links}</legend>
         <p className="text-caption text-muted-foreground">{t('screen.profile.typed.linksHelper')}</p>
         {values.links.map((link, index) => (
@@ -346,6 +361,7 @@ function TypedForm({ profile }: { profile: Profile }) {
               maxLength={500}
               placeholder="https://"
               onChange={(event) => setItem('links', index, event.target.value)}
+              {...entryError('links', link)}
             />
             <SelfDeclared />
             <Button
@@ -359,7 +375,7 @@ function TypedForm({ profile }: { profile: Profile }) {
             </Button>
           </div>
         ))}
-        {errors.links && <p className="text-caption text-destructive">{errors.links}</p>}
+        {errors.links && <ListError id="links-error" message={errors.links} />}
         {values.links.length < MAX_LINKS && (
           <Button
             type="button"
@@ -373,7 +389,12 @@ function TypedForm({ profile }: { profile: Profile }) {
           </Button>
         )}
       </fieldset>
-      <fieldset id="repositories" tabIndex={-1} className="flex flex-col gap-2 focus:outline-none">
+      <fieldset
+        id="repositories"
+        tabIndex={-1}
+        aria-describedby={errors.repositories ? 'repositories-error' : undefined}
+        className="flex min-w-0 flex-col gap-2 focus:outline-none"
+      >
         <legend className="mb-1 text-label">{LABELS.repositories}</legend>
         <p className="text-caption text-muted-foreground">{t('screen.profile.typed.repositoriesHelper')}</p>
         {values.repositories.map((repository, index) => (
@@ -384,6 +405,7 @@ function TypedForm({ profile }: { profile: Profile }) {
               value={repository}
               placeholder="chu-so-huu/ten-kho"
               onChange={(event) => setItem('repositories', index, event.target.value)}
+              {...entryError('repositories', repository)}
             />
             <Button
               type="button"
@@ -396,7 +418,7 @@ function TypedForm({ profile }: { profile: Profile }) {
             </Button>
           </div>
         ))}
-        {errors.repositories && <p className="text-caption text-destructive">{errors.repositories}</p>}
+        {errors.repositories && <ListError id="repositories-error" message={errors.repositories} />}
         {values.repositories.length < MAX_REPOSITORIES && (
           <Button
             type="button"
@@ -412,7 +434,7 @@ function TypedForm({ profile }: { profile: Profile }) {
         {profile.repositories.length > 0 && (
           <ul className="flex flex-col gap-1 text-body-sm">
             {profile.repositories.map((repository) => (
-              <li key={repository}>
+              <li key={repository} className="break-all">
                 <a
                   href={`https://github.com/${repository.split('/').map(encodeURIComponent).join('/')}`}
                   target="_blank"
@@ -458,13 +480,19 @@ function TypedForm({ profile }: { profile: Profile }) {
   )
 }
 
-/** "Tự khai": what the person typed, which nothing checked. */
-function SelfDeclared() {
+/** A list's one error line, with the icon of a field's error (FormField). */
+function ListError({ id, message }: { id: string; message: string }) {
   return (
-    <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold text-muted-foreground">
-      {t('screen.profile.typed.selfDeclared')}
-    </span>
+    <p id={id} className="flex items-center gap-1 text-caption text-destructive">
+      <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
+      {message}
+    </p>
   )
+}
+
+/** "Tự khai": what the person typed, which nothing checked. Muted text after the value, not a badge (DESIGN.md). */
+function SelfDeclared() {
+  return <span className="shrink-0 text-caption text-muted-foreground">{t('screen.profile.typed.selfDeclared')}</span>
 }
 
 /**
@@ -565,9 +593,7 @@ function Declared({ label, value }: { label: string; value: string }) {
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="text-muted-foreground">{label}:</span>
       <span className="wrap-anywhere">{value}</span>
-      <span className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold text-muted-foreground">
-        {t('screen.profile.verified.declared')}
-      </span>
+      <span className="shrink-0 text-caption text-muted-foreground">{t('screen.profile.verified.declared')}</span>
     </li>
   )
 }

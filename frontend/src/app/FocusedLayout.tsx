@@ -2,40 +2,58 @@ import { X } from 'lucide-react'
 import { Link, Outlet, ScrollRestoration, useParams, type Params } from 'react-router'
 import { Toaster } from '@/components/Toaster'
 import { buttonVariants } from '@/components/ui/button-variants'
+import { SessionExpiredDialog } from '@/features/identity/SessionExpiredDialog'
 import { t } from '@/i18n/t'
 import { cn } from '@/lib/utils'
+import { FocusedFrame } from './focusedFrame'
+import { OfflineLine } from './OfflineLine'
 import { MAIN_ID } from './PublicLayout'
 import { RequireSignedIn } from './RequireSignedIn'
+import { useAccountTheme } from './useAccountTheme'
 import { useFocusHeadingOnNavigate } from './useFocusHeadingOnNavigate'
+import { usePollHealth } from './usePollHealth'
 
 /**
  * A focused task route (UX-DR8), such as CUS-3: signed in, but without the navigation, so
  * the task is all there is; "Đóng" goes back to where the task belongs, which may depend on the
- * route's parameters.
+ * route's parameters. It keeps what every signed-in screen has: the account's theme, the offline line and the
+ * session-expired dialog.
  */
 export function FocusedLayout({ title, closeTo }: { title: string; closeTo: string | ((params: Params) => string) }) {
   useFocusHeadingOnNavigate(MAIN_ID)
   const params = useParams()
   return (
     <RequireSignedIn>
-      <Toaster>
-        <div className="flex min-h-dvh flex-col">
-          <header className="sticky top-0 z-40 border-b border-border bg-card">
-            <div className="mx-auto flex min-h-header-height max-w-reading-frame items-center gap-3 px-gutter-mobile py-2 md:px-gutter-desktop">
-              <span className="text-h2 font-bold tracking-tight text-primary">{t('app.name')}</span>
-              <span className="grow truncate text-label text-muted-foreground">{title}</span>
-              <Link to={typeof closeTo === 'string' ? closeTo : closeTo(params)} className={cn(buttonVariants({ variant: 'ghost', size: 'compact' }), 'gap-1')}>
-                <X aria-hidden="true" className="size-4" />
-                {t('screen.product.wizard.close')}
-              </Link>
-            </div>
-          </header>
-          <main id={MAIN_ID} tabIndex={-1} className="grow focus:outline-none">
-            <Outlet />
-          </main>
-          <ScrollRestoration />
-        </div>
-      </Toaster>
+      <FocusedShell title={title} closeTo={typeof closeTo === 'string' ? closeTo : closeTo(params)} />
     </RequireSignedIn>
+  )
+}
+
+function FocusedShell({ title, closeTo }: { title: string; closeTo: string }) {
+  useAccountTheme()
+  const { offline } = usePollHealth()
+  return (
+    <Toaster>
+      <div className="flex min-h-dvh flex-col">
+        <header className="sticky top-0 z-40 border-b border-border bg-card">
+          <div className="mx-auto flex min-h-header-height max-w-reading-frame items-center gap-3 px-gutter-mobile py-2 md:px-gutter-desktop">
+            <span className="text-h2 font-bold tracking-tight text-primary">{t('app.name')}</span>
+            <span className="min-w-0 grow truncate text-label text-muted-foreground">{title}</span>
+            <Link to={closeTo} className={cn(buttonVariants({ variant: 'ghost', size: 'compact' }), 'gap-1')}>
+              <X aria-hidden="true" className="size-4" />
+              {t('screen.product.wizard.close')}
+            </Link>
+          </div>
+        </header>
+        {offline && <OfflineLine />}
+        <main id={MAIN_ID} tabIndex={-1} className="grow focus:outline-none">
+          <FocusedFrame value={true}>
+            <Outlet />
+          </FocusedFrame>
+        </main>
+        <SessionExpiredDialog />
+        <ScrollRestoration />
+      </div>
+    </Toaster>
   )
 }

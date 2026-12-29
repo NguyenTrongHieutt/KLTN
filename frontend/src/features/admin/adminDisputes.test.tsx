@@ -152,6 +152,7 @@ describe('ADM-4 Dispute decisions (FR-54, UX-DR58)', () => {
                 priceVnd: 800000,
                 dueOn: '2026-11-20',
                 dueInForce: '2026-11-27',
+                objects: ['CODE'],
                 criteria: [{ criterionId: 'c1', number: 1, statement: 'Báo cáo nêu đủ lỗi', checkSteps: 'Đọc' }],
               },
             ],
@@ -189,6 +190,7 @@ describe('ADM-4 Dispute decisions (FR-54, UX-DR58)', () => {
     expect(await screen.findByText('Báo cáo nêu đủ lỗi')).toBeInTheDocument()
     // FR-87, AD-48: the agreed date, and the date in force a rework or late funding moved the Milestone to.
     expect(screen.getByText('Hạn theo thỏa thuận 20/11 · hạn đang có hiệu lực 27/11')).toBeInTheDocument()
+    expect(screen.getByText('Bàn giao: Mã nguồn')).toBeInTheDocument()
     expect(screen.getAllByRole('tab')).toHaveLength(7)
     expect(seen.some((request) => request.url.includes('/evidence/payments'))).toBe(false)
     await user.click(screen.getByRole('tab', { name: 'Thanh toán' }))
@@ -202,6 +204,32 @@ describe('ADM-4 Dispute decisions (FR-54, UX-DR58)', () => {
     expect(screen.getByText('(so-dat-ban.vercel.app)')).toBeInTheDocument()
     expect(screen.getByText(/^Bản sửa đã gửi hôm qua:/)).toBeInTheDocument()
     expect(seen.some((request) => request.url.includes('crew-chat'))).toBe(false)
+  })
+
+  it('reads the older messages of the Job Chat a page at a time', { timeout: 30_000 }, async () => {
+    const user = userEvent.setup()
+    const message = (id: string, body: string) => ({ id, author: 'Đỗ Mạnh Hùng', mine: false, body, sentAt: '2026-10-19T03:00:00Z' })
+    const seen = fakeBackend(administrator, {
+      'GET /api/v1/admin/overview': () => json(overview),
+      'GET /api/v1/admin/disputes': () => json([{ ...row, assigned: true, assignedToMe: true }]),
+      'GET /api/v1/admin/disputes/d1': () => json(detail({ assigned: true, assignedToMe: true, evidenceReadable: true })),
+      'GET /api/v1/admin/disputes/d1/evidence/agreement': () => json([]),
+      'GET /api/v1/jobs/j1/chat/messages': (request) =>
+        json(
+          new URL(request.url, 'http://localhost').searchParams.get('before') === 'x51'
+            ? { items: [message('x1', 'Tin đầu tiên')], hasOlder: false }
+            : { items: [message('x51', 'Tin mới nhất')], hasOlder: true },
+        ),
+    })
+    renderAt('/quan-tri/tranh-chap/d1')
+
+    await user.click(await screen.findByRole('tab', { name: 'Trò chuyện' }))
+    await user.click(await screen.findByRole('button', { name: 'Xem tin cũ hơn' }))
+    const older = await screen.findByText('Tin đầu tiên')
+    // The older page stands above the newer one, and there is nothing further back to ask for.
+    expect(older.compareDocumentPosition(screen.getByText('Tin mới nhất')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Xem tin cũ hơn' })).toBeNull()
+    expect(seen.filter((request) => request.url.includes('/jobs/j1/chat/messages'))).toHaveLength(2)
   })
 
   it('shows each handover with its criteria, preview or reason, links and images (Story 24.3b)', { timeout: 30_000 }, async () => {

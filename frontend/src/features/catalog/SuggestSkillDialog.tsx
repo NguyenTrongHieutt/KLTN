@@ -1,7 +1,8 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { useMutation } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
-import { inputClass } from '@/components/formField-props'
+import { FormField } from '@/components/FormField'
+import { fieldProps, inputClass } from '@/components/formField-props'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n/t'
 import { ApiError, apiClient, unwrap } from '@/lib/apiClient'
@@ -36,6 +37,8 @@ export function SuggestSkillDialog({
   const [name, setName] = useState(initialName)
   const [category, setCategory] = useState('')
   const [note, setNote] = useState('')
+  const [nameError, setNameError] = useState<string>()
+  /** The server's refusal; the name's own error sits under its field. */
   const [error, setError] = useState<string>()
   const [existing, setExisting] = useState<Existing>()
   const [sent, setSent] = useState(false)
@@ -51,9 +54,12 @@ export function SuggestSkillDialog({
   function submit(event: FormEvent) {
     event.preventDefault()
     if (name.trim().length < 2) {
-      setError(t('screen.shared.suggestSkill.nameShort'))
+      setNameError(t('screen.shared.suggestSkill.nameShort'))
+      setError(undefined)
+      document.getElementById(`${ids}-name`)?.focus()
       return
     }
+    setNameError(undefined)
     setError(undefined)
     setExisting(undefined)
     suggest.mutate(undefined, {
@@ -93,45 +99,42 @@ export function SuggestSkillDialog({
           ) : (
             <form noValidate onSubmit={submit} className="flex flex-col gap-3">
               <Dialog.Description className="text-body-sm">{t('screen.shared.suggestSkill.body')}</Dialog.Description>
-              <label htmlFor={`${ids}-name`} className="text-label">
-                {t('screen.shared.suggestSkill.name')}
-              </label>
-              <input
-                id={`${ids}-name`}
-                value={name}
-                maxLength={60}
-                onChange={(event) => setName(event.target.value)}
-                className={inputClass}
-              />
-              <label htmlFor={`${ids}-category`} className="text-label">
-                {t('screen.shared.suggestSkill.category')}
-              </label>
-              <select
-                id={`${ids}-category`}
-                value={category}
-                onChange={(event) => setCategory(event.target.value)}
-                className={inputClass}
-              >
-                <option value="">{t('screen.shared.suggestSkill.anyCategory')}</option>
-                {(catalog.data?.categories ?? []).map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.name}
-                  </option>
-                ))}
-              </select>
-              <label htmlFor={`${ids}-note`} className="text-label">
-                {t('screen.shared.suggestSkill.note')}
-              </label>
-              <textarea
-                id={`${ids}-note`}
-                value={note}
-                maxLength={500}
-                onChange={(event) => setNote(event.target.value)}
-                className={cn(inputClass, 'min-h-20')}
-              />
+              <FormField id={`${ids}-name`} label={t('screen.shared.suggestSkill.name')} error={nameError}>
+                <input
+                  {...fieldProps(`${ids}-name`, nameError)}
+                  value={name}
+                  maxLength={60}
+                  onChange={(event) => setName(event.target.value)}
+                  className={inputClass}
+                />
+              </FormField>
+              <FormField id={`${ids}-category`} label={t('screen.shared.suggestSkill.category')}>
+                <select
+                  {...fieldProps(`${ids}-category`)}
+                  value={category}
+                  onChange={(event) => setCategory(event.target.value)}
+                  className={inputClass}
+                >
+                  <option value="">{t('screen.shared.suggestSkill.anyCategory')}</option>
+                  {(catalog.data?.categories ?? []).map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.name}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+              <FormField id={`${ids}-note`} label={t('screen.shared.suggestSkill.note')}>
+                <textarea
+                  {...fieldProps(`${ids}-note`)}
+                  value={note}
+                  maxLength={500}
+                  onChange={(event) => setNote(event.target.value)}
+                  className={cn(inputClass, 'min-h-20')}
+                />
+              </FormField>
               {existing && (
                 <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted p-3 text-body-sm">
-                  <span>{t('screen.shared.suggestSkill.exists', { name: existing.name })}</span>
+                  <span className="min-w-0 wrap-anywhere">{t('screen.shared.suggestSkill.exists', { name: existing.name })}</span>
                   <Button
                     type="button"
                     variant="secondary"

@@ -79,6 +79,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const PROBLEMS = /Hãy kiểm tra lại \d+ mục trước khi gửi/
+
+/** The editor's list of what is missing: its lead sentence and the items under it. */
+const problemList = () => screen.getByText(PROBLEMS).parentElement!
+
 describe('JOB-6 for the Mentor: draft the Agreement (FR-16)', () => {
   it('lists what is missing, then saves and shares once nothing is', { timeout: 25_000 }, async () => {
     const user = userEvent.setup()
@@ -102,12 +107,13 @@ describe('JOB-6 for the Mentor: draft the Agreement (FR-16)', () => {
     expect(screen.getByText('Quyền đối với mã')).toBeInTheDocument()
     // FR-87, Story 25.1b: every reader of the Agreement sees the two due-date rules with the Job's rework days.
     expect(screen.getByText(/Hạn của một giai đoạn có thể dời muộn hơn trong hai trường hợp.*có ít nhất 5 ngày để sửa/)).toBeInTheDocument()
-    const alert = screen.getByRole('alert')
-    expect(within(alert).getByText('Tiêu chí 1 của Giai đoạn 1 chưa có nội dung hoặc cách kiểm tra.')).toBeInTheDocument()
+    // A draft nobody has touched or shared says what it needs, and raises no alarm.
+    expect(within(problemList()).getByText('Tiêu chí 1 của Giai đoạn 1 chưa có nội dung hoặc cách kiểm tra.')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByRole('button', { name: 'Gửi cho khách hàng' })).toBeDisabled()
 
     await user.type(screen.getByRole('textbox', { name: 'Cách kiểm tra' }), '1. Mở. 2. Chọn.')
-    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText(PROBLEMS)).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Gửi cho khách hàng' }))
 
     await waitFor(() => expect(sharedAt).toEqual({ revision: 2 }))
@@ -132,7 +138,7 @@ describe('JOB-6 for the Mentor: draft the Agreement (FR-16)', () => {
     await user.click(await screen.findByRole('button', { name: 'Thêm giai đoạn' }))
 
     expect(screen.getByRole('heading', { level: 3, name: 'Giai đoạn 2' })).toBeInTheDocument()
-    expect(within(screen.getByRole('alert')).getByText('Giai đoạn 2 chưa có đủ tên, giá và hạn.')).toBeInTheDocument()
+    expect(within(problemList()).getByText('Giai đoạn 2 chưa có đủ tên, giá và hạn.')).toBeInTheDocument()
   })
 
   it('keeps an Assessment Job\'s template and edits only the price and the due date', { timeout: 15_000 }, async () => {
@@ -170,13 +176,13 @@ describe('JOB-6 for the Mentor: draft the Agreement (FR-16)', () => {
     expect(within(group).getByRole('checkbox', { name: 'Mã nguồn' })).toBeEnabled()
     // The problem is told at the Milestone, tied to the group, and in the list that blocks sharing.
     expect(group).toHaveAccessibleDescription('Chọn ít nhất một thứ giai đoạn này bàn giao.')
-    expect(within(screen.getByRole('alert')).getByText('Giai đoạn 1 chưa chọn thứ bàn giao.')).toBeInTheDocument()
+    expect(within(problemList()).getByText('Giai đoạn 1 chưa chọn thứ bàn giao.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Gửi cho khách hàng' })).toBeDisabled()
 
     // Chosen in any order, they are sent as CODE, FILE, LINK.
     await user.click(within(group).getByRole('checkbox', { name: 'Liên kết' }))
     await user.click(within(group).getByRole('checkbox', { name: 'Mã nguồn' }))
-    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText(PROBLEMS)).toBeNull()
     expect(group).not.toHaveAccessibleDescription('Chọn ít nhất một thứ giai đoạn này bàn giao.')
     expect(screen.getByRole('button', { name: 'Gửi cho khách hàng' })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: 'Lưu bản nháp' }))
@@ -341,7 +347,7 @@ describe('JOB-6 and JOB-4 for the Customer of a Self-mentored Job (AD-47, Story 
       expect(checked(groups()[1])).toEqual([])
       expect(within(groups()[1]).getByRole('checkbox', { name: 'Mã nguồn' })).toBeEnabled()
       expect(groups()[1]).toHaveAccessibleDescription('Chọn ít nhất một thứ giai đoạn này bàn giao.')
-      expect(within(screen.getByRole('alert')).getByText('Giai đoạn 2 chưa chọn thứ bàn giao.')).toBeInTheDocument()
+      expect(within(problemList()).getByText('Giai đoạn 2 chưa chọn thứ bàn giao.')).toBeInTheDocument()
     })
 
     it('starts with code when the posting asked for nothing and a repository is linked', { timeout: 20_000 }, async () => {
@@ -478,7 +484,7 @@ describe('JOB-6 for the Customer: read the shared draft (FR-16)', () => {
 
     it('says the Mentor is still looking in Agreement', { timeout: 15_000 }, async () => {
       await show('AGREEMENT', [])
-      expect(screen.getByText('Nhóm thực hiện:')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { level: 2, name: 'Nhóm thực hiện' })).toBeInTheDocument()
       expect(screen.getByText(LOOKING)).toBeInTheDocument()
       expect(screen.queryByText(CARRIES_ON)).toBeNull()
     })
@@ -499,7 +505,7 @@ describe('JOB-6 for the Customer: read the shared draft (FR-16)', () => {
 
     it.each(['CLOSED', 'CANCELLED'])('shows no line once the Job is %s and the confirmed version named nobody', { timeout: 15_000 }, async (state) => {
       await show(state, [], { ...confirmed, crew: [] })
-      expect(screen.queryByText('Nhóm thực hiện:')).toBeNull()
+      expect(screen.queryByRole('heading', { name: 'Nhóm thực hiện' })).toBeNull()
       expect(screen.queryByText(LOOKING)).toBeNull()
       expect(screen.queryByText(CARRIES_ON)).toBeNull()
     })

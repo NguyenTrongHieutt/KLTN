@@ -1,8 +1,6 @@
 import { Check, Clock, Search, Send, X } from 'lucide-react'
-import { jobHeaderCard } from '@/features/job/jobFrame'
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react'
-import { Link, Navigate, useParams, useSearchParams } from 'react-router'
-import { PageHeading } from '@/app/PageHeading'
+import { Navigate, useParams, useSearchParams } from 'react-router'
 import { usePageTitle } from '@/app/usePageTitle'
 import { inputClass } from '@/components/formField-props'
 import { Pager } from '@/components/Pager'
@@ -14,9 +12,10 @@ import { categoryValue, splitSkillPickerValue } from '@/components/skillPickerVa
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
 import { useJob, type Job } from '@/features/job/jobApi'
-import { JobRoleLine } from '@/features/job/ByJobRole'
-import { JobStateBadge } from '@/features/job/JobStateBadge'
+import { JobHeader } from '@/features/job/JobHeader'
+import { customerMeta } from '@/features/job/jobMeta'
 import { JobTabs } from '@/features/job/JobTabs'
+import { SelfMentorSwitch } from '@/features/job/SelfMentorSwitch'
 import { PersonProfileContent } from '@/features/identity/PersonProfile'
 import { experienceText, initials } from '@/features/identity/personText'
 import { VerifiedFactChips } from '@/features/identity/VerifiedFacts'
@@ -41,6 +40,8 @@ import { useMentorRecommendations, type RecommendedMentor } from './recommendati
 import { SignalChips } from './SignalChips'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
+import { Alert } from '@/components/ui/alert'
+import { EmptyState } from '@/components/ui/empty-state'
 
 /** The keyword and Skill filter in the URL, as on MEN-2 (UX-DR72, UX-DR75). */
 const PARAMS = { q: 'q', skills: 'ky-nang', categories: 'nhom-ky-nang', page: 'trang' }
@@ -105,8 +106,10 @@ function FindMentors({ job }: { job: Job }) {
   const last = useLastMentorSearch(job.id)
   // Searching too fast keeps the earlier results on screen (UX-DR27, AD-34).
   const limited = search.error instanceof ApiError && search.error.status === 429 ? search.error : undefined
-  // While limited, the kept results keep the keyword and filter that found them, for the heading and the pager.
-  const kept = limited ? last.data : undefined
+  // A new search keeps the earlier results on screen until its own arrive (keepPreviousData).
+  const searching = search.isPlaceholderData
+  // While limited or searching, the kept results keep the keyword and filter that found them, for the heading and pager.
+  const kept = limited || searching ? last.data : undefined
   const results = kept ? kept.found : search.data
   const shownFilter = kept ? kept.filter : filter
   const recommendations = useMentorRecommendations(
@@ -134,20 +137,14 @@ function FindMentors({ job }: { job: Job }) {
   }, [noRecommendation])
   return (
     <>
-      <div className={jobHeaderCard}>
-        <nav aria-label={t('screen.job.detail.breadcrumb')} className="text-caption text-muted-foreground">
-          <Link to="/cong-viec" className="text-primary underline-offset-4 hover:underline">
-            {t('screen.job.detail.breadcrumb')}
-          </Link>{' '}
-          / <span className="wrap-anywhere">{job.title}</span>
-        </nav>
-        <div className="flex flex-wrap items-center gap-2">
-          <PageHeading>{job.title}</PageHeading>
-          <JobStateBadge state={job.state} />
-        </div>
-        <JobRoleLine jobId={job.id} />
-        <JobTabs jobId={job.id} current="find" applications={applications.data?.length ?? 0} />
-      </div>
+      <JobHeader
+        title={job.title}
+        state={job.state}
+        meta={customerMeta(job)}
+        actions={<SelfMentorSwitch job={job} openBids={applications.data?.length} />}
+      >
+        <JobTabs jobId={job.id} current="find" applications={applications.data?.length ?? null} />
+      </JobHeader>
       {/* The quota, the keyword and the Skill filter are one panel, like Tìm việc's (2026-11-24). */}
       <Card className="flex flex-col gap-4">
       <QuotaLine quota={quota} />
@@ -178,9 +175,7 @@ function FindMentors({ job }: { job: Job }) {
       {filter.q === undefined ? (
         <RegionState query={recommendations} skeleton={<Skeleton className="h-48 w-full" />}>
           {noRecommendation ? (
-            <Card padding="none" className="text-center text-body-sm text-muted-foreground px-4 py-10">
-              {t('screen.matching.find.noRecommendation')}
-            </Card>
+            <EmptyState icon={Search} title={t('screen.matching.find.noRecommendation')} />
           ) : (
             <section aria-labelledby={`${ids}-recommended`} className="flex flex-col gap-3">
               <h2 id={`${ids}-recommended`} className="text-h2">
@@ -202,9 +197,13 @@ function FindMentors({ job }: { job: Job }) {
           )}
         </RegionState>
       ) : (
-        <RegionState query={kept ? last : search} skeleton={<Skeleton className="h-48 w-full" />}>
+        <RegionState query={limited && last.data ? last : search} skeleton={<Skeleton className="h-48 w-full" />}>
           {results && (
-            <section aria-labelledby={`${ids}-results`} className="flex flex-col gap-3">
+            <section
+              aria-labelledby={`${ids}-results`}
+              aria-busy={searching || undefined}
+              className={cn('flex flex-col gap-3', searching && 'opacity-60')}
+            >
               <div className="flex flex-col gap-0.5">
                 <h2 id={`${ids}-results`} aria-live="polite" className="text-h3">
                   {t('screen.matching.find.results', { q: shownFilter.q ?? '', n: results.total })}
@@ -212,10 +211,11 @@ function FindMentors({ job }: { job: Job }) {
                 <p className="text-caption text-muted-foreground">{t('screen.matching.find.order')}</p>
               </div>
               {items.length === 0 ? (
-                <Card padding="none" className="flex flex-col gap-1 text-center px-4 py-10">
-                  <p className="text-label font-semibold">{t('screen.matching.find.empty', { q: shownFilter.q ?? '' })}</p>
-                  <p className="text-body-sm text-muted-foreground">{t('screen.matching.find.emptyHint')}</p>
-                </Card>
+                <EmptyState
+                  icon={Search}
+                  title={t('screen.matching.find.empty', { q: shownFilter.q ?? '' })}
+                  description={t('screen.matching.find.emptyHint')}
+                />
               ) : (
                 <ul className="flex flex-col gap-3">
                   {items.map((mentor) => (
@@ -272,9 +272,10 @@ function QuotaLine({ quota }: { quota: Invitations | undefined }) {
   }
   if (quota.limit) {
     return (
-      <div role="note" className="flex gap-3 rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
-        <Clock aria-hidden="true" className="size-5 shrink-0 text-warning" />
-        <p>{t(quota.limit === 'INVITE_LIMIT_DAILY' ? 'screen.matching.find.limitDaily' : 'screen.matching.find.limitJobPost')}</p>
+      <div role="note">
+        <Alert tone="warning" icon={Clock}>
+          <p>{t(quota.limit === 'INVITE_LIMIT_DAILY' ? 'screen.matching.find.limitDaily' : 'screen.matching.find.limitJobPost')}</p>
+        </Alert>
       </div>
     )
   }
@@ -323,18 +324,22 @@ function SearchBar({
             onChange={(event) => setInput(event.target.value)}
             placeholder={t('screen.matching.find.searchPlaceholder')}
             aria-describedby={`${ids}-help`}
-            className={cn(inputClass, 'pl-10')}
+            className={cn(inputClass, 'pl-10 [&::-webkit-search-cancel-button]:hidden', keyword && 'pr-11')}
           />
+          {keyword && (
+            <button
+              type="button"
+              aria-label={t('screen.jobPost.clearKeyword')}
+              onClick={() => search(undefined)}
+              className="absolute top-1/2 right-0 flex size-tap-min -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring md:right-1 md:size-8"
+            >
+              <X aria-hidden="true" className="size-4.5" />
+            </button>
+          )}
         </div>
         <Button type="submit" disabled={input.trim() === ''}>
           {t('screen.jobPost.searchButton')}
         </Button>
-        {keyword && (
-          <Button type="button" variant="secondary" onClick={() => search(undefined)}>
-            <X aria-hidden="true" className="size-4" />
-            {t('screen.jobPost.clearKeyword')}
-          </Button>
-        )}
       </div>
       <p id={`${ids}-help`} className={cn('text-caption', retryAfter ? 'text-warning' : 'text-muted-foreground')}>
         {retryAfter ? t('screen.matching.find.tooFast', { seconds: retryAfter }) : t('screen.matching.find.searchHelper')}
@@ -354,7 +359,9 @@ function MentorHeading({ mentor }: { mentor: MentorResult }) {
         {initials(mentor.displayName)}
       </span>
       <div className="flex min-w-0 flex-col gap-1">
-        <p className="text-label font-semibold wrap-anywhere">{mentor.displayName}</p>
+        <p className="line-clamp-2 text-label font-semibold wrap-anywhere" title={mentor.displayName}>
+          {mentor.displayName}
+        </p>
         <VerifiedFactChips facts={mentor.verified} />
         <p className="text-caption text-muted-foreground">
           {experienceText(mentor.yearsOfExperience)} ({t('screen.person.selfDeclared')})
@@ -369,7 +376,11 @@ function ProfileLink({ mentor, onProfile }: { mentor: MentorResult; onProfile: (
     return <span />
   }
   return (
-    <button type="button" onClick={onProfile} className="w-fit text-body-sm text-primary underline-offset-4 hover:underline">
+    <button
+      type="button"
+      onClick={onProfile}
+      className="min-h-tap-min w-fit text-body-sm text-primary underline-offset-4 hover:underline md:min-h-0"
+    >
       {t('screen.matching.find.profile')}
     </button>
   )
@@ -391,7 +402,7 @@ function MentorCard({
 }) {
   return (
     <Card as="li" className="flex flex-wrap items-start gap-3">
-      <div className="flex min-w-[220px] grow flex-col gap-1.5">
+      <div className="flex min-w-60 grow basis-0 flex-col gap-1.5">
         <div className="flex items-start gap-3">
           <MentorHeading mentor={mentor} />
         </div>
@@ -402,7 +413,7 @@ function MentorCard({
                 {skill}
               </li>
             ))}
-            {rating && <li className="rounded-full bg-info-soft px-2.5 py-0.5 text-caption font-semibold text-info">{rating}</li>}
+            {rating && <li className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">{rating}</li>}
           </ul>
         )}
         <ProfileLink mentor={mentor} onProfile={onProfile} />

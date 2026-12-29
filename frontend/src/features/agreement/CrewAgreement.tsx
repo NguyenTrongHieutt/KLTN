@@ -1,4 +1,3 @@
-import { CircleCheck, Info } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
@@ -17,7 +16,7 @@ import { t } from '@/i18n/t'
 import { formatDayMonth, formatDayMonthTime } from '@/lib/dates'
 import { isNotFound } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
-import { AgreementContentView } from './AgreementContent'
+import { AgreementContentView, ConfirmedCard } from './AgreementContent'
 import { ChangeRequestSection } from './ChangeRequestSection'
 import {
   useCrewAgreement,
@@ -87,20 +86,22 @@ export function CrewAgreement({ jobId, kind }: { jobId: string; kind?: CrewKind 
           {!picked && <JobRoleLine jobId={jobId} />}
         </div>
       </div>
-      <RegionState query={agreement} skeleton={<Skeleton className="h-96 w-full" />}>
-        {agreement.data && (
-          <Versions
-            agreement={agreement.data}
-            pick={pick}
-            loading={agreement.isPlaceholderData}
-            changed={changed}
-            onPick={setPick}
-          />
+      <div className="flex w-full max-w-reading-max flex-col gap-6">
+        <RegionState query={agreement} skeleton={<Skeleton className="h-96 w-full" />}>
+          {agreement.data && (
+            <Versions
+              agreement={agreement.data}
+              pick={pick}
+              loading={agreement.isPlaceholderData}
+              changed={changed}
+              onPick={setPick}
+            />
+          )}
+        </RegionState>
+        {kind === 'ACTIVE' && agreement.data?.versions.some((version) => version.confirmed) && (
+          <ChangeRequestSection jobId={jobId} />
         )}
-      </RegionState>
-      {kind === 'ACTIVE' && agreement.data?.versions.some((version) => version.confirmed) && (
-        <ChangeRequestSection jobId={jobId} />
-      )}
+      </div>
     </Page>
   )
 }
@@ -131,7 +132,7 @@ function Versions({
     )
   }
   return (
-    <div aria-busy={loading} className={cn('flex w-full max-w-reading-max flex-col gap-5', loading && 'opacity-60')}>
+    <div aria-busy={loading} className={cn('flex w-full flex-col gap-5', loading && 'opacity-60')}>
       {changed && <Alert tone="warning">{t('screen.agreement.crew.changed')}</Alert>}
       {agreement.versions.length > 1 && (
         <div className="flex flex-col gap-1">
@@ -158,22 +159,16 @@ function Versions({
         </div>
       )}
       {shown.confirmed ? (
-        <Card as="section" role="status" className="flex flex-col gap-1 text-body-sm">
-          <p className="flex items-center gap-2 font-semibold">
-            <CircleCheck aria-hidden="true" className="size-5 text-success" />
-            {t('screen.agreement.review.confirmedTitle', { n: shown.versionNo })}
-          </p>
-          <p className="text-muted-foreground">
-            {t('screen.agreement.review.confirmedAt', { time: formatDayMonthTime(shown.at) })}
-          </p>
-        </Card>
+        <ConfirmedCard
+          versionNo={shown.versionNo}
+          meta={t('screen.agreement.review.confirmedAt', { time: formatDayMonthTime(shown.at) })}
+        />
       ) : (
-        <p role="status" className="flex gap-2 rounded-md border-l-4 border-info bg-info-soft p-4 text-body-sm">
-          <Info aria-hidden="true" className="size-5 shrink-0 text-primary" />
+        <Alert role="status">
           {agreement.selfMentored
             ? t('screen.agreement.crew.liveDraft', { time: formatDayMonthTime(shown.at) })
             : t('screen.agreement.crew.shared', { n: shown.versionNo, time: formatDayMonthTime(shown.at) })}
-        </p>
+        </Alert>
       )}
       <AgreementContentView
         content={content}

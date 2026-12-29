@@ -1,10 +1,12 @@
 import { useId, useState } from 'react'
 import { FormField } from '@/components/FormField'
 import { fieldProps, inputClass } from '@/components/formField-props'
+import { RegionState } from '@/components/RegionState'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { t } from '@/i18n/t'
-import { problemMessage } from '@/lib/problemMessage'
+import { isNotFound, problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import {
   useExternalAccess,
@@ -20,11 +22,28 @@ import { Card } from '@/components/ui/card'
  * each person's account beside their GitHub username, and "Đã cấp quyền". The Mentor (JOB-6) and a Crew
  * member ("Việc tôi tham gia") give their own account per item; only the Customer reads it. Nothing shows before the
  * confirmation or for an Agreement without items. `level` is the section heading's level: 3 inside a card.
+ * `selfMentored`: the Customer invites only the members, and talks to them in the Crew Chat (AD-47).
  */
-export function ExternalAccessSection({ jobId, level = 2 }: { jobId: string; level?: 2 | 3 }) {
+export function ExternalAccessSection({
+  jobId,
+  level = 2,
+  selfMentored = false,
+}: {
+  jobId: string
+  level?: 2 | 3
+  selfMentored?: boolean
+}) {
   const access = useExternalAccess(jobId)
   const headingId = useId()
   const Heading = level === 2 ? 'h2' : 'h3'
+  // Nothing while loading, or before the confirmation (not-found). A read that failed otherwise says so.
+  if (!access.data && access.isError && !isNotFound(access.error)) {
+    return (
+      <RegionState query={access} skeleton={null}>
+        {null}
+      </RegionState>
+    )
+  }
   if (!access.data || access.data.items.length === 0) {
     return null
   }
@@ -42,7 +61,7 @@ export function ExternalAccessSection({ jobId, level = 2 }: { jobId: string; lev
       {!access.data.open && <p className="text-body-sm text-muted-foreground">{t('screen.agreement.externalGuide.ended')}</p>}
       {access.data.items.map((item) =>
         customer ? (
-          <Guidance key={item.id} jobId={jobId} access={access.data} item={item} level={level} />
+          <Guidance key={item.id} jobId={jobId} access={access.data} item={item} level={level} selfMentored={selfMentored} />
         ) : (
           <OwnAccount key={item.id} jobId={jobId} access={access.data} item={item} level={level} />
         ),
@@ -54,18 +73,17 @@ export function ExternalAccessSection({ jobId, level = 2 }: { jobId: string; lev
 function ItemHeading({ item, level }: { item: ExternalAccessItem; level: 2 | 3 }) {
   const Heading = level === 2 ? 'h3' : 'h4'
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <Heading className={cn('wrap-anywhere', level === 2 ? 'text-h3' : 'text-label font-semibold')}>
-        {item.system} · {item.purpose}
-      </Heading>
-      <span
-        className={cn(
-          'rounded-full px-2.5 py-0.5 text-caption font-semibold',
-          item.live ? 'bg-destructive-soft text-destructive' : 'bg-muted',
-        )}
-      >
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <Heading className={cn('wrap-anywhere', level === 2 ? 'text-h3' : 'text-label font-semibold')}>{item.system}</Heading>
+        <p className="text-body-sm wrap-anywhere text-muted-foreground">{item.purpose}</p>
+        <span className="text-caption text-muted-foreground">
+          {t('screen.agreement.access')}: {t(`screen.agreement.access${item.accessLevel}`)}
+        </span>
+      </div>
+      <StatusBadge tone={item.live ? 'problem' : 'neutral'} className="shrink-0">
         {t(item.live ? 'screen.agreement.envPRODUCTION' : 'screen.agreement.envNON_PRODUCTION')}
-      </span>
+      </StatusBadge>
     </div>
   )
 }
@@ -78,7 +96,7 @@ interface ItemProps {
 }
 
 /** N-8 for one item, with the people's accounts and the tick. */
-function Guidance({ jobId, access, item, level }: ItemProps) {
+function Guidance({ jobId, access, item, level, selfMentored }: ItemProps & { selfMentored: boolean }) {
   const grant = useGrantAccess(jobId)
   const toasts = useToasts()
   return (
@@ -87,8 +105,8 @@ function Guidance({ jobId, access, item, level }: ItemProps) {
       {access.open && (
         <>
           <ol className="flex list-decimal flex-col gap-1 pl-5 text-body-sm">
-            <li>{t('screen.agreement.externalGuide.step1')}</li>
-            <li>{t('screen.agreement.externalGuide.step2')}</li>
+            <li>{t(selfMentored ? 'screen.agreement.externalGuide.step1Alone' : 'screen.agreement.externalGuide.step1')}</li>
+            <li>{t(selfMentored ? 'screen.agreement.externalGuide.step2Alone' : 'screen.agreement.externalGuide.step2')}</li>
           </ol>
           {item.identifiers.length > 0 ? (
             <ul className="flex flex-col gap-1">
@@ -100,7 +118,9 @@ function Guidance({ jobId, access, item, level }: ItemProps) {
               ))}
             </ul>
           ) : (
-            <p className="text-body-sm text-muted-foreground">{t('screen.agreement.externalGuide.noIdentifiers')}</p>
+            <p className="text-body-sm text-muted-foreground">
+              {t(selfMentored ? 'screen.agreement.externalGuide.noIdentifiersAlone' : 'screen.agreement.externalGuide.noIdentifiers')}
+            </p>
           )}
         </>
       )}
@@ -160,7 +180,12 @@ function OwnAccount({ jobId, access, item, level }: ItemProps) {
             onChange={(event) => setValue(event.target.value)}
           />
         </FormField>
-        <Button type="submit" className="self-end" disabled={!access.open || save.isPending}>
+        <Button
+          type="submit"
+          variant="secondary"
+          className="self-end"
+          disabled={!access.open || save.isPending || value === (item.mine ?? '')}
+        >
           {t('screen.agreement.externalGuide.save')}
         </Button>
       </form>

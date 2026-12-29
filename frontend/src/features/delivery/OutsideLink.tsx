@@ -21,17 +21,17 @@ export function OutsideLink({
 }) {
   const safe = /^https:\/\//i.test(url)
   return (
-    <span className="flex flex-col gap-0.5">
+    <span className="flex min-w-0 flex-col gap-0.5">
       <span className="flex flex-wrap items-center gap-1.5">
         {safe ? (
           <a
             href={url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
+            className="inline-flex max-w-full min-w-0 items-center gap-1 text-primary underline-offset-4 hover:underline"
           >
-            {label}
-            <ExternalLink aria-hidden="true" className="size-3.5" />
+            <span className="min-w-0 wrap-anywhere">{label}</span>
+            <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
           </a>
         ) : (
           <span className="break-all">{url}</span>

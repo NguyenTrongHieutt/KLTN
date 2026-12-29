@@ -150,6 +150,57 @@ describe('JOB-7 for the Customer: fund a Milestone (FR-41, N-13)', () => {
   })
 })
 
+describe('JOB-7 on a phone, and in a Self-mentored Job', () => {
+  it('shows each Milestone as a card below 768 px, with one "Thanh toán" for the next one', { timeout: 20_000 }, async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(max-width: 767px)',
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }))
+    backend({ 'GET /api/v1/jobs/j1/funding': () => json(funding()) })
+    renderAt('/cong-viec/j1/thanh-toan')
+
+    const first = (await screen.findByRole('heading', { level: 3, name: 'Giai đoạn 1 · Sửa lỗi trùng giờ' })).closest(
+      'article',
+    )!
+    expect(within(first).getByText('Chưa thanh toán')).toBeInTheDocument()
+    expect(within(first).getByRole('button', { name: 'Thanh toán Giai đoạn 1' })).toBeEnabled()
+    const second = screen.getByRole('heading', { level: 3, name: 'Giai đoạn 2 · Email nhắc lịch' }).closest('article')!
+    expect(within(second).getByText('Chưa bắt đầu')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^Thanh toán Giai đoạn/ })).toHaveLength(1)
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('names no Mentor while the Customer who mentors waits for a signed member', { timeout: 20_000 }, async () => {
+    backend({
+      ...inEveryJob('CUSTOMER_MENTOR'),
+      'GET /api/v1/jobs/j1': () => json({ ...job, mentor: undefined, selfMentored: true }),
+      'GET /api/v1/jobs/j1/funding': () => json(funding({}, { fundable: false, blockedReason: 'NO_SIGNED_CREW' })),
+    })
+    renderAt('/cong-viec/j1/thanh-toan')
+
+    expect(
+      await screen.findByText('Công việc bắt đầu khi có ít nhất một thành viên nhóm đã ký.'),
+    ).toBeInTheDocument()
+  })
+
+  it('tells the Customer who mentors that the Crew alone was notified of the payment', { timeout: 20_000 }, async () => {
+    backend({
+      ...inEveryJob('CUSTOMER_MENTOR'),
+      'GET /api/v1/payment-orders/o1': () => json(order('PAID')),
+    })
+    renderAt('/thanh-toan/o1')
+
+    expect(await screen.findByText('Nhóm thực hiện được báo để bắt đầu Giai đoạn 1.')).toBeInTheDocument()
+    expect(screen.queryByText(/Người hướng dẫn và nhóm thực hiện được báo/)).toBeNull()
+  })
+})
+
 describe('CUS-9: the payment result, read from the server only (AD-14)', () => {
   it('waits for VNPay and shows the paid order once the IPN recorded it', { timeout: 20_000 }, async () => {
     let calls = 0

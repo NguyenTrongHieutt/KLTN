@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/queryClient'
 import { Toaster } from '@/components/Toaster'
 import messages from '@/i18n/vi.json'
-import { fakeBackend, json, signedInUser } from '@/test/fakeBackend'
+import { fakeBackend, json, signedInUser, inEveryJob } from '@/test/fakeBackend'
 import { SetupTracker } from './SetupTracker'
 
 const HEAD = 'e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3'
@@ -73,12 +73,12 @@ const copyBlocked = (reason: string, extra: Record<string, unknown> = {}) =>
 
 const mentor = { viewer: 'MENTOR' }
 
-function renderTracker() {
+function renderTracker(required = false) {
   render(
     <MemoryRouter>
       <QueryClientProvider client={createQueryClient()}>
         <Toaster>
-          <SetupTracker jobId="j1" />
+          <SetupTracker jobId="j1" required={required} />
         </Toaster>
       </QueryClientProvider>
     </MemoryRouter>,
@@ -865,6 +865,24 @@ describe('JOB-H step tracker for a start from the platform commit (Story 26.7)',
     expect(screen.queryByText(/xác nhận repo nguồn đã sạch/)).toBeNull()
     expect(screen.queryByText(/Sao chép trên GitHub Actions/)).toBeNull()
     expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+
+  it('sends the Customer of a Self-mentored Job to "Trao đổi nhóm" with existing code (FR-85)', async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER_MENTOR'),
+      'GET /api/v1/jobs/j1/setup': () => json(seeded('RUNNING', ['CURRENT'])),
+    })
+    renderTracker()
+
+    expect(await screen.findByText(/hãy gửi cho nhóm trong Trao đổi nhóm/)).toBeInTheDocument()
+    expect(screen.queryByText(messages.screen.job.setup.seededCustomer)).toBeNull()
+  })
+
+  it('says the first read failed, with a retry, where the tracker is the page', async () => {
+    fakeBackend(signedInUser, { 'GET /api/v1/jobs/j1/setup': () => json({ status: 500, code: 'INTERNAL' }, 500) })
+    renderTracker(true)
+
+    expect(await screen.findByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
   })
 
   it('shows the Mentor the same steps without the Customer\'s notice', async () => {

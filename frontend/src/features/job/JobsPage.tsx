@@ -25,6 +25,8 @@ import { StageStrip } from './StageStrip'
 import { jobGrid, jobTile } from './jobTile'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
+import { EmptyState } from '@/components/ui/empty-state'
+import { StatusBadge } from '@/components/ui/status-badge'
 
 /** CUS-7's segments (UX-DR86), as `?vai-tro=` keeps them: the Jobs the user posts, mentors, and joins. */
 type Segment = 'dang' | 'huong-dan' | 'tham-gia'
@@ -37,6 +39,12 @@ const SEGMENT_OF: Record<RoleInJob, Segment> = {
   MENTOR: 'huong-dan',
   CUSTOMER_MENTOR: 'dang',
   CREW: 'tham-gia',
+}
+
+/** A Crew Application's few words for its pill; any other status is closed. Its full state stands under the title. */
+const CREW_PILL: Partial<Record<CrewApplication['status'], MessageKey>> = {
+  PENDING: 'screen.job.segments.applicationPending',
+  PICKED: 'screen.job.segments.applicationPicked',
 }
 
 /** A bid still in play counts in "Việc tôi hướng dẫn" (UX-DR86): sent, picked, or on hold. */
@@ -63,6 +71,7 @@ export function JobsPage() {
   const both = {
     isPending: mine.isPending || bids.isPending || crew.isPending,
     isError: mine.isError || bids.isError || crew.isError,
+    isLoadingError: mine.isLoadingError || bids.isLoadingError || crew.isLoadingError,
     error: mine.error ?? bids.error ?? crew.error,
     refetch: () => Promise.all([mine.refetch(), bids.refetch(), crew.refetch()]),
   }
@@ -89,13 +98,15 @@ function Segments({ jobs, bids, crew }: { jobs: MyJob[]; bids: Application[]; cr
   )
   if (shown.length === 0) {
     return (
-      <Card padding="none" className="flex flex-col items-center gap-3 text-center px-4 py-10">
-        <BriefcaseBusiness aria-hidden="true" className="size-8 text-muted-foreground" />
-        <p className="text-label">{t('screen.job.empty')}</p>
-        <Link to="/tim-viec" className={buttonVariants()}>
-          {t('screen.job.emptyCta')}
-        </Link>
-      </Card>
+      <EmptyState
+        icon={BriefcaseBusiness}
+        title={t('screen.job.empty')}
+        action={
+          <Link to="/tim-viec" className={buttonVariants()}>
+            {t('screen.job.emptyCta')}
+          </Link>
+        }
+      />
     )
   }
   // A to-do counts for the role it carries, or else for the user's role in its Job.
@@ -156,7 +167,11 @@ function Segments({ jobs, bids, crew }: { jobs: MyJob[]; bids: Application[]; cr
           ))}
         </div>
       )}
-      {current === 'dang' && <PostedJobs />}
+      {current === 'dang' && (
+        <PostedJobs
+          selfMentored={new Set(jobs.filter((job) => job.role === 'CUSTOMER_MENTOR').map((job) => job.jobId))}
+        />
+      )}
       {current === 'huong-dan' && <MentoredJobs jobs={jobs.filter((job) => job.role === 'MENTOR')} bids={bids} />}
       {current === 'tham-gia' && <JoinedJobs jobs={jobs.filter((job) => job.role === 'CREW')} crew={crew} />}
     </>
@@ -184,7 +199,7 @@ const GROUP_OF: Record<JobState, Group> = {
  * "Việc tôi đăng": the Jobs the user posted, grouped as Cần bạn quyết định · Đang thực hiện · Đang tìm người
  * hướng dẫn · Bản nháp · Đã kết thúc, a Draft linking to its form.
  */
-function PostedJobs() {
+function PostedJobs({ selfMentored }: { selfMentored: ReadonlySet<string> }) {
   const jobs = useJobs()
   const items = jobs.data ?? []
   return (
@@ -194,14 +209,27 @@ function PostedJobs() {
         <p className="text-body-sm text-muted-foreground">{t('screen.job.groupEmpty')}</p>
       ) : (
         GROUPS.filter((group) => items.some((job) => GROUP_OF[job.state] === group)).map((group) => (
-          <JobGroup key={group} group={group} jobs={items.filter((job) => GROUP_OF[job.state] === group)} />
+          <JobGroup
+            key={group}
+            group={group}
+            jobs={items.filter((job) => GROUP_OF[job.state] === group)}
+            selfMentored={selfMentored}
+          />
         ))
       )}
     </RegionState>
   )
 }
 
-function JobGroup({ group, jobs }: { group: Group; jobs: JobSummary[] }) {
+function JobGroup({
+  group,
+  jobs,
+  selfMentored,
+}: {
+  group: Group
+  jobs: JobSummary[]
+  selfMentored: ReadonlySet<string>
+}) {
   const id = `jobs-${group}`
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
@@ -212,7 +240,7 @@ function JobGroup({ group, jobs }: { group: Group; jobs: JobSummary[] }) {
       {jobs.length === 0 ? (
         <p className="text-body-sm text-muted-foreground">{t('screen.job.groupEmpty')}</p>
       ) : (
-        <JobSummaryList jobs={jobs} />
+        <JobSummaryList jobs={jobs} selfMentored={selfMentored} />
       )}
     </section>
   )
@@ -229,26 +257,39 @@ const BID_GROUP_OF: Record<ApplicationStatus, BidGroup> = {
 }
 
 /**
- * "Việc tôi hướng dẫn" (formerly MEN-4, UX-DR78): the Jobs the user mentors, in the Mentor's words, and their bids
- * by where they stand (waiting, on hold, ended), each linking to its Job Post.
+ * "Việc tôi hướng dẫn" (formerly MEN-4, UX-DR78): the Jobs the user mentors, in the Mentor's words, the running ones
+ * first and then the past ones, and their bids by where they stand (waiting, on hold, ended), each linking to its Job
+ * Post.
  */
 function MentoredJobs({ jobs, bids }: { jobs: MyJob[]; bids: Application[] }) {
   // A chosen bid whose Job is listed above is that Job now: its row under "Đơn đang chờ" would list the Job twice,
   // and nothing about it still waits (seen 2026-11-24).
   const mentored = new Set(jobs.map((job) => job.jobId))
   const open = bids.filter((bid) => !(bid.status === 'SELECTED' && mentored.has(bid.jobId)))
+  const running = jobs.filter((job) => GROUP_OF[job.state] !== 'Ended')
+  const past = jobs.filter((job) => GROUP_OF[job.state] === 'Ended')
   return (
     <>
-      <section aria-labelledby="mentor-jobs" className="flex flex-col gap-3">
-        <h2 id="mentor-jobs" className="text-h2">
-          {t('screen.matching.mentor.jobs')}
-        </h2>
-        {jobs.length === 0 ? (
-          <p className="text-body-sm text-muted-foreground">{t('screen.matching.mentor.noJobs')}</p>
-        ) : (
-          <JobRows jobs={jobs} />
-        )}
-      </section>
+      {(running.length > 0 || jobs.length === 0) && (
+        <section aria-labelledby="mentor-jobs" className="flex flex-col gap-3">
+          <h2 id="mentor-jobs" className="text-h2">
+            {t('screen.matching.mentor.jobs')}
+          </h2>
+          {jobs.length === 0 ? (
+            <EmptyState compact icon={BriefcaseBusiness} title={t('screen.matching.mentor.noJobs')} />
+          ) : (
+            <JobRows jobs={running} />
+          )}
+        </section>
+      )}
+      {past.length > 0 && (
+        <section aria-labelledby="mentor-past" className="flex flex-col gap-3">
+          <h2 id="mentor-past" className="text-h2">
+            {t('screen.job.segments.pastTitle')}
+          </h2>
+          <JobRows jobs={past} />
+        </section>
+      )}
       {(['waiting', 'held', 'ended'] as const).map((group) => (
         <BidGroupSection key={group} group={group} items={open.filter((bid) => BID_GROUP_OF[bid.status] === group)} />
       ))}
@@ -282,13 +323,13 @@ function BidGroupSection({ group, items }: { group: BidGroup; items: Application
                   {t('screen.matching.list.sent', { date: formatDayMonth(application.submittedAt) })}
                 </span>
               </span>
-              <span className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">
+              <StatusBadge tone="neutral" className="whitespace-normal">
                 {t(
                   application.endReason
                     ? (`screen.matching.mentor.end_${application.endReason}` as MessageKey)
                     : (`screen.matching.mentor.status_${application.status}` as MessageKey),
                 )}
-              </span>
+              </StatusBadge>
             </Link>
           </li>
         ))}
@@ -330,10 +371,11 @@ function JoinedJobs({ jobs, crew }: { jobs: MyJob[]; crew: CrewApplication[] }) 
                     <span className="text-caption text-muted-foreground">
                       {t('screen.matching.list.sent', { date: formatDayMonth(application.submittedAt) })}
                     </span>
+                    <span className="text-caption text-muted-foreground">{crewApplicationStateText(application)}</span>
                   </span>
-                  <span className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">
-                    {crewApplicationStateText(application)}
-                  </span>
+                  <StatusBadge tone={application.status === 'PICKED' ? 'waiting' : 'neutral'}>
+                    {t(CREW_PILL[application.status] ?? 'screen.job.segments.applicationClosed')}
+                  </StatusBadge>
                 </Link>
               </li>
             ))}
@@ -371,10 +413,14 @@ function JobRows({ jobs }: { jobs: MyJob[] }) {
         <li key={job.jobId}>
           <Link to={`/cong-viec/${job.jobId}`} className={jobTile}>
             <span className="flex min-w-0 flex-col gap-1">
-              <span className="text-label font-semibold wrap-anywhere">
+              {/* Not clamped once left: "· đã rời" ends the title, and a clamp would hide it. */}
+              <span
+                title={job.title}
+                className={cn('text-label font-semibold wrap-anywhere', !job.left && 'line-clamp-2')}
+              >
                 {job.left ? t('screen.job.segments.left', { job: job.title }) : job.title}
               </span>
-              <span className="text-caption text-muted-foreground wrap-anywhere">{job.productName}</span>
+              <span className="line-clamp-2 text-caption text-muted-foreground wrap-anywhere">{job.productName}</span>
             </span>
             <span className="mt-auto flex flex-col gap-3">
               <span>

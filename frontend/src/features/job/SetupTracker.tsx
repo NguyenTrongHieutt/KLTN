@@ -3,7 +3,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Circle, CircleAlert, CircleCheck, CircleDot, CircleX, Copy, ExternalLink, ShieldAlert, TriangleAlert } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { RegionState } from '@/components/RegionState'
 import { Sheet } from '@/components/Sheet'
+import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
 import { useWorkflowFile } from '@/features/product/productApi'
@@ -13,8 +15,9 @@ import { rich } from '@/i18n/rich'
 import { t, type MessageKey } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
 import { formatDayMonth, formatDayMonthTime } from '@/lib/dates'
-import { problemMessage } from '@/lib/problemMessage'
+import { isNotFound, problemMessage } from '@/lib/problemMessage'
 import { ActionsRunRow, type RunState } from './ActionsRunRow'
+import { useJobRole } from './jobRoleApi'
 import {
   invitationsPending,
   SELF_CONFIRMATION_NOTICE_VERSION,
@@ -118,10 +121,32 @@ const TONES: Record<string, string> = {
  * other state reads the Setup once and shows nothing. Whose page it belongs on stays the call site's to decide: the
  * Mentor's and the Crew's own pages mount it on an Assessment Job in any state, while `JobHeader` and `JobPage` keep
  * the Customer's to a Starting Job, because the Customer's read of that copy is optional and has a page of its own.
+ *
+ * With `required` (the Job is Starting, and the full tracker is the page), the first read holds its place with a
+ * skeleton and its failure reads with a retry; a not-found read still shows nothing. A tracker already read stays on the
+ * page through a later poll that fails.
  */
-export function SetupTracker({ jobId, compact = false }: { jobId: string; compact?: boolean }) {
+export function SetupTracker({
+  jobId,
+  compact = false,
+  required = false,
+}: {
+  jobId: string
+  compact?: boolean
+  required?: boolean
+}) {
   const setup = useSetup(jobId, trackerSettled)
-  if (!setup.data || !shown(setup.data)) {
+  if (!setup.data) {
+    if (!required || compact || (setup.isError && isNotFound(setup.error))) {
+      return null
+    }
+    return (
+      <RegionState query={setup} skeleton={<Skeleton className="h-64 w-full" />}>
+        {null}
+      </RegionState>
+    )
+  }
+  if (!shown(setup.data)) {
     return null
   }
   return compact ? <StepLine setup={setup.data} /> : <Steps setup={setup.data} />
@@ -143,9 +168,10 @@ function StepLine({ setup }: { setup: Setup }) {
       <h2 id="job-setup" className="text-label font-semibold">
         {t('screen.job.setup.title')}
       </h2>
-      <p aria-live="polite" className="flex min-w-0 grow basis-0 flex-wrap items-center gap-x-2 gap-y-1 text-body-sm">
+      {/* A whole line of its own on a phone: beside the heading and the link it had a third of the width. */}
+      <p aria-live="polite" className="flex min-w-0 grow basis-full items-start gap-2 text-body-sm sm:basis-0">
         <Icon aria-hidden="true" className={`size-5 shrink-0 ${TONES[state] ?? ''}`} />
-        <span className="wrap-anywhere">
+        <span className="min-w-0 flex-1 wrap-anywhere">
           {current
             ? t('screen.job.setup.compactStep', {
                 n: index + 1,
@@ -153,12 +179,13 @@ function StepLine({ setup }: { setup: Setup }) {
                 step: stepLabel(current.key, setup.viewer === 'CUSTOMER', setup.assessment),
               })
             : t('screen.job.setup.allDone')}
+          {current && (
+            <span className="text-caption text-muted-foreground">
+              {' '}
+              · {t(`screen.job.setup.state${current.state}` as MessageKey)}
+            </span>
+          )}
         </span>
-        {current && (
-          <span className="text-caption text-muted-foreground">
-            · {t(`screen.job.setup.state${current.state}` as MessageKey)}
-          </span>
-        )}
       </p>
       <Link to={`/cong-viec/${setup.jobId}`} className="text-body-sm text-primary underline-offset-4 hover:underline">
         {t('screen.job.setup.seeSteps')}
@@ -220,6 +247,8 @@ function commandProblem(error: unknown): string {
 
 function Steps({ setup }: { setup: Setup }) {
   const customer = setup.viewer === 'CUSTOMER'
+  // A Self-mentored Job has no "Trò chuyện" tab: its Customer reaches the team in "Trao đổi nhóm".
+  const selfMentored = useJobRole(setup.jobId).data?.role === 'CUSTOMER_MENTOR'
   // R6: an Assessment Job's tracker ends at the copy, and its one repository is read-only.
   const assessment = setup.assessment
   const retry = useRetrySetup(setup.jobId)
@@ -259,12 +288,17 @@ function Steps({ setup }: { setup: Setup }) {
         {setup.steps.map((step) => {
           const Icon = ICONS[step.state as keyof typeof ICONS] ?? Circle
           return (
-            <li key={step.key} className="flex flex-wrap items-center gap-2 text-body-sm">
+            <li key={step.key} className="flex flex-wrap items-start gap-2 text-body-sm">
               <Icon aria-hidden="true" className={`size-5 shrink-0 ${TONES[step.state] ?? ''}`} />
-              <span className={step.state === 'PENDING' ? 'text-muted-foreground' : 'font-semibold'}>
-                {stepLabel(step.key, customer, assessment)}
-              </span>
-              <span className="text-caption text-muted-foreground">· {t(`screen.job.setup.state${step.state}` as MessageKey)}</span>
+              {/* Beside the icon on a phone too: a long label wraps there instead of dropping under it. */}
+              <div className="flex min-w-0 flex-1 basis-0 flex-wrap items-baseline gap-x-2">
+                <span className={step.state === 'PENDING' ? 'text-muted-foreground' : 'font-semibold'}>
+                  {stepLabel(step.key, customer, assessment)}
+                </span>
+                <span className="text-caption text-muted-foreground">
+                  · {t(`screen.job.setup.state${step.state}` as MessageKey)}
+                </span>
+              </div>
               {step.key === 'REPOSITORIES' && setup.seeded && (
                 <p className="w-full pl-7 text-caption text-muted-foreground">{t('screen.job.setup.seededRepositories')}</p>
               )}
@@ -297,7 +331,9 @@ function Steps({ setup }: { setup: Setup }) {
           is theirs. The Customer of a Self-mentored Job reads it too. */}
       {setup.seeded && customer && (
         <div className="flex flex-col gap-2">
-          <p className="text-body-sm">{t('screen.job.setup.seededCustomer')}</p>
+          <p className="text-body-sm">
+            {t(selfMentored ? 'screen.job.setup.seededSelfMentored' : 'screen.job.setup.seededCustomer')}
+          </p>
           <p role="note" className="flex gap-2 rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
             <ShieldAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
             {t('screen.job.form.noCodeDuty')}
@@ -664,7 +700,7 @@ function People({ people, customer }: { people: Person[]; customer: boolean }) {
       {people.map((person, index) => (
         // Lines of one person sit closer together than two people do, so a hint reads as its own row's.
         <li key={`${person.role}-${index}`} className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption">
-          <span className="font-semibold wrap-anywhere">{personName(person, customer)}</span>
+          <span className="min-w-0 font-semibold wrap-anywhere">{personName(person, customer)}</span>
           {person.role === 'CUSTOMER' && (
             <span className="text-muted-foreground">· {t('screen.job.setup.customerRead')}</span>
           )}
@@ -682,7 +718,9 @@ function People({ people, customer }: { people: Person[]; customer: boolean }) {
               className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
             >
               {t('screen.job.setup.openGitHub')}
-              <ExternalLink aria-hidden="true" className="size-3.5" />
+              <span className="text-muted-foreground">{t('screen.job.setup.githubDomain')}</span>
+              <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
+              <span className="sr-only"> {t('screen.product.newTab')}</span>
             </a>
           )}
           {ownInvited(person) && (

@@ -2,6 +2,7 @@ import { CircleCheck, TriangleAlert } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
 import { TermHint } from '@/components/TermHint'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { t, type MessageKey } from '@/i18n/t'
@@ -57,6 +58,10 @@ export function FinalMergeStep({ jobId }: { jobId: string }) {
   }
   if (!merge.data.merge && merge.data.repository === '') {
     // Story 26.8: a Job with no linked repository has no Final Merge to speak of; the closing choice says the rest.
+    return null
+  }
+  if (!merge.data.merge && !merge.data.deadlineAt) {
+    // While a closure proposal waits the row is already there, with no run and no deadline: nothing to head.
     return null
   }
   if (merge.data.status === 'ENDED') {
@@ -115,10 +120,9 @@ function Failure({
           htmlUrl={merge.run.htmlUrl ?? undefined}
         />
       )}
-      <p role="alert" className="flex items-start gap-2 text-body-sm">
-        <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
-        {t('screen.closure.finalMerge.failed', { reason: reason(merge.refusal) })}
-      </p>
+      <Alert tone="warning" role="alert">
+        <p className="wrap-anywhere">{t('screen.closure.finalMerge.failed', { reason: reason(merge.refusal) })}</p>
+      </Alert>
       <Sensitive merge={merge} headingId={`${ids}-sensitive`} />
       <PostMergeJob jobId={jobId} productId={productId} />
     </div>
@@ -152,7 +156,8 @@ function Sensitive({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <SensitiveChangeList changes={merge.sensitive} headingId={headingId} />
+      {/* Under the card's own "h3"; a long list scrolls in its box, so the agreement below stays in reach. */}
+      <SensitiveChangeList changes={merge.sensitive} headingId={headingId} level={4} />
       {merge.sensitiveTruncated && (
         <p role="note" className="flex items-start gap-2 text-body-sm">
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
@@ -330,10 +335,10 @@ function Merge({ jobId, merge }: { jobId: string; merge: FinalMerge }) {
       )}
       <Sensitive merge={step} headingId={`${ids}-sensitive`} review={!blocked} />
       {!blocked && (
-        <label className="flex items-start gap-2 text-body-sm">
+        <label className="flex min-h-tap-min items-center gap-2 text-body-sm md:min-h-control-compact">
           <input
             type="checkbox"
-            className="mt-1 size-4"
+            className="size-4 shrink-0"
             checked={agreed}
             onChange={(event) => setAgreed(event.target.checked)}
           />

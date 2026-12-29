@@ -6,6 +6,7 @@ import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { TestTag } from '@/components/TestTag'
 import { useToasts } from '@/components/toasts'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { t, type MessageKey } from '@/i18n/t'
@@ -116,13 +117,17 @@ function Signing({ commitment, panel }: { commitment: Commitment; panel: Panel }
           {t('screen.commitment.due', { date: due })}
         </StatusBadge>
       </div>
-      <div role="note" className="rounded-md border-l-4 border-info bg-info-soft p-4 text-body-sm">
-        {t(own ? 'screen.commitment.n19SelfMentored' : 'screen.commitment.n19', {
-          mentor: commitment.mentorName,
-          job: commitment.jobTitle,
-          date: due,
-          login: panel.githubLogin ?? '',
-        })}
+      <div role="note">
+        <Alert tone="info">
+          {t(
+            own
+              ? 'screen.commitment.n19SelfMentored'
+              : panel.githubLogin
+                ? 'screen.commitment.n19'
+                : 'screen.commitment.n19NoLogin',
+            { mentor: commitment.mentorName, job: commitment.jobTitle, date: due, login: panel.githubLogin ?? '' },
+          )}
+        </Alert>
       </div>
       {own && (
         <div className="flex flex-col gap-2">
@@ -133,10 +138,21 @@ function Signing({ commitment, panel }: { commitment: Commitment; panel: Panel }
         </div>
       )}
       <div className="flex flex-col gap-2">
-        <h3 className="text-label font-semibold">{t('screen.commitment.scope')}</h3>
-        <p className="text-body-sm wrap-anywhere whitespace-pre-line">
-          {panel.scope ?? t(own ? 'screen.commitment.noScopeSelfMentored' : 'screen.commitment.noScope')}
-        </p>
+        <h3 id={`${ids}-scope`} className="text-label font-semibold">
+          {t('screen.commitment.scope')}
+        </h3>
+        {panel.scope ? (
+          <div
+            tabIndex={0}
+            role="region"
+            aria-labelledby={`${ids}-scope`}
+            className="max-h-48 overflow-auto rounded-md border border-border bg-background p-4 text-body-sm"
+          >
+            <p className="wrap-anywhere whitespace-pre-line">{panel.scope}</p>
+          </div>
+        ) : (
+          <p className="text-body-sm">{t(own ? 'screen.commitment.noScopeSelfMentored' : 'screen.commitment.noScope')}</p>
+        )}
       </div>
       <div className="flex flex-col gap-2">
         <h3 className="text-label font-semibold">{t('screen.commitment.milestones')}</h3>
@@ -148,7 +164,7 @@ function Signing({ commitment, panel }: { commitment: Commitment; panel: Panel }
           <ol className="flex flex-col divide-y divide-border rounded-md border border-border">
             {panel.milestones.map((milestone, index) => (
               <li key={`${index}-${milestone.title}`} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5 text-body-sm">
-                <span className="font-semibold wrap-anywhere">
+                <span className="min-w-0 font-semibold wrap-anywhere">
                   {t('screen.commitment.milestone', { n: index + 1, title: milestone.title })}
                 </span>
                 <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
@@ -209,7 +225,9 @@ function Signing({ commitment, panel }: { commitment: Commitment; panel: Panel }
           <p>
             {own
               ? t('screen.commitment.textSelfMentored', { version: SELF_MENTORED_CREW_NOTICE_VERSION })
-              : t('screen.commitment.text', { login: panel.githubLogin ?? '' })}
+              : t(panel.githubLogin ? 'screen.commitment.text' : 'screen.commitment.textNoLogin', {
+                  login: panel.githubLogin ?? '',
+                })}
           </p>
           <p className="mt-2">{t('screen.nda.pending')}</p>
         </div>
@@ -245,9 +263,9 @@ function Signing({ commitment, panel }: { commitment: Commitment; panel: Panel }
               <Dialog.Title className="text-h2">{t('screen.commitment.declineTitle')}</Dialog.Title>
               <Dialog.Close
                 aria-label={t('screen.shared.close')}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted"
+                className={cn(buttonVariants({ variant: 'ghost', size: 'compact' }), 'min-w-tap-min px-2 md:min-w-0')}
               >
-                <X aria-hidden="true" className="size-5" />
+                <X aria-hidden="true" />
               </Dialog.Close>
             </div>
             <Dialog.Description className="text-body-sm">

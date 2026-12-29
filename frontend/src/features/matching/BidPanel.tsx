@@ -2,6 +2,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import { X } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
 import { TestTag } from '@/components/TestTag'
@@ -26,8 +27,13 @@ import { Card } from '@/components/ui/card'
 export function BidPanel({ postId }: { postId: string }) {
   const mine = useMyApplications()
   const capacity = useMentorCapacity()
-  if (mine.isPending) {
-    return <Skeleton className="h-32 w-full" />
+  // A failed read of the user's own bids shows as such, never as "Chào giá" to someone who already sent one.
+  if (mine.isPending || mine.isLoadingError) {
+    return (
+      <RegionState query={mine} skeleton={<Skeleton className="h-32 w-full" />}>
+        {null}
+      </RegionState>
+    )
   }
   const existing = mine.data?.find((application) => application.jobId === postId)
   if (existing) {
@@ -102,15 +108,15 @@ function BidState({ application }: { application: Application }) {
               <Dialog.Title className="text-h2">{t('screen.matching.applied.withdrawTitle')}</Dialog.Title>
               <Dialog.Close
                 aria-label={t('screen.shared.close')}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted"
+                className={cn(buttonVariants({ variant: 'ghost', size: 'compact' }), 'min-w-tap-min px-2 md:min-w-0')}
               >
-                <X aria-hidden="true" className="size-5" />
+                <X aria-hidden="true" />
               </Dialog.Close>
             </div>
             <Dialog.Description className="text-body-sm">{t('screen.matching.applied.withdrawBody')}</Dialog.Description>
             <div className="flex flex-wrap justify-between gap-3">
               <Dialog.Close render={<Button variant="secondary" />}>{t('screen.matching.applied.keep')}</Dialog.Close>
-              <Button type="button" onClick={confirm} disabled={withdraw.isPending}>
+              <Button type="button" variant="destructive" onClick={confirm} disabled={withdraw.isPending}>
                 {t('screen.matching.applied.withdraw')}
               </Button>
             </div>

@@ -110,6 +110,8 @@ describe('ADM-4 "Khiếu nại nội bộ" (FR-79, AD-40, UX-DR84)', () => {
     await user.type(screen.getByRole('textbox', { name: 'Lý do quyết định' }), 'Vy làm phần lớn việc')
     await user.click(screen.getByRole('button', { name: 'Ghi quyết định' }))
     const dialog = await screen.findByRole('dialog')
+    // The step-up says what the code will confirm.
+    expect(within(dialog).getByText('Quyết định: Gỡ điểm')).toBeInTheDocument()
     await user.type(within(dialog).getByRole('textbox'), '123456')
     await user.click(within(dialog).getByRole('button', { name: 'Ghi quyết định' }))
 

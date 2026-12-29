@@ -1,13 +1,16 @@
 import { FileText, Link2, Paperclip, X } from 'lucide-react'
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type ComponentProps, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
+import { ErrorSummary } from '@/components/ErrorSummary'
 import { FormField } from '@/components/FormField'
 import { fieldProps, inputClass } from '@/components/formField-props'
+import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { SkillPicker } from '@/components/SkillPicker'
 import { useToasts } from '@/components/toasts'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { MAX_UPLOAD_BYTES } from '@/features/files/uploadRules'
@@ -20,7 +23,7 @@ import { roleLabel, useJobRole, useMyJobs, type JobRoleView, type MyJob } from '
 import { t } from '@/i18n/t'
 import { formatDayMonth } from '@/lib/dates'
 import { formatSize } from '@/lib/fileSize'
-import { isNotFound, problemMessage } from '@/lib/problemMessage'
+import { isNotFound } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { MAX_CAPTION, MAX_PROOF, isProofLink, type BidProofRequest, type BidProofUpload } from './applicationApi'
 import {
@@ -82,38 +85,52 @@ function CrewApplyRoute({ postId }: { postId: string }) {
   if (mine.isPending || post.isPending || role.isPending || jobs.isPending) {
     return <Skeleton className="h-96 w-full" />
   }
+  // A failed read of the user's own applications must not pass for "none yet" and show the form again.
+  if (mine.isLoadingError) {
+    return <LoadFailed heading={t('screen.crewApply.heading')} query={mine} />
+  }
   const pending = mine.data?.find((application) => application.jobId === postId && application.status === 'PENDING')
   if (pending) {
-    return <SentApplication application={pending} />
+    return <SentApplication application={pending} selfMentored={post.data?.selfMentored === true} />
   }
   if (role.data) {
     return <RoleGate jobId={postId} role={role.data} />
   }
-  if (post.isError || !post.data) {
-    return isNotFound(post.error) ? (
-      <Gate text={t('reason.matching.RECRUITMENT_CLOSED')} />
-    ) : (
-      <p role="alert" className="text-body-sm text-destructive">
-        {problemMessage(post.error).text}
-      </p>
-    )
+  if (post.isError && isNotFound(post.error)) {
+    return <Gate text={t('reason.matching.RECRUITMENT_CLOSED')} />
+  }
+  // A later read that fails keeps the form and what was typed into it.
+  if (!post.data) {
+    return <LoadFailed heading={t('screen.crewApply.heading')} query={post} />
   }
   if (!post.data.recruitment) {
     return <Gate text={t('reason.matching.RECRUITMENT_CLOSED')} />
   }
   const busy = runningCrewJob(jobs.data, postId)
   if (busy) {
-    return <Gate text={t('reason.matching.ON_ANOTHER_CREW', { job: busy.title })} />
+    return <Gate title={t('reason.matching.ON_ANOTHER_CREW', { job: busy.title })} />
   }
   return <CrewApplyForm post={post.data} jobs={jobs.data} />
 }
 
+/** A first read that failed: the screen's heading, then the region's error with "Thử lại" (UX-DR26). */
+function LoadFailed({ heading, query }: { heading: string; query: ComponentProps<typeof RegionState>['query'] }) {
+  return (
+    <>
+      <PageHeading>{heading}</PageHeading>
+      <RegionState query={query} skeleton={null}>
+        {null}
+      </RegionState>
+    </>
+  )
+}
+
 /** A plain reason with "Tìm việc khác" (UX-DR95). */
-function Gate({ text }: { text: string }) {
+function Gate({ title = t('screen.crewApply.notRecruiting'), text }: { title?: string; text?: string }) {
   return (
     <Card padding="none" role="status" className="flex flex-col items-center gap-3 text-center px-4 py-10">
-      <PageHeading className="text-h3">{t('screen.crewApply.notRecruiting')}</PageHeading>
-      <p className="text-body-sm text-muted-foreground">{text}</p>
+      <PageHeading className="text-h3">{title}</PageHeading>
+      {text && <p className="text-body-sm text-muted-foreground">{text}</p>}
       <Link to="/tim-viec" className={buttonVariants()}>
         {t('screen.jobPost.detail.findOther')}
       </Link>
@@ -143,18 +160,20 @@ function RoleGate({ jobId, role }: { jobId: string; role: JobRoleView }) {
 }
 
 /** FND-2 with the pending application, read-only ("Xem" on MEN-3), with its state and "Rút". */
-function SentApplication({ application }: { application: CrewApplication }) {
+function SentApplication({ application, selfMentored }: { application: CrewApplication; selfMentored: boolean }) {
   return (
     <section aria-label={t('screen.crewApply.readTitle')} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <PageHeading>{t('screen.crewApply.readTitle')}</PageHeading>
         <p className="text-body-sm wrap-anywhere text-muted-foreground">{application.jobTitle}</p>
       </div>
-      <CrewApplicationState application={application} view={false} />
+      <CrewApplicationState application={application} view={false} selfMentored={selfMentored} />
       <p className="text-body-sm text-muted-foreground">{t('screen.crewApply.readLead')}</p>
       <Card className="flex flex-col gap-3 text-body-sm">
         <div className="flex flex-col gap-1">
-          <p className="text-label font-semibold">{t('screen.crewApply.note')}</p>
+          <p className="text-label font-semibold">
+            {t(selfMentored ? 'screen.crewApply.noteSelfMentored' : 'screen.crewApply.note')}
+          </p>
           <p className="wrap-anywhere whitespace-pre-line">{application.note}</p>
         </div>
         {application.skills.length > 0 && (
@@ -223,6 +242,8 @@ function CrewApplyFields({
   const [linkUrl, setLinkUrl] = useState('')
   const [linkCaption, setLinkCaption] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // Set at each send, not while typing: the summary takes the focus whenever its list of fields changes.
+  const [summary, setSummary] = useState<{ id: string; label: string; message: string }[]>([])
   const [proofError, setProofError] = useState<string>()
   const [refusal, setRefusal] = useState<string>()
 
@@ -312,8 +333,9 @@ function CrewApplyFields({
     if (note.trim() === '') {
       found.note = t(own ? 'screen.crewApply.noteRequiredSelfMentored' : 'screen.crewApply.noteRequired')
     }
-    if (items.some((item) => caption(item).trim() === '')) {
-      found.proof = t('screen.matching.apply.captionRequired')
+    const uncaptioned = items.find((item) => caption(item).trim() === '')
+    if (uncaptioned) {
+      found.caption = t('screen.matching.apply.captionRequired')
     }
     if (items.length > MAX_PROOF) {
       found.proof = t('screen.crewApply.refusal.PROOF_LIMIT')
@@ -322,6 +344,19 @@ function CrewApplyFields({
       found.acknowledged = t('screen.crewApply.acknowledgeRequired')
     }
     setErrors(found)
+    const fields: [key: string, id: string, label: string][] = [
+      ['note', `${ids}-note`, t(own ? 'screen.crewApply.noteSelfMentored' : 'screen.crewApply.note')],
+      [
+        'caption',
+        `${ids}-${uncaptioned?.key}`,
+        t('screen.matching.apply.caption', {
+          name: uncaptioned?.kind === 'FILE' ? uncaptioned.upload.fileName : (uncaptioned?.url ?? ''),
+        }),
+      ],
+      ['proof', `${ids}-link`, t('screen.matching.apply.proofHeading')],
+      ['acknowledged', `${ids}-acknowledged`, t('screen.matching.apply.acknowledgeLabel')],
+    ]
+    setSummary(fields.flatMap(([key, id, label]) => (found[key] ? [{ id, label, message: found[key] }] : [])))
     if (Object.keys(found).length > 0) {
       return
     }
@@ -353,6 +388,7 @@ function CrewApplyFields({
           {t(own ? 'screen.crewApply.leadSelfMentored' : 'screen.crewApply.lead')}
         </p>
       </div>
+      <ErrorSummary errors={summary} />
       {recruitment && (
         <Card as="section" aria-label={t('screen.jobPost.detail.crewNote')} className="flex flex-col gap-2 text-body-sm">
           <p className="font-semibold wrap-anywhere">
@@ -397,11 +433,13 @@ function CrewApplyFields({
         </p>
       </div>
       <Card as="section" aria-labelledby={`${ids}-proof`} className="flex flex-col gap-3">
-        <div role="note" className="rounded-md border-l-4 border-info bg-info-soft p-4 text-body-sm">
-          {/* N-27's variant (Story 25.3): in a Self-mentored Job the Customer is the one who reads the application. */}
-          {own
-            ? `${t('notice.proofConfidentialitySelfMentored')} ${t('screen.crewApply.proofSelfMentored')}`
-            : t('notice.proofConfidentiality', { who: t('screen.crewApply.proofWho') })}
+        <div role="note">
+          <Alert tone="info">
+            {/* N-27's variant (Story 25.3): in a Self-mentored Job the Customer is the one who reads the application. */}
+            {own
+              ? `${t('notice.proofConfidentialitySelfMentored')} ${t('screen.crewApply.proofSelfMentored')}`
+              : t('notice.proofConfidentiality', { who: t('screen.crewApply.proofWho') })}
+          </Alert>
         </div>
         <h2 id={`${ids}-proof`} className="text-h3">
           {t('screen.matching.apply.proofHeading')}
@@ -411,8 +449,10 @@ function CrewApplyFields({
           <ul className="flex flex-col gap-3">
             {items.map((item) => {
               const name = item.kind === 'FILE' ? item.upload.fileName : item.url
+              const captionId = `${ids}-${item.key}`
+              const captionError = caption(item).trim() === '' ? errors.caption : undefined
               return (
-                <li key={item.key} className="flex flex-col gap-2 rounded-md border border-border p-3">
+                <li key={item.key} className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3 wrap-anywhere">
                   <div className="flex items-start gap-2 text-body-sm">
                     {item.kind === 'FILE' ? (
                       <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -429,6 +469,7 @@ function CrewApplyFields({
                       variant="ghost"
                       size="compact"
                       aria-label={t('screen.matching.apply.removeItem', { name })}
+                      className="min-w-tap-min md:min-w-0"
                       disabled={remove.isPending}
                       onClick={() => removeItem(item)}
                     >
@@ -436,13 +477,15 @@ function CrewApplyFields({
                     </Button>
                   </div>
                   {item.kind === 'FILE' ? (
-                    <input
-                      aria-label={t('screen.matching.apply.caption', { name })}
-                      maxLength={MAX_CAPTION}
-                      value={captions[item.key] ?? ''}
-                      onChange={(event) => setCaptions((current) => ({ ...current, [item.key]: event.target.value }))}
-                      className={inputClass}
-                    />
+                    <FormField id={captionId} label={t('screen.matching.apply.caption', { name })} error={captionError}>
+                      <input
+                        {...fieldProps(captionId, captionError)}
+                        maxLength={MAX_CAPTION}
+                        value={captions[item.key] ?? ''}
+                        onChange={(event) => setCaptions((current) => ({ ...current, [item.key]: event.target.value }))}
+                        className={inputClass}
+                      />
+                    </FormField>
                   ) : (
                     <p className="text-body-sm wrap-anywhere text-muted-foreground">{links[item.key].caption}</p>
                   )}
@@ -456,6 +499,7 @@ function CrewApplyFields({
           <FormField id={`${ids}-link`} label={t('screen.matching.apply.linkUrl')}>
             <input
               {...fieldProps(`${ids}-link`)}
+              aria-describedby={(proofError ?? errors.proof) ? `${ids}-proof-error` : undefined}
               type="url"
               inputMode="url"
               maxLength={2000}
@@ -501,7 +545,7 @@ function CrewApplyFields({
           </Button>
         </div>
         {(proofError ?? errors.proof) && (
-          <p role="alert" className="text-body-sm text-destructive">
+          <p id={`${ids}-proof-error`} role="alert" className="text-body-sm text-destructive">
             {proofError ?? errors.proof}
           </p>
         )}
@@ -509,24 +553,26 @@ function CrewApplyFields({
       <div className="flex flex-col gap-1">
         <label className="flex items-start gap-2 text-body-sm">
           <input
+            id={`${ids}-acknowledged`}
             type="checkbox"
             className="mt-1"
             checked={acknowledged}
             onChange={(event) => setAcknowledged(event.target.checked)}
             aria-invalid={errors.acknowledged ? true : undefined}
+            aria-describedby={errors.acknowledged ? `${ids}-acknowledged-error` : undefined}
           />
           <span>{t('screen.matching.apply.n5')}</span>
         </label>
         {errors.acknowledged && (
-          <p role="alert" className="text-body-sm text-destructive">
+          <p id={`${ids}-acknowledged-error`} role="alert" className="text-body-sm text-destructive">
             {errors.acknowledged}
           </p>
         )}
       </div>
       {refusal && (
-        <div role="alert" className="rounded-md border-l-4 border-destructive bg-card p-4 text-body-sm">
-          <p>{refusal}</p>
-        </div>
+        <Alert tone="danger" role="alert">
+          <p className="wrap-anywhere">{refusal}</p>
+        </Alert>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link to={`/tim-viec/${post.id}`} className={buttonVariants({ variant: 'secondary' })}>

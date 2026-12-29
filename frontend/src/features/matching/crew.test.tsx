@@ -275,8 +275,15 @@ describe('JOB-9, the Mentor recruits the Crew (UX-DR102, Story 21.4)', () => {
 
     const item = await screen.findByRole('listitem', { name: 'Trần Quang Minh' })
     expect(within(item).getByText('Mình đã làm kiểm thử phân quyền cho đồ án.')).toBeInTheDocument()
-    expect(within(item).getByText('Dự án môn học của tôi')).toBeInTheDocument()
-    expect(within(item).getByRole('button', { name: 'Xem hồ sơ' })).toBeInTheDocument()
+    // The card counts the proof; its items, each with its caption, are read in the Sheet.
+    expect(within(item).getByText('1 bằng chứng · docs.example.vn')).toBeInTheDocument()
+    expect(within(item).queryByText('Dự án môn học của tôi')).toBeNull()
+    await user.click(within(item).getByRole('button', { name: 'Xem hồ sơ' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Trần Quang Minh' })
+    expect(within(sheet).getByText('Dự án môn học của tôi')).toBeInTheDocument()
+    expect(within(sheet).getByText('Mình đã làm kiểm thử phân quyền cho đồ án.')).toBeInTheDocument()
+    await user.click(within(sheet).getByRole('button', { name: 'Đóng' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(within(item).getByRole('button', { name: 'Chọn' })).toBeInTheDocument()
     expect(screen.getByText('Đang tham gia · từ 19/10')).toBeInTheDocument()
     expect(screen.getByText('Đã rời 15/10')).toBeInTheDocument()
@@ -495,7 +502,7 @@ describe('FND-2 proof files and the read-only application (UX-DR103, Story 21.4)
     })
     renderAt('/tim-viec/j1/xin-vao-nhom')
 
-    expect(await screen.findByText(/cu\.pdf/)).toBeInTheDocument()
+    expect(await screen.findByText(/^cu\.pdf · /)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Bỏ cu.pdf' }))
     await waitFor(() => expect(screen.queryByText(/cu\.pdf/)).toBeNull())
     const input = document.querySelector('input[type="file"]') as HTMLInputElement
@@ -766,9 +773,9 @@ describe('JOB-9 picks, withdraws a pick, and compares applicants (UX-DR101, UX-D
     )
     const router = renderAt('/cong-viec/j1/tuyen-thanh-vien')
 
-    await user.click(within(await screen.findByRole('listitem', { name: 'Trần Quang Minh' })).getByRole('button', { name: 'So sánh' }))
+    await user.click(within(await screen.findByRole('listitem', { name: 'Trần Quang Minh' })).getByRole('checkbox', { name: 'So sánh' }))
     expect(screen.getByText('Chọn thêm ít nhất một người để so sánh.')).toBeInTheDocument()
-    await user.click(within(screen.getByRole('listitem', { name: 'Phạm Thu Hà' })).getByRole('button', { name: 'So sánh' }))
+    await user.click(within(screen.getByRole('listitem', { name: 'Phạm Thu Hà' })).getByRole('checkbox', { name: 'So sánh' }))
     expect(screen.getByText('Đã chọn 2/3 người để so sánh')).toBeInTheDocument()
     const open = screen.getByRole('link', { name: 'So sánh' })
     expect(open).toHaveAttribute('href', '/cong-viec/j1/tuyen-thanh-vien/so-sanh?ids=a1,a2')

@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { PackageOpen } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
@@ -6,8 +7,10 @@ import { usePageTitle } from '@/app/usePageTitle'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { buttonVariants } from '@/components/ui/button-variants'
+import { hasChat, useJobChat } from '@/features/chat/chatApi'
 import { ByJobRole, JobRoleLine } from '@/features/job/ByJobRole'
 import { useJob } from '@/features/job/jobApi'
+import { jobHeaderCard } from '@/features/job/jobFrame'
 import { JobHeader } from '@/features/job/JobHeader'
 import { customerMeta, mentorMeta } from '@/features/job/jobMeta'
 import { JobTabs } from '@/features/job/JobTabs'
@@ -26,6 +29,8 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { useMatchMedia } from '@/lib/useMatchMedia'
 import { handoverTone } from './handoverTone'
 import { Page } from '@/components/ui/page'
+import { Alert } from '@/components/ui/alert'
+import { EmptyState } from '@/components/ui/empty-state'
 
 /**
  * JOB-5 "Bàn giao" (FR-32, UX-DR53, UX-DR68): the Job's handovers and, when one is chosen, its Delivery
@@ -48,6 +53,8 @@ export function HandoverPage() {
 
 function CustomerHandovers({ jobId, handoverId }: { jobId: string; handoverId: string | undefined }) {
   const job = useJob(jobId)
+  // The unread dot of the other Job tabs; a Self-mentored Job has no Job Chat to ask.
+  const chat = useJobChat(job.data && hasChat(job.data.state) && !job.data.selfMentored ? jobId : undefined)
   if (job.isError && isNotFound(job.error)) {
     return <NotFoundScreen />
   }
@@ -66,7 +73,7 @@ function CustomerHandovers({ jobId, handoverId }: { jobId: string; handoverId: s
                 jobId={job.data.id}
                 state={job.data.state}
                 current="handover"
-                chat={{ unread: false }}
+                chat={hasChat(job.data.state) ? { unread: chat.data?.unread ?? false } : undefined}
                 agreement={job.data.agreementShared}
                 payment={job.data.agreementConfirmed}
                 handover
@@ -112,10 +119,12 @@ function Content({ jobId, handoverId, header }: { jobId: string; handoverId: str
   if ((list.isError && isNotFound(list.error)) || (report.isError && isNotFound(report.error))) {
     return <NotFoundScreen />
   }
+  // With nothing handed over and no report asked for, one column with the empty state stands for the list.
+  const empty = list.data?.handovers.length === 0 && !handoverId
   return (
     <Page>
       {header ?? (
-        <div className="flex flex-col gap-1">
+        <div className={jobHeaderCard}>
           <Link to={`/cong-viec/${jobId}`} className="w-fit text-label text-muted-foreground underline-offset-4 hover:underline">
             {t('screen.handover.back')}
           </Link>
@@ -131,23 +140,39 @@ function Content({ jobId, handoverId, header }: { jobId: string; handoverId: str
       )}
       <RegionState query={list} skeleton={<Skeleton className="h-48 w-full" />}>
         {list.data && (
-          <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
-            <div className="flex flex-col gap-3">
+          // One tree for both shapes, so the copy's banner is not remounted when the first handover appears.
+          <div
+            className={cn(
+              empty ? 'flex min-w-0 flex-col gap-3' : 'grid grid-cols-1 gap-5 lg:grid-cols-[320px_minmax(0,1fr)]',
+            )}
+          >
+            <div className={empty ? 'contents' : 'flex min-w-0 flex-col gap-3'}>
               {list.data.audience !== 'CUSTOMER' && !list.data.assessment && <CopyingHandover jobId={jobId} />}
-              <HandoverListPanel list={list.data} jobId={jobId} current={handoverId} />
+              {(!empty || list.data.waiting) && (
+                <HandoverListPanel list={list.data} jobId={jobId} current={handoverId} />
+              )}
             </div>
             <div className="min-w-0">
-              {!handoverId && wide && list.data.handovers.length > 0 ? (
+              {empty ? (
+                <EmptyState icon={PackageOpen} title={t('screen.handover.none')} />
+              ) : !handoverId && wide ? (
                 // From 1024 px the list and the report sit side by side, so the latest handover opens at once.
                 <Navigate replace to={`/cong-viec/${jobId}/ban-giao/${list.data.handovers[list.data.handovers.length - 1].id}`} />
               ) : handoverId ? (
-                <RegionState query={report} skeleton={<Skeleton className="h-96 w-full" />}>
-                  {report.data && <DeliveryReportView report={report.data} />}
-                </RegionState>
+                <>
+                  {/* Below 1024 px the opened report hides the list, so this leads back to it. */}
+                  <Link
+                    to={`/cong-viec/${jobId}/ban-giao`}
+                    className="mb-3 inline-flex min-h-tap-min items-center text-label text-muted-foreground underline-offset-4 hover:underline lg:hidden"
+                  >
+                    {t('screen.handover.list')}
+                  </Link>
+                  <RegionState query={report} skeleton={<Skeleton className="h-96 w-full" />}>
+                    {report.data && <DeliveryReportView report={report.data} />}
+                  </RegionState>
+                </>
               ) : (
-                <p className="text-body-sm text-muted-foreground">
-                  {list.data.handovers.length === 0 ? t('screen.handover.none') : t('screen.handover.pick')}
-                </p>
+                <p className="text-body-sm text-muted-foreground">{t('screen.handover.pick')}</p>
               )}
             </div>
           </div>
@@ -188,43 +213,51 @@ function HandoverListPanel({ list, jobId, current }: { list: HandoverList; jobId
   return (
     <nav aria-label={t('screen.handover.list')} className="flex flex-col gap-3">
       {list.waiting && (
-        <div className="flex flex-col gap-2 rounded-md border-l-4 border-info bg-info-soft p-4 text-body-sm">
-          <p>{t('screen.handover.waiting', { n: list.waiting.number, title: list.waiting.title })}</p>
-          <Link to={`/cong-viec/${jobId}/ban-giao/tao`} className={cn(buttonVariants({ size: 'compact' }), 'self-start')}>
-            {t('screen.handover.create')}
-          </Link>
-        </div>
-      )}
-      <ul className="flex flex-col gap-2">
-        {[...list.handovers].reverse().map((handover) => (
-          <li key={handover.id}>
-            <Link
-              to={`/cong-viec/${jobId}/ban-giao/${handover.id}`}
-              aria-current={handover.id === current ? 'page' : undefined}
-              className={cn(
-                'flex flex-col gap-0.5 rounded-lg border p-3 text-body-sm no-underline',
-                handover.id === current ? 'border-primary bg-primary-soft' : 'border-border bg-card hover:bg-muted',
-              )}
-            >
-              <span className="font-semibold wrap-anywhere">
-                {t('screen.handover.item', { n: handover.number, title: handover.milestoneTitle })}
-              </span>
-              <span className="text-caption text-muted-foreground">
-                {t('screen.handover.itemMeta', { round: handover.round, date: formatDate(handover.createdAt) })}
-              </span>
-              <StatusBadge tone={handoverTone(handover.status, handover.auto, list.audience === 'CUSTOMER')} className="mt-1">
-                {handover.auto
-                  ? t('screen.handover.status.auto')
-                  : handover.returned
-                    ? t('screen.handover.status.RETURNED')
-                    : list.audience === 'CUSTOMER' && handover.status === 'SUBMITTED'
-                      ? t('screen.handover.status.customer', { date: formatDayMonth(handover.checkBy) })
-                      : t(`screen.handover.status.${handover.status}` as MessageKey)}
-              </StatusBadge>
+        <Alert
+          tone="info"
+          action={
+            <Link to={`/cong-viec/${jobId}/ban-giao/tao`} className={buttonVariants({ size: 'compact' })}>
+              {t('screen.handover.create')}
             </Link>
-          </li>
-        ))}
-      </ul>
+          }
+        >
+          <p className="wrap-anywhere">
+            {t('screen.handover.waiting', { n: list.waiting.number, title: list.waiting.title })}
+          </p>
+        </Alert>
+      )}
+      {list.handovers.length > 0 && (
+        <ul className={cn('flex flex-col gap-2', current && 'max-lg:hidden')}>
+          {[...list.handovers].reverse().map((handover) => (
+            <li key={handover.id}>
+              <Link
+                to={`/cong-viec/${jobId}/ban-giao/${handover.id}`}
+                aria-current={handover.id === current ? 'page' : undefined}
+                className={cn(
+                  'flex flex-col gap-0.5 rounded-lg border p-3 text-body-sm no-underline',
+                  handover.id === current ? 'border-primary bg-primary-soft' : 'border-border bg-card hover:bg-muted',
+                )}
+              >
+                <span className="font-semibold wrap-anywhere">
+                  {t('screen.handover.item', { n: handover.number, title: handover.milestoneTitle })}
+                </span>
+                <span className="text-caption text-muted-foreground">
+                  {t('screen.handover.itemMeta', { round: handover.round, date: formatDate(handover.createdAt) })}
+                </span>
+                <StatusBadge tone={handoverTone(handover.status, handover.auto, list.audience === 'CUSTOMER')} className="mt-1">
+                  {handover.auto
+                    ? t('screen.handover.status.auto')
+                    : handover.returned
+                      ? t('screen.handover.status.RETURNED')
+                      : list.audience === 'CUSTOMER' && handover.status === 'SUBMITTED'
+                        ? t('screen.handover.status.customer', { date: formatDayMonth(handover.checkBy) })
+                        : t(`screen.handover.status.${handover.status}` as MessageKey)}
+                </StatusBadge>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </nav>
   )
 }

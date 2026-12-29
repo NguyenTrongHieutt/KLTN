@@ -32,16 +32,33 @@ describe('The Drift Warning on JOB-H and JOB-1 (FR-20, UX-DR27)', () => {
   it('says what changed, what it means, and how to pause the sync', async () => {
     const user = userEvent.setup()
     fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
       'GET /api/v1/jobs/j1/drift': () => json({ warnings: [warning('COMMITS', { commits: 3 })], reconfirmNeeded: false }),
     })
     renderWarning()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Việc merge cuối có thể thất bại.')
     expect(screen.getByText('Có 3 thay đổi mới trong repo nguồn kể từ khi công việc bắt đầu (ghi nhận ngày 23/10).')).toBeInTheDocument()
-    expect(screen.getByText(/bạn vẫn tự tải mã đã hoàn thiện từ repo trung gian trên GitHub/)).toBeInTheDocument()
+    expect(await screen.findByText(/bạn vẫn tự tải mã đã hoàn thiện từ repo trung gian trên GitHub/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Xác nhận lại repo nguồn' })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Cách tạm dừng đồng bộ' }))
     expect(screen.getByText(/Lovable:/)).toBeInTheDocument()
+  })
+
+  it.each(['MENTOR', 'CREW'] as const)('tells the %s to wait for the Customer, with none of their instructions', async (role) => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob(role),
+      'GET /api/v1/jobs/j1/drift': () => json({ warnings: [warning('COMMITS', { commits: 3 })], reconfirmNeeded: false }),
+    })
+    renderWarning()
+
+    expect(
+      await screen.findByText(
+        'Nếu repo nguồn tiếp tục thay đổi, việc merge cuối có thể thất bại. Đang chờ khách hàng tạm dừng mọi công cụ tự đồng bộ vào repo nguồn.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/bạn vẫn tự tải mã đã hoàn thiện/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Cách tạm dừng đồng bộ' })).toBeNull()
   })
 
   it('lets the Customer re-confirm a renamed repository, and shows a refusal plainly', async () => {
@@ -96,6 +113,7 @@ describe('The Drift Warning on JOB-H and JOB-1 (FR-20, UX-DR27)', () => {
 
   it('gives the sync advice for new commits only, not for an uninstalled Source App (Story 23.5b)', async () => {
     fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
       'GET /api/v1/jobs/j1/drift': () => json({ warnings: [warning('APP_UNINSTALLED')], reconfirmNeeded: false }),
     })
     renderWarning()

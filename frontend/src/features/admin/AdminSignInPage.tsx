@@ -6,6 +6,7 @@ import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { FormField } from '@/components/FormField'
 import { fieldProps, inputClass } from '@/components/formField-props'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { landingPath } from '@/features/identity/api'
 import { useSession } from '@/features/identity/useSession'
@@ -82,23 +83,14 @@ export function AdminSignInPage() {
             <p className="text-body-sm text-muted-foreground">{t('screen.admin.signIn.lead')}</p>
           </div>
           {refusal && (
-            <div
+            <Alert
+              tone={refusal.locked ? 'danger' : 'warning'}
+              icon={refusal.locked ? LockKeyhole : CircleAlert}
               role="alert"
-              className={cn(
-                'flex gap-3 rounded-md border-l-4 p-4',
-                refusal.locked ? 'border-destructive bg-destructive-soft' : 'border-warning bg-warning-soft',
-              )}
+              title={refusal.locked ? t('screen.admin.signIn.lockedTitle') : undefined}
             >
-              {refusal.locked ? (
-                <LockKeyhole aria-hidden="true" className="size-5 shrink-0 text-destructive" />
-              ) : (
-                <CircleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
-              )}
-              <div className="flex flex-col gap-0.5">
-                {refusal.locked && <p className="text-label font-semibold">{t('screen.admin.signIn.lockedTitle')}</p>}
-                <p className="text-body-sm">{refusal.text}</p>
-              </div>
-            </div>
+              <p>{refusal.text}</p>
+            </Alert>
           )}
           <FormField id="adminEmail" label={t('screen.admin.signIn.email')} error={errors.email}>
             <input

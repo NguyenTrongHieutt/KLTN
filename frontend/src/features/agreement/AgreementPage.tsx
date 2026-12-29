@@ -1,4 +1,4 @@
-import { Plus, Trash2, TriangleAlert } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 import { usePageTitle } from '@/app/usePageTitle'
@@ -7,6 +7,7 @@ import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { SkillPicker } from '@/components/SkillPicker'
 import { useToasts } from '@/components/toasts'
+import { Alert, type AlertTone } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { hasChat } from '@/features/chat/chatApi'
 import { useMentorCrew } from '@/features/crew/crewApi'
@@ -70,7 +71,7 @@ export function AgreementPage() {
   return (
     <ByJobRole
       jobId={jobId || undefined}
-      customer={() => <CustomerAgreement jobId={jobId} />}
+      customer={() => <CustomerAgreement key={jobId} jobId={jobId} />}
       mentor={() => <MentorAgreement jobId={jobId} />}
       // The Customer of a Self-mentored Job drafts the Agreement: the Mentor's side.
       customerMentor={() => <MentorAgreement jobId={jobId} />}
@@ -108,7 +109,7 @@ function MentorAgreement({ jobId }: { jobId: string }) {
   }
   return (
     <Frame>
-      <RegionState query={job} skeleton={<Skeleton className="h-24 w-full" />}>
+      <RegionState query={job} skeleton={<Skeleton className="h-44 w-full" />}>
         {job.data && (
           <JobHeader
             title={job.data.title}
@@ -126,42 +127,45 @@ function MentorAgreement({ jobId }: { jobId: string }) {
         )}
       </RegionState>
       <JobTabBody jobId={jobId} state={job.data?.state}>
-        <RegionState query={draft} skeleton={<Skeleton className="h-96 w-full" />}>
-          {draft.data &&
-            (draft.data.confirmed ? (
-              <ConfirmedView confirmed={draft.data.confirmed} reworkDays={draft.data.reworkDays} alone={alone} />
-            ) : (
-              <Editor
-                key={draft.data.revision}
-                jobId={jobId}
-                draft={draft.data}
-                alone={
-                  alone
-                    ? {
-                        // The mode is the draft's own word, so the editor never shows a normal Job's "Gửi cho khách
-                        // hàng" while the Job and its Crew are still loading; the confirmation waits for both.
-                        versions:
-                          job.data && crew.data ? { version: job.data.version, crewVersion: crew.data.crewVersion } : undefined,
-                        freeze,
-                        onFreeze: setFreeze,
-                        asking,
-                        onAsking: setAsking,
-                        confirming: confirm.isPending,
-                        confirm: confirm.mutateAsync,
-                      }
-                    : undefined
-                }
-              />
-            ))}
-        </RegionState>
-        {draft.data?.confirmed && <ExternalAccessSection jobId={jobId} />}
-        {draft.data?.confirmed && <ChangeRequestSection jobId={jobId} />}
-        <RegionState query={crew} skeleton={<Skeleton className="h-64 w-full" />}>
-          {crew.data && <MentorCrewSection jobId={jobId} crew={crew.data} />}
-        </RegionState>
-        {job.data && draft.data && crew.data && !draft.data.confirmed && !alone && (
-          <ConfirmCard job={job.data} draft={draft.data} crewVersion={crew.data.crewVersion} />
-        )}
+        {/* The confirmed Agreement is read, so it keeps one reading width; the editor takes the whole column. */}
+        <div className={cn('flex w-full flex-col gap-6', draft.data?.confirmed && 'max-w-reading-max')}>
+          <RegionState query={draft} skeleton={<Skeleton className="h-96 w-full" />}>
+            {draft.data &&
+              (draft.data.confirmed ? (
+                <ConfirmedView confirmed={draft.data.confirmed} reworkDays={draft.data.reworkDays} alone={alone} />
+              ) : (
+                <Editor
+                  key={draft.data.revision}
+                  jobId={jobId}
+                  draft={draft.data}
+                  alone={
+                    alone
+                      ? {
+                          // The mode is the draft's own word, so the editor never shows a normal Job's "Gửi cho khách
+                          // hàng" while the Job and its Crew are still loading; the confirmation waits for both.
+                          versions:
+                            job.data && crew.data ? { version: job.data.version, crewVersion: crew.data.crewVersion } : undefined,
+                          freeze,
+                          onFreeze: setFreeze,
+                          asking,
+                          onAsking: setAsking,
+                          confirming: confirm.isPending,
+                          confirm: confirm.mutateAsync,
+                        }
+                      : undefined
+                  }
+                />
+              ))}
+          </RegionState>
+          {draft.data?.confirmed && <ExternalAccessSection jobId={jobId} selfMentored={alone} />}
+          {draft.data?.confirmed && <ChangeRequestSection jobId={jobId} />}
+          <RegionState query={crew} skeleton={<Skeleton className="h-64 w-full" />}>
+            {crew.data && <MentorCrewSection jobId={jobId} crew={crew.data} />}
+          </RegionState>
+          {job.data && draft.data && crew.data && !draft.data.confirmed && !alone && (
+            <ConfirmCard job={job.data} draft={draft.data} crewVersion={crew.data.crewVersion} />
+          )}
+        </div>
       </JobTabBody>
     </Frame>
   )
@@ -339,7 +343,7 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
               className={cn(inputClass, 'min-h-24')}
             />
             <p id={`${ids}-scope-help`} className="text-caption text-muted-foreground">
-              {t('screen.agreement.scopeHelp')}
+              {t(alone ? 'screen.agreement.alone.scopeHelp' : 'screen.agreement.scopeHelp')}
             </p>
           </>
         )}
@@ -358,7 +362,7 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
               className={inputClass}
             />
             <span id={`${ids}-price-help`} className="text-caption text-muted-foreground">
-              {t('screen.agreement.priceHelp')} <TestTag />
+              {t(alone ? 'screen.agreement.alone.priceHelp' : 'screen.agreement.priceHelp')} <TestTag />
             </span>
           </div>
           {!assessment && (
@@ -404,19 +408,25 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
             index={m}
             milestone={milestone}
             assessment={assessment}
+            selfMentored={alone !== undefined}
             repositoryLinked={source.repositoryLinked}
             onChange={(next) => setMilestone(m, next)}
             onRemove={() => touch(setMilestones)(milestones.filter((_, other) => other !== m))}
           />
         ))}
+        {milestones.length === 0 && <p className="text-body-sm text-muted-foreground">{t('screen.agreement.noMilestones')}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm">
           <span>
             {t('screen.agreement.total', { total: formatVnd(total) })} <TestTag />
-            {' · '}
-            <span className={cn(agreed !== undefined && agreed !== total && 'font-semibold text-warning')}>
-              {t(agreed === total ? 'screen.agreement.matchesPrice' : 'screen.agreement.differsPrice')}
-            </span>
-            {draft.quote && (
+            {agreed !== undefined && milestones.length > 0 && (
+              <>
+                {' · '}
+                <span className={cn(agreed !== total && 'font-semibold text-warning')}>
+                  {t(agreed === total ? 'screen.agreement.matchesPrice' : 'screen.agreement.differsPrice')}
+                </span>
+              </>
+            )}
+            {draft.quote && milestones.length > 0 && (
               <>
                 {' · '}
                 {t(total === draft.quote.priceVnd ? 'screen.agreement.matchesQuote' : 'screen.agreement.differsQuote')}
@@ -455,7 +465,14 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
 
       <CodeRights />
 
-      {problems.length > 0 && <ProblemSummary problems={problems} />}
+      {problems.length > 0 && (
+        <ProblemSummary
+          problems={problems}
+          // Nothing is wrong with a draft nobody has touched or shared yet: the list then only says what it needs.
+          tone={dirty || draft.versions.length > 0 ? 'warning' : 'info'}
+          selfMentored={alone !== undefined}
+        />
+      )}
       {alone && content.codeJob && <FreezeCommitment checked={alone.freeze} onChange={alone.onFreeze} />}
       <div className="flex flex-wrap justify-between gap-3">
         <Button type="button" variant="secondary" onClick={saveDraft} disabled={pending || !dirty}>
@@ -504,6 +521,7 @@ function MilestoneCard({
   index,
   milestone,
   assessment,
+  selfMentored,
   repositoryLinked,
   onChange,
   onRemove,
@@ -511,6 +529,7 @@ function MilestoneCard({
   index: number
   milestone: DraftMilestone
   assessment: boolean
+  selfMentored: boolean
   repositoryLinked: boolean
   onChange: (next: Partial<DraftMilestone>) => void
   onRemove: () => void
@@ -526,21 +545,29 @@ function MilestoneCard({
           {t('screen.agreement.milestone', { n })}
         </h3>
         {!assessment && (
-          <Button type="button" variant="ghost" size="compact" onClick={onRemove} aria-label={t('screen.agreement.removeMilestone', { n })}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="compact"
+            className="min-w-tap-min md:min-w-0"
+            onClick={onRemove}
+            aria-label={t('screen.agreement.removeMilestone', { n })}
+          >
             <Trash2 aria-hidden="true" className="size-4" />
           </Button>
         )}
       </div>
       <div className="grid gap-3 md:grid-cols-2">
-        <Field id={`${ids}-name`} label={t('screen.agreement.milestoneTitle')}>
-          {assessment ? (
-            <p id={`${ids}-name`} className="text-body-sm">
-              {milestone.title}
-            </p>
-          ) : (
+        {assessment ? (
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="text-label">{t('screen.agreement.milestoneTitle')}</span>
+            <p className="text-body-sm wrap-anywhere">{milestone.title}</p>
+          </div>
+        ) : (
+          <Field id={`${ids}-name`} label={t('screen.agreement.milestoneTitle')}>
             <input id={`${ids}-name`} value={milestone.title} maxLength={120} onChange={(event) => onChange({ title: event.target.value })} className={inputClass} />
-          )}
-        </Field>
+          </Field>
+        )}
         <Field id={`${ids}-price`} label={t('screen.agreement.milestonePrice')}>
           <input
             id={`${ids}-price`}
@@ -572,18 +599,24 @@ function MilestoneCard({
         legend={t('screen.agreement.objects.legend')}
         assessment={assessment}
         repositoryLinked={repositoryLinked}
+        selfMentored={selfMentored}
       />
       {milestone.criteria.map((criterion, c) => (
         <div key={criterion.id} className="flex flex-col gap-2 rounded-md border border-border bg-background p-3">
           <div className="flex items-center justify-between gap-2">
-            <label htmlFor={`${ids}-c${c}`} className="text-label">
-              {t('screen.agreement.criterion', { n: c + 1 })}
-            </label>
+            {assessment ? (
+              <span className="text-label">{t('screen.agreement.criterion', { n: c + 1 })}</span>
+            ) : (
+              <label htmlFor={`${ids}-c${c}`} className="text-label">
+                {t('screen.agreement.criterion', { n: c + 1 })}
+              </label>
+            )}
             {!assessment && (
               <Button
                 type="button"
                 variant="ghost"
                 size="compact"
+                className="min-w-tap-min md:min-w-0"
                 aria-label={t('screen.agreement.removeCriterion', { n: c + 1 })}
                 onClick={() => onChange({ criteria: milestone.criteria.filter((_, other) => other !== c) })}
               >
@@ -592,30 +625,31 @@ function MilestoneCard({
             )}
           </div>
           {assessment ? (
-            <p id={`${ids}-c${c}`} className="text-body-sm">
-              {criterion.statement}
-            </p>
+            <p className="text-body-sm wrap-anywhere">{criterion.statement}</p>
           ) : (
-            <input
+            <textarea
               id={`${ids}-c${c}`}
+              rows={2}
               value={criterion.statement}
               maxLength={500}
-              onChange={(event) => setCriterion(c, { statement: event.target.value })}
-              className={inputClass}
+              // One line of text, shown whole: a line break becomes a space.
+              onChange={(event) => setCriterion(c, { statement: event.target.value.replace(/[\r\n]+/g, ' ') })}
+              className={cn(inputClass, 'field-sizing-content max-h-40')}
             />
           )}
           {!assessment && technicalOnly(criterion.statement) && (
             <p className="text-body-sm text-warning">{t('screen.agreement.technical')}</p>
           )}
-          <label htmlFor={`${ids}-s${c}`} className="text-label">
-            {t('screen.agreement.steps')}
-          </label>
           {assessment ? (
-            <p id={`${ids}-s${c}`} className="text-body-sm whitespace-pre-line">
-              {criterion.checkSteps}
-            </p>
+            <>
+              <span className="text-label">{t('screen.agreement.steps')}</span>
+              <p className="text-body-sm wrap-anywhere whitespace-pre-line">{criterion.checkSteps}</p>
+            </>
           ) : (
             <>
+              <label htmlFor={`${ids}-s${c}`} className="text-label">
+                {t('screen.agreement.steps')}
+              </label>
               <textarea
                 id={`${ids}-s${c}`}
                 value={criterion.checkSteps}
@@ -625,7 +659,7 @@ function MilestoneCard({
                 className={cn(inputClass, 'min-h-18')}
               />
               <span id={`${ids}-s${c}-help`} className="text-caption text-muted-foreground">
-                {t('screen.agreement.stepsHelp')}
+                {t(selfMentored ? 'screen.agreement.alone.stepsHelp' : 'screen.agreement.stepsHelp')}
               </span>
             </>
           )}
@@ -669,12 +703,19 @@ function AccessEditor({ access, onChange }: { access: DraftAccess[]; onChange: (
       </h2>
       {access.length === 0 && <p className="text-body-sm text-muted-foreground">{t('screen.agreement.noAccess')}</p>}
       {access.map((entry, a) => (
-        <div key={entry.id} className="grid gap-2 rounded-md border border-border bg-background p-3 md:grid-cols-[1fr_1.4fr_auto_auto_auto] md:items-end">
+        <div key={entry.id} className="grid gap-2 rounded-md border border-border bg-background p-3 md:grid-cols-2 md:items-start">
           <Field id={`${ids}-sys${a}`} label={t('screen.agreement.system')}>
             <input id={`${ids}-sys${a}`} value={entry.system} maxLength={120} onChange={(event) => set(a, { system: event.target.value })} className={inputClass} />
           </Field>
           <Field id={`${ids}-pur${a}`} label={t('screen.agreement.purpose')}>
-            <input id={`${ids}-pur${a}`} value={entry.purpose} maxLength={300} onChange={(event) => set(a, { purpose: event.target.value })} className={inputClass} />
+            <textarea
+              id={`${ids}-pur${a}`}
+              rows={2}
+              value={entry.purpose}
+              maxLength={300}
+              onChange={(event) => set(a, { purpose: event.target.value.replace(/[\r\n]+/g, ' ') })}
+              className={cn(inputClass, 'field-sizing-content max-h-40')}
+            />
           </Field>
           <Field id={`${ids}-env${a}`} label={t('screen.agreement.environment')}>
             <select
@@ -705,6 +746,7 @@ function AccessEditor({ access, onChange }: { access: DraftAccess[]; onChange: (
             type="button"
             variant="ghost"
             size="compact"
+            className="min-w-tap-min justify-self-end md:col-span-2 md:min-w-0"
             aria-label={t('screen.agreement.removeAccess', { n: a + 1 })}
             onClick={() => onChange(access.filter((_, other) => other !== a))}
           >
@@ -728,23 +770,21 @@ function AccessEditor({ access, onChange }: { access: DraftAccess[]; onChange: (
   )
 }
 
-function ProblemSummary({ problems }: { problems: DraftProblem[] }) {
+/** What is still missing; no role, since the list changes with every keystroke. */
+function ProblemSummary({ problems, tone, selfMentored }: { problems: DraftProblem[]; tone: AlertTone; selfMentored: boolean }) {
   return (
-    <div role="alert" className="flex gap-3 rounded-md border-l-4 border-destructive bg-destructive-soft p-4 text-body-sm">
-      <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-destructive" />
-      <div className="flex flex-col gap-1">
-        <p>{t('screen.agreement.summary', { n: problems.length })}</p>
-        <ul className="list-disc pl-5">
-          {problems.map((problem, index) => (
-            <li key={`${problem.code}-${index}`}>
-              {t(`screen.agreement.problem.${problem.code}` as MessageKey, {
-                n: problem.milestone ?? problem.access ?? 0,
-                c: problem.criterion ?? 0,
-              })}
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
+    <Alert tone={tone}>
+      <p>{t(selfMentored ? 'screen.agreement.alone.summary' : 'screen.agreement.summary', { n: problems.length })}</p>
+      <ul className="list-disc pl-5">
+        {problems.map((problem, index) => (
+          <li key={`${problem.code}-${index}`}>
+            {t(`screen.agreement.problem.${problem.code}` as MessageKey, {
+              n: problem.milestone ?? problem.access ?? 0,
+              c: problem.criterion ?? 0,
+            })}
+          </li>
+        ))}
+      </ul>
+    </Alert>
   )
 }

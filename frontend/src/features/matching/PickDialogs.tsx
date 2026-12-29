@@ -2,10 +2,12 @@ import { Dialog } from '@base-ui/react/dialog'
 import { X } from 'lucide-react'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button-variants'
 import { t } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
 import { formatDayMonthTime } from '@/lib/dates'
 import { problemMessage } from '@/lib/problemMessage'
+import { cn } from '@/lib/utils'
 import { SIGN_DAYS, usePickCrewApplication, useWithdrawPick, type ApplicantCard } from './crewApplicationApi'
 import { pickRefusal, signDeadline } from './crewText'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
@@ -115,8 +117,11 @@ function PickConfirm({
         <DialogPopup>
           <div className="flex items-start justify-between gap-3">
             <Dialog.Title className="text-h2">{title}</Dialog.Title>
-            <Dialog.Close aria-label={t('screen.shared.close')} className="rounded-md p-1 text-muted-foreground hover:bg-muted">
-              <X aria-hidden="true" className="size-5" />
+            <Dialog.Close
+              aria-label={t('screen.shared.close')}
+              className={cn(buttonVariants({ variant: 'ghost', size: 'compact' }), 'min-w-tap-min px-2 md:min-w-0')}
+            >
+              <X aria-hidden="true" />
             </Dialog.Close>
           </div>
           <Dialog.Description className="text-body-sm">{body}</Dialog.Description>

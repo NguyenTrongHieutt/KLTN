@@ -1,3 +1,4 @@
+import { Scale } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
@@ -5,17 +6,29 @@ import { usePageTitle } from '@/app/usePageTitle'
 import { inputClass } from '@/components/formField-props'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
+import { TestTag } from '@/components/TestTag'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
+import { ClampedText } from '@/components/ui/clamped-text'
+import { EmptyState } from '@/components/ui/empty-state'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatDayMonthTime } from '@/lib/dates'
 import { formatVnd } from '@/lib/money'
 import { ApiError } from '@/lib/apiClient'
 import { problemMessage, sentence } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
-import { useAdminDispute, useAdminDisputes, useDisputeCommand, type AdminDispute } from './adminDisputesApi'
+import {
+  useAdminDispute,
+  useAdminDisputes,
+  useDisputeCommand,
+  type AdminDispute,
+  type AdminDisputeRow,
+} from './adminDisputesApi'
+import { BackToList } from './BackToList'
 import { CaseTabs } from './CaseTabs'
 import { DecisionEvidence, DisputeEvidence } from './DisputeEvidence'
+import { chipClass, rowClass } from './listStyles'
 import { StepUpDialog } from './StepUpDialog'
 import { Card } from '@/components/ui/card'
 
@@ -34,74 +47,99 @@ type Next = 'CONTINUE' | 'END' | 'CANCEL'
  */
 export function AdminDisputesPage() {
   const { disputeId } = useParams()
+  const disputes = useAdminDisputes()
+  const [onlyLong, setOnlyLong] = useState(false)
+  const rows = (disputes.data ?? []).filter((row) => !onlyLong || row.undecidedLong)
   usePageTitle(t('screen.admin.disputes.title'))
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6 px-gutter-mobile py-section-gap md:px-gutter-desktop">
       <PageHeading>{t('screen.admin.disputes.title')}</PageHeading>
       <CaseTabs current="disputes" />
       <div className="grid gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-        <DisputeList current={disputeId} />
-        {disputeId && <DisputeDetail key={disputeId} disputeId={disputeId} />}
+        <div className={cn('flex min-w-0 flex-col gap-2', disputeId && 'hidden lg:flex')}>
+          <div role="group" aria-label={t('screen.admin.disputes.filterLong')} className="flex flex-wrap gap-2">
+            {[false, true].map((option) => (
+              <button
+                key={String(option)}
+                type="button"
+                aria-pressed={onlyLong === option}
+                onClick={() => setOnlyLong(option)}
+                className={chipClass(onlyLong === option)}
+              >
+                {t(option ? 'screen.admin.disputes.filterLong' : 'screen.admin.disputes.filterAll')}
+              </button>
+            ))}
+          </div>
+          <RegionState query={disputes} skeleton={<Skeleton className="h-64 w-full" />}>
+            {disputes.data &&
+              (rows.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={Scale}
+                  title={t(
+                    onlyLong && disputes.data.length > 0
+                      ? 'screen.admin.disputes.emptyFiltered'
+                      : 'screen.admin.disputes.empty',
+                  )}
+                />
+              ) : (
+                <DisputeRows rows={rows} current={disputeId} />
+              ))}
+          </RegionState>
+        </div>
+        {disputeId ? (
+          <div className="flex min-w-0 flex-col gap-3">
+            <BackToList to="/quan-tri/tranh-chap" />
+            <DisputeDetail key={disputeId} disputeId={disputeId} />
+          </div>
+        ) : (
+          rows.length > 0 && (
+            <Card as="p" dashed className="text-body-sm text-muted-foreground">
+              {t('screen.admin.disputes.pick')}
+            </Card>
+          )
+        )}
       </div>
     </div>
   )
 }
 
-function DisputeList({ current }: { current?: string }) {
-  const disputes = useAdminDisputes()
-  const [onlyLong, setOnlyLong] = useState(false)
-  const rows = (disputes.data ?? []).filter((row) => !onlyLong || row.undecidedLong)
+function DisputeRows({ rows, current }: { rows: AdminDisputeRow[]; current?: string }) {
   return (
-    <RegionState query={disputes} skeleton={<Skeleton className="h-64 w-full" />}>
-      <div role="group" aria-label={t('screen.admin.disputes.filterLong')} className="mb-2 flex flex-wrap gap-2">
-        {[false, true].map((option) => (
-          <button
-            key={String(option)}
-            type="button"
-            aria-pressed={onlyLong === option}
-            onClick={() => setOnlyLong(option)}
-            className={cn(
-              'min-h-control-compact rounded-full border px-3 text-label focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-              onlyLong === option ? 'border-primary bg-primary-soft text-foreground' : 'border-border bg-card text-muted-foreground hover:bg-muted',
-            )}
+    <Card as="ul" padding="none" className="flex flex-col divide-y divide-border overflow-hidden">
+      {rows.map((row) => (
+        <li key={row.id}>
+          <Link
+            to={`/quan-tri/tranh-chap/${row.id}`}
+            aria-current={row.id === current ? 'page' : undefined}
+            className={rowClass(row.id === current)}
           >
-            {t(option ? 'screen.admin.disputes.filterLong' : 'screen.admin.disputes.filterAll')}
-          </button>
-        ))}
-      </div>
-      {disputes.data &&
-        (rows.length === 0 ? (
-          <p className="text-body-sm text-muted-foreground">{t('screen.admin.disputes.empty')}</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {rows.map((row) => (
-              <li key={row.id}>
-                <Link
-                  to={`/quan-tri/tranh-chap/${row.id}`}
-                  aria-current={row.id === current ? 'page' : undefined}
-                  className={cn(
-                    'flex flex-col gap-0.5 rounded-md border border-border bg-card p-3 text-body-sm',
-                    row.id === current && 'border-primary',
-                  )}
-                >
-                  <span className="text-label font-semibold wrap-anywhere">{row.jobTitle}</span>
-                  <span className="text-caption text-muted-foreground">
-                    {[
-                      t(`screen.admin.disputes.openedBy.${row.openedBy}` as MessageKey),
-                      formatDayMonthTime(row.openedAt),
-                      t(`screen.admin.disputes.status.${row.status}` as MessageKey),
-                      row.assignedToMe ? t('screen.admin.disputes.assignedToMe') : row.assigned ? t('screen.admin.disputes.assigned') : '',
-                      row.hasStatement ? t('screen.admin.disputes.hasStatement') : '',
-                    ]
-                      .filter((part) => part !== '')
-                      .join(' · ')}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ))}
-    </RegionState>
+            <span className="text-label font-semibold line-clamp-2 wrap-anywhere" title={row.jobTitle}>
+              {row.jobTitle}
+            </span>
+            <span className="text-caption text-muted-foreground">
+              {[
+                t(`screen.admin.disputes.openedBy.${row.openedBy}` as MessageKey),
+                formatDayMonthTime(row.openedAt),
+                t(`screen.admin.disputes.status.${row.status}` as MessageKey),
+                row.assignedToMe ? t('screen.admin.disputes.assignedToMe') : row.assigned ? t('screen.admin.disputes.assigned') : '',
+                row.hasStatement ? t('screen.admin.disputes.hasStatement') : '',
+              ]
+                .filter((part) => part !== '')
+                .join(' · ')}
+            </span>
+            {(row.undecidedLong || row.executionStatus === 'EXECUTION_FAILED') && (
+              <span className="flex flex-wrap gap-1">
+                {row.undecidedLong && <StatusBadge tone="waiting">{t('screen.admin.disputes.filterLong')}</StatusBadge>}
+                {row.executionStatus === 'EXECUTION_FAILED' && (
+                  <StatusBadge tone="problem">{t('screen.admin.disputes.executionStatus.EXECUTION_FAILED')}</StatusBadge>
+                )}
+              </span>
+            )}
+          </Link>
+        </li>
+      ))}
+    </Card>
   )
 }
 
@@ -132,23 +170,28 @@ function Detail({ data }: { data: AdminDispute }) {
       )}
       <div className="flex flex-col gap-1">
         <span className="text-label">{t('screen.admin.disputes.reason')}</span>
-        <p className="wrap-anywhere whitespace-pre-line">{data.reason}</p>
+        <ClampedText lines={6}>{data.reason}</ClampedText>
       </div>
       <p>
-        {data.held
-          ? t('screen.admin.disputes.held', {
+        {data.held ? (
+          <>
+            {t('screen.admin.disputes.held', {
               n: data.held.number,
               title: data.held.title,
               amount: formatVnd(data.held.releasableVnd),
-            })
-          : t('screen.admin.disputes.noHeld')}
+            })}{' '}
+            <TestTag />
+          </>
+        ) : (
+          t('screen.admin.disputes.noHeld')
+        )}
       </p>
       {data.statements.map((statement) => (
         <div key={statement.side} className="flex flex-col gap-1 rounded-md bg-muted p-3">
           <span className="text-caption text-muted-foreground">
             {t(`screen.admin.disputes.statementBy.${statement.side}` as MessageKey, { time: formatDayMonthTime(statement.submittedAt) })}
           </span>
-          <p className="wrap-anywhere whitespace-pre-line">{statement.text}</p>
+          <ClampedText lines={6}>{statement.text}</ClampedText>
         </div>
       ))}
       {data.status === 'OPEN' && data.statements.length > 0 && (
@@ -164,7 +207,7 @@ function Detail({ data }: { data: AdminDispute }) {
           {t(data.status === 'OPEN' ? 'screen.admin.disputes.evidence.takeFirst' : 'screen.admin.disputes.evidence.closed')}
         </p>
       )}
-      {data.evidenceSnapshot && <DecisionEvidence snapshot={data.evidenceSnapshot} />}
+      {data.evidenceSnapshot && <DecisionEvidence snapshot={data.evidenceSnapshot} selfMentored={data.selfMentored} />}
       {error && (
         <p role="alert" className="text-destructive">
           {error}
@@ -173,8 +216,12 @@ function Detail({ data }: { data: AdminDispute }) {
       {data.decision ? (
         <Outcome data={data} onRetry={() => command.mutate({ action: 'retry' }, { onError: fail })} pending={command.isPending} />
       ) : data.status === 'OPEN' && !data.assignedToMe ? (
-        <div>
+        <div className="flex flex-col gap-2">
+          {data.assigned && (
+            <p className="text-caption text-muted-foreground">{t('screen.admin.splitResolutions.takenByOther')}</p>
+          )}
           <Button
+            className="self-start"
             type="button"
             disabled={command.isPending}
             onClick={() => command.mutate({ action: 'take' }, { onSuccess: () => setError(undefined), onError: fail })}
@@ -235,7 +282,8 @@ function Outcome({ data, onRetry, pending }: { data: AdminDispute; onRetry: () =
           release: formatVnd(decision.releaseVnd ?? 0),
           refund: formatVnd(decision.refundVnd ?? 0),
           next: t(`screen.admin.disputes.nextOption.${decision.nextState}` as MessageKey),
-        })}
+        })}{' '}
+        <TestTag />
       </p>
       <p className="wrap-anywhere whitespace-pre-line">{decision.reasoning}</p>
       {execution && (
@@ -288,6 +336,11 @@ function DecisionForm({
   const amountsOk = held === undefined || (Number.isInteger(releaseVnd) && Number.isInteger(refundVnd) && sum === held)
   const ready = amountsOk && reasoning.trim() !== ''
   const options: Next[] = data.plannedRemains ? ['CONTINUE', 'END', 'CANCEL'] : ['END', 'CANCEL']
+  const reviewLine = t('screen.admin.disputes.summary', {
+    release: formatVnd(held === undefined ? 0 : releaseVnd),
+    refund: formatVnd(held === undefined ? 0 : refundVnd),
+    next: t(`screen.admin.disputes.nextOption.${next}` as MessageKey),
+  })
   return (
     <fieldset className="flex flex-col gap-3 rounded-md border border-border bg-background p-3">
       <legend className="px-1 text-label">{t('screen.admin.disputes.decision')}</legend>
@@ -324,7 +377,7 @@ function DecisionForm({
           />
           <p role="status" className={cn('text-caption', amountsOk ? 'text-success' : 'text-destructive')}>
             {t('screen.admin.disputes.sum', { sum: formatVnd(sum), held: formatVnd(held) })} ·{' '}
-            {t(amountsOk ? 'screen.admin.disputes.sumOk' : 'screen.admin.disputes.sumMismatch')}
+            {t(amountsOk ? 'screen.admin.disputes.sumOk' : 'screen.admin.disputes.sumMismatch')} <TestTag />
           </p>
         </>
       )}
@@ -358,11 +411,7 @@ function DecisionForm({
       />
       {reviewing && (
         <p className="rounded-md bg-muted p-3 text-body-sm">
-          {t('screen.admin.disputes.summary', {
-            release: formatVnd(held === undefined ? 0 : releaseVnd),
-            refund: formatVnd(held === undefined ? 0 : refundVnd),
-            next: t(`screen.admin.disputes.nextOption.${next}` as MessageKey),
-          })}
+          {reviewLine} <TestTag />
         </p>
       )}
       <div className="flex justify-end">
@@ -381,6 +430,11 @@ function DecisionForm({
         onOpenChange={setStepUp}
         confirmLabel={t('screen.admin.disputes.confirm')}
         pending={pending}
+        summary={
+          <p className="text-body-sm font-semibold">
+            {reviewLine} <TestTag />
+          </p>
+        }
         onConfirm={(code, refused) =>
           onDecide(
             held === undefined

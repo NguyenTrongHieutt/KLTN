@@ -583,7 +583,7 @@ describe('The Customer removes what a member who left had (FR-66, R15)', () => {
     })
     renderAt('/cong-viec/j1')
 
-    const section = (await screen.findByRole('heading', { level: 3, name: 'Thu hồi quyền của người đã rời nhóm' })).closest('section')!
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Thu hồi quyền của người đã rời nhóm' })).closest('section')!
     expect(within(section).getByText(/Supabase của @tung-dev/)).toBeInTheDocument()
     expect(within(section).getByText(/Vercel của @tung-dev/)).toBeInTheDocument()
     const first = within(section).getByText(/Supabase của @tung-dev/).closest('li')!
@@ -639,6 +639,25 @@ describe('The Customer removes what a member who left had (FR-66, R15)', () => {
 
     expect(await screen.findByText('Bạn là: Khách hàng')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Thu hồi quyền của người đã rời nhóm' })).toBeNull()
+  })
+
+  it('folds the items after the third, so the Job\'s page stays in reach', { timeout: 20_000 }, async () => {
+    const items = ['Supabase', 'Vercel', 'Resend', 'Sentry', 'Stripe'].map((system, index) =>
+      item({ accessId: `a${index + 1}`, system }),
+    )
+    fakeBackend(signedInUser, {
+      ...role({ role: 'CUSTOMER', left: false, noCrew: false, phase: 'FINDING_CREW' }),
+      'GET /api/v1/jobs/j1': () => json({ ...customerJob, state: 'AGREEMENT' }),
+      'GET /api/v1/boards/j1/revocation-checklist': () => json({ jobId: 'j1', audience: 'CUSTOMER', items }),
+    })
+    renderAt('/cong-viec/j1')
+
+    const more = await screen.findByText('Còn 2 mục quyền cần thu hồi')
+    const folded = more.closest('details')!
+    expect(folded).not.toHaveAttribute('open')
+    expect(within(folded).getByText(/Sentry của @tung-dev/)).toBeInTheDocument()
+    expect(within(folded).getByText(/Stripe của @tung-dev/)).toBeInTheDocument()
+    expect(within(folded).queryByText(/Resend của @tung-dev/)).toBeNull()
   })
 })
 

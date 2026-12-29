@@ -5,6 +5,7 @@ import { usePageTitle } from '@/app/usePageTitle'
 import { FormField } from '@/components/FormField'
 import { fieldProps, inputClass } from '@/components/formField-props'
 import { Skeleton } from '@/components/Skeleton'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { landingPath } from '@/features/identity/api'
 import { useSession } from '@/features/identity/useSession'
@@ -78,9 +79,9 @@ export function EnrolmentPage() {
           {enrolment.isPending ? (
             <Skeleton className="h-48 w-full" />
           ) : enrolment.isError || !enrolment.data ? (
-            <p role="alert" className="rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
-              {isNotFound(enrolment.error) ? t('screen.admin.enrolment.notFound') : verificationMessage(enrolment.error)}
-            </p>
+            <Alert tone="warning" role="alert">
+              <p>{isNotFound(enrolment.error) ? t('screen.admin.enrolment.notFound') : verificationMessage(enrolment.error)}</p>
+            </Alert>
           ) : (
             <>
               <p className="text-body-sm text-muted-foreground">
@@ -100,9 +101,9 @@ export function EnrolmentPage() {
               <form noValidate onSubmit={submit} className="flex flex-col gap-4">
                 <h2 className="text-h3">{t('screen.admin.enrolment.step2')}</h2>
                 {refusal && (
-                  <p role="alert" className="rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
-                    {refusal}
-                  </p>
+                  <Alert tone="warning" role="alert">
+                    <p>{refusal}</p>
+                  </Alert>
                 )}
                 <FormField
                   id="enrolPassword"

@@ -5,15 +5,20 @@ import type { components } from '@/api/schema'
 import { TermHint } from '@/components/TermHint'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { NOTIFICATION_QUERY_KEY } from '@/features/notification/api'
 import { t, type MessageKey } from '@/i18n/t'
 import { apiClient, unwrap } from '@/lib/apiClient'
 import { formatDayMonthTime } from '@/lib/dates'
 import { problemMessage } from '@/lib/problemMessage'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
+import { Step } from './Step'
 
 type Item = components['schemas']['RevocationItemView']
 type Outcome = 'REMOVED' | 'ROTATED'
+
+/** How many leavers' items stand open on the Job's page before the rest fold, so the page below stays in reach. */
+const SHOWN_ON_PAGE = 3
 
 const checklistKey = (jobId: string) => ['revocation-checklist', jobId] as const
 
@@ -45,6 +50,7 @@ export function RevocationChecklist({ jobId }: { jobId: string }) {
       items={items}
       title={<TermHint term="revocationChecklist" />}
       lead={t('screen.closure.revocation.lead')}
+      nested
     />
   ) : (
     <Steps items={items} />
@@ -73,18 +79,18 @@ export function LeaverRevocations({ jobId }: { jobId: string }) {
 
 /** The Mentor's view: the Customer's step per item, done or pending. */
 function Steps({ items }: { items: Item[] }) {
+  const ids = useId()
   return (
-    <ul className="flex flex-col gap-1.5 text-body-sm">
-      {items.map((item) => (
-        <li key={item.accessId} className="flex items-center gap-2">
-          <span aria-hidden="true">{item.done ? '✓' : '○'}</span>
-          <span className="wrap-anywhere">{t('screen.closure.revocation.step', { system: item.system })}</span>
-          <span className="text-caption text-muted-foreground">
-            {t(item.done ? 'screen.closure.stepDone' : 'screen.closure.stepPending')}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <section aria-labelledby={`${ids}-title`} className="flex flex-col gap-2">
+      <h3 id={`${ids}-title`} className="text-label font-semibold">
+        <TermHint term="revocationChecklist" />
+      </h3>
+      <ul className="flex flex-col gap-1.5 text-body-sm">
+        {items.map((item) => (
+          <Step key={item.accessId} done={item.done} text={t('screen.closure.revocation.step', { system: item.system })} />
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -93,11 +99,14 @@ function CustomerChecklist({
   items,
   title,
   lead,
+  nested = false,
 }: {
   jobId: string
   items: Item[]
   title: ReactNode
   lead: string
+  /** A muted box inside the closure section's card; otherwise a card of its own on the page, its long list folded. */
+  nested?: boolean
 }) {
   const ids = useId()
   const toasts = useToasts()
@@ -121,67 +130,75 @@ function CustomerChecklist({
       void client.invalidateQueries({ queryKey: NOTIFICATION_QUERY_KEY })
     },
   })
-  return (
-    <section aria-labelledby={`${ids}-title`} className="flex flex-col gap-3 rounded-md bg-muted p-3 text-body-sm">
-      <h3 id={`${ids}-title`} className="text-label font-semibold">
+  const row = (item: Item) => (
+    <li
+      key={`${item.accessId}-${item.memberLogin ?? ''}`}
+      className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-card p-3"
+    >
+      <p className="font-semibold wrap-anywhere">
+        {item.memberLogin
+          ? t('screen.closure.revocation.memberItem', { system: item.system, login: item.memberLogin })
+          : item.system}{' '}
+        <span className="text-caption font-normal text-muted-foreground">
+          {t(`screen.closure.revocation.environment.${item.environment}` as MessageKey)} ·{' '}
+          {t(`screen.closure.revocation.level.${item.accessLevel}` as MessageKey)}
+        </span>
+      </p>
+      {item.identifiers.length > 0 ? (
+        <div>
+          <p>{t('screen.closure.revocation.identifiers')}</p>
+          <ul className="flex flex-col gap-0.5">
+            {item.identifiers.map((identifier) => (
+              <li key={`${identifier.githubLogin}-${identifier.identifier}`}>
+                <code className="font-mono text-caption break-all">{identifier.identifier}</code>{' '}
+                <span className="text-caption text-muted-foreground">(@{identifier.githubLogin})</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p>{t('screen.closure.revocation.noIdentifiers')}</p>
+      )}
+      <p className="text-muted-foreground wrap-anywhere">
+        {t('screen.closure.revocation.guidance', { system: item.system })}
+      </p>
+      {item.done && item.confirmedAt ? (
+        <p className="text-caption text-success">
+          {t(item.outcome === 'ROTATED' ? 'screen.closure.revocation.doneRotated' : 'screen.closure.revocation.doneRemoved', {
+            time: formatDayMonthTime(item.confirmedAt),
+          })}
+        </p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {/* Two answers of equal weight, and one pair for each item: neither is the page's primary action. */}
+          <Button type="button" size="compact" variant="secondary" onClick={() => setAsking({ item, outcome: 'REMOVED' })}>
+            {t('screen.closure.revocation.removed')}
+          </Button>
+          <Button type="button" size="compact" variant="secondary" onClick={() => setAsking({ item, outcome: 'ROTATED' })}>
+            {t('screen.closure.revocation.rotated')}
+          </Button>
+        </div>
+      )}
+    </li>
+  )
+  const shown = nested ? items : items.slice(0, SHOWN_ON_PAGE)
+  const folded = items.slice(shown.length)
+  const Heading = nested ? 'h3' : 'h2'
+  const content = (
+    <>
+      <Heading id={`${ids}-title`} className={nested ? 'text-label font-semibold' : 'text-h3'}>
         {title}
-      </h3>
+      </Heading>
       <p>{lead}</p>
-      <ul className="flex flex-col gap-3">
-        {items.map((item) => (
-          <li
-            key={`${item.accessId}-${item.memberLogin ?? ''}`}
-            className="flex flex-col gap-1.5 rounded-md border border-border bg-card p-3"
-          >
-            <p className="font-semibold wrap-anywhere">
-              {item.memberLogin
-                ? t('screen.closure.revocation.memberItem', { system: item.system, login: item.memberLogin })
-                : item.system}{' '}
-              <span className="text-caption font-normal text-muted-foreground">
-                {t(`screen.closure.revocation.environment.${item.environment}` as MessageKey)} ·{' '}
-                {t(`screen.closure.revocation.level.${item.accessLevel}` as MessageKey)}
-              </span>
-            </p>
-            {item.identifiers.length > 0 ? (
-              <div>
-                <p>{t('screen.closure.revocation.identifiers')}</p>
-                <ul className="flex flex-col gap-0.5">
-                  {item.identifiers.map((identifier) => (
-                    <li key={`${identifier.githubLogin}-${identifier.identifier}`}>
-                      <code className="font-mono text-caption break-all">{identifier.identifier}</code>{' '}
-                      <span className="text-caption text-muted-foreground">(@{identifier.githubLogin})</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : (
-              <p>{t('screen.closure.revocation.noIdentifiers')}</p>
-            )}
-            <p className="text-muted-foreground">{t('screen.closure.revocation.guidance', { system: item.system })}</p>
-            {item.done && item.confirmedAt ? (
-              <p className="text-caption text-success">
-                {t(item.outcome === 'ROTATED' ? 'screen.closure.revocation.doneRotated' : 'screen.closure.revocation.doneRemoved', {
-                  time: formatDayMonthTime(item.confirmedAt),
-                })}
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" size="compact" onClick={() => setAsking({ item, outcome: 'REMOVED' })}>
-                  {t('screen.closure.revocation.removed')}
-                </Button>
-                <Button
-                  type="button"
-                  size="compact"
-                  variant="secondary"
-                  onClick={() => setAsking({ item, outcome: 'ROTATED' })}
-                >
-                  {t('screen.closure.revocation.rotated')}
-                </Button>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
+      <ul className="flex flex-col gap-3">{shown.map(row)}</ul>
+      {folded.length > 0 && (
+        <details>
+          <summary className="w-fit cursor-pointer py-3 text-primary underline-offset-4 hover:underline md:py-1.5">
+            {t('screen.closure.revocation.more', { n: folded.length })}
+          </summary>
+          <ul className="mt-2 flex flex-col gap-3">{folded.map(row)}</ul>
+        </details>
+      )}
       {error && (
         <p role="alert" className="text-destructive">
           {error}
@@ -199,9 +216,9 @@ function CustomerChecklist({
                 t(asking.outcome === 'ROTATED' ? 'screen.closure.revocation.rotated' : 'screen.closure.revocation.removed')}
               . {t('screen.closure.revocation.confirmBody')}
             </Dialog.Description>
-            <div className="flex flex-wrap justify-end gap-3">
+            <div className="flex flex-wrap justify-between gap-3">
               <Button type="button" variant="secondary" onClick={() => setAsking(undefined)}>
-                {t('screen.closure.revocation.cancel')}
+                {t('screen.shared.back')}
               </Button>
               <Button
                 type="button"
@@ -225,6 +242,15 @@ function CustomerChecklist({
           </DialogPopup>
         </Dialog.Portal>
       </Dialog.Root>
+    </>
+  )
+  return nested ? (
+    <section aria-labelledby={`${ids}-title`} className="flex flex-col gap-3 rounded-md bg-muted p-3 text-body-sm">
+      {content}
     </section>
+  ) : (
+    <Card as="section" aria-labelledby={`${ids}-title`} className="flex flex-col gap-3 text-body-sm">
+      {content}
+    </Card>
   )
 }

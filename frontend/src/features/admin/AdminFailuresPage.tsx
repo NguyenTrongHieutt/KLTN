@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CircleCheck } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { components } from '@/api/schema'
@@ -9,6 +10,7 @@ import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
+import { EmptyState } from '@/components/ui/empty-state'
 import { t } from '@/i18n/t'
 import { apiClient, unwrap } from '@/lib/apiClient'
 import { formatDayMonthTime } from '@/lib/dates'
@@ -70,7 +72,7 @@ function Queues({ failures }: { failures: Failures }) {
       <Section title={t('screen.admin.failures.operations')} empty={failures.operations.length === 0}>
         {failures.operations.map((operation) => (
           <li key={operation.id} className="flex flex-wrap items-start justify-between gap-3 p-4 text-body-sm">
-            <div className="flex min-w-0 grow flex-col gap-0.5">
+            <div className="flex min-w-0 flex-[1_1_15rem] flex-col gap-0.5">
               <span className="font-mono text-caption break-all">{operation.type}</span>
               <span>{t('screen.admin.failures.operationLine', { error: operation.errorCode, attempts: operation.attempts })}</span>
               <span className="text-caption text-muted-foreground">
@@ -94,7 +96,7 @@ function Queues({ failures }: { failures: Failures }) {
       <Section title={t('screen.admin.failures.executions')} empty={failures.executions.length === 0}>
         {failures.executions.map((execution) => (
           <li key={execution.disputeId} className="flex flex-wrap items-start justify-between gap-3 p-4 text-body-sm">
-            <div className="flex min-w-0 grow flex-col gap-0.5">
+            <div className="flex min-w-0 flex-[1_1_15rem] flex-col gap-0.5">
               <span>{t('screen.admin.failures.executionLine', { step: execution.step + 1 })}</span>
               <span className="text-caption text-muted-foreground wrap-anywhere">
                 {formatDayMonthTime(execution.failedAt)} · {execution.failure}
@@ -122,6 +124,13 @@ function Queues({ failures }: { failures: Failures }) {
         onOpenChange={(open) => !open && setRetrying(undefined)}
         confirmLabel={t('screen.admin.failures.retry')}
         pending={retry.isPending}
+        summary={
+          <p className="text-body-sm font-semibold wrap-anywhere">
+            {t('screen.admin.failures.retrySummary', {
+              type: failures.operations.find((operation) => operation.id === retrying)?.type ?? '',
+            })}
+          </p>
+        }
         onConfirm={(code, refused) => retrying && retry.mutate({ operationId: retrying, code }, { onError: refused })}
       />
     </div>
@@ -133,7 +142,7 @@ function Section({ title, empty, children }: { title: string; empty: boolean; ch
     <section className="flex flex-col gap-2">
       <h2 className="text-h2">{title}</h2>
       {empty ? (
-        <Card as="p" className="text-body-sm text-muted-foreground">{t('screen.admin.failures.empty')}</Card>
+        <EmptyState compact icon={CircleCheck} title={t('screen.admin.failures.empty')} />
       ) : (
         <Card as="ul" padding="none" className="flex flex-col divide-y divide-border overflow-hidden">{children}</Card>
       )}

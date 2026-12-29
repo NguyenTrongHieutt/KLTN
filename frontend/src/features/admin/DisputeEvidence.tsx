@@ -1,13 +1,12 @@
 import { useState } from 'react'
-import { MessageText } from '@/components/MessageText'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { TestTag } from '@/components/TestTag'
 import { Button } from '@/components/ui/button'
+import { objectNames } from '@/features/agreement/handoverObjects'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatCalendarDayMonth, formatDayMonthTime } from '@/lib/dates'
 import { formatVnd } from '@/lib/money'
-import { cn } from '@/lib/utils'
 import type { AdminDispute } from './adminDisputesApi'
 import {
   useAgreementEvidence,
@@ -19,7 +18,9 @@ import {
   useJobChatEvidence,
   usePaymentsEvidence,
 } from './disputeEvidenceApi'
+import { EvidenceChat } from './EvidenceChat'
 import { EvidenceReportItem } from './EvidenceReportItem'
+import { PanelTabs } from './PanelTabs'
 
 const TABS = ['agreement', 'criteria', 'chat', 'decisions', 'payments', 'drift', 'audit'] as const
 
@@ -43,24 +44,16 @@ export function DisputeEvidence({ data }: { data: AdminDispute }) {
         {t('screen.admin.disputes.evidence.title')}
       </h3>
       <p className="text-caption text-muted-foreground">{t('screen.admin.disputes.evidence.note')}</p>
-      <div role="tablist" aria-label={t('screen.admin.disputes.evidence.title')} className="flex flex-wrap gap-2">
-        {TABS.map((option) => (
-          <button
-            key={option}
-            type="button"
-            role="tab"
-            aria-selected={tab === option}
-            onClick={() => setTab(option)}
-            className={cn(
-              'min-h-control-compact rounded-full border px-3 text-label focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-              tab === option ? 'border-primary bg-primary-soft text-foreground' : 'border-border bg-card text-muted-foreground hover:bg-muted',
-            )}
-          >
-            {t(`screen.admin.disputes.evidence.tab.${option === 'chat' && data.selfMentored ? 'crewChat' : option}` as MessageKey)}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" className="flex flex-col gap-2">
+      <PanelTabs
+        label={t('screen.admin.disputes.evidence.title')}
+        items={TABS.map((option) => ({
+          value: option,
+          label: t(`screen.admin.disputes.evidence.tab.${option === 'chat' && data.selfMentored ? 'crewChat' : option}` as MessageKey),
+        }))}
+        value={tab}
+        onChange={setTab}
+        panelClassName="flex max-h-[min(65dvh,40rem)] flex-col gap-2 overflow-y-auto overscroll-contain"
+      >
         {tab === 'agreement' && <AgreementTab disputeId={data.id} />}
         {tab === 'criteria' && <CriteriaTab disputeId={data.id} />}
         {tab === 'chat' && (data.selfMentored ? <CrewChatTab jobId={data.jobId} /> : <ChatTab jobId={data.jobId} />)}
@@ -68,7 +61,7 @@ export function DisputeEvidence({ data }: { data: AdminDispute }) {
         {tab === 'payments' && <PaymentsTab disputeId={data.id} />}
         {tab === 'drift' && <DriftTab disputeId={data.id} />}
         {tab === 'audit' && <AuditTab disputeId={data.id} />}
-      </div>
+      </PanelTabs>
     </section>
   )
 }
@@ -103,6 +96,9 @@ function AgreementTab({ disputeId }: { disputeId: string }) {
                     </>
                   )}
                 </p>
+                {milestone.objects.length > 0 && (
+                  <p className="text-caption">{t('screen.agreement.delivers', { list: objectNames(milestone.objects) })}</p>
+                )}
                 {/* FR-87, AD-48: the agreed date, and on the version in force the date a rework or late funding moved it to. */}
                 {milestone.dueOn && (
                   <p className="text-caption text-muted-foreground">
@@ -145,7 +141,7 @@ function CriteriaTab({ disputeId }: { disputeId: string }) {
 
 function ChatTab({ jobId }: { jobId: string }) {
   const chat = useJobChatEvidence(jobId)
-  return <ChatMessages chat={chat} />
+  return <EvidenceChat chat={chat} empty={<Empty />} />
 }
 
 /** A Self-mentored Job's Dispute reads the Crew Chat in place of the Job Chat, which the Job does not have. */
@@ -154,28 +150,8 @@ function CrewChatTab({ jobId }: { jobId: string }) {
   return (
     <>
       <p className="text-caption text-muted-foreground">{t('screen.admin.disputes.evidence.crewChatNote')}</p>
-      <ChatMessages chat={chat} />
+      <EvidenceChat chat={chat} empty={<Empty />} />
     </>
-  )
-}
-
-function ChatMessages({ chat }: { chat: ReturnType<typeof useJobChatEvidence> | ReturnType<typeof useCrewChatDisputeEvidence> }) {
-  return (
-    <RegionState query={chat} skeleton={<Skeleton className="h-32 w-full" />}>
-      {chat.data && chat.data.items.length === 0 && <Empty />}
-      <ul className="flex flex-col gap-2">
-        {chat.data?.items.map((message) => (
-          <li key={message.id} className="flex flex-col gap-0.5 rounded-md bg-muted p-3">
-            <p className="text-caption text-muted-foreground">
-              {message.author} · {formatDayMonthTime(message.sentAt)}
-            </p>
-            <p className="wrap-anywhere whitespace-pre-line">
-              <MessageText text={message.body} />
-            </p>
-          </li>
-        ))}
-      </ul>
-    </RegionState>
   )
 }
 
@@ -312,7 +288,8 @@ type Snapshot = NonNullable<AdminDispute['evidenceSnapshot']>
  * totals as they stood when it was made, each handover with how many images and links it carried (Story 24.3b).
  * It stays after the Job's data is retired (NFR-10).
  */
-export function DecisionEvidence({ snapshot }: { snapshot: Snapshot }) {
+export function DecisionEvidence({ snapshot, selfMentored }: { snapshot: Snapshot; selfMentored: boolean }) {
+  // A Self-mentored Job has no Job Chat and no Mentor: the snapshot counts its Crew Chat, and a member reported.
   return (
     <section aria-labelledby="decision-evidence" className="flex flex-col gap-2 rounded-md border border-border p-3">
       <h3 id="decision-evidence" className="text-h3">
@@ -329,7 +306,7 @@ export function DecisionEvidence({ snapshot }: { snapshot: Snapshot }) {
         </li>
         {snapshot.reports.map((report) => (
           <li key={report.handoverId}>
-            {t('screen.admin.disputes.snapshot.report', {
+            {t(selfMentored ? 'screen.admin.disputes.snapshot.reportMember' : 'screen.admin.disputes.snapshot.report', {
               n: report.milestoneNumber,
               round: report.round,
               status: t(`screen.admin.disputes.evidence.reportStatus.${report.status}` as MessageKey),
@@ -343,11 +320,11 @@ export function DecisionEvidence({ snapshot }: { snapshot: Snapshot }) {
         ))}
         <li>
           {snapshot.jobChat.lastSentAt
-            ? t('screen.admin.disputes.snapshot.chat', {
+            ? t(selfMentored ? 'screen.admin.disputes.snapshot.crewChat' : 'screen.admin.disputes.snapshot.chat', {
                 n: snapshot.jobChat.messageCount,
                 time: formatDayMonthTime(snapshot.jobChat.lastSentAt),
               })
-            : t('screen.admin.disputes.snapshot.noChat')}
+            : t(selfMentored ? 'screen.admin.disputes.snapshot.noCrewChat' : 'screen.admin.disputes.snapshot.noChat')}
         </li>
         {snapshot.payments.map((payment) => (
           <li key={payment.milestoneId}>

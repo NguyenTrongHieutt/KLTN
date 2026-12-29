@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { ScrollText } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
@@ -7,10 +8,11 @@ import { inputClass } from '@/components/formField-props'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
 import { t } from '@/i18n/t'
 import { apiClient, unwrap } from '@/lib/apiClient'
-import { formatDayMonthTime } from '@/lib/dates'
 import { Card } from '@/components/ui/card'
+import { formatRecordTime } from './recordTime'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -32,6 +34,8 @@ export function AdminAuditPage() {
     queryKey: ['admin', 'audit', jobId, accountId, page],
     queryFn: () => unwrap(apiClient.GET('/api/v1/admin/audit', { params: { query: { jobId, accountId, page } } })),
     retry: false,
+    // The rows and the pager stay while the next page loads.
+    placeholderData: keepPreviousData,
   })
 
   function submit(event: FormEvent) {
@@ -79,12 +83,13 @@ export function AdminAuditPage() {
       <RegionState query={entries} skeleton={<Skeleton className="h-64 w-full" />}>
         {entries.data &&
           (entries.data.items.length === 0 ? (
-            <Card as="p" className="text-body-sm text-muted-foreground">{t('screen.admin.audit.empty')}</Card>
+            <EmptyState compact icon={ScrollText} title={t('screen.admin.audit.empty')} />
           ) : (
             <Card padding="none" className="relative overflow-x-auto">
-              <table className="w-full text-left text-body-sm">
+              {/* Below 768 px each entry is a card of its own (DESIGN.md, Data table). */}
+              <table className="w-full text-left text-body-sm max-md:block">
                 <caption className="sr-only">{t('screen.admin.audit.caption')}</caption>
-                <thead className="border-b border-border text-caption text-muted-foreground">
+                <thead className="border-b border-border bg-muted text-caption text-muted-foreground max-md:sr-only">
                   <tr>
                     <th scope="col" className="p-3">
                       {t('screen.admin.audit.time')}
@@ -100,13 +105,13 @@ export function AdminAuditPage() {
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border">
+                <tbody className="divide-y divide-border max-md:block">
                   {entries.data.items.map((entry) => (
-                    <tr key={entry.id}>
-                      <td className="p-3 whitespace-nowrap tabular-nums">{formatDayMonthTime(entry.occurredAt)}</td>
-                      <td className="p-3">{entry.system ? t('screen.admin.audit.system') : (entry.actorName ?? entry.actorAccountId)}</td>
-                      <td className="p-3 font-mono text-caption break-all">{entry.action}</td>
-                      <td className="p-3 font-mono text-caption break-all">
+                    <tr key={entry.id} className="max-md:flex max-md:flex-col max-md:p-3">
+                      <td className="p-3 whitespace-nowrap tabular-nums max-md:p-0">{formatRecordTime(entry.occurredAt)}</td>
+                      <td className="p-3 wrap-anywhere max-md:p-0">{entry.system ? t('screen.admin.audit.system') : (entry.actorName ?? entry.actorAccountId)}</td>
+                      <td className="p-3 font-mono text-caption break-all max-md:p-0">{entry.action}</td>
+                      <td className="p-3 font-mono text-caption break-all max-md:p-0">
                         {entry.objects.map((object) => `${object.type}:${object.id.slice(0, 8)}`).join(', ')}
                       </td>
                     </tr>

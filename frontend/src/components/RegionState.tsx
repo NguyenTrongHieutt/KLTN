@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n/t'
 import { problemMessage } from '@/lib/problemMessage'
@@ -49,12 +50,17 @@ export function RegionState({
   }
   if (query.isLoadingError ?? query.isError) {
     return (
-      <div className="flex flex-wrap items-center gap-3 rounded-md border-l-4 border-destructive bg-destructive-soft p-4" role="alert">
-        <span className="text-body-sm">{problemMessage(query.error).text}</span>
-        <Button variant="secondary" size="compact" onClick={() => query.refetch()}>
-          {t('state.retry')}
-        </Button>
-      </div>
+      <Alert
+        tone="danger"
+        role="alert"
+        action={
+          <Button variant="secondary" size="compact" onClick={() => query.refetch()}>
+            {t('state.retry')}
+          </Button>
+        }
+      >
+        <p className="wrap-anywhere">{problemMessage(query.error).text}</p>
+      </Alert>
     )
   }
   return <>{children}</>

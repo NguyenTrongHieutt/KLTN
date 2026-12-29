@@ -1037,3 +1037,16 @@ describe('A repository linked at the closing choice (R95, R96, Story 26.8 Tier 2
     await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: /để nhận mã\?$/ })).toBeNull())
   })
 })
+
+describe('A closing choice that could not be read', () => {
+  /** The choice's deadline runs on, so a failed read is said, with Retry; a not-found answer stays silent. */
+  it('says so with Retry instead of dropping the step', async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/final-merge': () => json({ status: 500, code: 'INTERNAL_ERROR' }, 500),
+    })
+    renderChoice()
+
+    expect(within(await screen.findByRole('alert')).getByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
+  })
+})

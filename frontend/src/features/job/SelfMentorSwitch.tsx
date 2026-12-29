@@ -99,7 +99,7 @@ export function SelfMentorSwitch({ job, openBids }: { job: Job; openBids: number
               <Dialog.Title className="text-h2">{t('screen.job.form.selfMentored.noticeTitle')}</Dialog.Title>
               <Dialog.Close
                 aria-label={t('screen.shared.close')}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted"
+                className="-mt-2 -mr-2 flex size-tap-min shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted md:mt-0 md:mr-0 md:size-9"
               >
                 <X aria-hidden="true" className="size-5" />
               </Dialog.Close>

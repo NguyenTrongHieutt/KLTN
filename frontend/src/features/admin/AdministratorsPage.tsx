@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { TriangleAlert, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { z } from 'zod'
 import { PageHeading } from '@/app/PageHeading'
@@ -9,6 +9,7 @@ import { fieldProps, inputClass } from '@/components/formField-props'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { t, type MessageKey } from '@/i18n/t'
@@ -20,18 +21,21 @@ import { useAdministrators, useCreateAdministrator, type AdministratorRow } from
 import { StepUpDialog } from './StepUpDialog'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 import { Card } from '@/components/ui/card'
-import { StatusBadge } from '@/components/ui/status-badge'
+import { StatusBadge, type StatusTone } from '@/components/ui/status-badge'
 
 const schema = z.object({
   displayName: z.string().trim().min(1, 'required').max(100, 'tooLong'),
   email: z.string().trim().min(1, 'required').max(254, 'tooLong').pipe(z.email('email')),
 })
 
-const STATUS: Record<string, { label: MessageKey; tone: string }> = {
-  ACTIVE: { label: 'screen.admin.administrators.active', tone: 'bg-success-soft text-success' },
-  ENROLLING: { label: 'screen.admin.administrators.enrolling', tone: 'bg-warning-soft text-warning' },
-  EXPIRED: { label: 'screen.admin.administrators.expired', tone: 'bg-muted text-muted-foreground' },
+const STATUS: Record<string, { label: MessageKey; tone: StatusTone }> = {
+  ACTIVE: { label: 'screen.admin.administrators.active', tone: 'done' },
+  ENROLLING: { label: 'screen.admin.administrators.enrolling', tone: 'waiting' },
+  EXPIRED: { label: 'screen.admin.administrators.expired', tone: 'neutral' },
 }
+
+/** On a phone each row is a card with no header row in sight, so a stacked cell shows its column's name first. */
+const CELL_LABEL = 'max-md:before:mr-2 max-md:before:text-caption max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]'
 
 /**
  * ADM-11 (`/quan-tri/quan-tri-vien`, FR-2, SG-10): the Administrators with their two-factor state and
@@ -62,8 +66,8 @@ export function AdministratorsPage() {
 function AdministratorTable({ rows }: { rows: AdministratorRow[] }) {
   return (
     <Card padding="none" className="relative overflow-x-auto">
-      <table className="w-full text-left text-body-sm" aria-label={t('screen.admin.administrators.listLabel')}>
-        <thead className="border-b border-border text-caption text-muted-foreground">
+      <table className="w-full text-left text-body-sm max-md:block" aria-label={t('screen.admin.administrators.listLabel')}>
+        <thead className="border-b border-border bg-muted text-caption text-muted-foreground max-md:sr-only">
           <tr>
             <th className="px-4 py-2 font-semibold">{t('screen.admin.administrators.name')}</th>
             <th className="px-4 py-2 font-semibold">{t('screen.admin.administrators.email')}</th>
@@ -72,20 +76,22 @@ function AdministratorTable({ rows }: { rows: AdministratorRow[] }) {
             <th className="px-4 py-2 font-semibold">{t('screen.admin.administrators.lastSignIn')}</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-border">
+        <tbody className="divide-y divide-border max-md:block">
           {rows.map((row) => {
             const status = STATUS[row.status] ?? STATUS.EXPIRED
             return (
-              <tr key={row.id}>
-                <td className="px-4 py-3 font-semibold">
+              <tr key={row.id} className="max-md:flex max-md:flex-col max-md:gap-1 max-md:p-4">
+                <td className="px-4 py-3 font-semibold wrap-anywhere max-md:p-0 md:min-w-32 md:max-w-[14rem]">
                   {row.you ? t('screen.admin.administrators.you', { name: row.displayName }) : row.displayName}
                 </td>
-                <td className="px-4 py-3">{row.email}</td>
-                <td className="px-4 py-3">
-                  <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-semibold', status.tone)}>{t(status.label)}</span>
+                <td className="px-4 py-3 wrap-anywhere max-md:p-0 md:min-w-48 md:max-w-[16rem]">{row.email}</td>
+                <td data-label={t('screen.admin.administrators.twoFactor')} className={cn('px-4 py-3 max-md:p-0', CELL_LABEL)}>
+                  <StatusBadge tone={status.tone}>{t(status.label)}</StatusBadge>
                 </td>
-                <td className="px-4 py-3">{formatDate(row.createdAt)}</td>
-                <td className="px-4 py-3">
+                <td data-label={t('screen.admin.administrators.createdOn')} className={cn('px-4 py-3 max-md:p-0', CELL_LABEL)}>
+                  {formatDate(row.createdAt)}
+                </td>
+                <td data-label={t('screen.admin.administrators.lastSignIn')} className={cn('px-4 py-3 max-md:p-0', CELL_LABEL)}>
                   {row.lockedUntil ? (
                     <StatusBadge tone="problem">
                       {t('screen.admin.administrators.lockedUntil', { time: formatTime(row.lockedUntil) })}
@@ -155,10 +161,9 @@ function CreateAdministrator() {
             onChange={(event) => setValues({ ...values, email: event.target.value })}
           />
         </FormField>
-        <p className="flex gap-2 rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
-          <TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-warning" />
-          {t('screen.admin.administrators.notice')}
-        </p>
+        <Alert tone="warning">
+          <p>{t('screen.admin.administrators.notice')}</p>
+        </Alert>
         <Button type="submit">{t('screen.admin.administrators.create')}</Button>
       </form>
       <Dialog.Root open={step === 'confirm'} onOpenChange={(open) => !open && setStep('form')}>
@@ -169,7 +174,7 @@ function CreateAdministrator() {
               <Dialog.Title className="text-h2">{t('screen.admin.administrators.confirmTitle')}</Dialog.Title>
               <Dialog.Close
                 aria-label={t('screen.admin.administrators.close')}
-                className={cn(buttonVariants({ variant: 'ghost', size: 'compact' }), 'px-2')}
+                className={cn(buttonVariants({ variant: 'ghost', size: 'compact' }), 'min-w-tap-min px-2 md:min-w-0')}
               >
                 <X aria-hidden="true" />
               </Dialog.Close>
@@ -205,6 +210,11 @@ function CreateAdministrator() {
         onOpenChange={(open) => !open && setStep('confirm')}
         confirmLabel={t('screen.admin.administrators.create')}
         pending={create.isPending}
+        summary={
+          <p className="text-body-sm font-semibold wrap-anywhere">
+            {t('screen.admin.administrators.createSummary', { email: values.email })}
+          </p>
+        }
         onConfirm={(code, refused) =>
           create.mutate(
             { ...values, stepUpCode: code },

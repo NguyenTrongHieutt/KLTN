@@ -1,5 +1,7 @@
 import { FlaskConical } from 'lucide-react'
 import { useId, useState } from 'react'
+import { RegionState } from '@/components/RegionState'
+import { Skeleton } from '@/components/Skeleton'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n/t'
 import { useTestCard } from './paymentApi'
@@ -34,7 +36,7 @@ export function TestModeBanner({ balance = false }: { balance?: boolean }) {
               type="button"
               variant="ghost"
               size="compact"
-              className="h-auto min-h-0 p-0 text-primary underline-offset-4 hover:underline"
+              className="h-auto min-h-0 p-0 text-primary underline-offset-4 hover:underline md:min-h-0"
               aria-expanded={open}
               aria-controls={`${ids}-help`}
               onClick={() => setOpen(!open)}
@@ -46,21 +48,23 @@ export function TestModeBanner({ balance = false }: { balance?: boolean }) {
       </div>
       {open && (
         <div id={`${ids}-help`} className="flex flex-col gap-1 rounded-md bg-card p-3">
-          {card.data && !card.data.configured ? (
-            <p>{t('screen.payment.helpMissing')}</p>
-          ) : (
-            <>
-              <p>{t('screen.payment.helpLead')}</p>
-              <ul className="flex flex-col gap-0.5 font-mono">
-                {rows
-                  .filter(([, value]) => value)
-                  .map(([key, value]) => (
-                    <li key={key}>{t(key, { value: value ?? '' })}</li>
-                  ))}
-              </ul>
-              <p className="text-caption text-muted-foreground">{t('screen.payment.helpNote')}</p>
-            </>
-          )}
+          <RegionState query={card} skeleton={<Skeleton className="h-24 w-full" />}>
+            {card.data && !card.data.configured ? (
+              <p>{t('screen.payment.helpMissing')}</p>
+            ) : (
+              <>
+                <p>{t('screen.payment.helpLead')}</p>
+                <ul className="flex flex-col gap-0.5 font-mono">
+                  {rows
+                    .filter(([, value]) => value)
+                    .map(([key, value]) => (
+                      <li key={key}>{t(key, { value: value ?? '' })}</li>
+                    ))}
+                </ul>
+                <p className="text-caption text-muted-foreground">{t('screen.payment.helpNote')}</p>
+              </>
+            )}
+          </RegionState>
         </div>
       )}
     </div>

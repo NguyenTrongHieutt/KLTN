@@ -234,6 +234,8 @@ describe('Story 12.2: the Mentor answers once, the raiser accepts or escalates (
     renderWith(<TeamIssueSection />)
 
     expect(await screen.findByText('Câu trả lời: rút lại điểm')).toBeInTheDocument()
+    expect(screen.getByText('Bước tiếp theo trước 02/11')).toBeInTheDocument()
+    expect(screen.queryByText(/chưa trả lời/)).toBeNull()
     expect(screen.getByText(/Nếu bạn không chọn trước 02\/11/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Nhờ quản trị viên xem xét' })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: 'Chấp nhận' }))
@@ -250,6 +252,9 @@ describe('Story 12.2: the Mentor answers once, the raiser accepts or escalates (
     renderWith(<TeamIssueSection />)
 
     expect(await screen.findByText('Người hướng dẫn chưa trả lời trong thời hạn.')).toBeInTheDocument()
+    // Said once: the period's own line only gives the date.
+    expect(screen.getAllByText(/chưa trả lời/)).toHaveLength(1)
+    expect(screen.getByText('Bước tiếp theo trước 02/11')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Chấp nhận' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Nhờ quản trị viên xem xét' })).toBeInTheDocument()
   })

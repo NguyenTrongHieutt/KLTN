@@ -166,7 +166,7 @@ describe('the to-dos of every role (UX-DR88, AD-27, Story 20.6)', () => {
     const list = await screen.findByRole('list', { name: 'Việc cần làm của bạn' })
     const items = within(list).getAllByRole('link')
     expect(items[0]).toHaveTextContent(/^Tài khoản/)
-    await waitFor(() => expect(items[1]).toHaveTextContent(/^Việc B tôi hướng dẫn · Bạn là Người hướng dẫn/))
+    await waitFor(() => expect(items[1]).toHaveTextContent(/^Việc B tôi hướng dẫn · Bạn là người hướng dẫn/))
     // A Job's to-do without a stored role names the Job alone, its title from "Công việc".
     expect(items[2]).toHaveTextContent(/^Việc A tôi đăng/)
     expect(items[2]).not.toHaveTextContent('Bạn là')
@@ -176,6 +176,21 @@ describe('the to-dos of every role (UX-DR88, AD-27, Story 20.6)', () => {
     renderAt('/thong-bao')
     const strip = await screen.findByRole('region', { name: 'Việc cần làm tiếp theo' })
     expect(strip).toHaveTextContent('Tài khoản')
+  })
+
+  it('asks for no Job\'s to-dos on the new Job page, whose address is shaped like a Job\'s, and shows the account\'s strip', { timeout: 15_000 }, async () => {
+    const asked: (string | null)[] = []
+    fakeBackend(signedInUser, {
+      'GET /api/v1/todos': (request) => {
+        asked.push(new URL(request.url, 'http://localhost').searchParams.get('jobId'))
+        return json({ items: [todo('identity.link_github', { tier: 1 })], total: 1 })
+      },
+    })
+    renderAt('/cong-viec/moi')
+
+    expect(await screen.findByRole('link', { name: 'Trang chủ, 1 việc cần làm' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Việc cần làm tiếp theo' })).toBeInTheDocument()
+    expect(asked).not.toContain('moi')
   })
 
   it("shows only that Job's to-dos in the strip inside a Job, at the one density of 2026-11-23", { timeout: 15_000 }, async () => {

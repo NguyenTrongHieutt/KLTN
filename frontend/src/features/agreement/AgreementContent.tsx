@@ -1,7 +1,8 @@
-import { ArrowDown, ArrowUp, MessageSquare } from 'lucide-react'
+import { ArrowDown, ArrowUp, CircleCheck, MessageSquare } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
 import { inputClass } from '@/components/formField-props'
 import { useToasts } from '@/components/toasts'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { TestTag } from '@/components/TestTag'
 import { t } from '@/i18n/t'
@@ -14,6 +15,7 @@ import { useCommentOnAgreement, type AgreementComment, type AgreementContent, ty
 import { stepCount } from './agreementChecks'
 import { objectNames } from './handoverObjects'
 import { Card } from '@/components/ui/card'
+import { StatusBadge } from '@/components/ui/status-badge'
 
 
 export function CodeRights() {
@@ -31,9 +33,9 @@ export function CodeRights() {
  */
 export function DueRulesNote({ days }: { days: number }) {
   return (
-    <p role="note" className="rounded-md border-l-4 border-info bg-info-soft p-4 text-body-sm">
-      {t('screen.agreement.dueRules', { days })}
-    </p>
+    <Alert tone="info">
+      <p>{t('screen.agreement.dueRules', { days })}</p>
+    </Alert>
   )
 }
 
@@ -56,6 +58,20 @@ export function RepositoryLine({ repository, note }: { repository?: AgreementCon
         )}
       </p>
       {note && <p className="text-caption text-muted-foreground">{note}</p>}
+    </Card>
+  )
+}
+
+/** The confirmed Agreement's version, who confirmed it and when: one card for the Customer, the Mentor and the Crew. */
+export function ConfirmedCard({ versionNo, line, meta }: { versionNo: number; line?: string; meta: string }) {
+  return (
+    <Card as="section" role="status" className="flex flex-col gap-1 text-body-sm">
+      <h2 className="flex items-center gap-2 text-h3">
+        <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-success" />
+        {t('screen.agreement.review.confirmedTitle', { n: versionNo })}
+      </h2>
+      {line && <p>{line}</p>}
+      <p className="text-caption text-muted-foreground">{meta}</p>
     </Card>
   )
 }
@@ -105,10 +121,14 @@ export function AgreementContentView({
           <Commentable review={review} kind="SCOPE" label={t('screen.agreement.review.target.SCOPE')}>
             <h2 className="text-h3">{t('screen.agreement.scope')}</h2>
           </Commentable>
-          <p className="text-body-sm wrap-anywhere whitespace-pre-line">{content.scope}</p>
+          {content.scope ? (
+            <p className="text-body-sm wrap-anywhere whitespace-pre-line">{content.scope}</p>
+          ) : (
+            <p className="text-body-sm text-muted-foreground">{t('screen.agreement.noScope')}</p>
+          )}
           {content.codeJob && <p className="text-body-sm text-muted-foreground">{t('screen.agreement.codeStatement')}</p>}
           {content.skills.length > 0 && (
-            <ul className="flex flex-wrap gap-1.5">
+            <ul aria-label={t('screen.agreement.skills')} className="flex flex-wrap gap-1.5">
               {content.skills.map((skill) => (
                 <li key={skill.id} className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">
                   {skill.name}
@@ -121,6 +141,7 @@ export function AgreementContentView({
       {showRepository && <RepositoryLine repository={content.repository} />}
       <section className="flex flex-col gap-3">
         <h2 className="text-h2">{t('screen.agreement.milestones')}</h2>
+        {milestones.length === 0 && <p className="text-body-sm text-muted-foreground">{t('screen.agreement.noMilestones')}</p>}
         {milestones.map((milestone, m) => (
           <MilestoneView key={milestone.id} milestone={milestone} index={m} count={milestones.length} review={review} />
         ))}
@@ -137,9 +158,12 @@ export function AgreementContentView({
         </p>
         {reworkDays !== undefined && <DueRulesNote days={reworkDays} />}
       </section>
-      {content.externalAccess.length > 0 && (
+      {(!content.assessment || content.externalAccess.length > 0) && (
         <Card as="section" className="flex flex-col gap-3">
           <h2 className="text-h3">{t('screen.agreement.externalAccess')}</h2>
+          {content.externalAccess.length === 0 && (
+            <p className="text-body-sm text-muted-foreground">{t('screen.agreement.noAccess')}</p>
+          )}
           <ul className="flex flex-col gap-3 text-body-sm">
             {content.externalAccess.map((entry) => {
               const live = entry.environment === 'PRODUCTION' || review?.live.has(entry.id)
@@ -152,17 +176,15 @@ export function AgreementContentView({
                     label={t('screen.agreement.review.target.EXTERNAL_ACCESS', { system: entry.system })}
                   >
                     <span className="flex min-w-0 grow flex-wrap items-center justify-between gap-2">
-                      <span className="wrap-anywhere">
-                        {entry.system} · {entry.purpose}
+                      <span className="min-w-0 wrap-anywhere">
+                        {entry.system} · {entry.purpose}{' '}
+                        <span className="text-caption text-muted-foreground">
+                          {t('screen.agreement.access')}: {t(`screen.agreement.access${entry.accessLevel}`)}
+                        </span>
                       </span>
-                      <span
-                        className={cn(
-                          'rounded-full px-2.5 py-0.5 text-caption font-semibold',
-                          live ? 'bg-destructive-soft text-destructive' : 'bg-muted',
-                        )}
-                      >
+                      <StatusBadge tone={live ? 'problem' : 'neutral'} className="shrink-0">
                         {t(live ? 'screen.agreement.envPRODUCTION' : 'screen.agreement.envNON_PRODUCTION')}
-                      </span>
+                      </StatusBadge>
                     </span>
                   </Commentable>
                   {review?.onLive && entry.environment === 'NON_PRODUCTION' && (
@@ -235,22 +257,28 @@ function MilestoneView({
         }
       >
         <h3 className="text-h3 wrap-anywhere">
-          {t('screen.agreement.milestone', { n: index + 1 })} · {milestone.title}
+          {t('screen.agreement.milestone', { n: index + 1 })}
+          {milestone.title && ` · ${milestone.title}`}
         </h3>
       </Commentable>
-      <p className="flex flex-wrap gap-4 text-body-sm">
-        {milestone.priceVnd != null && (
-          <span>
-            {t('screen.agreement.priceLine', { price: formatVnd(milestone.priceVnd) })} <TestTag />
-          </span>
-        )}
-        {milestone.dueOn && <span>{t('screen.agreement.due', { date: formatCalendarDate(milestone.dueOn) })}</span>}
-      </p>
+      {(milestone.priceVnd != null || milestone.dueOn) && (
+        <p className="flex flex-wrap gap-4 text-body-sm">
+          {milestone.priceVnd != null && (
+            <span>
+              {t('screen.agreement.priceLine', { price: formatVnd(milestone.priceVnd) })} <TestTag />
+            </span>
+          )}
+          {milestone.dueOn && <span>{t('screen.agreement.due', { date: formatCalendarDate(milestone.dueOn) })}</span>}
+        </p>
+      )}
       {milestone.objects && milestone.objects.length > 0 && (
         <p className="text-body-sm">{t('screen.agreement.delivers', { list: objectNames(milestone.objects) })}</p>
       )}
       <p className="text-caption text-muted-foreground">{t('screen.agreement.roundsCount', { n: milestone.revisionRounds })}</p>
       <p className="text-label font-semibold">{t('screen.agreement.criteriaTitle')}</p>
+      {milestone.criteria.length === 0 && (
+        <p className="text-body-sm text-muted-foreground">{t('screen.agreement.noCriteria')}</p>
+      )}
       <ol className="flex list-decimal flex-col gap-2 pl-5 text-body-sm">
         {milestone.criteria.map((criterion, c) => (
           <li key={criterion.id} className="wrap-anywhere">
@@ -263,9 +291,11 @@ function MilestoneView({
             >
               <span>
                 {criterion.statement}{' '}
-                <span className="text-caption text-muted-foreground">
-                  · {t('screen.agreement.stepsCount', { n: stepCount(criterion.checkSteps) })}
-                </span>
+                {stepCount(criterion.checkSteps) > 0 && (
+                  <span className="text-caption text-muted-foreground">
+                    · {t('screen.agreement.stepsCount', { n: stepCount(criterion.checkSteps) })}
+                  </span>
+                )}
               </span>
             </Commentable>
             {criterion.checkSteps && (
@@ -304,7 +334,7 @@ function Commentable({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {children}
+        <div className="min-w-0 max-w-full grow">{children}</div>
         {(actions || review?.canComment) && (
           <span className="flex flex-wrap items-center gap-1">
             {actions}

@@ -52,9 +52,10 @@ export function JobHeader({
           / <span className="wrap-anywhere">{title}</span>
         </nav>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
+          {/* A basis, so a long title wraps beside the actions and they drop below only on a narrow screen. */}
+          <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
-              <PageHeading className="wrap-anywhere">{title}</PageHeading>
+              <PageHeading className="text-h2 md:text-h1">{title}</PageHeading>
               <JobStateBadge state={state as Job['state']} audience={role ? audienceOf(role) : undefined} />
               <JobPhaseBadge jobId={jobId} />
             </div>

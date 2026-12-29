@@ -4,10 +4,14 @@ import { Link, useParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { t, type MessageKey } from '@/i18n/t'
+import { isNotFound } from '@/lib/problemMessage'
 import { redirectTo } from '@/lib/redirect'
 import { useSetup } from './setupApi'
+import { RegionState } from '@/components/RegionState'
+import { Skeleton } from '@/components/Skeleton'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
+import { EmptyState } from '@/components/ui/empty-state'
 
 /**
  * Where the Customer's read invitation to-do and notification lead (R5, UX-DR118, Story 23.7):
@@ -15,7 +19,8 @@ import { Card } from '@/components/ui/card'
  * Customer on to their invitation to the Intermediary Repository on GitHub, or to the repository once they accepted,
  * from their own row of the Setup, whose link the server builds. With no live read of theirs it says so, and with
  * "Xem mã trên GitHub" off (Story 26.6) that the switch is off, and leads to the Job's page where it is turned on; with it
- * on and the invitation not sent yet, that it is on its way.
+ * on and the invitation not sent yet, that it is on its way. A read that fails says so with a retry, and only a
+ * not-found read (a Job with no Setup) says there is no invitation.
  */
 export function IntermediaryInvitationPage() {
   usePageTitle(t('screen.job.intermediary.title'))
@@ -27,42 +32,50 @@ export function IntermediaryInvitationPage() {
       redirectTo(url)
     }
   }, [url])
-  const settled = setup.isError || (setup.data !== undefined && !url)
+  // A Job with no Setup answers not-found: there is no invitation, and nothing to read again.
+  const noSetup = setup.data === undefined && setup.isError && isNotFound(setup.error)
+  const settled = noSetup || (setup.data !== undefined && !url)
   // R84: with the switch off there is no read to wait for; it is turned on from the Job's page.
   const switchedOff = settled && setup.data?.intermediaryRead?.on === false
   // With the switch on, a row that is not there yet or is `INVITING` is an invitation on its way, not one that is missing.
   const row = setup.data?.people.find((person) => person.role === 'CUSTOMER')
-  const sending = settled && !setup.isError && setup.data?.intermediaryRead?.on === true && (row === undefined || row.state === 'INVITING')
+  const sending = settled && setup.data?.intermediaryRead?.on === true && (row === undefined || row.state === 'INVITING')
   const none = switchedOff ? 'off' : sending ? 'sending' : 'none'
+  const noInvitation = (
+    <EmptyState
+      icon={FolderGit2}
+      title={t(`screen.job.intermediary.${none}` as MessageKey)}
+      action={
+        <Link to={`/cong-viec/${jobId ?? ''}`} className="text-body-sm text-primary underline-offset-4 hover:underline">
+          {t(switchedOff ? 'screen.job.intermediary.offBack' : 'screen.job.intermediary.back')}
+        </Link>
+      }
+    />
+  )
   return (
     <Page width="reading">
       <PageHeading>{t('screen.job.intermediary.title')}</PageHeading>
-      <Card padding="none" className="flex flex-col items-center gap-2.5 text-center px-4 py-10">
-        <FolderGit2 aria-hidden="true" className="size-12 text-muted-foreground" />
-        {url && (
-          <>
-            <p className="text-body-sm">{t('screen.job.intermediary.opening')}</p>
-            <a
-              href={url}
-              className="inline-flex items-center gap-1 text-body-sm text-primary underline-offset-4 hover:underline"
-            >
-              {t('screen.job.intermediary.open')}
-              <ExternalLink aria-hidden="true" className="size-3.5" />
-            </a>
-          </>
-        )}
-        {settled && (
-          <>
-            <p className="text-body-sm">{t(`screen.job.intermediary.${none}` as MessageKey)}</p>
-            <Link
-              to={`/cong-viec/${jobId ?? ''}`}
-              className="text-body-sm text-primary underline-offset-4 hover:underline"
-            >
-              {t(switchedOff ? 'screen.job.intermediary.offBack' : 'screen.job.intermediary.back')}
-            </Link>
-          </>
-        )}
-      </Card>
+      {noSetup ? (
+        noInvitation
+      ) : (
+        <RegionState query={setup} skeleton={<Skeleton className="h-48 w-full" />}>
+          {url ? (
+            <Card padding="none" className="flex flex-col items-center gap-2.5 text-center px-4 py-10">
+              <FolderGit2 aria-hidden="true" className="size-12 text-muted-foreground" />
+              <p className="text-body-sm">{t('screen.job.intermediary.opening')}</p>
+              <a
+                href={url}
+                className="inline-flex items-center gap-1 text-body-sm text-primary underline-offset-4 hover:underline"
+              >
+                {t('screen.job.intermediary.open')}
+                <ExternalLink aria-hidden="true" className="size-3.5" />
+              </a>
+            </Card>
+          ) : (
+            noInvitation
+          )}
+        </RegionState>
+      )}
     </Page>
   )
 }

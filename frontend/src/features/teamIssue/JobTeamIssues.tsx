@@ -70,11 +70,11 @@ function AnswerForm({ jobId, issue }: { jobId: string; issue: TeamIssue }) {
     <fieldset className="flex flex-col gap-2 border-t border-border pt-2">
       <legend className="sr-only">{t('screen.teamIssue.answer.submit')}</legend>
       {choices.map((choice) => (
-        <label key={choice.value} className="flex items-start gap-2">
+        <label key={choice.value} className="flex min-h-tap-min items-center gap-2 md:min-h-control-compact">
           <input
             type="radio"
             name={`${ids}-kind`}
-            className="mt-1"
+            className="shrink-0"
             checked={kind === choice.value}
             disabled={answer.isPending}
             onChange={() => setKind(choice.value)}

@@ -1,6 +1,7 @@
 import { CircleCheck } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { Alert } from '@/components/ui/alert'
 import { Card, CardHeader } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { GitHubGate } from '@/features/identity/GitHubGate'
@@ -202,7 +203,7 @@ function ReadState({ setup }: { setup: Setup }) {
   }
   if (row?.state === 'INVITED') {
     return (
-      <div className="flex flex-col gap-2 rounded-md border-l-4 border-info bg-info-soft p-3 text-body-sm">
+      <Alert tone="info">
         <p>
           {row.expiresAt
             ? t('screen.job.readSwitch.pendingUntil', { date: formatDayMonth(row.expiresAt) })
@@ -212,7 +213,7 @@ function ReadState({ setup }: { setup: Setup }) {
         <p>{t('screen.job.readSwitch.twoFactorHint')}</p>
         <OutLink href={TWO_FACTOR_SETTINGS}>{t('screen.job.readSwitch.twoFactorLink')}</OutLink>
         <p className="text-caption text-muted-foreground">{t('screen.job.readSwitch.optional')}</p>
-      </div>
+      </Alert>
     )
   }
   return <p className="text-body-sm text-muted-foreground">{t('screen.job.readSwitch.sending')}</p>

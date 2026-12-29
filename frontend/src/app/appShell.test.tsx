@@ -1,10 +1,12 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/queryClient'
 import { routes } from '@/app/routes'
+import { sessionExpiry } from '@/features/identity/sessionExpiry'
+import { ApiError } from '@/lib/apiClient'
 import { fakeBackend, heldJobs, json, signedInUser } from '@/test/fakeBackend'
 
 function renderAt(path: string) {
@@ -171,6 +173,22 @@ describe('the signed-in shell from 768 px (the layout of 2026-11-23)', () => {
 
     await screen.findByRole('navigation', { name: 'Tài khoản' })
     expect(screen.queryByRole('navigation', { name: 'Việc đang chạy' })).toBeNull()
+  })
+})
+
+describe('a focused task screen (UX-DR8)', () => {
+  afterEach(() => {
+    sessionExpiry.dismiss()
+  })
+
+  it('shows the session-expired dialog too, so what was typed can be kept (UX-DR26)', { timeout: 15_000 }, async () => {
+    fakeBackend(signedInUser)
+    renderAt('/tim-viec/p1/chao-gia')
+    await screen.findByRole('link', { name: 'Đóng' })
+
+    act(() => sessionExpiry.report(new ApiError(401, { code: 'UNAUTHENTICATED' })))
+
+    expect(await screen.findByRole('dialog', { name: 'Phiên đăng nhập đã hết' })).toBeInTheDocument()
   })
 })
 
