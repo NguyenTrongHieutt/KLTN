@@ -1,11 +1,12 @@
 import { Tabs } from '@base-ui/react/tabs'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 /**
  * Tabs that switch a panel on the same page (DESIGN.md: the underline variant, as `TabNav` draws the route tabs), with
  * the arrow keys and a panel named by its tab. Arrow keys only move the focus: a tab opens on Enter, Space, or a click,
- * since opening an evidence tab is an audited read. Only the open tab's panel is mounted.
+ * since opening an evidence tab is an audited read. Only the open tab's panel is mounted. As in `TabNav`, the tabs stay
+ * in one row that scrolls sideways, and the edge that hides some of them fades.
  */
 export function PanelTabs<T extends string>({
   label,
@@ -22,25 +23,58 @@ export function PanelTabs<T extends string>({
   panelClassName?: string
   children: ReactNode
 }) {
+  const row = useRef<HTMLDivElement>(null)
+  const [fade, setFade] = useState<{ start: boolean; end: boolean }>({ start: false, end: false })
+
+  useEffect(() => {
+    const list = row.current
+    if (!list) {
+      return undefined
+    }
+    const update = () =>
+      setFade({ start: list.scrollLeft > 1, end: list.scrollLeft + list.clientWidth < list.scrollWidth - 1 })
+    update()
+    list.addEventListener('scroll', update, { passive: true })
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update)
+    observer?.observe(list)
+    return () => {
+      list.removeEventListener('scroll', update)
+      observer?.disconnect()
+    }
+  }, [items.length])
+
   return (
     <Tabs.Root value={value} onValueChange={(next) => onChange(next as T)} className="flex min-w-0 flex-col gap-3">
-      <Tabs.List aria-label={label} className="flex flex-wrap gap-1 border-b border-border">
-        {items.map((item) => (
-          <Tabs.Tab
-            key={item.value}
-            value={item.value}
-            className={cn(
-              'relative flex min-h-tap-min md:min-h-10 items-center rounded-t-md px-3 text-label transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
-              'after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full',
-              value === item.value
-                ? 'font-semibold text-primary after:bg-primary'
-                : 'text-muted-foreground after:bg-transparent hover:bg-muted hover:text-foreground',
-            )}
-          >
-            {item.label}
-          </Tabs.Tab>
-        ))}
-      </Tabs.List>
+      <div className="min-w-0 border-b border-border">
+        <Tabs.List
+          ref={row}
+          aria-label={label}
+          className={cn(
+            'relative flex gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+            fade.end && !fade.start && '[mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]',
+            fade.start && !fade.end && '[mask-image:linear-gradient(to_left,black_calc(100%-40px),transparent)]',
+            fade.start &&
+              fade.end &&
+              '[mask-image:linear-gradient(to_right,transparent,black_40px,black_calc(100%-40px),transparent)]',
+          )}
+        >
+          {items.map((item) => (
+            <Tabs.Tab
+              key={item.value}
+              value={item.value}
+              className={cn(
+                'relative flex min-h-tap-min md:min-h-10 shrink-0 items-center rounded-t-md px-3 text-label whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+                'after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full',
+                value === item.value
+                  ? 'font-semibold text-primary after:bg-primary'
+                  : 'text-muted-foreground after:bg-transparent hover:bg-muted hover:text-foreground',
+              )}
+            >
+              {item.label}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+      </div>
       {/* Positioned: a panel that scrolls then also clips what is hidden for the eye only (position: absolute) in it,
           which would otherwise make the whole page taller. */}
       <Tabs.Panel key={value} value={value} className={cn('relative', panelClassName)}>

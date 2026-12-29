@@ -1,4 +1,4 @@
-import { Lock, Paperclip, Send, X } from 'lucide-react'
+import { Lock, MessageSquare, Paperclip, Send, X } from 'lucide-react'
 import { Fragment, useEffect, useId, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import { inputClass } from '@/components/formField-props'
 import { MessageText } from '@/components/MessageText'
@@ -6,6 +6,7 @@ import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
 import { ReportAbuseMenu } from '@/features/abuse/ReportAbuseMenu'
 import { t } from '@/i18n/t'
 import { formatDate, formatTime } from '@/lib/dates'
@@ -143,9 +144,7 @@ export function ChatPanel({
           {/* The log is there before the first message, so that one is announced too; older pages are not. */}
           <div role="log" aria-live={addingOlder ? 'off' : undefined}>
             {items.length === 0 ? (
-              <p className="py-6 text-center text-body-sm text-muted-foreground">
-                {readOnlyNote ? t('screen.chat.emptyReadOnly') : empty}
-              </p>
+              <EmptyState bare compact icon={MessageSquare} title={readOnlyNote ? t('screen.chat.emptyReadOnly') : empty} />
             ) : (
               <ol className="flex flex-col gap-3">
                 {items.map((message, index) => {
@@ -245,10 +244,20 @@ function Composer({ target, placeholder, archives }: { target: ChatTarget; place
       return
     }
     area.style.height = 'auto'
+    area.style.overflowY = 'hidden'
+    // An empty field keeps the height of its one line: its placeholder never grows it.
+    if (body === '') {
+      return
+    }
     const style = getComputedStyle(area)
     const line = Number.parseFloat(style.lineHeight) || 22
     const padding = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0)
-    area.style.height = `${Math.min(area.scrollHeight, line * MAX_LINES + padding)}px`
+    // The height set here holds the borders too (`box-sizing: border-box`), which `scrollHeight` leaves out.
+    const border = area.offsetHeight - area.clientHeight
+    const most = line * MAX_LINES + padding
+    const wanted = area.scrollHeight
+    area.style.height = `${Math.min(wanted, most) + border}px`
+    area.style.overflowY = wanted > most ? 'auto' : 'hidden'
   }, [body])
 
   const submit = () => {
@@ -337,7 +346,7 @@ function Composer({ target, placeholder, archives }: { target: ChatTarget; place
           aria-label={t('screen.chat.message')}
           aria-describedby={`${ids}-hint`}
           placeholder={placeholder}
-          className={cn(inputClass, 'min-w-0 grow resize-none')}
+          className={cn(inputClass, 'min-w-0 grow resize-none placeholder:truncate')}
         />
         <Button
           type="button"

@@ -22,7 +22,7 @@ const ERRORS: Record<string, MessageKey> = {
  * PUB-2 (`/dang-nhap`): sign in with Google, the only way in for users (FR-1, Story 19.1); GitHub is
  * linked later, where it is first needed. An email Google has not verified is refused, and a locked
  * account sees why it was refused and whom to contact (FR-59). A route that sent the visitor here is
- * the one they return to.
+ * the one an account returns to, and the card says so; a first sign-in goes to PUB-3 instead.
  */
 export function SignInPage() {
   usePageTitle(t('screen.public.signIn.title'))
@@ -46,6 +46,7 @@ export function SignInPage() {
         <Card as="section" className="flex w-full max-w-[440px] flex-col gap-5">
           <div className="flex flex-col gap-2">
             <PageHeading>{t('screen.public.signIn.heading')}</PageHeading>
+            {returnTo && !locked && <p className="text-body-sm">{t('screen.public.signIn.returnTo')}</p>}
             <p className="text-body-sm text-muted-foreground">
               {rich('screen.public.signIn.lead', { github: <TermHint term="github" /> })}
             </p>

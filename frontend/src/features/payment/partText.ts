@@ -68,3 +68,10 @@ export function paymentTone(status: string): StatusTone {
 export function partyName(part: { name: string; erased: boolean }): string {
   return part.name || (part.erased ? t('screen.split.erased') : t('screen.split.noName'))
 }
+
+/**
+ * A payment table's rows stack below 768 px (DESIGN.md, Data table): the header row is then for screen readers only,
+ * and each cell names its column from `data-label`.
+ */
+export const CELL_LABEL =
+  'max-md:before:mr-2 max-md:before:text-caption max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]'

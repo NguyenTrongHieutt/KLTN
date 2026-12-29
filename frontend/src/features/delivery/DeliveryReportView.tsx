@@ -260,14 +260,14 @@ function EvidenceSection({ report }: { report: DeliveryReport }) {
         <div className="flex flex-col gap-1">
           <h4 className="text-label">{t('term.previewLink.label')}</h4>
           {preview && (
-            <div className="flex flex-col gap-0.5">
-              <OutsideLink url={preview.url} domain={preview.domain} label={t('screen.handover.preview.open')} />
-              {preview.checkedAt && (
-                <span className="text-caption text-muted-foreground">
-                  {t('screen.handover.preview.checkedAt', { time: formatDayMonthTime(preview.checkedAt) })}
-                </span>
-              )}
-            </div>
+            <OutsideLink
+              url={preview.url}
+              domain={preview.domain}
+              label={t('screen.handover.preview.open')}
+              note={
+                preview.checkedAt && t('screen.handover.preview.checkedAt', { time: formatDayMonthTime(preview.checkedAt) })
+              }
+            />
           )}
           {noPreviewReason && (
             <p className="flex flex-col gap-0.5">

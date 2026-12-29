@@ -112,6 +112,21 @@ function Content({ jobId, closure, deletion }: { jobId: string; closure: Closure
   const open = proposal?.status === 'OPEN'
   // The combined role is the Mentor too: a second, Mentor's step would name the same person twice.
   const steps = alone ? closure.steps.filter((step) => step.party !== 'MENTOR') : closure.steps
+  // Each party's steps as one list, the closing ones and then the data deletion ones.
+  const rows = [
+    ...steps.map((step, index) => ({
+      key: `${step.party}-${index}`,
+      done: step.done,
+      text: t(`screen.closure.step.${step.party}.${step.step}` as MessageKey, { name: step.name }),
+    })),
+    ...(deletion?.parties ?? []).map((party, index) => ({
+      key: `deletion-${index}`,
+      done: party.confirmed,
+      text: t(`screen.closure.deletion.${party.party}` as MessageKey, { name: party.name }),
+    })),
+  ]
+  const finished = rows.filter((row) => row.done)
+  const pendingRows = rows.filter((row) => !row.done)
   if (!proposal && closure.steps.length === 0 && !closure.canPropose && !closure.disputable) {
     return null
   }
@@ -169,50 +184,23 @@ function Content({ jobId, closure, deletion }: { jobId: string; closure: Closure
       )}
       {steps.length > 0 &&
         (closure.state === 'CLOSED' ? (
-          // Once the Job has ended, the finished steps fold into one line that opens on demand (2026-11-23).
-          <details className="group text-body-sm">
-            <summary className="w-fit cursor-pointer py-3 text-primary underline-offset-4 hover:underline md:py-1.5">
-              {t('screen.closure.stepsSummary', {
-                done: steps.filter((step) => step.done).length + (deletion?.parties.filter((party) => party.confirmed).length ?? 0),
-                total: steps.length + (deletion?.parties.length ?? 0),
-              })}
-            </summary>
-            <div className="mt-2">
-              <ul className="flex flex-col gap-1.5 text-body-sm">
-                {steps.map((step, index) => (
-                  <Step
-                    key={`${step.party}-${index}`}
-                    done={step.done}
-                    text={t(`screen.closure.step.${step.party}.${step.step}` as MessageKey, { name: step.name })}
-                  />
-                ))}
-                {deletion?.parties.map((party, index) => (
-                  <Step
-                    key={`deletion-${index}`}
-                    done={party.confirmed}
-                    text={t(`screen.closure.deletion.${party.party}` as MessageKey, { name: party.name })}
-                  />
-                ))}
-              </ul>
-            </div>
-          </details>
+          // Once the Job has ended, the finished steps fold into one line that opens on demand (2026-11-23); a step
+          // still open stays on the page, so it says which it is and whose.
+          <>
+            {pendingRows.length > 0 && <StepList rows={pendingRows} />}
+            {finished.length > 0 && (
+              <details className="group text-body-sm">
+                <summary className="w-fit cursor-pointer py-3 text-primary underline-offset-4 hover:underline md:py-1.5">
+                  {t('screen.closure.stepsSummary', { done: finished.length, total: rows.length })}
+                </summary>
+                <div className="mt-2">
+                  <StepList rows={finished} />
+                </div>
+              </details>
+            )}
+          </>
         ) : (
-          <ul className="flex flex-col gap-1.5 text-body-sm">
-            {steps.map((step, index) => (
-              <Step
-                key={`${step.party}-${index}`}
-                done={step.done}
-                text={t(`screen.closure.step.${step.party}.${step.step}` as MessageKey, { name: step.name })}
-              />
-            ))}
-            {deletion?.parties.map((party, index) => (
-              <Step
-                key={`deletion-${index}`}
-                done={party.confirmed}
-                text={t(`screen.closure.deletion.${party.party}` as MessageKey, { name: party.name })}
-              />
-            ))}
-          </ul>
+          <StepList rows={rows} />
         ))}
       {/* The endpoint answers the Customer, the Mentor and an active Crew member; anyone else reads nothing. */}
       {(closure.audience === 'CUSTOMER' || closure.audience === 'MENTOR' || closure.audience === 'CREW')
@@ -291,6 +279,16 @@ function Content({ jobId, closure, deletion }: { jobId: string; closure: Closure
         </Dialog.Portal>
       </Dialog.Root>
     </Card>
+  )
+}
+
+function StepList({ rows }: { rows: { key: string; done: boolean; text: string }[] }) {
+  return (
+    <ul className="flex flex-col gap-1.5 text-body-sm">
+      {rows.map((row) => (
+        <Step key={row.key} done={row.done} text={row.text} />
+      ))}
+    </ul>
   )
 }
 

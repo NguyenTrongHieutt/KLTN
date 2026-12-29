@@ -1,6 +1,6 @@
 import { TriangleAlert } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { inputClass } from '@/components/formField-props'
@@ -8,10 +8,13 @@ import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button-variants'
+import { CheckSteps } from '@/features/agreement/AgreementContent'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { t, type MessageKey } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
 import { isNotFound, problemMessage, reasonMessage, sentence } from '@/lib/problemMessage'
+import { cn } from '@/lib/utils'
 import { CopyRunBanner } from './CopyRunBanner'
 import {
   TEAM_CODE_NOTICE_VERSION,
@@ -258,6 +261,12 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
           ))}
         </ul>
       )}
+      {/* The form stays as the server last described it (the send button waits on every check); this is the way out. */}
+      {preflight.problems.length > 0 && (
+        <Link to={`/cong-viec/${jobId}/ban-giao`} className={cn(buttonVariants({ variant: 'secondary' }), 'self-start')}>
+          {t('screen.handover.form.back')}
+        </Link>
+      )}
       <section aria-labelledby={`${ids}-criteria`} className="flex flex-col gap-3">
         <h2 id={`${ids}-criteria`} className="text-h2">
           {t('screen.handover.form.criteria')}
@@ -272,10 +281,10 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
                   <legend className="font-semibold wrap-anywhere">
                     {t('screen.handover.report.criterion', { n: criterion.number, statement: criterion.statement })}
                   </legend>
-                  <p className="rounded-md bg-muted p-2 wrap-anywhere whitespace-pre-wrap">
-                    <span className="text-label">{t('screen.handover.report.checkSteps')}: </span>
-                    {criterion.checkSteps}
-                  </p>
+                  <div className="flex flex-col gap-1 rounded-md bg-muted p-2">
+                    <p className="text-label">{t('screen.handover.report.checkSteps')}</p>
+                    <CheckSteps steps={criterion.checkSteps} />
+                  </div>
                   <div className="flex flex-wrap gap-4">
                     <label className="flex min-h-tap-min md:min-h-control-compact items-center gap-2">
                       <input

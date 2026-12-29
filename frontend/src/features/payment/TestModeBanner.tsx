@@ -31,19 +31,21 @@ export function TestModeBanner({ balance = false }: { balance?: boolean }) {
         <div className="flex flex-col gap-0.5">
           <p className="text-label font-semibold">{t('screen.payment.n13Title')}</p>
           <p>
-            {t('screen.payment.n13Body')} {balance && `${t('screen.payment.n13NoWithdraw')} `}
-            <Button
-              type="button"
-              variant="ghost"
-              size="compact"
-              className="h-auto min-h-0 p-0 text-primary underline-offset-4 hover:underline md:min-h-0"
-              aria-expanded={open}
-              aria-controls={`${ids}-help`}
-              onClick={() => setOpen(!open)}
-            >
-              {t('screen.payment.n13Help')}
-            </Button>
+            {t('screen.payment.n13Body')}
+            {balance && ` ${t('screen.payment.n13NoWithdraw')}`}
           </p>
+          {/* A row of its own: a control at touch height inside the sentence would open a gap between its lines. */}
+          <Button
+            type="button"
+            variant="ghost"
+            size="compact"
+            className="self-start px-0 text-primary underline-offset-4 hover:underline"
+            aria-expanded={open}
+            aria-controls={`${ids}-help`}
+            onClick={() => setOpen(!open)}
+          >
+            {t('screen.payment.n13Help')}
+          </Button>
         </div>
       </div>
       {open && (

@@ -95,7 +95,8 @@ describe('ACC-2, the GitHub row (FR-80, UX-DR91)', () => {
     })
     renderAt('/ho-so/xac-minh')
 
-    expect(await screen.findByText('@lan-dev · Xác minh qua GitHub · 10/2026')).toBeInTheDocument()
+    expect(await screen.findByText('Xác minh qua GitHub · 10/2026')).toBeInTheDocument()
+    expect(screen.getByText('@lan-dev')).toBeInTheDocument()
     expect(screen.getByText('Đã liên kết')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Bỏ liên kết' }))
     const confirm = await screen.findByRole('dialog', { name: 'Bỏ liên kết GitHub?' })
@@ -132,8 +133,8 @@ describe('ACC-2, the GitHub row (FR-80, UX-DR91)', () => {
     const unlink = await screen.findByRole('button', { name: 'Bỏ liên kết' })
     expect(unlink).toBeDisabled()
     expect(unlink).toHaveAccessibleDescription(/Bạn chưa bỏ liên kết GitHub được trong lúc có sản phẩm đã liên kết repo hoặc đơn đang chờ duyệt/)
-    expect(screen.getByText('Sản phẩm Sổ đặt bàn Quán Mây')).toBeInTheDocument()
-    expect(screen.getByText('Công việc Sửa lỗi đặt bàn')).toBeInTheDocument()
+    expect(screen.getByText('Sản phẩm · Sổ đặt bàn Quán Mây')).toBeInTheDocument()
+    expect(screen.getByText('Công việc · Sửa lỗi đặt bàn')).toBeInTheDocument()
     expect(screen.getByText('Giai đoạn bạn đã tham gia chưa thanh toán xong · Trang đặt món')).toBeInTheDocument()
     expect(screen.getByText('Tiền của một giai đoạn bạn tham gia chưa chia xong · Báo cáo đặt bàn')).toBeInTheDocument()
     expect(screen.getByText('Tiền của một giai đoạn bạn tham gia chưa chia xong')).toBeInTheDocument()
@@ -155,7 +156,7 @@ describe('ACC-2, the GitHub row (FR-80, UX-DR91)', () => {
     renderAt('/ho-so/xac-minh')
 
     expect(await screen.findByRole('button', { name: 'Bỏ liên kết' })).toBeDisabled()
-    expect(screen.getByText('“Xem mã trên GitHub” đang bật ở công việc Sửa lỗi đặt bàn')).toBeInTheDocument()
+    expect(screen.getByText('“Xem mã trên GitHub” đang bật · Sửa lỗi đặt bàn')).toBeInTheDocument()
     expect(screen.getByText('“Xem mã trên GitHub” đang bật ở một công việc')).toBeInTheDocument()
   })
 

@@ -172,7 +172,7 @@ describe('ADM-6 moderation (FR-60)', () => {
     expect(reported).toHaveAttribute('target', '_blank')
     expect(reported).toHaveAttribute('rel', 'noopener noreferrer')
     expect(screen.getByText('(bit.ly)')).toBeInTheDocument()
-    expect(screen.getByText('Mỗi lần xem nội dung này được ghi vào nhật ký kiểm toán.')).toBeInTheDocument()
+    expect(screen.getByText('Mỗi lần xem nội dung này được ghi vào nhật ký hệ thống.')).toBeInTheDocument()
     expect(screen.queryByRole('radio', { name: 'Ẩn nội dung' })).toBeNull()
     await user.click(screen.getByRole('radio', { name: /Đã xử lý/ }))
     await user.type(screen.getByLabelText('Kết quả gửi người báo cáo'), 'Đã khóa tài khoản')
@@ -227,7 +227,7 @@ describe('ADM-6 moderation (FR-60)', () => {
     expect(await screen.findByText('Chuyển tiền trước để được chọn')).toBeInTheDocument()
     expect(screen.getByText('Lời nhắn tuyển thành viên')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Đỗ Mạnh Hùng' })).toHaveAttribute('href', '/quan-tri/nguoi-dung/u2')
-    expect(screen.queryByText('Mỗi lần xem nội dung này được ghi vào nhật ký kiểm toán.')).toBeNull()
+    expect(screen.queryByText('Mỗi lần xem nội dung này được ghi vào nhật ký hệ thống.')).toBeNull()
     expect(screen.queryByRole('radio', { name: 'Ẩn nội dung' })).toBeNull()
     expect(screen.getByRole('radio', { name: /Đã xử lý/ })).toBeInTheDocument()
 

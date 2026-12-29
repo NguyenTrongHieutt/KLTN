@@ -8,6 +8,7 @@ import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
+import { ClampedText } from '@/components/ui/clamped-text'
 import { EmptyState } from '@/components/ui/empty-state'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatDayMonthTime } from '@/lib/dates'
@@ -85,7 +86,11 @@ function ModerationList({ kind }: { kind: ContentKind }) {
                 <li key={item.id} className="flex flex-wrap items-start justify-between gap-3 p-4 text-body-sm">
                   <div className="flex min-w-0 flex-[1_1_15rem] flex-col gap-1">
                     <span className="text-label font-semibold wrap-anywhere">{item.title}</span>
-                    {item.excerpt && <span className="line-clamp-2 wrap-anywhere text-muted-foreground">{item.excerpt}</span>}
+                    {item.excerpt && (
+                      <ClampedText lines={3} className="text-muted-foreground">
+                        {item.excerpt}
+                      </ClampedText>
+                    )}
                     <span className="text-caption text-muted-foreground">
                       {[item.authorName, formatDayMonthTime(item.createdAt)].filter(Boolean).join(' · ')}
                     </span>
@@ -96,7 +101,7 @@ function ModerationList({ kind }: { kind: ContentKind }) {
                     )}
                   </div>
                   {!item.hiddenAt && (
-                    <Button type="button" variant="destructive" size="compact" onClick={() => setHiding(item)}>
+                    <Button type="button" variant="secondary" size="compact" onClick={() => setHiding(item)}>
                       {t('screen.admin.moderation.hide')}
                     </Button>
                   )}

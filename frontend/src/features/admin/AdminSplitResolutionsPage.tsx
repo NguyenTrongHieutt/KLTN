@@ -56,51 +56,58 @@ export function AdminSplitResolutionsPage() {
   const [onlyLong, setOnlyLong] = useState(false)
   const resolutions = useAdminSplitResolutions(onlyLong)
   usePageTitle(t('screen.admin.splitResolutions.title'))
+  const emptyTitle = t(onlyLong ? 'screen.admin.splitResolutions.emptyFiltered' : 'screen.admin.splitResolutions.empty')
   return (
     <div className="flex flex-col gap-6 px-gutter-mobile py-section-gap md:px-gutter-desktop">
       <PageHeading>{t('screen.admin.disputes.title')}</PageHeading>
       <CaseTabs current="splits" />
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-        <div className={cn('flex min-w-0 flex-col gap-2', resolutionId && 'hidden lg:flex')}>
-          <div role="group" aria-label={t('screen.admin.splitResolutions.filterLong')} className="flex flex-wrap gap-2">
-            {[false, true].map((option) => (
-              <button
-                key={String(option)}
-                type="button"
-                aria-pressed={onlyLong === option}
-                onClick={() => setOnlyLong(option)}
-                className={chipClass(onlyLong === option)}
-              >
-                {t(option ? 'screen.admin.splitResolutions.filterLong' : 'screen.admin.splitResolutions.filterAll')}
-              </button>
-            ))}
-          </div>
-          <RegionState query={resolutions} skeleton={<Skeleton className="h-64 w-full" />}>
-            {resolutions.data &&
-              (resolutions.data.length === 0 ? (
-                <EmptyState
-                  compact
-                  icon={ChartPie}
-                  title={t(onlyLong ? 'screen.admin.splitResolutions.emptyFiltered' : 'screen.admin.splitResolutions.empty')}
-                />
-              ) : (
-                <ResolutionRows rows={resolutions.data} current={resolutionId} />
-              ))}
-          </RegionState>
-        </div>
-        {resolutionId ? (
-          <div className="flex min-w-0 flex-col gap-3">
-            <BackToList to="/quan-tri/tranh-chap/phan-chia" />
-            <ResolutionDetail key={resolutionId} resolutionId={resolutionId} />
-          </div>
-        ) : (
-          !!resolutions.data?.length && (
-            <Card as="p" dashed className="text-body-sm text-muted-foreground">
-              {t('screen.admin.splitResolutions.pick')}
-            </Card>
-          )
-        )}
+      {/* Below 1024 px an open case takes the place of the filters and the list. */}
+      <div
+        role="group"
+        aria-label={t('screen.admin.splitResolutions.filterLong')}
+        className={cn('flex flex-wrap gap-2', resolutionId && 'hidden lg:flex')}
+      >
+        {[false, true].map((option) => (
+          <button
+            key={String(option)}
+            type="button"
+            aria-pressed={onlyLong === option}
+            onClick={() => setOnlyLong(option)}
+            className={chipClass(onlyLong === option)}
+          >
+            {t(option ? 'screen.admin.splitResolutions.filterLong' : 'screen.admin.splitResolutions.filterAll')}
+          </button>
+        ))}
       </div>
+      {/* With nothing to list and nothing open, the empty state is all there is and takes the whole width. */}
+      {!resolutionId && resolutions.data?.length === 0 ? (
+        <EmptyState icon={ChartPie} title={emptyTitle} />
+      ) : (
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+          <div className={cn('flex min-w-0 flex-col gap-2', resolutionId && 'hidden lg:flex')}>
+            <RegionState query={resolutions} skeleton={<Skeleton className="h-64 w-full" />}>
+              {resolutions.data &&
+                (resolutions.data.length === 0 ? (
+                  <EmptyState compact icon={ChartPie} title={emptyTitle} />
+                ) : (
+                  <ResolutionRows rows={resolutions.data} current={resolutionId} />
+                ))}
+            </RegionState>
+          </div>
+          {resolutionId ? (
+            <div className="flex min-w-0 flex-col gap-3">
+              <BackToList to="/quan-tri/tranh-chap/phan-chia" />
+              <ResolutionDetail key={resolutionId} resolutionId={resolutionId} />
+            </div>
+          ) : (
+            !!resolutions.data?.length && (
+              <Card as="p" dashed className="hidden text-body-sm text-muted-foreground lg:block">
+                {t('screen.admin.splitResolutions.pick')}
+              </Card>
+            )
+          )}
+        </div>
+      )}
     </div>
   )
 }

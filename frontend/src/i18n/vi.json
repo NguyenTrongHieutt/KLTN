@@ -73,19 +73,18 @@
         "why": "Bắt buộc để chào giá, xin vào nhóm, hoặc liên kết repo GitHub với công việc của bạn.",
         "notLinked": "Chưa liên kết",
         "linked": "Đã liên kết",
-        "verifiedLine": "@{login} · Xác minh qua GitHub · {month}",
         "link": "Liên kết GitHub ↗ (github.com)",
         "unlink": "Bỏ liên kết",
         "changeBlocked": "Bạn chưa bỏ liên kết GitHub được trong lúc có sản phẩm đã liên kết repo hoặc đơn đang chờ duyệt. Bạn cũng chưa bỏ được khi đang bật “Xem mã trên GitHub”, hay khi đang hướng dẫn hoặc ở trong nhóm của một công việc đang diễn ra. Liên kết lại phải dùng đúng tài khoản GitHub đã liên kết.",
         "blockersHeading": "Đang giữ liên kết:",
         "blocker": {
-          "LIVE_PRODUCT": "Sản phẩm {name}",
-          "JOB_ROLE": "Công việc {name}",
+          "LIVE_PRODUCT": "Sản phẩm · {name}",
+          "JOB_ROLE": "Công việc · {name}",
           "MILESTONE_PENDING": "Giai đoạn bạn đã tham gia chưa thanh toán xong · {name}",
           "SPLIT_PENDING": "Tiền của một giai đoạn bạn tham gia chưa chia xong · {name}",
-          "OPEN_BID": "Đơn chào giá cho {name}",
-          "OPEN_CREW_APPLICATION": "Đơn xin vào nhóm của {name}",
-          "INTERMEDIARY_READ": "“Xem mã trên GitHub” đang bật ở công việc {name}"
+          "OPEN_BID": "Đơn chào giá · {name}",
+          "OPEN_CREW_APPLICATION": "Đơn xin vào nhóm · {name}",
+          "INTERMEDIARY_READ": "“Xem mã trên GitHub” đang bật · {name}"
         },
         "blockerUnnamed": {
           "LIVE_PRODUCT": "Một sản phẩm của bạn",
@@ -171,7 +170,7 @@
         "kind": "Bạn là",
         "individual": "Cá nhân",
         "business": "Doanh nghiệp",
-        "displayName": "Tên hiển thị *",
+        "displayName": "Tên hiển thị",
         "contactEmail": "Email liên hệ (không bắt buộc)",
         "contactHelper": "Khi có, nền tảng gửi thông báo đến địa chỉ này thay cho email Google. Chỉ bạn, quản trị viên và người hướng dẫn của mỗi công việc đang chạy mà bạn đăng thấy email liên hệ và số điện thoại; thành viên nhóm không bao giờ thấy.",
         "phone": "Số điện thoại (không bắt buộc)",
@@ -179,15 +178,15 @@
         "experience": "Mô tả kinh nghiệm (không bắt buộc)",
         "experienceHelper": "Bạn đã làm gì, giỏi việc gì. Tối đa 2.000 ký tự.",
         "years": "Số năm kinh nghiệm (không bắt buộc)",
-        "skills": "Kỹ năng",
+        "skills": "Kỹ năng (không bắt buộc)",
         "skillsHelper": "Chọn từ danh sách của nền tảng, tối đa 20. Gõ có dấu hay không dấu đều được. Kỹ năng đã ngừng dùng vẫn được giữ, nhưng không thêm lại được.",
-        "links": "Liên kết",
+        "links": "Liên kết (không bắt buộc)",
         "linksHelper": "Tối đa 5 liên kết bắt đầu bằng https://, ví dụ trang cá nhân hoặc sản phẩm bạn đã làm. Mỗi liên kết hiện kèm nhãn “Tự khai”.",
         "linkN": "Liên kết {n}",
         "removeLink": "Bỏ liên kết {n}",
         "addLink": "Thêm liên kết",
         "selfDeclared": "Tự khai",
-        "repositories": "Repo muốn giới thiệu",
+        "repositories": "Repo muốn giới thiệu (không bắt buộc)",
         "repositoriesHelper": "Tối đa 5 repo công khai trên GitHub, dạng chủ-sở-hữu/tên-repo. Nền tảng chỉ hiện đường dẫn, không đọc mã.",
         "repositoryN": "Repo {n}",
         "removeRepository": "Bỏ repo {n}",
@@ -204,7 +203,6 @@
         "lead": "Nền tảng nhận từ GitHub, LinkedIn hoặc trường của bạn. Bạn không sửa được.",
         "unverified": "Chưa xác minh",
         "github": "GitHub",
-        "githubLine": "@{login} · Xác minh qua GitHub · {month}",
         "student": "Email trường",
         "studentLine": "Sinh viên đã xác minh · Có hiệu lực đến {date}",
         "methodSchoolEmail": "{school} · Xác minh qua email trường · {month}",
@@ -212,13 +210,14 @@
         "studentName": "Họ và tên",
         "linkedin": "LinkedIn",
         "manage": "Quản lý xác minh",
-        "studentMajor": "Ngành học"
+        "studentMajor": "Ngành học",
+        "githubNotLinked": "Chưa liên kết GitHub",
+        "linkGithub": "Liên kết GitHub"
       },
       "public": {
         "title": "Hồ sơ công khai",
         "heading": "Hồ sơ công khai",
-        "empty": "Bạn chưa có hồ sơ công khai.",
-        "emptyBody": "Hồ sơ công khai có địa chỉ theo GitHub username của bạn. Liên kết GitHub để mọi người xem được những gì bạn đã làm trên nền tảng."
+        "gateReason": "Hồ sơ công khai có địa chỉ theo GitHub username của bạn. Mọi người xem được ở đó những gì bạn đã làm trên nền tảng."
       }
     },
     "githubGate": {
@@ -227,13 +226,14 @@
       "kept": "Những gì bạn đã nhập được giữ lại. Sau khi liên kết, bạn quay về đúng bước này.",
       "returnsHere": "Sau khi liên kết, bạn quay về đúng trang này.",
       "action": {
-        "findWork": "tìm việc",
+        "findWork": "xem việc",
         "publicProfile": "có hồ sơ công khai",
         "bid": "chào giá",
         "join": "xin vào nhóm",
         "linkRepository": "gắn kho GitHub vào công việc",
         "readCode": "bật “Xem mã trên GitHub”"
-      }
+      },
+      "findWorkReason": "Tin công việc có mô tả vấn đề của khách hàng, nên chỉ người đã liên kết GitHub mới đọc được."
     },
     "public": {
       "landing": {
@@ -259,7 +259,7 @@
         "noticesHeading": "Trước khi bắt đầu",
         "testMoneyTitle": "Tiền trên nền tảng hiện là tiền thử nghiệm",
         "testMoneyBody": "Mọi thanh toán dùng {vnpayTest}, không trừ tiền thật.",
-        "privateCodeTitle": "Mã của bạn nằm trong repo riêng tư trên {github}",
+        "privateCodeTitle": "Khi công việc dùng repo {github}, bản sao mã nằm trong repo riêng tư",
         "privateCodeBody": "Máy chủ của nền tảng không tải mã về. Chỉ bạn, người hướng dẫn bạn chọn và nhóm thực hiện của họ được cấp quyền vào các bản sao.",
         "rolesHeading": "Bạn đến với nền tảng để làm gì?",
         "rolesLead": "Một tài khoản cho mọi vai: đăng công việc, làm người hướng dẫn, hoặc tham gia nhóm thực hiện.",
@@ -290,7 +290,8 @@
         "emailNotVerified": "Google chưa xác minh địa chỉ email của tài khoản này. Hãy xác minh email trong tài khoản Google, rồi đăng nhập lại.",
         "lockedTitle": "Tài khoản của bạn đã bị khóa",
         "lockedReason": "Lý do: {reason}",
-        "lockedContact": "Liên hệ {email} nếu bạn cần trao đổi."
+        "lockedContact": "Liên hệ {email} nếu bạn cần trao đổi.",
+        "returnTo": "Bạn cần đăng nhập để mở trang này. Nếu đã có tài khoản, đăng nhập xong bạn quay về đúng trang đó."
       },
       "start": {
         "title": "Chào mừng",
@@ -401,7 +402,7 @@
         "running": "Công việc đang chạy",
         "runningEmpty": "Không có công việc nào đang chạy.",
         "products": "Sản phẩm",
-        "productsEmpty": "Bạn chưa có sản phẩm nào.",
+        "productsEmpty": "Chưa có sản phẩm nào.",
         "seeAllJobs": "Xem tất cả công việc",
         "seeAllProducts": "Xem tất cả sản phẩm",
         "findWork": "Tìm việc",
@@ -450,7 +451,8 @@
         "closeMenu": "Đóng menu",
         "account": "Tài khoản của {name}",
         "signOut": "Đăng xuất",
-        "backToList": "Quay lại danh sách"
+        "backToList": "Quay lại danh sách",
+        "openMenuWaiting": "Mở menu quản trị, {n} đang chờ"
       },
       "nav": {
         "overview": "Tổng quan",
@@ -461,7 +463,7 @@
         "moderation": "Kiểm duyệt",
         "rules": "Quy tắc",
         "jobs": "Công việc",
-        "audit": "Nhật ký",
+        "audit": "Nhật ký hệ thống",
         "failures": "Thao tác lỗi",
         "statistics": "Thống kê",
         "catalog": "Kỹ năng"
@@ -624,7 +626,7 @@
         "filterAll": "Tất cả",
         "evidence": {
           "title": "Hồ sơ bằng chứng",
-          "note": "Mỗi lần xem hồ sơ được ghi vào nhật ký kiểm toán.",
+          "note": "Mỗi lần xem hồ sơ được ghi vào nhật ký hệ thống.",
           "takeFirst": "Nhận xử lý để xem hồ sơ bằng chứng.",
           "closed": "Hồ sơ bằng chứng chỉ mở cho quản trị viên nhận xử lý, đến 30 ngày sau quyết định.",
           "empty": "Không có mục nào.",
@@ -636,7 +638,7 @@
             "decisions": "Duyệt và yêu cầu sửa",
             "payments": "Thanh toán",
             "drift": "Cảnh báo thay đổi",
-            "audit": "Nhật ký kiểm toán"
+            "audit": "Nhật ký hệ thống"
           },
           "crewChatNote": "Công việc tự hướng dẫn không có Trò chuyện: đây là Trao đổi nhóm giữa khách hàng và các thành viên.",
           "reportedMember": "Thành viên báo cáo",
@@ -729,7 +731,8 @@
           "reportMember": "Bàn giao Giai đoạn {n} lần {round}: {status} · thành viên báo đạt {reported}/{total} tiêu chí, khách hàng xác nhận đạt {checked}/{total} · {images} hình ảnh, {links} liên kết"
         },
         "pick": "Chọn một tranh chấp để xem.",
-        "emptyFiltered": "Không có tranh chấp nào chưa quyết sau 7 ngày."
+        "emptyFiltered": "Không có tranh chấp nào chưa quyết sau 7 ngày.",
+        "sumHint": "Tổng hai khoản phải bằng {held} đang giữ."
       },
       "users": {
         "title": "Người dùng",
@@ -740,12 +743,12 @@
         "statusFilter": "Trạng thái",
         "filter": {
           "LOCKED": "Đã khóa",
-          "VERIFIED": "Đã xác minh",
+          "VERIFIED": "Sinh viên đã xác minh",
           "LOW_FEEDBACK": "Đánh giá kín thấp",
-          "LOW_CUSTOMER_FEEDBACK": "Đánh giá kín thấp về khách hàng tự hướng dẫn"
+          "LOW_CUSTOMER_FEEDBACK": "Đánh giá kín thấp (khách hàng)"
         },
         "status": {
-          "VERIFIED": "Đã xác minh",
+          "VERIFIED": "Sinh viên đã xác minh",
           "UNVERIFIED": "Chưa xác minh"
         },
         "locked": "Đã khóa",
@@ -759,7 +762,7 @@
         "github": "GitHub",
         "email": "Email",
         "createdAt": "Tạo ngày",
-        "verification": "Sinh viên đã xác minh",
+        "verification": "Xác minh sinh viên",
         "verifiedUntil": "{method}, còn hiệu lực đến {date}",
         "verificationExpired": "{method}, đã hết hạn ngày {date}",
         "unverified": "Chưa xác minh",
@@ -831,7 +834,10 @@
           },
           "locked": "Đã khóa",
           "createdAt": "Tạo ngày {date}"
-        }
+        },
+        "filterAll": "Tất cả",
+        "auditLink": "Xem nhật ký của tài khoản",
+        "lockNote": "Khóa tài khoản: người này không đăng nhập được nữa và được tính là đã rời nhóm thực hiện của mọi công việc."
       },
       "moderation": {
         "title": "Kiểm duyệt",
@@ -863,7 +869,7 @@
       "rules": {
         "title": "Quy tắc",
         "heading": "Quy tắc nền tảng",
-        "lead": "Các giá trị này áp dụng cho công việc đăng sau khi lưu; công việc đang chạy giữ giá trị đã sao chép khi đăng. Giới hạn số việc áp dụng từ lần ứng tuyển hoặc chọn tiếp theo; mức tối đa của người hướng dẫn và số lần sửa phân chia áp dụng từ commit phân chia tiếp theo.",
+        "lead": "Các giá trị này áp dụng cho công việc đăng sau khi lưu; công việc đang chạy giữ giá trị đã sao chép khi đăng. Giới hạn số việc áp dụng từ lần ứng tuyển hoặc chọn tiếp theo; mức tối đa của người hướng dẫn và số lần sửa phân chia áp dụng từ lần gửi bản phân chia tiếp theo.",
         "values": "Giá trị quy tắc",
         "rule": {
           "AUTO_ACCEPTANCE_DAYS": "Số ngày trước khi tự động nghiệm thu",
@@ -948,11 +954,12 @@
         },
         "due": "Hạn {date}",
         "overdueSince": "Trễ hạn từ {date}",
-        "auditLink": "Xem nhật ký của công việc"
+        "auditLink": "Xem nhật ký của công việc",
+        "filterAll": "Tất cả"
       },
       "audit": {
-        "title": "Nhật ký",
-        "heading": "Nhật ký kiểm tra",
+        "title": "Nhật ký hệ thống",
+        "heading": "Nhật ký hệ thống",
         "job": "Mã công việc",
         "account": "Mã tài khoản",
         "filter": "Lọc",
@@ -967,7 +974,8 @@
         "pagination": "Phân trang nhật ký",
         "previous": "Trang trước",
         "next": "Trang sau",
-        "page": "Trang {page}/{pages}"
+        "page": "Trang {page}/{pages}",
+        "idHint": "Bấm vào người thực hiện, tài khoản hoặc công việc trong bảng để lọc. Ô lọc chỉ nhận mã đầy đủ dạng UUID."
       },
       "failures": {
         "title": "Thao tác lỗi",
@@ -1168,7 +1176,8 @@
           "reason": "Lý do (người đề xuất sẽ đọc)",
           "approvedToast": "Đã thêm kỹ năng vào danh sách.",
           "declinedToast": "Đã từ chối đề xuất."
-        }
+        },
+        "filterAll": "Tất cả"
       },
       "teamIssues": {
         "title": "Khiếu nại nội bộ",
@@ -1339,7 +1348,7 @@
         "reason": "Lý do báo cáo",
         "take": "Nhận xử lý",
         "item": "Nội dung bị báo cáo",
-        "itemNote": "Mỗi lần xem nội dung này được ghi vào nhật ký kiểm toán.",
+        "itemNote": "Mỗi lần xem nội dung này được ghi vào nhật ký hệ thống.",
         "action": "Cách xử lý",
         "actions": {
           "HIDE": "Ẩn nội dung",
@@ -1357,7 +1366,7 @@
       "heading": "Sản phẩm",
       "post": "Đăng công việc",
       "empty": "Chưa có sản phẩm nào.",
-      "emptyHint": "Sản phẩm được tạo cùng công việc đầu tiên bạn đăng, để tìm người hướng dẫn cho phần mềm của bạn.",
+      "emptyHint": "Mỗi công việc bạn đăng tạo một sản phẩm.",
       "listLabel": "Sản phẩm của bạn",
       "source": "Repo nguồn: {name}",
       "createdOn": "Tạo {date}",
@@ -1460,7 +1469,8 @@
         "codePending": "Mã được bàn giao khi công việc kết thúc.",
         "codeClosing": "Công việc đang kết thúc. Bạn chọn cách nhận mã ngay trên trang của công việc.",
         "codeClosingLink": "Mở trang công việc",
-        "openDemo": "Mở bản chạy"
+        "openDemo": "Mở bản chạy",
+        "deleteBlocked": "Chưa xóa được vì công việc của sản phẩm đang thực hiện."
       },
       "status": {
         "prefix": "Ứng dụng GitHub của nền tảng và file workflow: ",
@@ -2833,7 +2843,7 @@
       },
       "mentor": {
         "releasesTitle": "Các lần chuyển tiền",
-        "noReleases": "Chưa chuyển tiền",
+        "noReleases": "Chưa chuyển tiền.",
         "role": {
           "MENTOR": "Người hướng dẫn",
           "CREW": "Nhóm thực hiện"
@@ -2990,7 +3000,8 @@
         "noticeChanged": "Lưu ý về mã của nhóm vừa được cập nhật. Hãy tải lại trang để đọc bản mới rồi gửi lại.",
         "reload": "Tải lại trang",
         "uploadingFile": "Đang tải tệp lên…",
-        "incompleteCriterion": "Hãy chọn Đạt hoặc Chưa đạt và ghi chú cho tiêu chí {n} trước khi gửi."
+        "incompleteCriterion": "Hãy chọn Đạt hoặc Chưa đạt và ghi chú cho tiêu chí {n} trước khi gửi.",
+        "back": "Về trang bàn giao"
       },
       "check": {
         "title": "Kiểm tra bàn giao",
@@ -3047,9 +3058,9 @@
       },
       "code": {
         "sensitiveNone": "Không có tệp nào có thể tự chạy chương trình khi dự án được xây dựng.",
-        "kindCI_CONFIG": "Cấu hình cho dịch vụ tự động dựng, kiểm thử hoặc đưa ứng dụng lên mạng. Dịch vụ của bạn sẽ chạy theo tệp này.",
+        "kindCI_CONFIG": "Cấu hình cho dịch vụ tự động dựng, kiểm thử hoặc đưa ứng dụng lên mạng. Dịch vụ đó sẽ chạy theo tệp này.",
         "kindDEPENDENCIES": "Danh sách dependency mà ứng dụng dùng. Dependency mới có thể chạy chương trình khi được cài đặt.",
-        "kindBUILD_SCRIPT": "Tập lệnh dựng hoặc cài đặt. Nó có thể chạy chương trình trên máy chủ của bạn.",
+        "kindBUILD_SCRIPT": "Tập lệnh dựng hoặc cài đặt. Nó có thể chạy chương trình trên máy chủ.",
         "kindBINARY": "Tệp chương trình đã đóng gói sẵn, không đọc được như mã nguồn.",
         "technical": "Chi tiết kỹ thuật",
         "technicalLead": "Danh sách các commit, dành cho người hỗ trợ kỹ thuật của bạn.",
@@ -3076,7 +3087,7 @@
         "noPreviewHelper": "Thêm video quay màn hình vào phần Liên kết kèm bàn giao bên dưới, loại \"Bản ghi / video\". Đưa video lên dịch vụ khác, như YouTube hoặc Loom: nền tảng không nhận tệp video.",
         "open": "Mở preview",
         "warning": "Trang này nằm ngoài nền tảng ({domain}). Đừng nhập mật khẩu GitHub hoặc mật khẩu của nền tảng ở đó.",
-        "checkedAt": "phản hồi lúc {time}",
+        "checkedAt": "Preview phản hồi lúc {time}",
         "reasonLabel": "Lý do không có preview",
         "screenshots": "Hình ảnh",
         "screenshotsHelper": "Tối đa 5 hình ảnh, mỗi hình tối đa 10 MB.",
@@ -3722,7 +3733,6 @@
     "myData": {
       "title": "Dữ liệu của tôi",
       "keptTitle": "Nền tảng lưu gì và vì sao",
-      "kept": "Nền tảng lưu danh tính GitHub, email, thông tin hồ sơ, giấy tờ xác minh và những gì bạn làm trên các công việc, để vận hành công việc, thanh toán và giải quyết tranh chấp. Thời gian lưu và quyền của bạn có trong thông báo quyền riêng tư.",
       "privacy": "Xem thông báo quyền riêng tư",
       "exportTitle": "Tải dữ liệu của bạn",
       "exportBody": "Một tệp JSON gồm mọi dữ liệu nền tảng lưu về bạn mà bạn được xem.",

@@ -41,7 +41,7 @@ describe('public routes (UX-DR65, UX-DR70, UX-DR26)', () => {
     expect(stages).toHaveTextContent('Bàn giao và nghiệm thu')
     expect(screen.getByText('Tiền trên nền tảng hiện là tiền thử nghiệm')).toBeInTheDocument()
     // Story 23.5: the copies are private, and PUB-1 no longer says "public".
-    expect(screen.getByRole('heading', { name: /Mã của bạn nằm trong repo riêng tư trên GitHub/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /Khi công việc dùng repo GitHub, bản sao mã nằm trong repo riêng tư/ })).toBeInTheDocument()
     expect(screen.queryByText(/công khai/)).toBeNull()
     const roles = screen.getByRole('region', { name: 'Bạn đến với nền tảng để làm gì?' })
     expect(within(roles).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([

@@ -2,6 +2,7 @@ import { BriefcaseBusiness, Package, Users, type LucideIcon } from 'lucide-react
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
+import { PageSkeleton } from '@/app/ShellSkeleton'
 import { usePageTitle } from '@/app/usePageTitle'
 import { Button } from '@/components/ui/button'
 import { t, type MessageKey } from '@/i18n/t'
@@ -41,11 +42,17 @@ export function StartPage() {
   const [acceptedVersion, setAcceptedVersion] = useState<string | null>(null)
 
   if (session.isPending) {
-    return <p className="p-gutter-mobile text-body-sm text-muted-foreground">{t('state.loading')}</p>
+    return <PageSkeleton />
   }
   const current = session.data
   if (current?.status === 'SIGNED_IN') {
-    return <Navigate to={landingPath(current)} replace />
+    // The page being opened loads its code first, and this one stays until then: a skeleton, not a blank main area.
+    return (
+      <>
+        <Navigate to={landingPath(current)} replace />
+        <PageSkeleton />
+      </>
+    )
   }
   if (current?.status !== 'SIGNING_UP') {
     return <Navigate to="/dang-nhap" replace />

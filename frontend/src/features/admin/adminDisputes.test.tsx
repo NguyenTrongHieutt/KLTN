@@ -186,7 +186,7 @@ describe('ADM-4 Dispute decisions (FR-54, UX-DR58)', () => {
     })
     renderAt('/quan-tri/tranh-chap/d1')
 
-    expect(await screen.findByText('Mỗi lần xem hồ sơ được ghi vào nhật ký kiểm toán.')).toBeInTheDocument()
+    expect(await screen.findByText('Mỗi lần xem hồ sơ được ghi vào nhật ký hệ thống.')).toBeInTheDocument()
     expect(await screen.findByText('Báo cáo nêu đủ lỗi')).toBeInTheDocument()
     // FR-87, AD-48: the agreed date, and the date in force a rework or late funding moved the Milestone to.
     expect(screen.getByText('Hạn theo thỏa thuận 20/11 · hạn đang có hiệu lực 27/11')).toBeInTheDocument()

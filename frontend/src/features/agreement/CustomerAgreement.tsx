@@ -125,7 +125,6 @@ function Review({ job, agreement }: { job: Job; agreement: AgreementVersion }) {
     <>
       <Status agreement={agreement} confirmed={confirmed} latest={latest} />
       {agreement.quote && <Compare agreement={agreement} content={content} />}
-      <CrewLine crew={agreement.crew} confirmedCrew={agreement.confirmed?.crew ?? []} state={job.state} />
       <AgreementContentView
         content={content}
         quotePrice={agreement.quote?.priceVnd}
@@ -150,6 +149,7 @@ function Review({ job, agreement }: { job: Job; agreement: AgreementVersion }) {
             : undefined,
         }}
       />
+      <CrewLine crew={agreement.crew} confirmedCrew={agreement.confirmed?.crew ?? []} state={job.state} />
       {decidable && (
         <>
           {reordered && (

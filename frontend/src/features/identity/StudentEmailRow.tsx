@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { BadgeCheck, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { z } from 'zod'
@@ -26,6 +26,7 @@ import {
   type SchoolEmailSend,
   type Verification,
 } from './verificationApi'
+import { VerifiedLine } from './VerifiedFacts'
 import { identityReason, verificationMessage } from './verificationMessages'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 import { Card } from '@/components/ui/card'
@@ -71,12 +72,18 @@ export function StudentEmailRow() {
       aria-labelledby="student-email-heading"
       className="flex flex-col gap-4"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 id="student-email-heading" className="text-h3">
-          {t('screen.verification.student.name')}
-        </h2>
-        <span className="text-caption text-muted-foreground">{t('screen.verification.student.optional')}</span>
-        {status && <StatusBadge tone={status.tone}>{t(status.label)}</StatusBadge>}
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+          <h2 id="student-email-heading" className="text-h3">
+            {t('screen.verification.student.name')}
+          </h2>
+          <span className="text-caption text-muted-foreground">{t('screen.verification.student.optional')}</span>
+        </div>
+        {status && (
+          <StatusBadge tone={status.tone} className="shrink-0">
+            {t(status.label)}
+          </StatusBadge>
+        )}
       </div>
       <RegionState query={verification} skeleton={<Skeleton className="h-28 w-full" />}>
         {data && <StudentEmailBody verification={data} />}
@@ -177,10 +184,7 @@ function Intro({ onStart }: { onStart: () => void }) {
 function VerifiedFacts({ verification }: { verification: Verification }) {
   return (
     <div className="flex flex-col gap-3">
-      <p className="flex items-start gap-2 text-body-sm font-semibold wrap-anywhere">
-        <BadgeCheck aria-hidden="true" className="size-4 shrink-0 translate-y-0.5 text-success" />
-        {t('screen.verification.student.verified')}
-      </p>
+      <VerifiedLine fact={t('screen.verification.student.verified')} />
       <dl className="grid gap-x-4 gap-y-2 text-body-sm md:grid-cols-[10rem_1fr]">
         {verification.school && <Fact label={t('screen.verification.student.school')}>{verification.school}</Fact>}
         {verification.verifiedAt && (

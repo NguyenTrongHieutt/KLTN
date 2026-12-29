@@ -11,6 +11,7 @@ import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { ReportUserMenu } from '@/features/abuse/ReportAbuseMenu'
 import { OutsideLink } from '@/features/delivery/OutsideLink'
+import { SkillChips } from '@/features/matching/SkillChips'
 import type { HeadingLevel } from '@/features/reputation/headingLevel'
 import { usePersonReputation } from '@/features/reputation/historyApi'
 import { LevelHeading } from '@/features/reputation/LevelHeading'
@@ -178,7 +179,7 @@ function Person({
             <p className="text-caption text-muted-foreground">{t('screen.person.links')}</p>
             <ul className="flex flex-col gap-1.5">
               {person.links.map((link) => (
-                <li key={link} className="text-body-sm break-all">
+                <li key={link} className="text-body-sm wrap-anywhere">
                   {/* A long address is shortened on screen only; the link keeps all of it. */}
                   <OutsideLink
                     url={link}
@@ -195,7 +196,7 @@ function Person({
             <p className="text-caption text-muted-foreground">{t('screen.person.repositories')}</p>
             <ul className="flex flex-col gap-1.5">
               {person.repositories.map((repository) => (
-                <li key={repository} className="text-body-sm break-all">
+                <li key={repository} className="text-body-sm wrap-anywhere">
                   <OutsideLink url={`https://github.com/${repository}`} domain="github.com" label={repository} />
                 </li>
               ))}
@@ -213,13 +214,7 @@ function Person({
           person.skillGroups.map((group) => (
             <div key={group.category ?? 'other'} className="flex flex-col gap-1.5">
               <p className="text-caption text-muted-foreground">{group.category ?? t('screen.person.otherSkills')}</p>
-              <ul className="flex flex-wrap gap-1.5">
-                {group.skills.map((skill) => (
-                  <li key={skill} className="rounded-full border border-border px-2.5 py-0.5 text-caption">
-                    {skill}
-                  </li>
-                ))}
-              </ul>
+              <SkillChips names={group.skills} />
             </div>
           ))
         )}

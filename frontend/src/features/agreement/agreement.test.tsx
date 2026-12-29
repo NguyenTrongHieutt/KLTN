@@ -102,7 +102,7 @@ describe('JOB-6 for the Mentor: draft the Agreement (FR-16)', () => {
     renderAt('/cong-viec/j1/thoa-thuan')
 
     expect(await screen.findByRole('link', { name: 'Thỏa thuận' })).toHaveAttribute('aria-current', 'page')
-    expect(await screen.findByText(/Báo giá trong đơn chào giá: 800.000 VND · 7 ngày/)).toBeInTheDocument()
+    expect(await screen.findByText(/Báo giá trong đơn chào giá:/)).toHaveTextContent(/800\.000\sVND THỬ NGHIỆM.*· 7 ngày/)
     expect(screen.getByText(/Các thay đổi về database và cấu hình/)).toBeInTheDocument()
     expect(screen.getByText('Quyền đối với mã')).toBeInTheDocument()
     // FR-87, Story 25.1b: every reader of the Agreement sees the two due-date rules with the Job's rework days.

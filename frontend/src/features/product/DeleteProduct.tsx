@@ -1,15 +1,19 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { ExternalLink, X } from 'lucide-react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
+import { useJobs, type JobState } from '@/features/job/jobApi'
 import { t } from '@/i18n/t'
 import { problemMessage } from '@/lib/problemMessage'
 import { useDeleteProduct, type Product, type SourceApp } from './productApi'
 import { domainOf } from './productText'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 import { Card } from '@/components/ui/card'
+
+/** The Job states that pin their Product, so the server refuses its deletion (`PRODUCT_HAS_ACTIVE_JOB`). */
+const PINNING_STATES: readonly JobState[] = ['SELECTING', 'AGREEMENT', 'STARTING', 'ACTIVE', 'CLOSING']
 
 /** What CUS-2 shows once a Product is gone: its name, and the Source App guidance (R23). */
 export interface DeletedProduct {
@@ -25,13 +29,17 @@ export interface DeletedProduct {
  * it, and the repository on GitHub is not touched. vibefix never uninstalls the Customer's Source App, so the
  * dialog, and CUS-2 after the deletion, tell them to deselect the repository on GitHub, or to uninstall the App
  * when no other live Product uses it, with GitHub's installation settings link; a Product with no Source App (no linked
- * repository, 2026-12-02) shows no such guidance. A Product a running Job pins is refused.
+ * repository, 2026-12-02) shows no such guidance. While its Job pins the Product, the button is disabled and the card
+ * says why; the server refuses such a deletion either way.
  */
 export function DeleteProduct({ product }: { product: Product }) {
   const [open, setOpen] = useState(false)
   const remove = useDeleteProduct(product.id)
   const toasts = useToasts()
   const navigate = useNavigate()
+  const jobs = useJobs()
+  const pinned = (jobs.data ?? []).some((job) => job.productId === product.id && PINNING_STATES.includes(job.state))
+  const noteId = useId()
   const confirm = () =>
     remove.mutate(undefined, {
       onSuccess: () => {
@@ -54,11 +62,18 @@ export function DeleteProduct({ product }: { product: Product }) {
       <h2 id="delete-heading" className="text-h3">
         {t('screen.product.detail.deleteHeading')}
       </h2>
-      <p className="text-body-sm text-muted-foreground">
-        {t('screen.product.detail.deleteBody')}
+      <p id={noteId} className="text-body-sm text-muted-foreground">
+        {t(pinned ? 'screen.product.detail.deleteBlocked' : 'screen.product.detail.deleteBody')}
         {product.repositoryFullName && ` ${t('screen.product.detail.deleteBodyGithub')}`}
       </p>
-      <Button type="button" variant="destructive" className="w-fit" onClick={() => setOpen(true)}>
+      <Button
+        type="button"
+        variant="destructive"
+        className="w-fit"
+        disabled={pinned}
+        aria-describedby={pinned ? noteId : undefined}
+        onClick={() => setOpen(true)}
+      >
         {t('screen.product.detail.delete')}
       </Button>
       <Dialog.Root open={open} onOpenChange={setOpen}>

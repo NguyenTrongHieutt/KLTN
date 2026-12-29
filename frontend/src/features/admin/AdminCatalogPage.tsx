@@ -313,11 +313,20 @@ function Skills({ categories }: { categories: Category[] }) {
           </label>
           <input id={`${ids}-search`} type="search" value={text} onChange={(event) => setText(event.target.value)} className={inputClass} />
         </div>
-        <Button type="submit" variant="secondary">
-          {t('screen.admin.catalog.find')}
-        </Button>
+        <Button type="submit">{t('screen.admin.catalog.find')}</Button>
       </form>
       <div role="group" aria-label={t('screen.admin.catalog.categoryFilter')} className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          aria-pressed={categoryId === undefined}
+          onClick={() => {
+            setCategoryId(undefined)
+            setPage(0)
+          }}
+          className={chipClass(categoryId === undefined)}
+        >
+          {t('screen.admin.catalog.filterAll')}
+        </button>
         {categories.map((category) => (
           <button
             key={category.id}
@@ -334,6 +343,17 @@ function Skills({ categories }: { categories: Category[] }) {
         ))}
       </div>
       <div role="group" aria-label={t('screen.admin.catalog.statusFilter')} className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          aria-pressed={active === undefined}
+          onClick={() => {
+            setActive(undefined)
+            setPage(0)
+          }}
+          className={chipClass(active === undefined)}
+        >
+          {t('screen.admin.catalog.filterAll')}
+        </button>
         {[true, false].map((value) => (
           <button
             key={String(value)}

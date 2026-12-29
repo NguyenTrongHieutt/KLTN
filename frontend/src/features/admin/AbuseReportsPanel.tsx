@@ -59,6 +59,11 @@ export function AbuseReportsPanel() {
     }
   }, [current])
 
+  // With nothing to list and nothing open, the empty state is all there is and takes the whole width.
+  if (!current && reports.data?.length === 0) {
+    return <EmptyState icon={Flag} title={t('screen.admin.reports.empty')} />
+  }
+
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
       {/* The choice is in state, not in the route: below 1024 px the list is hidden while a report is open. */}
@@ -118,7 +123,7 @@ export function AbuseReportsPanel() {
         </div>
       ) : (
         !!reports.data?.length && (
-          <Card as="p" dashed className="text-body-sm text-muted-foreground">
+          <Card as="p" dashed className="hidden text-body-sm text-muted-foreground lg:block">
             {t('screen.admin.reports.pick')}
           </Card>
         )

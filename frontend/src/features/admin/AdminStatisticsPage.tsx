@@ -10,6 +10,24 @@ import { Card } from '@/components/ui/card'
 
 type Statistic = components['schemas']['StatisticView']
 
+/** A Job's life, in the order of the Job filter chips on ADM-5. */
+const JOB_STATES = ['DRAFT', 'OPEN', 'SELECTING', 'AGREEMENT', 'STARTING', 'ACTIVE', 'CLOSING', 'CLOSED', 'CANCELLED']
+
+/**
+ * A group's rows as shown: the server sends them by key, so Job states are put in the order of a Job's life (an unknown
+ * one last), and no locked account is a known zero rather than a missing figure.
+ */
+function rowsOf(group: { group: string; counts: Statistic[] }): Statistic[] {
+  if (group.group === 'jobsByState') {
+    const place = (key: string) => (JOB_STATES.includes(key) ? JOB_STATES.indexOf(key) : JOB_STATES.length)
+    return [...group.counts].sort((a, b) => place(a.key) - place(b.key))
+  }
+  if (group.group === 'lockedAccounts' && group.counts.length === 0) {
+    return [{ key: 'LOCKED', value: 0, unit: 'COUNT' }]
+  }
+  return group.counts
+}
+
 /** The key's label in `vi.json`; a key without one (a new Job Type, say) shows as it is. */
 function keyLabel(group: string, key: string): string {
   const path = `screen.admin.statistics.key.${group}.${key}`
@@ -70,7 +88,8 @@ export function AdminStatisticsPage() {
         {statistics.data && (
           <div className="grid gap-4 md:grid-cols-2">
             {statistics.data.groups.map((group) => {
-              const counts = group.counts.filter((count) => count.unit === 'COUNT')
+              const rows = rowsOf(group)
+              const counts = rows.filter((count) => count.unit === 'COUNT')
               const max = Math.max(1, ...counts.map((count) => count.value))
               const feedback = group.group === 'privateFeedback' || group.group === 'privateFeedbackOnCustomers'
               return (
@@ -82,7 +101,7 @@ export function AdminStatisticsPage() {
                   <h2 id={`group-${group.group}`} className="text-h3">
                     {t(`screen.admin.statistics.group.${group.group}` as MessageKey)}
                   </h2>
-                  {group.counts.length === 0 ? (
+                  {rows.length === 0 ? (
                     <p className="text-muted-foreground">
                       {t(
                         group.group === 'privateFeedbackOnCustomers'
@@ -94,7 +113,7 @@ export function AdminStatisticsPage() {
                     </p>
                   ) : (
                     <dl className="flex flex-col gap-2">
-                      {group.counts.map((count) => {
+                      {rows.map((count) => {
                         const share = feedback && count.unit === 'COUNT' ? undefined : width(count, max)
                         return (
                           <div key={count.key} className="flex flex-col gap-1">

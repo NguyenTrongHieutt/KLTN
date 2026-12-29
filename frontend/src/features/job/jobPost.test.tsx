@@ -246,7 +246,7 @@ describe('"Tìm việc" behind the GitHub gate (X1, FR-80, Story 20.1)', () => {
     const seen = fakeBackend(unlinked())
     renderAt(path)
 
-    const gate = await screen.findByRole('heading', { level: 2, name: 'Liên kết GitHub để tìm việc' })
+    const gate = await screen.findByRole('heading', { level: 2, name: 'Liên kết GitHub để xem việc' })
     expect(gate).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Tìm việc' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Liên kết GitHub/ })).toBeInTheDocument()
@@ -262,7 +262,7 @@ describe('"Tìm việc" behind the GitHub gate (X1, FR-80, Story 20.1)', () => {
     const seen = fakeBackend(signedInWithGoogle)
     renderAt(path)
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Liên kết GitHub để tìm việc' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Liên kết GitHub để xem việc' })).toBeInTheDocument()
     expect(screen.queryByText('Không tìm thấy nội dung này.')).not.toBeInTheDocument()
     const paths = seen.map((request) => new URL(request.url, 'http://localhost').pathname)
     expect(paths.filter((pathname) => pathname.startsWith('/api/v1/mentor/'))).toEqual([])
@@ -301,7 +301,7 @@ describe('"Tìm việc" behind the GitHub gate (X1, FR-80, Story 20.1)', () => {
 
     expect(await screen.findByRole('link', { name: 'Sửa lỗi mất đơn hàng' })).toHaveAttribute('href', '/tim-viec/j1')
     expect(sessionReads).toBeGreaterThanOrEqual(2)
-    expect(screen.queryByRole('heading', { name: 'Liên kết GitHub để tìm việc' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Liên kết GitHub để xem việc' })).not.toBeInTheDocument()
   })
 })
 

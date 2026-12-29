@@ -35,7 +35,7 @@ describe('ACC-1 "Bạn tự nhập" (Story 19.3, FR-3, FR-4, UX-DR44)', () => {
 
     const typed = await screen.findByRole('region', { name: 'Bạn tự nhập' })
     await user.click(within(typed).getByRole('radio', { name: 'Doanh nghiệp' }))
-    await user.type(within(typed).getByLabelText('Tên hiển thị *'), 'Tiệm bánh Lan')
+    await user.type(within(typed).getByLabelText('Tên hiển thị'), 'Tiệm bánh Lan')
     await user.type(within(typed).getByLabelText('Email liên hệ (không bắt buộc)'), 'lan@tiembanh.vn')
     await user.type(within(typed).getByLabelText('Mô tả kinh nghiệm (không bắt buộc)'), 'Bán bánh 5 năm.')
     await user.type(within(typed).getByLabelText('Số năm kinh nghiệm (không bắt buộc)'), '5')
@@ -103,7 +103,7 @@ describe('ACC-1 "Bạn tự nhập" (Story 19.3, FR-3, FR-4, UX-DR44)', () => {
     expect(await screen.findByText('Mục này chưa đúng dạng.')).toBeInTheDocument()
     expect(phone).toHaveAttribute('aria-invalid', 'true')
     expect(phone).toHaveValue('+84 912 345 678')
-    expect(screen.getByLabelText('Tên hiển thị *')).toHaveValue('Lan')
+    expect(screen.getByLabelText('Tên hiển thị')).toHaveValue('Lan')
   })
 
   it('marks every link "Tự khai", offers at most 5, and shows the repositories as links only', async () => {
@@ -202,7 +202,8 @@ describe('ACC-1 "Đã xác minh" (FR-4, AD-42, UX-DR90, UX-DR108)', () => {
     renderAt('/ho-so')
 
     const verified = await screen.findByRole('region', { name: 'Đã xác minh' })
-    expect(within(verified).getByText('@minh-dev · Xác minh qua GitHub · 10/2026')).toBeInTheDocument()
+    expect(within(verified).getByText('@minh-dev')).toBeInTheDocument()
+    expect(within(verified).getByText('Xác minh qua GitHub · 10/2026')).toBeInTheDocument()
     expect(within(verified).getByText('Sinh viên đã xác minh · Có hiệu lực đến 30/09/2027')).toBeInTheDocument()
     expect(within(verified).getByText('hust.edu.vn · Xác minh qua email trường · 10/2026')).toBeInTheDocument()
     expect(within(verified).getByText('Trần Quang Minh')).toBeInTheDocument()
@@ -231,7 +232,7 @@ describe('ACC-1 "Đã xác minh" (FR-4, AD-42, UX-DR90, UX-DR108)', () => {
     expect(within(verified).queryByText('Trần Quang Minh')).not.toBeInTheDocument()
     expect(within(verified).queryByText('Khai khi xác minh')).not.toBeInTheDocument()
     expect(within(verified).queryByText(/Sinh viên đã xác minh/)).not.toBeInTheDocument()
-    expect(within(verified).getAllByRole('link', { name: 'Chưa xác minh' })).toHaveLength(3)
+    expect(within(verified).getAllByRole('link', { name: 'Chưa xác minh' })).toHaveLength(2)
   })
 
   it('shows "Chưa xác minh" linking to ACC-2 for each verification not done', async () => {
@@ -240,10 +241,13 @@ describe('ACC-1 "Đã xác minh" (FR-4, AD-42, UX-DR90, UX-DR108)', () => {
 
     const verified = await screen.findByRole('region', { name: 'Đã xác minh' })
     const links = within(verified).getAllByRole('link', { name: 'Chưa xác minh' })
-    expect(links).toHaveLength(3)
+    expect(links).toHaveLength(2)
     for (const link of links) {
       expect(link).toHaveAttribute('href', '/ho-so/xac-minh')
     }
+    // GitHub is linked rather than verified, so its row says so, as ACC-2 does.
+    expect(within(verified).getByText('Chưa liên kết GitHub')).toBeInTheDocument()
+    expect(within(verified).getByRole('link', { name: 'Liên kết GitHub' })).toHaveAttribute('href', '/ho-so/xac-minh')
     expect(within(verified).queryByText('Khai khi xác minh')).not.toBeInTheDocument()
   })
 

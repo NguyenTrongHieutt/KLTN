@@ -50,12 +50,13 @@ export function AdministratorsPage() {
     <div className="flex flex-col gap-6 px-gutter-mobile py-section-gap md:px-gutter-desktop">
       <PageHeading>{t('screen.admin.administrators.heading')}</PageHeading>
       <div className="flex flex-wrap items-start gap-6">
-        <div className="min-w-0 flex-[999_1_560px]">
+        {/* Below the width its one-line rows need, the form stands under the table instead of squeezing it. */}
+        <div className="min-w-0 flex-[999_1_760px]">
           <RegionState query={administrators} skeleton={<Skeleton className="h-40 w-full" />}>
             <AdministratorTable rows={administrators.data ?? []} />
           </RegionState>
         </div>
-        <aside className="flex-[1_1_300px]">
+        <aside className="max-w-reading-max flex-[1_1_300px]">
           <CreateAdministrator />
         </aside>
       </div>
@@ -69,11 +70,11 @@ function AdministratorTable({ rows }: { rows: AdministratorRow[] }) {
       <table className="w-full text-left text-body-sm max-md:block" aria-label={t('screen.admin.administrators.listLabel')}>
         <thead className="border-b border-border bg-muted text-caption text-muted-foreground max-md:sr-only">
           <tr>
-            <th className="px-4 py-2 font-semibold">{t('screen.admin.administrators.name')}</th>
-            <th className="px-4 py-2 font-semibold">{t('screen.admin.administrators.email')}</th>
-            <th className="px-4 py-2 font-semibold">{t('screen.admin.administrators.twoFactor')}</th>
-            <th className="px-4 py-2 font-semibold">{t('screen.admin.administrators.createdOn')}</th>
-            <th className="px-4 py-2 font-semibold">{t('screen.admin.administrators.lastSignIn')}</th>
+            <th className="px-4 py-2 font-semibold whitespace-nowrap">{t('screen.admin.administrators.name')}</th>
+            <th className="px-4 py-2 font-semibold whitespace-nowrap">{t('screen.admin.administrators.email')}</th>
+            <th className="px-4 py-2 font-semibold whitespace-nowrap">{t('screen.admin.administrators.twoFactor')}</th>
+            <th className="px-4 py-2 font-semibold whitespace-nowrap">{t('screen.admin.administrators.createdOn')}</th>
+            <th className="px-4 py-2 font-semibold whitespace-nowrap">{t('screen.admin.administrators.lastSignIn')}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border max-md:block">
@@ -81,17 +82,17 @@ function AdministratorTable({ rows }: { rows: AdministratorRow[] }) {
             const status = STATUS[row.status] ?? STATUS.EXPIRED
             return (
               <tr key={row.id} className="max-md:flex max-md:flex-col max-md:gap-1 max-md:p-4">
-                <td className="px-4 py-3 font-semibold wrap-anywhere max-md:p-0 md:min-w-32 md:max-w-[14rem]">
+                <td className="px-4 py-3 font-semibold wrap-anywhere max-md:p-0 md:min-w-48 md:max-w-[14rem]">
                   {row.you ? t('screen.admin.administrators.you', { name: row.displayName }) : row.displayName}
                 </td>
                 <td className="px-4 py-3 wrap-anywhere max-md:p-0 md:min-w-48 md:max-w-[16rem]">{row.email}</td>
                 <td data-label={t('screen.admin.administrators.twoFactor')} className={cn('px-4 py-3 max-md:p-0', CELL_LABEL)}>
                   <StatusBadge tone={status.tone}>{t(status.label)}</StatusBadge>
                 </td>
-                <td data-label={t('screen.admin.administrators.createdOn')} className={cn('px-4 py-3 max-md:p-0', CELL_LABEL)}>
+                <td data-label={t('screen.admin.administrators.createdOn')} className={cn('px-4 py-3 whitespace-nowrap max-md:p-0', CELL_LABEL)}>
                   {formatDate(row.createdAt)}
                 </td>
-                <td data-label={t('screen.admin.administrators.lastSignIn')} className={cn('px-4 py-3 max-md:p-0', CELL_LABEL)}>
+                <td data-label={t('screen.admin.administrators.lastSignIn')} className={cn('px-4 py-3 whitespace-nowrap max-md:p-0', CELL_LABEL)}>
                   {row.lockedUntil ? (
                     <StatusBadge tone="problem">
                       {t('screen.admin.administrators.lockedUntil', { time: formatTime(row.lockedUntil) })}

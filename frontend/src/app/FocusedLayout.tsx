@@ -38,8 +38,8 @@ function FocusedShell({ title, closeTo }: { title: string; closeTo: string }) {
   return (
     <Toaster>
       <div className="flex min-h-dvh flex-col">
-        <header className="sticky top-0 z-40 border-b border-border bg-card">
-          <div className="mx-auto flex min-h-header-height max-w-reading-frame items-center gap-3 px-gutter-mobile py-2 md:px-gutter-desktop">
+        <header className="sticky top-0 z-40 flex min-h-header-height flex-col border-b border-border bg-card">
+          <div className="mx-auto flex w-full max-w-reading-frame flex-1 items-center gap-3 px-gutter-mobile py-1 md:px-gutter-desktop">
             <span className="text-h2 font-bold tracking-tight text-primary">{t('app.name')}</span>
             <span className="min-w-0 grow truncate text-label text-muted-foreground">{title}</span>
             <Link to={closeTo} className={cn(buttonVariants({ variant: 'ghost', size: 'compact' }), 'gap-1')}>

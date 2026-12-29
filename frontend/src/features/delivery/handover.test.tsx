@@ -274,6 +274,8 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Giai đoạn này chưa được thanh toán hoặc đã bàn giao.')
     expect(screen.getByRole('button', { name: 'Gửi bàn giao' })).toBeDisabled()
+    // The reason comes with the way back to the handover page.
+    expect(screen.getByRole('link', { name: 'Về trang bàn giao' })).toHaveAttribute('href', '/cong-viec/j1/ban-giao')
   })
 
   it('gives the Customer the criteria with the Mentor’s own marks and the check steps', { timeout: 20_000 }, async () => {
@@ -587,7 +589,7 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
     expect(
       screen.getByText('Trang này nằm ngoài nền tảng (so-dat-ban-gd1.vercel.app). Đừng nhập mật khẩu GitHub hoặc mật khẩu của nền tảng ở đó.'),
     ).toBeInTheDocument()
-    expect(screen.getByText(/^phản hồi lúc /)).toBeInTheDocument()
+    expect(screen.getByText(/^Preview phản hồi lúc /)).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'dat-ban.png' })).toHaveAttribute('src', '/api/v1/files/f1')
   })
 
@@ -1242,6 +1244,7 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
     expect(screen.getByText('Sẽ bàn giao 2 commit mới.')).toBeInTheDocument()
     expect(screen.getByText('Dockerfile')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Gửi bàn giao' })).toBeDisabled()
+    expect(screen.getByRole('link', { name: 'Về trang bàn giao' })).toBeInTheDocument()
   })
 })
 
