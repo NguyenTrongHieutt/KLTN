@@ -33,7 +33,7 @@ class EmailTemplateTest {
 			.contains("&quot;&gt;&lt;img src=x onerror=alert(1)&gt;")
 			.contains("đã sẵn sàng &amp; đang chờ bạn")
 			.contains("<a href=\"https://vibefix.vn/ho-so\"");
-		assertThat(email.text()).contains("Mở vibefix: https://vibefix.vn/ho-so").contains(EmailTemplate.FOOTER);
+		assertThat(email.text()).contains("Mở MentoredDev: https://vibefix.vn/ho-so").contains(EmailTemplate.FOOTER);
 	}
 
 	@Test

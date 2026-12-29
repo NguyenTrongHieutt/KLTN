@@ -23,9 +23,9 @@ import org.springframework.web.util.HtmlUtils;
  */
 final class EmailTemplate {
 
-	static final String FOOTER = "Email này được vibefix gửi tự động. Bạn không cần trả lời email này.";
+	static final String FOOTER = "Email này được MentoredDev gửi tự động. Bạn không cần trả lời email này.";
 
-	static final String LINK_LABEL = "Mở vibefix";
+	static final String LINK_LABEL = "Mở MentoredDev";
 
 	private static final Pattern PLACEHOLDER = Pattern.compile("\\{([a-zA-Z][a-zA-Z0-9]*)\\}");
 

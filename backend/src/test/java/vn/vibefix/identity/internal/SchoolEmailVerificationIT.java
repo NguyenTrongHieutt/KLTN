@@ -60,7 +60,7 @@ import vn.vibefix.timers.internal.DeadlinePoller;
  */
 class SchoolEmailVerificationIT extends IntegrationTest {
 
-	private static final Pattern CODE = Pattern.compile("Mã xác minh vibefix của bạn: ([0-9]{6}) \\(hết hạn sau 10 phút\\)");
+	private static final Pattern CODE = Pattern.compile("Mã xác minh của bạn: ([0-9]{6}) \\(hết hạn sau 10 phút\\)");
 
 	private static final String MINH = "minh@sis.hust.edu.vn";
 

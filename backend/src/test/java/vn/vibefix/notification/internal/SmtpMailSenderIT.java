@@ -71,7 +71,7 @@ class SmtpMailSenderIT {
 		assertThat(message.path("To").get(0).path("Address").asString()).isEqualTo("lan@truong.edu.vn");
 		assertThat(message.path("From").path("Address").asString()).isEqualTo("no-reply@vibefix.vn");
 		assertThat(message.path("Text").asString()).contains("Xin chào Nguyễn <b>Lan</b>,")
-			.contains("Mở vibefix: http://localhost:5173/ho-so");
+			.contains("Mở MentoredDev: http://localhost:5173/ho-so");
 		assertThat(message.path("HTML").asString()).contains("Xin chào Nguyễn &lt;b&gt;Lan&lt;/b&gt;,")
 			.doesNotContain("<b>Lan</b>");
 	}

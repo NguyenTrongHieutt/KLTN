@@ -222,25 +222,26 @@ class JobSetups {
 	 * inventory, as fragments after "Chưa thể bắt đầu {job}:").
 	 */
 	static final Map<Block, String> REASONS = Map.ofEntries(
-			Map.entry(Block.SOURCE_APP_MISSING, "ứng dụng vibefix chưa được cài trên dự án gốc"),
-			Map.entry(Block.SOURCE_APP_WRONG_REPOSITORY, "ứng dụng vibefix phải được cài cho dự án gốc"),
+			Map.entry(Block.SOURCE_APP_MISSING, "ứng dụng GitHub của nền tảng chưa được cài trên dự án gốc"),
+			Map.entry(Block.SOURCE_APP_WRONG_REPOSITORY, "ứng dụng GitHub của nền tảng phải được cài cho dự án gốc"),
 			Map.entry(Block.WORKFLOW_MISSING, "dự án gốc chưa có file workflow vibefix.yml"),
-			Map.entry(Block.WORKFLOW_MISMATCH, "file workflow vibefix.yml trong dự án gốc khác bản vibefix công bố"),
+			Map.entry(Block.WORKFLOW_MISMATCH, "file workflow vibefix.yml trong dự án gốc khác bản nền tảng công bố"),
 			Map.entry(Block.NO_ADMIN_PERMISSION, "tài khoản GitHub của khách hàng không còn quyền quản trị dự án gốc"),
 			Map.entry(Block.WORKFLOW_TOO_OLD,
 					"file workflow vibefix.yml trong dự án gốc là bản cũ, chưa sao chép được vào một kho chỉ đọc; hãy thêm"
-							+ " lại bản vibefix công bố mới nhất"),
+							+ " lại bản nền tảng công bố mới nhất"),
 			Map.entry(Block.EXCHANGE_REFUSED,
-					"GitHub chưa xác nhận được lần chạy sao chép trên GitHub Actions; vibefix đã báo quản trị viên"),
-			Map.entry(Block.RUN_FAILED, "lần sao chép dự án gốc trên GitHub Actions chưa xong; vibefix đã báo quản trị viên"),
+					"GitHub chưa xác nhận được lần chạy sao chép trên GitHub Actions; nền tảng đã báo quản trị viên"),
+			Map.entry(Block.RUN_FAILED,
+					"lần sao chép dự án gốc trên GitHub Actions chưa xong; nền tảng đã báo quản trị viên"),
 			Map.entry(Block.ACTIONS_QUOTA,
 					"GitHub Actions của dự án gốc đã hết số phút trong tháng, nên việc sao chép chưa chạy được"),
-			Map.entry(Block.SEED_FAILED, "vibefix chưa tạo được kho mã cho công việc; vibefix đã báo quản trị viên"));
+			Map.entry(Block.SEED_FAILED, "nền tảng chưa tạo được kho mã cho công việc; nền tảng đã báo quản trị viên"));
 
 	/** The exchange's refusals the Customer fixes themselves, each with its own plain reason (EXPERIENCE.md). */
 	static final Map<String, String> EXCHANGE_REASONS = Map.of("blob",
-			"file workflow vibefix.yml trong dự án gốc khác bản vibefix công bố, nên GitHub Actions không được chạy việc"
-					+ " sao chép");
+			"file workflow vibefix.yml trong dự án gốc khác bản nền tảng công bố, nên GitHub Actions không được chạy"
+					+ " việc sao chép");
 
 	/** N-32's version, as the property and a self-confirmation name it: major.minor, such as {@code 1.0}. */
 	static final String NOTICE_VERSION_PATTERN = "[0-9]{1,3}\\.[0-9]{1,3}";

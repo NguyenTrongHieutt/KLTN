@@ -730,7 +730,7 @@ class ProductRegistrationIT extends IntegrationTest {
 			.andExpect(jsonPath("$.installUrl").value(endsWith("/installations/new")));
 		assertThat(openTodos(id)).containsExactly("product.install_source_app");
 		assertThat(failures(id)).containsExactly(
-				"ứng dụng vibefix không dùng được trên dự án gốc (đã bị gỡ, bị tạm ngưng, hoặc đang chờ được duyệt)");
+				"ứng dụng GitHub của nền tảng không dùng được trên dự án gốc (đã bị gỡ, bị tạm ngưng, hoặc đang chờ được duyệt)");
 		assertThat(this.jdbc.sql("""
 				SELECT params ->> 'repo' FROM notification.todo WHERE subject_id = :id AND account_id = :lan
 				""").param("id", id).param("lan", this.lan).query(String.class).list()).containsExactly("lan-nguyen/shop-gom");
@@ -751,7 +751,7 @@ class ProductRegistrationIT extends IntegrationTest {
 			.andExpect(jsonPath("$.lineEndings").value(false));
 		assertThat(openTodos(id)).containsExactly("product.add_workflow");
 		assertThat(failures(id)).hasSize(2)
-			.contains("file .github/workflows/vibefix.yml khác bản vibefix công bố, hoặc là bản đã hết hạn");
+			.contains("file .github/workflows/vibefix.yml khác bản nền tảng công bố, hoặc là bản đã hết hạn");
 		GITHUB.sourceFiles.put(workflow, (published() + "# changed\n").replace("\n", "\r\n"));
 		sourceCheck(id).andExpect(jsonPath("$.status").value("WORKFLOW_MISMATCH"))
 			.andExpect(jsonPath("$.lineEndings").value(true));
@@ -939,7 +939,7 @@ class ProductRegistrationIT extends IntegrationTest {
 			.param("id", id).query(String.class).single()).isEqualTo("WORKFLOW_MISMATCH:-");
 		assertThat(openTodos(id)).containsExactly("product.add_workflow");
 		assertThat(failures(id))
-			.containsExactly("file .github/workflows/vibefix.yml khác bản vibefix công bố, hoặc là bản đã hết hạn");
+			.containsExactly("file .github/workflows/vibefix.yml khác bản nền tảng công bố, hoặc là bản đã hết hạn");
 		this.mvc.perform(get("/api/v1/products").with(as(this.lan, Role.CUSTOMER)))
 			.andExpect(jsonPath("$[0].sourceStatus").value("WORKFLOW_MISMATCH"));
 	}
