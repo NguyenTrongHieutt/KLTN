@@ -4,7 +4,7 @@ import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { TermHint, TermScope } from '@/components/TermHint'
-import { landingPath, signInUrl } from '@/features/identity/api'
+import { ownPagePath, signInUrl } from '@/features/identity/api'
 import { useSession } from '@/features/identity/useSession'
 import { rich } from '@/i18n/rich'
 import { t } from '@/i18n/t'
@@ -26,12 +26,11 @@ const ROLES = [
  * test-money notice and the private-copies line side by side (the public-code notice went with public repositories,
  * Story 23.5), three cards that each explain one role, and "Đăng nhập bằng Google" again below them. One account
  * holds every role, a role per Job, so the cards pick nothing. The page takes the width of the header. A visitor who is
- * already signed in reads "Vào trang của bạn" in place of both sign-in buttons, as in the header.
+ * already signed in, or still signing up, reads "Vào trang của bạn" in place of both sign-in buttons, as in the header.
  */
 export function LandingPage() {
   usePageTitle(t('screen.public.landing.title'))
-  const session = useSession().data
-  const signedInPath = session?.status === 'SIGNED_IN' ? landingPath(session) : undefined
+  const signedInPath = ownPagePath(useSession().data)
 
   return (
     <TermScope>

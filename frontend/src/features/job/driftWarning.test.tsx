@@ -1,10 +1,12 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/queryClient'
 import { fakeBackend, inEveryJob, json, signedInUser } from '@/test/fakeBackend'
+import { JobRoleLine } from './ByJobRole'
 import { DriftWarning } from './DriftWarning'
 import { JobHeader } from './JobHeader'
 
@@ -16,10 +18,11 @@ const warning = (kind: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 })
 
-function renderWarning() {
+function renderWarning(beside?: ReactNode) {
   render(
     <QueryClientProvider client={createQueryClient()}>
       <DriftWarning jobId="j1" />
+      {beside}
     </QueryClientProvider>,
   )
 }
@@ -116,8 +119,11 @@ describe('The Drift Warning on JOB-H and JOB-1 (FR-20, UX-DR27)', () => {
       ...inEveryJob('CUSTOMER'),
       'GET /api/v1/jobs/j1/drift': () => json({ warnings: [warning('APP_UNINSTALLED')], reconfirmNeeded: false }),
     })
-    renderWarning()
+    // The role line reads the same query as the warning: once it shows, the warning has the role too, so the advice
+    // below is absent because of the drift kind, not because the role is still unread.
+    renderWarning(<JobRoleLine jobId="j1" />)
 
+    expect(await screen.findByText('Bạn là: Khách hàng')).toBeInTheDocument()
     expect(await screen.findByText(/^Ứng dụng GitHub của nền tảng trên repo nguồn đã bị gỡ, bị tạm ngưng hoặc thiếu quyền/)).toBeInTheDocument()
     expect(screen.queryByText(/bạn vẫn tự tải mã đã hoàn thiện từ repo trung gian trên GitHub/)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Cách tạm dừng đồng bộ' })).toBeNull()

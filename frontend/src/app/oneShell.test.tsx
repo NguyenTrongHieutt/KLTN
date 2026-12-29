@@ -178,7 +178,7 @@ describe('the to-dos of every role (UX-DR88, AD-27, Story 20.6)', () => {
     expect(strip).toHaveTextContent('Tài khoản')
   })
 
-  it('asks for no Job\'s to-dos on the new Job page, whose address is shaped like a Job\'s, and shows the account\'s strip', { timeout: 15_000 }, async () => {
+  it('asks for no Job\'s to-dos and shows no strip on the new Job page, whose address is shaped like a Job\'s', { timeout: 15_000 }, async () => {
     const asked: (string | null)[] = []
     fakeBackend(signedInUser, {
       'GET /api/v1/todos': (request) => {
@@ -188,9 +188,10 @@ describe('the to-dos of every role (UX-DR88, AD-27, Story 20.6)', () => {
     })
     renderAt('/cong-viec/moi')
 
+    // The count in the tab bar says the to-dos arrived, so the strip would be up by now.
     expect(await screen.findByRole('link', { name: 'Trang chủ, 1 việc cần làm' })).toBeInTheDocument()
-    expect(await screen.findByRole('region', { name: 'Việc cần làm tiếp theo' })).toBeInTheDocument()
     expect(asked).not.toContain('moi')
+    expect(screen.queryByRole('region', { name: 'Việc cần làm tiếp theo' })).not.toBeInTheDocument()
   })
 
   it("shows only that Job's to-dos in the strip inside a Job, at the one density of 2026-11-23", { timeout: 15_000 }, async () => {

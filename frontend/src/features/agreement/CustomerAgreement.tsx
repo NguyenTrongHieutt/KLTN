@@ -124,7 +124,7 @@ function Review({ job, agreement }: { job: Job; agreement: AgreementVersion }) {
   return (
     <>
       <Status agreement={agreement} confirmed={confirmed} latest={latest} />
-      {agreement.quote && <Compare agreement={agreement} />}
+      {agreement.quote && <Compare agreement={agreement} content={content} />}
       <CrewLine crew={agreement.crew} confirmedCrew={agreement.confirmed?.crew ?? []} state={job.state} />
       <AgreementContentView
         content={content}
@@ -225,22 +225,25 @@ function Status({ agreement, confirmed, latest }: { agreement: AgreementVersion;
   return text ? <Alert role="status">{text}</Alert> : null
 }
 
-/** The draft's price and timeline beside the Application's quote (FR-16), differing rows highlighted. */
-function Compare({ agreement }: { agreement: AgreementVersion }) {
+/**
+ * The shown content's price and timeline beside the Application's quote (FR-16), differing rows highlighted: the
+ * confirmed content once there is one, since an applied Change Request rewrites only that.
+ */
+function Compare({ agreement, content }: { agreement: AgreementVersion; content: AgreementVersion['content'] }) {
   const quote = agreement.quote
   if (!quote) {
     return null
   }
   const days = draftDays(
     agreement.agreementStartedAt,
-    agreement.content.milestones.map((milestone) => milestone.dueOn),
+    content.milestones.map((milestone) => milestone.dueOn),
   )
   const rows: { label: MessageKey; value: ReactNode; quoted: ReactNode; same: boolean }[] = [
     {
       label: 'screen.agreement.review.comparePrice',
-      value: agreement.content.priceVnd == null ? '—' : (
+      value: content.priceVnd == null ? '—' : (
         <>
-          {formatVnd(agreement.content.priceVnd)} <TestTag />
+          {formatVnd(content.priceVnd)} <TestTag />
         </>
       ),
       quoted: (
@@ -248,7 +251,7 @@ function Compare({ agreement }: { agreement: AgreementVersion }) {
           {formatVnd(quote.priceVnd)} <TestTag />
         </>
       ),
-      same: agreement.content.priceVnd === quote.priceVnd,
+      same: content.priceVnd === quote.priceVnd,
     },
     {
       label: 'screen.agreement.review.compareTimeline',

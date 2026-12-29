@@ -220,7 +220,7 @@ function RatingList({
                   />
                 ))}
               </span>
-              <span className="text-caption text-muted-foreground">
+              <span className="min-w-0 text-caption text-muted-foreground wrap-anywhere">
                 {mine
                   ? t('screen.rating.forName', { name: rating.rateeName })
                   : t(

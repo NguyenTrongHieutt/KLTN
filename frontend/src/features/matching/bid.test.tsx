@@ -233,6 +233,10 @@ describe('FND-1, a bid with a quote and proof (UX-DR99, FR-13)', () => {
     // The summary at the top takes the focus and links to the field (UX-DR44).
     const summaryLink = screen.getByRole('link', { name: 'Ô xác nhận: Hãy đánh dấu ô xác nhận trước khi gửi chào giá.' })
     expect(summaryLink.closest('[role="alert"]')).toHaveFocus()
+    // A second send with the same field wrong brings the focus back to the summary.
+    await user.click(screen.getByRole('button', { name: 'Gửi chào giá' }))
+    const again = screen.getByRole('link', { name: 'Ô xác nhận: Hãy đánh dấu ô xác nhận trước khi gửi chào giá.' })
+    expect(again.closest('[role="alert"]')).toHaveFocus()
     await user.click(screen.getByRole('checkbox', { name: /Tôi hiểu mã tôi và nhóm làm/ }))
     await user.click(screen.getByRole('button', { name: 'Gửi chào giá' }))
 

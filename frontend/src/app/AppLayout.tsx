@@ -81,8 +81,8 @@ function SignedInShell() {
   const desktop = useMatchMedia(DESKTOP)
   const wide = useMatchMedia(WIDE)
   const [collapsed, toggleSidebar] = useSidebarCollapsed()
-  // The new Job page (CUS-6) sits at an address shaped like a Job's: "moi" is no Job id, so the strip there shows
-  // the account's own next to-do, as on every page outside a Job.
+  // The new Job page (CUS-6) sits at an address shaped like a Job's: "moi" is no Job id, and the posting form is a
+  // focused task with no strip (EXPERIENCE.md, Focused task routes).
   const newJob = useMatch(NEW_JOB_PATH) !== null
   const jobMatch = useMatch('/cong-viec/:jobId/*')
   const jobId = newJob ? undefined : jobMatch?.params.jobId
@@ -158,7 +158,7 @@ function SignedInShell() {
           collapsed={collapsed}
         />
         <div className="flex min-w-0 grow flex-col">
-          {!home && <NextActionStrip jobId={jobId} />}
+          {!home && !newJob && <NextActionStrip jobId={jobId} />}
           <main id={MAIN_ID} tabIndex={-1} className="grow pb-tab-bar-height focus:outline-none md:pb-0">
             <Outlet />
           </main>

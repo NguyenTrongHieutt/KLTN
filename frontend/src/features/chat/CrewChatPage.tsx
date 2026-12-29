@@ -74,10 +74,10 @@ function MentorCrewChat({ jobId }: { jobId: string }) {
 function StudentCrewChat({ jobId }: { jobId: string }) {
   const chat = useCrewChat(jobId)
   const me = useCrewMe(jobId)
-  // Said only once the Job's mode is known: the line tells who reads what is written.
-  const audience = me.isPending
-    ? ''
-    : t(me.data?.selfMentored ? 'screen.crewChat.audienceSelfMentorMember' : 'screen.crewChat.audience')
+  // Said only once the Job's mode is known, so never on a failed read: the line tells who reads what is written.
+  const audience = me.data
+    ? t(me.data.selfMentored ? 'screen.crewChat.audienceSelfMentorMember' : 'screen.crewChat.audience')
+    : ''
   usePageTitle(chat.data ? t('screen.crewChat.title', { job: chat.data.title }) : t('screen.crewChat.tab'))
   if (chat.isError && isNotFound(chat.error)) {
     return <NotFoundScreen />

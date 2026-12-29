@@ -71,11 +71,12 @@ export function NotificationItemRow({
         <span title={title} className={cn('line-clamp-3 text-label wrap-anywhere', !item.read && 'font-semibold')}>
           {title}
         </span>
-        {/* A body may quote a reason of 2,000 characters; the page the row opens shows it whole. */}
+        {/* A body may quote a reason of 2,000 characters; the page the row opens shows it whole. A fixed body is said
+            nowhere else, and a phone has a narrow column and no tooltip: there the page gives it the lines to end. */}
         {body && (
           <span
             title={body}
-            className={cn('text-body-sm text-muted-foreground wrap-anywhere', compact ? 'line-clamp-2' : 'line-clamp-4')}
+            className={cn('text-body-sm text-muted-foreground wrap-anywhere', compact ? 'line-clamp-2' : 'line-clamp-10 md:line-clamp-4')}
           >
             {body}
           </span>

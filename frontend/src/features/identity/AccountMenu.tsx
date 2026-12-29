@@ -57,7 +57,7 @@ export function AccountMenu({ session, offline }: { session: Session; offline: b
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={6} className="z-50">
-          <Menu.Popup className="max-h-(--available-height) w-80 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lgborder border-border bg-popover p-1 text-popover-foreground shadow-float">
+          <Menu.Popup className="max-h-(--available-height) w-80 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-float">
             <div className="flex items-center gap-3 px-3 pt-2 pb-3">
               <span
                 aria-hidden="true"

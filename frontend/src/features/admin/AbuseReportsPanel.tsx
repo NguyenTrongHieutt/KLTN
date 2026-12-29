@@ -1,5 +1,5 @@
 import { Flag } from 'lucide-react'
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { inputClass } from '@/components/formField-props'
 import { MessageText } from '@/components/MessageText'
@@ -39,10 +39,30 @@ import { Card } from '@/components/ui/card'
 export function AbuseReportsPanel() {
   const reports = useAbuseReports()
   const [current, setCurrent] = useState<string>()
+  const list = useRef<HTMLDivElement>(null)
+  const detail = useRef<HTMLDivElement>(null)
+  const shown = useRef<string>(undefined)
+
+  // Below 1024 px the report and the list take each other's place, and the pressed button goes with the one hidden:
+  // focus follows, to the report's top on the way in and to the row that was open on the way back.
+  useEffect(() => {
+    const before = shown.current
+    shown.current = current
+    if (before === current || window.matchMedia('(min-width: 1024px)').matches) {
+      return
+    }
+    if (current) {
+      detail.current?.scrollIntoView?.({ block: 'start' })
+      detail.current?.focus({ preventScroll: true })
+    } else {
+      list.current?.querySelector<HTMLElement>(`[data-report="${before}"]`)?.focus()
+    }
+  }, [current])
+
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
       {/* The choice is in state, not in the route: below 1024 px the list is hidden while a report is open. */}
-      <div className={cn('flex min-w-0 flex-col', current && 'hidden lg:flex')}>
+      <div ref={list} className={cn('flex min-w-0 flex-col', current && 'hidden lg:flex')}>
         <RegionState query={reports} skeleton={<Skeleton className="h-64 w-full" />}>
           {reports.data &&
             (reports.data.length === 0 ? (
@@ -58,6 +78,7 @@ export function AbuseReportsPanel() {
                   <li key={row.id}>
                     <button
                       type="button"
+                      data-report={row.id}
                       aria-current={row.id === current ? 'true' : undefined}
                       onClick={() => setCurrent(row.id)}
                       className={cn(rowClass(row.id === current), 'w-full text-left')}
@@ -91,7 +112,7 @@ export function AbuseReportsPanel() {
         </RegionState>
       </div>
       {current ? (
-        <div className="flex min-w-0 flex-col gap-3">
+        <div ref={detail} tabIndex={-1} className="flex min-w-0 flex-col gap-3 focus:outline-none">
           <BackToList onClick={() => setCurrent(undefined)} />
           <ReportDetail key={current} reportId={current} />
         </div>

@@ -150,18 +150,37 @@ describe('JOB-7 for the Customer: fund a Milestone (FR-41, N-13)', () => {
   })
 })
 
+/** A window below 768 px, where JOB-7 draws each Milestone as a card. */
+const onPhone = () =>
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(max-width: 767px)',
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  }))
+
 describe('JOB-7 on a phone, and in a Self-mentored Job', () => {
+  it('says the refund of a price cut on a card with one test tag, as the table does', { timeout: 20_000 }, async () => {
+    onPhone()
+    backend({
+      'GET /api/v1/jobs/j1/funding': () =>
+        json(funding({ state: 'ACTIVE' }, { state: 'FUNDED', fundable: false, priceVnd: 600000, fundedVnd: 800000, refundAtEndVnd: 200000 })),
+    })
+    renderAt('/cong-viec/j1/thanh-toan')
+
+    // The whole line: the sentence names "THỬ NGHIỆM" itself, so no tag follows it.
+    expect(await screen.findByText(/Sẽ hoàn 200.000 VND/)).toHaveTextContent(
+      /^Sẽ hoàn 200.000 VND THỬ NGHIỆM khi giai đoạn kết thúc$/,
+    )
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
   it('shows each Milestone as a card below 768 px, with one "Thanh toán" for the next one', { timeout: 20_000 }, async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query === '(max-width: 767px)',
-      media: query,
-      onchange: null,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      addListener: () => {},
-      removeListener: () => {},
-      dispatchEvent: () => false,
-    }))
+    onPhone()
     backend({ 'GET /api/v1/jobs/j1/funding': () => json(funding()) })
     renderAt('/cong-viec/j1/thanh-toan')
 

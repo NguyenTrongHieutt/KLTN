@@ -61,9 +61,10 @@ export function ByJobRole({
 /**
  * JOB-H's read-only line (UX-DR87): "Bạn là: Khách hàng / Người hướng dẫn / Thành viên nhóm", with "· đã rời" for
  * a member who left, also after the Job ends, and on every tab of a former member the banner that they read only their
- * own time on the Crew (AD-41). Nothing while the role loads.
+ * own time on the Crew (AD-41). Nothing while the role loads. `formerNote` false leaves that banner out, for a page
+ * where a former member still acts.
  */
-export function JobRoleLine({ jobId }: { jobId: string | undefined }) {
+export function JobRoleLine({ jobId, formerNote = true }: { jobId: string | undefined; formerNote?: boolean }) {
   const role = useJobRole(jobId)
   if (!role.data) {
     return null
@@ -71,7 +72,7 @@ export function JobRoleLine({ jobId }: { jobId: string | undefined }) {
   return (
     <>
       <p className="text-caption font-semibold text-foreground">{youAreText(role.data)}</p>
-      {role.data.crewKind === 'FORMER' && (
+      {formerNote && role.data.crewKind === 'FORMER' && (
         <Alert tone="warning" role="status" className="w-full">
           <p>{t('screen.progress.former')}</p>
         </Alert>

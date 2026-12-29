@@ -435,6 +435,7 @@ describe('MEN-3, one Job Post (FR-12)', () => {
   })
 
   it('names the Customer who mentors a Self-mentored Job in "Xin vào nhóm" (FR-85)', { timeout: 15_000 }, async () => {
+    const user = userEvent.setup()
     fakeBackend(signedInUser, {
       'GET /api/v1/mentor/job-posts/j1': () =>
         json({
@@ -455,6 +456,10 @@ describe('MEN-3, one Job Post (FR-12)', () => {
     // The note is the Customer's: this Job has no Mentor of its own.
     expect(within(area).getByText('Lời nhắn của khách hàng')).toBeInTheDocument()
     expect(within(area).queryByText('Lời nhắn của người hướng dẫn')).toBeNull()
+    // The report menu names the same author.
+    await user.click(screen.getByRole('button', { name: 'Thao tác khác với tin tuyển' }))
+    expect(await screen.findByRole('menuitem', { name: 'Báo cáo lời nhắn của khách hàng' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Báo cáo lời nhắn của người hướng dẫn' })).toBeNull()
   })
 
   it('shows what a recruiting Mentor seeks in "Xin vào nhóm", with no bid (UX-DR98)', { timeout: 15_000 }, async () => {

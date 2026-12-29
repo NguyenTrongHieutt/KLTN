@@ -7,10 +7,10 @@ import { createQueryClient } from '@/app/queryClient'
 import { routes } from '@/app/routes'
 import { fakeBackend, json, signedInUser, inEveryJob, heldJobs } from '@/test/fakeBackend'
 
-function renderAt(path: string) {
+function renderAt(path: string, client = createQueryClient()) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
@@ -158,6 +158,37 @@ describe('JOB-8 "Trao đổi nhóm" (FR-77, UX-DR80)', () => {
     expect(await screen.findByText('Vy viết giúp anh ghi chú cài đặt cho chị Lan nhé')).toBeInTheDocument()
     expect(screen.getByText(/Bạn chỉ xem được các tin nhắn trong thời gian bạn tham gia/)).toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: 'Tin nhắn' })).toBeNull()
+  })
+
+  it('tells a member of a Job with a Mentor that the Customer cannot read the thread', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () => json({ selfMentored: false }),
+      'GET /api/v1/jobs/j1/crew-chat': () => json(crewChat()),
+      'GET /api/v1/crew-chats/cc1/messages': () => json({ items: [], hasOlder: false }),
+    })
+    renderAt('/cong-viec/j1/trao-doi-nhom')
+
+    expect(
+      await screen.findByText('Chỉ người hướng dẫn và nhóm thực hiện; khách hàng không xem được'),
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing about who reads the thread to a member when the Job\'s mode cannot be read', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () => json({ status: 500, code: 'INTERNAL' }, 500),
+      'GET /api/v1/jobs/j1/crew-chat': () => json(crewChat()),
+      'GET /api/v1/crew-chats/cc1/messages': () => json({ items: [message()], hasOlder: false }),
+      'POST /api/v1/crew-chats/cc1/read': () => new Response(null, { status: 204 }),
+    })
+    const client = createQueryClient()
+    renderAt('/cong-viec/j1/trao-doi-nhom', client)
+
+    expect(await screen.findByText('Vy viết giúp anh ghi chú cài đặt cho chị Lan nhé')).toBeInTheDocument()
+    await waitFor(() => expect(client.getQueryState(['job', 'crew-me', 'j1'])?.status).toBe('error'))
+    expect(screen.queryByText(/khách hàng không xem được/)).toBeNull()
+    expect(screen.queryByText(/Chỉ khách hàng và các thành viên nhóm/)).toBeNull()
   })
 
   it('tells a member of a Self-mentored Job that the Customer reads the thread (UX-DR122)', { timeout: 20_000 }, async () => {

@@ -75,6 +75,14 @@ export function ChatPanel({
   const items = [...pages].reverse().flatMap((page) => page.items)
   const newest = items.at(-1)?.id
   const newestMine = items.at(-1)?.mine
+  // Older pages are not read out: TanStack ends their fetch in the same update that sets them, so the log stays off
+  // past the commit that adds one, until its page count has settled.
+  const [settledPages, setSettledPages] = useState(pages.length)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettledPages(pages.length), 500)
+    return () => window.clearTimeout(timer)
+  }, [pages.length])
+  const addingOlder = messages.isFetchingNextPage || pages.length > Math.max(settledPages, 1)
   const { mutate: read } = markRead
   const scroller = useRef<HTMLDivElement>(null)
   // Whether the reader is at, or within 80 px of, the end of the thread.
@@ -133,7 +141,7 @@ export function ChatPanel({
             </Button>
           )}
           {/* The log is there before the first message, so that one is announced too; older pages are not. */}
-          <div role="log" aria-live={messages.isFetchingNextPage ? 'off' : undefined}>
+          <div role="log" aria-live={addingOlder ? 'off' : undefined}>
             {items.length === 0 ? (
               <p className="py-6 text-center text-body-sm text-muted-foreground">
                 {readOnlyNote ? t('screen.chat.emptyReadOnly') : empty}

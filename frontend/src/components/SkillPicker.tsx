@@ -142,9 +142,9 @@ export function SkillPicker({
               <Combobox.Chip
                 key={skill.id}
                 aria-description={t('screen.shared.skillPicker.chipHint')}
-                className="flex items-center gap-1 rounded-md bg-muted py-0.5 pr-0.5 pl-2 text-body-sm outline-none focus-within:bg-primary-soft data-highlighted:bg-primary-soft"
+                className="flex max-w-full min-w-0 items-center gap-1 rounded-md bg-muted py-0.5 pr-0.5 pl-2 text-body-sm outline-none focus-within:bg-primary-soft data-highlighted:bg-primary-soft"
               >
-                <span>{skill.name}</span>
+                <span className="min-w-0 wrap-anywhere">{skill.name}</span>
                 {skill.retired && <span className="text-caption text-muted-foreground">{t('screen.shared.skillPicker.retired')}</span>}
                 <Combobox.ChipRemove
                   aria-label={t('screen.shared.skillPicker.remove', { skill: skill.name })}
@@ -227,7 +227,7 @@ export function SkillPicker({
                             <Combobox.ItemIndicator className="col-start-1 pt-0.5">
                               <Check aria-hidden="true" className="size-4 text-primary" />
                             </Combobox.ItemIndicator>
-                            <span className="col-start-2 flex flex-col">
+                            <span className="col-start-2 flex min-w-0 flex-col wrap-anywhere">
                               <span>{skill.name}</span>
                               {showHints && <span className="text-caption text-muted-foreground">{skill.hint}</span>}
                             </span>

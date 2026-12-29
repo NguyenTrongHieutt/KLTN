@@ -68,6 +68,7 @@ describe('ADM-4 "Khiếu nại nội bộ" (FR-79, AD-40, UX-DR84)', () => {
     const user = userEvent.setup()
     const decided: unknown[] = []
     let taken = false
+    let chatReads = 0
     const evidence = { rating: { stars: 2, comment: 'Còn chậm', createdAt: '2026-10-01T03:00:00Z' } }
     const done = detail({
       ...evidence,
@@ -85,8 +86,10 @@ describe('ADM-4 "Khiếu nại nội bộ" (FR-79, AD-40, UX-DR84)', () => {
         taken = true
         return json(detail({ ...evidence, assigned: true, assignedToMe: true }))
       },
-      'GET /api/v1/boards/j1/crew-chat/messages': () =>
-        json({ items: [{ id: 'msg1', author: 'Trần Thảo Vy', mine: false, body: 'Mình làm tiếp phần đặt bàn nhé', sentAt: '2026-10-10T03:00:00Z' }], hasOlder: false }),
+      'GET /api/v1/boards/j1/crew-chat/messages': () => {
+        chatReads += 1
+        return json({ items: [{ id: 'msg1', author: 'Trần Thảo Vy', mine: false, body: 'Mình làm tiếp phần đặt bàn nhé', sentAt: '2026-10-10T03:00:00Z' }], hasOlder: false })
+      },
       'POST /api/v1/admin/team-issues/ti1/decision': async (request) => {
         decided.push(await request.json())
         return json(done)
@@ -97,6 +100,9 @@ describe('ADM-4 "Khiếu nại nội bộ" (FR-79, AD-40, UX-DR84)', () => {
     expect(await screen.findByText('Điểm này chưa đúng với phần việc mình làm.')).toBeInTheDocument()
     expect(screen.getByText(/Trần Thảo Vy khiếu nại Đỗ Mạnh Hùng/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Khiếu nại nội bộ', current: 'page' })).toBeInTheDocument()
+    // The sidebar announces "Tranh chấp" as current too, although Team Issues have a path of their own.
+    const sidebar = screen.getByRole('navigation', { name: 'Quản trị' })
+    expect(within(sidebar).getByRole('link', { name: 'Tranh chấp' })).toHaveAttribute('aria-current', 'page')
     await user.click(screen.getByRole('button', { name: 'Nhận xử lý' }))
 
     expect(await screen.findByText('Mình làm tiếp phần đặt bàn nhé')).toBeInTheDocument()
@@ -105,6 +111,10 @@ describe('ADM-4 "Khiếu nại nội bộ" (FR-79, AD-40, UX-DR84)', () => {
     await user.click(screen.getByRole('tab', { name: 'Điểm' }))
     expect(screen.getByText('2 sao')).toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: /điểm phần trăm/ })).toBeNull()
+    // Each read is audited: coming back to the chat shows what was read, and reads nothing again.
+    await user.click(screen.getByRole('tab', { name: 'Trao đổi nhóm' }))
+    expect(screen.getByText('Mình làm tiếp phần đặt bàn nhé')).toBeInTheDocument()
+    expect(chatReads).toBe(1)
 
     await user.click(screen.getByRole('radio', { name: 'Gỡ điểm' }))
     await user.type(screen.getByRole('textbox', { name: 'Lý do quyết định' }), 'Vy làm phần lớn việc')

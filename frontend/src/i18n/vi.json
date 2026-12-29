@@ -1652,7 +1652,7 @@
       "groupEnded": "Đã kết thúc",
       "groupCount": "· {n}",
       "groupEmpty": "Không có công việc nào.",
-      "editedOn": "sửa lần cuối {date}",
+      "editedOn": "Sửa lần cuối {date}",
       "stateDRAFT": "Bản nháp",
       "stateOPEN": "Đang tìm người hướng dẫn",
       "stateSELECTING": "Chờ người hướng dẫn ký cam kết bảo mật",
@@ -1690,7 +1690,9 @@
           "toolsRequired": "Hãy chọn ít nhất một công cụ.",
           "demoLabel": "Đường dẫn bản chạy thử (không bắt buộc)",
           "demoHelper": "Chỉ nhận đường dẫn bắt đầu bằng https. Người hướng dẫn mở đường dẫn này để xem ứng dụng đang chạy.",
-          "demoFormat": "Đường dẫn phải bắt đầu bằng https:// và không có dấu cách."
+          "demoFormat": "Đường dẫn phải bắt đầu bằng https:// và không có dấu cách.",
+          "leadSelfMentored": "Phần mềm của bạn. Người xin vào nhóm đọc phần này trong tin công việc. Bạn chưa cần liên kết repo nào.",
+          "demoHelperSelfMentored": "Chỉ nhận đường dẫn bắt đầu bằng https. Người xin vào nhóm mở đường dẫn này để xem ứng dụng đang chạy."
         },
         "needHeading": "Điều bạn cần",
         "wantedTitle": "Bạn muốn nhận gì?",
@@ -2274,7 +2276,8 @@
         "newcomer": "Mới",
         "noRating": "Chưa có lượt chấm sao",
         "joined": "Tham gia nền tảng từ {month}",
-        "note": "Mỗi chỉ số đứng riêng, không cộng thành điểm và không dùng để xếp hạng."
+        "note": "Mỗi chỉ số đứng riêng, không cộng thành điểm và không dùng để xếp hạng.",
+        "ratingUnread": "Chưa đọc được lượt chấm sao."
       },
       "tabUnknown": "Đơn chào giá"
     },
@@ -3563,11 +3566,13 @@
       "missing": {
         "lead": "Chưa gửi được: {list}.",
         "change": "chưa có thay đổi nào",
+        "scope": "chưa có phạm vi công việc",
         "description": "chưa viết bạn muốn thay đổi gì",
         "impact": "chưa nêu ảnh hưởng về thời gian",
         "criterion": "Giai đoạn {n} có tiêu chí thiếu nội dung hoặc cách kiểm tra",
         "title": "Giai đoạn {n} chưa có tên",
-        "newMilestone": "Giai đoạn mới {n} chưa đủ tên, giá, hạn và tiêu chí",
+        "price": "Giai đoạn {n} chưa có giá",
+        "newMilestone": "Giai đoạn mới {n} chưa đủ tên, giá, hạn, lượt yêu cầu sửa và tiêu chí",
         "objects": "có giai đoạn chưa chọn đúng thứ bàn giao"
       }
     },
@@ -3709,7 +3714,8 @@
       "pageMore": "Thao tác khác với trang {title}",
       "postMore": "Thao tác khác với tin tuyển",
       "ratingMore": "Thao tác khác với đánh giá",
-      "profileMore": "Thao tác khác với hồ sơ của {name}"
+      "profileMore": "Thao tác khác với hồ sơ của {name}",
+      "recruitmentNoteSelfMentored": "Báo cáo lời nhắn của khách hàng"
     },
     "myData": {
       "title": "Dữ liệu của tôi",

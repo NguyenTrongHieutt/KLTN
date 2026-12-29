@@ -41,7 +41,9 @@ export function PanelTabs<T extends string>({
           </Tabs.Tab>
         ))}
       </Tabs.List>
-      <Tabs.Panel key={value} value={value} className={panelClassName}>
+      {/* Positioned: a panel that scrolls then also clips what is hidden for the eye only (position: absolute) in it,
+          which would otherwise make the whole page taller. */}
+      <Tabs.Panel key={value} value={value} className={cn('relative', panelClassName)}>
         {children}
       </Tabs.Panel>
     </Tabs.Root>

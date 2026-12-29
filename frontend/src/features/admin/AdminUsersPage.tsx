@@ -503,7 +503,8 @@ function ReasonDialog({ user, action, onClose }: { user: AdminUser; action: Aski
   }
 
   return (
-    <Dialog.Root open onOpenChange={(next) => !next && onClose()}>
+    // Not closed while the request runs: its outcome is told by callbacks that an unmounted dialog never gets.
+    <Dialog.Root open onOpenChange={(next) => !next && !command.isPending && onClose()}>
       <Dialog.Portal>
         <DialogBackdrop />
         <DialogPopup>
@@ -529,7 +530,9 @@ function ReasonDialog({ user, action, onClose }: { user: AdminUser; action: Aski
               </p>
             )}
             <div className="flex flex-wrap justify-end gap-2">
-              <Dialog.Close render={<Button type="button" variant="secondary" />}>{t('screen.admin.users.back')}</Dialog.Close>
+              <Dialog.Close disabled={command.isPending} render={<Button type="button" variant="secondary" />}>
+                {t('screen.admin.users.back')}
+              </Dialog.Close>
               <Button
                 type="submit"
                 variant={action === 'unlock' ? 'primary' : 'destructive'}

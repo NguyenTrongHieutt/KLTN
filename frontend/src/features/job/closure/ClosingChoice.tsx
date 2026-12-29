@@ -3,6 +3,8 @@ import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { RegionState } from '@/components/RegionState'
+import { Skeleton } from '@/components/Skeleton'
+import { useRetrying } from '@/components/useRetrying'
 import { TermHint } from '@/components/TermHint'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -57,10 +59,12 @@ export const FINAL_MERGE_ANCHOR = 'hop-nhat-cuoi'
 export function ClosingChoice({ jobId, version }: { jobId: string; version: number }) {
   const view = useFinalMerge(jobId)
   // Not found is a normal answer (a Job with no closing choice). Any other failed first read says so, with Retry, since
-  // the choice's deadline runs on. No skeleton: it would flash on every Job that answers not-found.
-  if (view.isLoadingError && !isNotFound(view.error)) {
+  // the choice's deadline runs on. No skeleton on a first load: it would flash on every Job that answers not-found.
+  // While that Retry runs the region holds its place, or the block would vanish under the button just pressed.
+  const retrying = useRetrying(view)
+  if ((view.isLoadingError && !isNotFound(view.error)) || retrying) {
     return (
-      <RegionState query={view} skeleton={null}>
+      <RegionState query={view} skeleton={<Skeleton className="h-10 w-full" />}>
         {null}
       </RegionState>
     )

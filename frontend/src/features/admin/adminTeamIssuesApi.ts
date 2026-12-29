@@ -53,7 +53,10 @@ export function useTeamIssueCommand(teamIssueId: string) {
   })
 }
 
-/** The Team Evidence Package's Crew Chat, read under the assignee's grant (AD-20). */
+/**
+ * The Team Evidence Package's Crew Chat, read under the assignee's grant (AD-20). Each page read is audited, so what
+ * was read is kept: a refocus or a return to the tab reads nothing again, and only a command's invalidation does.
+ */
 export function useCrewChatEvidence(jobId: string, enabled: boolean) {
   return useInfiniteQuery({
     queryKey: ['admin', 'evidence', 'crew-chat', jobId],
@@ -67,5 +70,6 @@ export function useCrewChatEvidence(jobId: string, enabled: boolean) {
     getNextPageParam: olderPage,
     enabled,
     retry: false,
+    staleTime: Infinity,
   })
 }

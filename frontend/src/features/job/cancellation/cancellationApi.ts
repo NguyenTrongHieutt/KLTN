@@ -69,6 +69,9 @@ export function useCancellationCommand(jobId: string) {
         queryClient.invalidateQueries({ queryKey: JOBS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: MENTOR_JOB_KEY }),
         queryClient.invalidateQueries({ queryKey: NOTIFICATION_QUERY_KEY }),
+        // A cancellation ends the closure and may end the Job: what the closing section holds is out of date.
+        queryClient.invalidateQueries({ queryKey: ['closure', jobId] }),
+        queryClient.invalidateQueries({ queryKey: ['data-deletion', jobId] }),
       ])
     },
     onError: (error) => {

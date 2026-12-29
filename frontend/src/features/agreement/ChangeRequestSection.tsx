@@ -500,8 +500,17 @@ const half = (criterion: { statement: string; steps: string }) =>
   (criterion.statement.trim() !== '') !== (criterion.steps.trim() !== '')
 
 /** The entries started and not finished, which keep the request from being sent; said under the form's buttons. */
-function unfinished(data: ChangeRequests, drafts: Record<string, MilestoneDraft>, added: AddedDraft[]): string[] {
+function unfinished(
+  data: ChangeRequests,
+  scope: string,
+  drafts: Record<string, MilestoneDraft>,
+  added: AddedDraft[],
+): string[] {
   const found: string[] = []
+  // An emptied field is not "no change": the request would leave without it and still say it was sent.
+  if ((data.scope ?? '') !== '' && scope.trim() === '') {
+    found.push(t('screen.changeRequest.missing.scope'))
+  }
   for (const milestone of data.milestones) {
     const draft = drafts[milestone.id]
     if (!draft || !milestone.changeable || draft.remove) {
@@ -510,6 +519,9 @@ function unfinished(data: ChangeRequests, drafts: Record<string, MilestoneDraft>
     const n = milestone.number
     if (milestone.title !== '' && draft.title.trim() === '') {
       found.push(t('screen.changeRequest.missing.title', { n }))
+    }
+    if (milestone.priceVnd != null && whole(draft.price) === undefined) {
+      found.push(t('screen.changeRequest.missing.price', { n }))
     }
     const emptied = milestone.criteria.some((criterion) => {
       const edit = draft.criteria[criterion.id]
@@ -526,6 +538,7 @@ function unfinished(data: ChangeRequests, drafts: Record<string, MilestoneDraft>
     const complete =
       milestone.title.trim() !== '' &&
       whole(milestone.price) !== undefined &&
+      whole(milestone.rounds) !== undefined &&
       milestone.dueOn !== '' &&
       milestone.criteria.some(filled) &&
       !milestone.criteria.some(half)
@@ -654,7 +667,7 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
     .map(([milestoneId, newDueOn]) => ({ milestoneId, newDueOn }))
   const changes = changesOf(data, scope, drafts, added)
   const changed = Object.keys(changes).length > 0
-  const notReady = unfinished(data, drafts, added)
+  const notReady = unfinished(data, scope, drafts, added)
   const missing = [
     ...(items.length === 0 && !changed && notReady.length === 0 ? [t('screen.changeRequest.missing.change')] : []),
     ...notReady,

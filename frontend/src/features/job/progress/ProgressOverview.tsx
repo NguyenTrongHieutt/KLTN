@@ -161,7 +161,7 @@ function OwnCrewSection({ jobId }: { jobId: string }) {
         {t('screen.progress.crew')}
       </h2>
       {crew.data.members.length === 0 ? (
-        <p className="text-body-sm text-muted-foreground">{t('screen.progress.noCrew')}</p>
+        <EmptyState compact icon={Users} title={t('screen.progress.noCrew')} />
       ) : (
         <ul className="flex flex-col gap-3">
           {crew.data.members.map((member) => (

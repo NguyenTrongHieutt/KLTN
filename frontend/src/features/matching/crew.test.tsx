@@ -351,6 +351,10 @@ describe('MEN-3 and FND-2, applying to a Crew (UX-DR98, UX-DR103, Story 21.4)', 
     await user.click(screen.getByRole('button', { name: 'Gửi đơn' }))
     expect(await screen.findByText('Hãy đánh dấu ô xác nhận trước khi gửi đơn.')).toBeInTheDocument()
     expect(sent).toBeUndefined()
+    // A second send with the same field wrong brings the focus back to the summary.
+    await user.click(screen.getByRole('button', { name: 'Gửi đơn' }))
+    const again = screen.getByRole('link', { name: 'Ô xác nhận: Hãy đánh dấu ô xác nhận trước khi gửi đơn.' })
+    expect(again.closest('[role="alert"]')).toHaveFocus()
     await user.click(screen.getByRole('checkbox', { name: /Tôi hiểu mã tôi và nhóm làm/ }))
     await user.click(screen.getByRole('button', { name: 'Gửi đơn' }))
 

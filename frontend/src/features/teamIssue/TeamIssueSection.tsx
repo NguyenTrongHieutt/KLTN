@@ -6,7 +6,6 @@ import { ClampedText } from '@/components/ui/clamped-text'
 import { t } from '@/i18n/t'
 import { formatDayMonth } from '@/lib/dates'
 import { problemMessage } from '@/lib/problemMessage'
-import { cn } from '@/lib/utils'
 import {
   useChooseTeamIssue,
   useRaiseTeamIssue,
@@ -125,7 +124,8 @@ function JobCard({ job }: { job: TeamIssuePanel }) {
             </label>
             <textarea
               id={`${ids}-reason`}
-              className={cn(inputClass, 'min-h-24')}
+              rows={4}
+              className={inputClass}
               value={reason}
               maxLength={2000}
               disabled={raise.isPending}

@@ -622,6 +622,7 @@ function JobForm({
           errors={productProblems}
           onChange={setProduct}
           copiedFrom={copiedFrom}
+          selfMentored={selfMentored}
         />
 
         <Card as="section" aria-labelledby={`${ids}-need`} className="flex flex-col gap-4">
@@ -1027,6 +1028,7 @@ function ChoiceTile({
 /**
  * "Sản phẩm của bạn", the first step of CUS-6 (2026-12-02): the name, the description, the AI tools used (one at least)
  * and an optional demo address. Saving the Draft creates this Product with it; no repository or GitHub account is asked.
+ * In a Self-mentored Job (`selfMentored`) its texts name those who ask to join the Crew as its readers, not a Mentor.
  */
 function ProductStep({
   idPrefix,
@@ -1034,18 +1036,24 @@ function ProductStep({
   errors,
   onChange,
   copiedFrom,
+  selfMentored,
 }: {
   idPrefix: string
   values: ProductValues
   errors: ProductErrors
   onChange: <K extends ProductField>(key: K, value: ProductValues[K]) => void
   copiedFrom?: string
+  selfMentored: boolean
 }) {
   const headingId = `${idPrefix}-heading`
   const toolsId = `${idPrefix}-tools`
   return (
     <Card as="section" aria-labelledby={headingId} className="flex flex-col gap-4">
-      <CardHeader id={headingId} title={t('screen.job.form.product.heading')} description={t('screen.job.form.product.lead')} />
+      <CardHeader
+        id={headingId}
+        title={t('screen.job.form.product.heading')}
+        description={t(selfMentored ? 'screen.job.form.product.leadSelfMentored' : 'screen.job.form.product.lead')}
+      />
       {copiedFrom && (
         <p role="note" className="rounded-md bg-muted p-3 text-body-sm wrap-anywhere">
           {t('screen.job.form.product.copied', { name: copiedFrom })}
@@ -1108,7 +1116,7 @@ function ProductStep({
       <Question
         id={`${idPrefix}-demoUrl`}
         label={t('screen.job.form.product.demoLabel')}
-        example={t('screen.job.form.product.demoHelper')}
+        example={t(selfMentored ? 'screen.job.form.product.demoHelperSelfMentored' : 'screen.job.form.product.demoHelper')}
         error={errors.demoUrl}
       >
         {(props) => (

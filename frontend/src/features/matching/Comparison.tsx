@@ -11,6 +11,12 @@ import { Card } from '@/components/ui/card'
 /** Below this width the columns stack under a sticky header of names (UX-DR101). */
 const WIDE = '(min-width: 1024px)'
 
+/**
+ * A control focused under the sticky names scrolls clear of them (WCAG 2.4.11): the page's scroll padding covers the
+ * top bar alone. Set on what scrolls under the names, never on the names' own buttons.
+ */
+const CLEAR_OF_NAMES = '[&_a]:scroll-mt-24 [&_button]:scroll-mt-24 [&_[tabindex]]:scroll-mt-24'
+
 /** One fixed row: its label, and its cell for one person; a cell of the histories in short waits for them. */
 export interface ComparisonRow<T> {
   key: string
@@ -90,7 +96,7 @@ export function ComparisonView<T extends { id: string }>({
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody className={CLEAR_OF_NAMES}>
             {rows.map((row) => (
               <tr key={row.key} className="align-top">
                 <th scope="row" className="border-b border-border p-3 text-left font-normal text-muted-foreground">
@@ -121,7 +127,7 @@ export function ComparisonView<T extends { id: string }>({
     )
   }
   return (
-    <div className="flex flex-col gap-4">
+    <div className={cn('flex flex-col gap-4', CLEAR_OF_NAMES)}>
       <ul
         aria-label={heading}
         className="sticky top-header-height z-10 flex flex-wrap gap-x-4 gap-y-1 rounded-md border border-border bg-card px-4 py-2 text-label font-semibold shadow-raised"

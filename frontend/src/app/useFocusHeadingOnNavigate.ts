@@ -1,9 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router'
 
+/** How long focus waits for a page's heading; a page slower than this keeps the focus where it is. */
+const HEADING_WAIT_MS = 5000
+
 /**
  * After a route change, focus moves to the new page's `h1` inside `main`, so a screen reader starts
- * at the new content (Accessibility Floor). The first load keeps the browser's own focus.
+ * at the new content (Accessibility Floor). The first load keeps the browser's own focus. A page that reads before it
+ * can name itself shows its `h1` a moment later: focus moves when it appears, unless the user has moved it meanwhile.
  */
 export function useFocusHeadingOnNavigate(mainId: string) {
   const { pathname } = useLocation()
@@ -14,6 +18,27 @@ export function useFocusHeadingOnNavigate(mainId: string) {
       return
     }
     firstPath.current = ''
-    document.querySelector<HTMLElement>(`#${mainId} h1`)?.focus()
+    const main = document.getElementById(mainId)
+    const focusHeading = () => {
+      const heading = main?.querySelector<HTMLElement>('h1')
+      heading?.focus()
+      return heading != null
+    }
+    if (!main || focusHeading() || typeof MutationObserver === 'undefined') {
+      return
+    }
+    const held = document.activeElement
+    const observer = new MutationObserver(() => {
+      const active = document.activeElement
+      if ((active !== held && active !== document.body) || focusHeading()) {
+        observer.disconnect()
+      }
+    })
+    observer.observe(main, { childList: true, subtree: true })
+    const giveUp = window.setTimeout(() => observer.disconnect(), HEADING_WAIT_MS)
+    return () => {
+      observer.disconnect()
+      window.clearTimeout(giveUp)
+    }
   }, [pathname, mainId])
 }

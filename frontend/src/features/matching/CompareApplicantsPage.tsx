@@ -165,7 +165,8 @@ function Applicants({ jobId }: { jobId: string }) {
           extra={(application) =>
             application.status === 'PICKED' &&
             application.signDueAt && (
-              <StatusBadge tone="neutral">
+              // The column is narrow: this pill may break onto a second line, under the sticky name beside it.
+              <StatusBadge tone="neutral" className="whitespace-normal">
                 {t('screen.recruitment.pickedChip', { date: formatDayMonth(application.signDueAt) })}
               </StatusBadge>
             )

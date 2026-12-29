@@ -90,6 +90,35 @@ describe('ADM-6 moderation (FR-60)', () => {
     expect(await screen.findByText('Đã ẩn: Lừa đảo')).toBeInTheDocument()
   })
 
+  it('keeps the "Ẩn" dialog open while the request runs, so its outcome is told', { timeout: 30_000 }, async () => {
+    const user = userEvent.setup()
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    fakeBackend(administrator, {
+      'GET /api/v1/admin/overview': () => json(overview),
+      'GET /api/v1/admin/moderation': () => json([post]),
+      'POST /api/v1/admin/moderation/PRODUCT/p1/hide': async () => {
+        await held
+        return json(post)
+      },
+    })
+    renderAt('/quan-tri/kiem-duyet')
+
+    await user.click(await screen.findByRole('button', { name: 'Ẩn' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Ẩn “Sửa lỗi đặt bàn”?' })
+    await user.type(within(dialog).getByLabelText('Lý do (tác giả sẽ đọc)'), 'Lừa đảo')
+    await user.click(within(dialog).getByRole('button', { name: 'Ẩn' }))
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Quay lại' })).toBeDisabled())
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog', { name: 'Ẩn “Sửa lỗi đặt bàn”?' })).toBeInTheDocument()
+
+    answer()
+    expect((await screen.findAllByText('Đã ẩn nội dung.')).length).toBeGreaterThan(0)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ẩn “Sửa lỗi đặt bàn”?' })).toBeNull())
+  })
+
   it('works an Abuse Report on a Crew Chat message through its one-message grant', { timeout: 30_000 }, async () => {
     const user = userEvent.setup()
     const sent: unknown[] = []
@@ -201,5 +230,11 @@ describe('ADM-6 moderation (FR-60)', () => {
     expect(screen.queryByText('Mỗi lần xem nội dung này được ghi vào nhật ký kiểm toán.')).toBeNull()
     expect(screen.queryByRole('radio', { name: 'Ẩn nội dung' })).toBeNull()
     expect(screen.getByRole('radio', { name: /Đã xử lý/ })).toBeInTheDocument()
+
+    // Below 1024 px (jsdom matches no media query) focus follows the report that took the list's place, and back.
+    const back = screen.getByRole('button', { name: 'Quay lại danh sách' })
+    expect(back.parentElement).toHaveFocus()
+    await user.click(back)
+    expect(screen.getByRole('button', { name: /Lừa đảo/ })).toHaveFocus()
   })
 })

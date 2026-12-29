@@ -46,7 +46,9 @@ export function NotificationsPage() {
         skeleton={
           <Card padding="none" className="flex flex-col divide-y divide-border overflow-hidden">
             {[0, 1, 2, 3].map((row) => (
-              <Skeleton key={row} className="h-20 w-full rounded-none" />
+              <div key={row} className="p-4">
+                <Skeleton className="h-12 w-full" />
+              </div>
             ))}
           </Card>
         }

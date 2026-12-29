@@ -410,9 +410,29 @@ describe('"Việc tôi hướng dẫn" on CUS-7, and CUS-8 (UX-DR78, UX-DR66, UX
     const hung = await screen.findByRole('region', { name: 'Lịch sử' })
     expect(within(hung).queryByText('Chưa có')).toBeNull()
     const error = await within(hung).findByRole('alert', {}, { timeout: 15_000 })
+    const metrics = screen.getByRole('region', { name: 'Mức phù hợp với công việc này' })
+    expect(within(metrics).getByText('Chưa đọc được lượt chấm sao.')).toBeInTheDocument()
+    expect(within(metrics).queryByText(/Chưa có lượt chấm sao/)).toBeNull()
     fail = false
     await userEvent.setup().click(within(error).getByRole('button', { name: 'Thử lại' }))
     expect(await within(screen.getByRole('region', { name: 'Lịch sử' })).findByText('3 công việc hoàn thành · 2 mục hồ sơ năng lực')).toBeInTheDocument()
+    expect(screen.queryByText('Chưa đọc được lượt chấm sao.')).toBeNull()
+  })
+
+  it('says in CUS-12, which has no "Lịch sử" part, that the Rating could not be read', { timeout: 30_000 }, async () => {
+    const user = userEvent.setup()
+    fakeBackend(signedInUser, {
+      ...bidHandlers([hungApplication]),
+      'GET /api/v1/reputation/histories': () => json({ status: 500, code: 'INTERNAL' }, 500),
+    })
+    renderAt('/cong-viec/j1/ung-tuyen')
+
+    await user.click(await screen.findByRole('button', { name: 'Xem hồ sơ' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Đỗ Mạnh Hùng' })
+    expect(
+      await within(sheet).findByText('Chưa đọc được lượt chấm sao.', {}, { timeout: 15_000 }),
+    ).toBeInTheDocument()
+    expect(within(sheet).queryByText(/Chưa có lượt chấm sao/)).toBeNull()
   })
 
   it('reads the histories of 21 bids in two calls, 20 and 1 (SG-43)', { timeout: 20_000 }, async () => {

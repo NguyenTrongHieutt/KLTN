@@ -91,7 +91,8 @@ describe('CUS-7, the Jobs of every role (UX-DR66, UX-DR86)', () => {
 
     const drafts = await screen.findByRole('region', { name: /Bản nháp/ })
     expect(within(drafts).getByRole('link', { name: /Thêm thanh toán online khi đặt bàn/ })).toHaveAttribute('href', '/cong-viec/j1/sua')
-    expect(within(drafts).getByText(/Sổ đặt bàn Quán Mây · Tính năng mới · sửa lần cuối 16\/10/)).toBeInTheDocument()
+    expect(within(drafts).getByText('Sổ đặt bàn Quán Mây · Tính năng mới')).toBeInTheDocument()
+    expect(within(drafts).getByText('Sửa lần cuối 16/10')).toBeInTheDocument()
     // Only the groups that hold a Job show (2026-11-23).
     for (const heading of ['Cần bạn quyết định', 'Đang thực hiện', 'Đang tìm người hướng dẫn', 'Đã kết thúc']) {
       expect(screen.queryByRole('heading', { level: 2, name: new RegExp(heading) })).not.toBeInTheDocument()
@@ -786,7 +787,8 @@ describe('CUS-6, drafting a Job and its Product (FR-9, changed 2026-12-02)', () 
     })
     renderAt('/cong-viec')
 
-    expect(await screen.findByText(payload)).toBeInTheDocument()
+    // The title, and the Product's name on its own line under it.
+    expect(await screen.findAllByText(payload)).toHaveLength(2)
     expect(document.querySelector('img[src="x"]')).toBeNull()
   })
 })
@@ -878,6 +880,10 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     // The introduction speaks of the Crew, not of bids, once the Customer guides the Job.
     expect(screen.getByText(/sẽ đọc tin này để xin vào nhóm thực hiện/)).toBeInTheDocument()
     expect(screen.queryByText(/để chào giá/)).toBeNull()
+    // Nor does the Product step name a Mentor this Job does not have.
+    expect(screen.getByText(/Người xin vào nhóm đọc phần này trong tin công việc/)).toBeInTheDocument()
+    expect(screen.getByText(/Người xin vào nhóm mở đường dẫn này/)).toBeInTheDocument()
+    expect(screen.queryByText(/Người hướng dẫn đọc phần này|Người hướng dẫn mở đường dẫn này/)).toBeNull()
     expect(screen.getByText(/Bạn không có quyền vào kho làm việc/)).toBeInTheDocument()
 
     // N-34 has its own checkbox: without it nothing is asked of the server.

@@ -520,7 +520,7 @@ function ShaConfirmationCard({ setup, head, moved }: { setup: Setup; head: Head;
             type="button"
             variant="ghost"
             size="compact"
-            className="px-2"
+            className="min-w-tap-min px-2 md:min-w-0"
             aria-label={t('screen.job.setup.card.copySha')}
             onClick={copySha}
           >

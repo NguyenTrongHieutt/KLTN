@@ -214,8 +214,10 @@ function BidForm({ post }: { post: JobPost }) {
   const [linkUrl, setLinkUrl] = useState('')
   const [linkCaption, setLinkCaption] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
-  // Set at each send, not while typing: the summary takes the focus whenever its list of fields changes.
+  // Set at each send, not while typing. `attempt` mounts the summary afresh at each send, so it takes the focus even
+  // when the same fields are still wrong.
   const [summary, setSummary] = useState<{ id: string; label: string; message: string }[]>([])
+  const [attempt, setAttempt] = useState(0)
   const [proofError, setProofError] = useState<string>()
   const [refusal, setRefusal] = useState<{ text: string; link?: ProblemLink }>()
   const atLimit = capacity.data?.reasons.includes('MENTOR_JOB_LIMIT') ?? false
@@ -298,6 +300,7 @@ function BidForm({ post }: { post: JobPost }) {
   const submit = (event: FormEvent) => {
     event.preventDefault()
     setRefusal(undefined)
+    setAttempt((n) => n + 1)
     const priceVnd = parseVnd(price)
     const timelineDays = Number.parseInt(days, 10)
     const found: Record<string, string> = {}
@@ -363,7 +366,7 @@ function BidForm({ post }: { post: JobPost }) {
         <p className="text-body-sm wrap-anywhere text-muted-foreground">{post.title}</p>
         <p className="text-body-sm text-muted-foreground">{t('screen.matching.apply.lead')}</p>
       </div>
-      <ErrorSummary errors={summary} />
+      <ErrorSummary key={attempt} errors={summary} />
       {atLimit && <CapacityBanners capacity={capacity.data} />}
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField id={`${ids}-price`} label={t('screen.matching.apply.price')} error={errors.price}>

@@ -159,6 +159,7 @@ function Categories({ categories }: { categories: Category[] }) {
                 type="button"
                 variant="ghost"
                 size="compact"
+                className="min-w-tap-min md:min-w-0"
                 aria-label={t('screen.admin.catalog.up', { name: category.name })}
                 disabled={index === 0 || reorder.isPending}
                 onClick={() => move(index, -1)}
@@ -169,6 +170,7 @@ function Categories({ categories }: { categories: Category[] }) {
                 type="button"
                 variant="ghost"
                 size="compact"
+                className="min-w-tap-min md:min-w-0"
                 aria-label={t('screen.admin.catalog.down', { name: category.name })}
                 disabled={index === categories.length - 1 || reorder.isPending}
                 onClick={() => move(index, 1)}

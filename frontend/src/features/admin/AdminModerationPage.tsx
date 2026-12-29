@@ -136,7 +136,8 @@ function HideDialog({ kind, item, onClose }: { kind: ContentKind; item: Moderati
   }
 
   return (
-    <Dialog.Root open onOpenChange={(next) => !next && onClose()}>
+    // Not closed while the request runs: its outcome is told by callbacks that an unmounted dialog never gets.
+    <Dialog.Root open onOpenChange={(next) => !next && !hide.isPending && onClose()}>
       <Dialog.Portal>
         <DialogBackdrop />
         <DialogPopup>
@@ -162,7 +163,9 @@ function HideDialog({ kind, item, onClose }: { kind: ContentKind; item: Moderati
               </p>
             )}
             <div className="flex flex-wrap justify-end gap-2">
-              <Dialog.Close render={<Button type="button" variant="secondary" />}>{t('screen.admin.moderation.back')}</Dialog.Close>
+              <Dialog.Close disabled={hide.isPending} render={<Button type="button" variant="secondary" />}>
+                {t('screen.admin.moderation.back')}
+              </Dialog.Close>
               <Button type="submit" variant="destructive" disabled={hide.isPending || reason.trim() === ''}>
                 {t('screen.admin.moderation.hide')}
               </Button>

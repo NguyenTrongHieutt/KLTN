@@ -416,6 +416,8 @@ function JobPost({ job }: { job: Job }) {
     ['appUsers', job.appUsers],
     ['doneCheck', job.doneCheck],
   ] as const
+  // What the Customer asked to receive, under the names the Post shows the Mentors (FR-9).
+  const wanted = (job.wantedObjects ?? []).map((object) => t(`screen.job.form.wanted${object}` as MessageKey)).join(', ')
   return (
     <Card as="section" aria-labelledby="job-post" className="flex flex-col gap-3">
       <h2 id="job-post" className="text-h3">
@@ -429,6 +431,12 @@ function JobPost({ job }: { job: Job }) {
               <ClampedText lines={6}>{answer}</ClampedText>
             </div>
           ),
+      )}
+      {wanted !== '' && (
+        <div className="flex flex-col gap-1 text-body-sm">
+          <p className="text-label font-semibold">{t('screen.job.form.wantedTitle')}</p>
+          <p>{wanted}</p>
+        </div>
       )}
       {job.skills.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -452,7 +460,7 @@ function JobPost({ job }: { job: Job }) {
       {job.deadline && (
         <p className="text-body-sm">{t('screen.job.detail.deadline', { date: formatCalendarDate(job.deadline) })}</p>
       )}
-      {job.screenshots.length > 0 && <PostScreenshots screenshots={job.screenshots} />}
+      {job.screenshots.length > 0 && <PostScreenshots screenshots={job.screenshots} labelAs="h3" />}
     </Card>
   )
 }

@@ -2,7 +2,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import { Menu } from '@base-ui/react/menu'
 import { Menu as MenuIcon, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { Navigate, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router'
+import { Link, matchPath, Navigate, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router'
 import { MAIN_ID } from '@/app/PublicLayout'
 import { useFocusHeadingOnNavigate } from '@/app/useFocusHeadingOnNavigate'
 import { Toaster } from '@/components/Toaster'
@@ -128,28 +128,29 @@ function Sidebar({ onNavigate, close }: { onNavigate?: () => void; close?: React
         </p>
         {close}
       </div>
-      {ADMIN_DESTINATIONS.map((destination) => (
-        <NavLink
-          key={destination.to}
-          to={destination.to}
-          // A chosen account or case keeps its destination lit; only "Tổng quan" is the exact path alone.
-          end={destination.to === '/quan-tri'}
-          onClick={onNavigate}
-          className={({ isActive }) =>
-            cn(
+      {ADMIN_DESTINATIONS.map((destination) => {
+        // A chosen account or case keeps its destination lit; only "Tổng quan" is the exact path alone. Team Issues
+        // are a tab of "Tranh chấp" under a path of their own, which NavLink would not announce as current.
+        const active =
+          matchPath({ path: destination.to, end: destination.to === '/quan-tri' }, pathname) !== null ||
+          (destination.to === '/quan-tri/tranh-chap' && pathname.startsWith('/quan-tri/khieu-nai-noi-bo'))
+        return (
+          <Link
+            key={destination.to}
+            to={destination.to}
+            aria-current={active ? 'page' : undefined}
+            onClick={onNavigate}
+            className={cn(
               'flex min-h-tap-min lg:min-h-10 items-center gap-3 rounded-lg px-3 text-label no-underline',
-              // Team Issues are a tab of "Tranh chấp" under a path of their own.
-              isActive || (destination.to === '/quan-tri/tranh-chap' && pathname.startsWith('/quan-tri/khieu-nai-noi-bo'))
-                ? 'bg-primary-soft font-semibold text-primary'
-                : 'text-foreground hover:bg-muted',
-            )
-          }
-        >
-          <destination.icon aria-hidden="true" className="size-4.5 shrink-0" />
-          {t(destination.label)}
-          {destination.count && <QueueCount count={overview.data?.[destination.count]?.count} />}
-        </NavLink>
-      ))}
+              active ? 'bg-primary-soft font-semibold text-primary' : 'text-foreground hover:bg-muted',
+            )}
+          >
+            <destination.icon aria-hidden="true" className="size-4.5 shrink-0" />
+            {t(destination.label)}
+            {destination.count && <QueueCount count={overview.data?.[destination.count]?.count} />}
+          </Link>
+        )
+      })}
     </nav>
   )
 }

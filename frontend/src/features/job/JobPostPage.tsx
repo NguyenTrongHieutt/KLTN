@@ -1,4 +1,3 @@
-import { FileText } from 'lucide-react'
 import { jobAside, jobHeaderCard } from '@/features/job/jobFrame'
 import { Fragment, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
@@ -15,7 +14,6 @@ import { useSession } from '@/features/identity/useSession'
 import { rich } from '@/i18n/rich'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatCalendarDayMonth, formatDayMonth, formatMonthYear } from '@/lib/dates'
-import { formatSize } from '@/lib/fileSize'
 import { isNotFound } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { BidPanel } from '@/features/matching/BidPanel'
@@ -29,6 +27,7 @@ import { roleLabel, useJobRole, useMyJobs, youAreText, type JobRoleView } from '
 import { useCustomerRating, useJobPost, type JobPost } from './jobPostApi'
 import { PhaseBadge } from './PhaseBadge'
 import { PostRepository } from './PostRepository'
+import { PostScreenshots } from './PostScreenshots'
 import { needText } from './phaseText'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
@@ -198,9 +197,14 @@ function Post({ post, invitation }: { post: JobPost; invitation: MentorInvitatio
     { kind: 'JOB_POST', targetId: post.id, item: 'screen.report.post' },
     { kind: 'PRODUCT', targetId: post.productId, item: 'screen.report.product' },
   ]
-  // The Mentor's note, for those ActionArea shows it to: no role in the Job, or a former member (FR-69, Story 21.7).
+  // The recruitment's note, for those ActionArea shows it to: no role in the Job, or a former member (FR-69, Story 21.7).
+  // In a Self-mentored Job the note is the Customer's.
   if (post.recruitment?.note && !role.isPending && (!role.data || role.data.crewKind === 'FORMER')) {
-    reportTargets.push({ kind: 'RECRUITMENT_NOTE', targetId: post.id, item: 'screen.report.recruitmentNote' })
+    reportTargets.push({
+      kind: 'RECRUITMENT_NOTE',
+      targetId: post.id,
+      item: post.selfMentored ? 'screen.report.recruitmentNoteSelfMentored' : 'screen.report.recruitmentNote',
+    })
   }
   const types = post.jobTypes.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(', ')
   const meta: ReactNode[] = [
@@ -232,7 +236,7 @@ function Post({ post, invitation }: { post: JobPost; invitation: MentorInvitatio
           / <span className="wrap-anywhere">{post.title}</span>
         </nav>
         <div className="flex flex-wrap items-center gap-2">
-          <PageHeading>{post.title}</PageHeading>
+          <PageHeading className="text-h2 md:text-h1">{post.title}</PageHeading>
           <PhaseBadge phase={post.phase} />
           <ReportAbuseMenu targets={reportTargets} label={t('screen.report.postMore')} />
         </div>
@@ -285,26 +289,7 @@ function Post({ post, invitation }: { post: JobPost; invitation: MentorInvitatio
                 </ul>
               </div>
             )}
-            {post.screenshots.length > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <h2 className="text-label font-semibold">{t('screen.jobPost.detail.screenshots')}</h2>
-                <ul className="flex flex-col gap-2">
-                  {post.screenshots.map((shot) => (
-                    <li key={shot.fileId} className="flex items-center gap-3 rounded-md border border-border px-4 py-2.5">
-                      <FileText aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-                      <a
-                        href={shot.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="min-w-0 text-body-sm wrap-anywhere text-primary underline-offset-4 hover:underline"
-                      >
-                        {shot.fileName} · {formatSize(shot.sizeBytes)}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            {post.screenshots.length > 0 && <PostScreenshots screenshots={post.screenshots} labelAs="h2" />}
           </Card>
           <ActionArea post={post} />
         </div>

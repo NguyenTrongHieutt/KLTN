@@ -234,8 +234,12 @@ describe('JOB-4 "Trò chuyện" (FR-46, UX-DR25, UX-DR40)', () => {
     await user.click(await screen.findByRole('button', { name: 'Xem tin cũ hơn' }))
 
     expect(await screen.findByText('Tin cũ nhất')).toBeInTheDocument()
+    // Not read out: the log is still off once the older message is in it, and polite again after that.
+    const log = screen.getByRole('log')
+    expect(log).toHaveAttribute('aria-live', 'off')
     expect(screen.getByText('Tin mới')).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Xem tin cũ hơn' })).toBeNull())
+    await waitFor(() => expect(log).not.toHaveAttribute('aria-live'), { timeout: 3_000 })
   })
 
   it('keeps planted payloads in messages as text (SG-30)', { timeout: 15_000 }, async () => {

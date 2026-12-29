@@ -84,7 +84,8 @@ export function SplitPage() {
           </Link>
           <PageHeading>{t('screen.split.title')}</PageHeading>
           {cards[0]?.jobTitle && <p className="text-caption text-muted-foreground wrap-anywhere">{cards[0].jobTitle}</p>}
-          {cards[0]?.jobLive && <JobRoleLine jobId={jobId} />}
+          {/* Without the former member's read-only banner: here they may still confirm the split or ask for a review. */}
+          {cards[0]?.jobLive && <JobRoleLine jobId={jobId} formerNote={false} />}
         </div>
       )}
       <TestModeBanner />

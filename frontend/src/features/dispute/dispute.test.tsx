@@ -451,7 +451,8 @@ describe('JOB-1 Disputes (FR-52, UX-DR22, UX-DR56)', () => {
     })
     renderSection()
 
-    expect(await screen.findByText(/Tranh chấp đã được phân xử lúc/)).toBeInTheDocument()
+    // The sentence alone is the live region, not the box that holds the reasoning and its "Xem thêm".
+    expect(await screen.findByText(/Tranh chấp đã được phân xử lúc/)).toHaveAttribute('role', 'status')
     expect(screen.getByText(/Giải ngân:/)).toHaveTextContent('2.000.000 VND')
     expect(screen.getByText(/Hoàn lại:/)).toHaveTextContent('500.000 VND')
     expect(screen.getByText('Lý do: Phần đã bàn giao đúng một phần.')).toBeInTheDocument()

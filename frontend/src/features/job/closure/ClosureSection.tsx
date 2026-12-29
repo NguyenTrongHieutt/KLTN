@@ -1,6 +1,8 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { useId, useState } from 'react'
 import { RegionState } from '@/components/RegionState'
+import { Skeleton } from '@/components/Skeleton'
+import { useRetrying } from '@/components/useRetrying'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
 import { t, type MessageKey } from '@/i18n/t'
@@ -46,18 +48,20 @@ export function ClosureSection({ jobId, cancelled = false }: { jobId: string; ca
   const closure = useClosure(jobId)
   const deletion = useDataDeletion(jobId)
   // An auxiliary part of the overview: nothing while loading or for a not-found answer. Any other failed first read
-  // says so, with Retry, since the closing deadlines run on.
-  if (closure.isLoadingError && !isNotFound(closure.error)) {
+  // says so, with Retry, since the closing deadlines run on; while that Retry runs the region holds its place.
+  const retrying = useRetrying(closure)
+  // First of all: a view cached from before the cancellation is out of date, and a later not-found answer keeps it.
+  if (cancelled) {
+    return <CancelledDuties jobId={jobId} deletion={deletion.data} />
+  }
+  if ((closure.isLoadingError && !isNotFound(closure.error)) || retrying) {
     return (
-      <RegionState query={closure} skeleton={null}>
+      <RegionState query={closure} skeleton={<Skeleton className="h-10 w-full" />}>
         {null}
       </RegionState>
     )
   }
-  if (closure.data) {
-    return <Content jobId={jobId} closure={closure.data} deletion={deletion.data} />
-  }
-  return cancelled && isNotFound(closure.error) ? <CancelledDuties jobId={jobId} deletion={deletion.data} /> : null
+  return closure.data ? <Content jobId={jobId} closure={closure.data} deletion={deletion.data} /> : null
 }
 
 /**
@@ -65,19 +69,27 @@ export function ClosureSection({ jobId, cancelled = false }: { jobId: string; ca
  * Cancelled"): the Customer's way to receive the code, the Revocation Checklist of the Customer and the Mentor, and the
  * data-deletion Checklist of whoever holds a copy. Each part reads for itself and draws nothing when it has nothing,
  * and the card hides while all of them are empty, so a Job cancelled before any work shows no card. The Job's version
- * comes from the cancellation read, which answers for a Cancelled Job.
+ * comes from the cancellation read, which answers for a Cancelled Job; when that read fails the card says so, with
+ * Retry, since the Customer's download hangs on it.
  */
 function CancelledDuties({ jobId, deletion }: { jobId: string; deletion: DataDeletion | undefined }) {
   const ids = useId()
   const role = useJobRole(jobId).data?.role
-  const version = useCancellation(jobId).data?.version
+  const cancellation = useCancellation(jobId)
+  const version = cancellation.data?.version
   return (
     <Card as="section" aria-labelledby={`${ids}-title`} className="flex flex-col gap-3 has-[>div:empty]:hidden">
       <h2 id={`${ids}-title`} className="text-h3">
         {t('screen.closure.titleCancelled')}
       </h2>
       <div className="flex flex-col gap-4">
-        {version !== undefined && <ClosingChoice jobId={jobId} version={version} />}
+        {cancellation.isLoadingError && !isNotFound(cancellation.error) ? (
+          <RegionState query={cancellation} skeleton={null}>
+            {null}
+          </RegionState>
+        ) : (
+          version !== undefined && <ClosingChoice jobId={jobId} version={version} />
+        )}
         {(role === 'CUSTOMER' || role === 'CUSTOMER_MENTOR' || role === 'MENTOR') && <RevocationChecklist jobId={jobId} />}
         {deletion?.mine && deletion.ended && <DeletionChecklist jobId={jobId} deletion={deletion} nested />}
       </div>

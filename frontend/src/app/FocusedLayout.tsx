@@ -3,6 +3,7 @@ import { Link, Outlet, ScrollRestoration, useParams, type Params } from 'react-r
 import { Toaster } from '@/components/Toaster'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { SessionExpiredDialog } from '@/features/identity/SessionExpiredDialog'
+import { useUnreadCount } from '@/features/notification/hooks'
 import { t } from '@/i18n/t'
 import { cn } from '@/lib/utils'
 import { FocusedFrame } from './focusedFrame'
@@ -31,6 +32,8 @@ export function FocusedLayout({ title, closeTo }: { title: string; closeTo: stri
 
 function FocusedShell({ title, closeTo }: { title: string; closeTo: string }) {
   useAccountTheme()
+  // One polled read, as the signed-in shell has several: with none, nothing here would notice an unreachable server.
+  useUnreadCount()
   const { offline } = usePollHealth()
   return (
     <Toaster>

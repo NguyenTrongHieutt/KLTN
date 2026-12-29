@@ -278,8 +278,11 @@ function Statements({ jobId, data, mode }: { jobId: string; data: JobDispute; mo
 
 function Decided({ decided, id }: { decided: NonNullable<JobDispute['decided']>; id?: string }) {
   return (
-    <div id={id} role="status" className="flex flex-col gap-1 rounded-md bg-muted p-3 text-body-sm">
-      <p className="font-semibold">{t('screen.dispute.decided', { time: formatDayMonthTime(decided.decidedAt) })}</p>
+    <div id={id} className="flex flex-col gap-1 rounded-md bg-muted p-3 text-body-sm">
+      {/* The sentence alone is the live region, as in the banner: "Xem thêm" below does not read the decision again. */}
+      <p role="status" className="font-semibold">
+        {t('screen.dispute.decided', { time: formatDayMonthTime(decided.decidedAt) })}
+      </p>
       <p>{t(`screen.dispute.decidedNext.${decided.nextState}` as MessageKey)}</p>
       {decided.releaseVnd != null && decided.refundVnd != null && (
         <>

@@ -9,8 +9,8 @@ import { jobGrid, jobTile } from './jobTile'
 
 /**
  * A divided list of the Customer's Jobs (CUS-7's groups, CUS-4's Jobs): the title, a meta line (the Product unless
- * `showProduct` is false, the Job types, the last edit), and the state badge, with "Tự hướng dẫn" beside it for a Job
- * in `selfMentored`. A Draft links to its form.
+ * `showProduct` is false, and the Job types), the last edit under it, and the state badge, with "Tự hướng dẫn" beside
+ * it for a Job in `selfMentored`. A Draft links to its form.
  */
 export function JobSummaryList({
   jobs,
@@ -27,10 +27,9 @@ export function JobSummaryList({
   return (
     <ul aria-label={label} className={jobGrid}>
       {jobs.map((job) => {
-        const meta = [
+        const about = [
           showProduct ? job.productName : '',
           job.jobTypes.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(', '),
-          t('screen.job.editedOn', { date: formatDayMonth(job.updatedAt) }),
         ]
           .filter((part) => part !== '')
           .join(' · ')
@@ -44,8 +43,14 @@ export function JobSummaryList({
                 <span title={job.title} className="line-clamp-2 text-label font-semibold wrap-anywhere">
                   {job.title}
                 </span>
-                <span title={meta} className="line-clamp-2 text-caption text-muted-foreground wrap-anywhere">
-                  {meta}
+                <span className="flex flex-col text-caption text-muted-foreground">
+                  {about !== '' && (
+                    <span title={about} className="line-clamp-2 wrap-anywhere">
+                      {about}
+                    </span>
+                  )}
+                  {/* A line of its own, never clamped: the Job page does not say this date, and touch has no tooltip. */}
+                  <span>{t('screen.job.editedOn', { date: formatDayMonth(job.updatedAt) })}</span>
                 </span>
               </span>
               {/* The state, then where the Job stands among the seven stages, as its card on Trang chủ shows it

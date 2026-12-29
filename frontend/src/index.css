@@ -240,6 +240,11 @@
     @apply border-border;
   }
 
+  /* A fieldset is by default as wide as its longest word, which no wrapping inside it can undo: it sizes like a div. */
+  fieldset {
+    min-width: 0;
+  }
+
   html {
     @apply font-sans;
     color-scheme: light;

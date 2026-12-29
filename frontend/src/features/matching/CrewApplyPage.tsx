@@ -242,8 +242,10 @@ function CrewApplyFields({
   const [linkUrl, setLinkUrl] = useState('')
   const [linkCaption, setLinkCaption] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
-  // Set at each send, not while typing: the summary takes the focus whenever its list of fields changes.
+  // Set at each send, not while typing. `attempt` mounts the summary afresh at each send, so it takes the focus even
+  // when the same fields are still wrong.
   const [summary, setSummary] = useState<{ id: string; label: string; message: string }[]>([])
+  const [attempt, setAttempt] = useState(0)
   const [proofError, setProofError] = useState<string>()
   const [refusal, setRefusal] = useState<string>()
 
@@ -329,6 +331,7 @@ function CrewApplyFields({
   const submit = (event: FormEvent) => {
     event.preventDefault()
     setRefusal(undefined)
+    setAttempt((n) => n + 1)
     const found: Record<string, string> = {}
     if (note.trim() === '') {
       found.note = t(own ? 'screen.crewApply.noteRequiredSelfMentored' : 'screen.crewApply.noteRequired')
@@ -388,7 +391,7 @@ function CrewApplyFields({
           {t(own ? 'screen.crewApply.leadSelfMentored' : 'screen.crewApply.lead')}
         </p>
       </div>
-      <ErrorSummary errors={summary} />
+      <ErrorSummary key={attempt} errors={summary} />
       {recruitment && (
         <Card as="section" aria-label={t('screen.jobPost.detail.crewNote')} className="flex flex-col gap-2 text-body-sm">
           <p className="font-semibold wrap-anywhere">

@@ -752,7 +752,7 @@ describe('JOB-6 Change Requests, what the section says', () => {
     await user.click(within(section).getByRole('button', { name: 'Thêm giai đoạn' }))
 
     expect(send).toBeDisabled()
-    expect(send).toHaveAccessibleDescription('Chưa gửi được: Giai đoạn mới 3 chưa đủ tên, giá, hạn và tiêu chí.')
+    expect(send).toHaveAccessibleDescription('Chưa gửi được: Giai đoạn mới 3 chưa đủ tên, giá, hạn, lượt yêu cầu sửa và tiêu chí.')
   })
 
   it('speaks of a change, not of new due dates, when a request changes a price', { timeout: 25_000 }, async () => {

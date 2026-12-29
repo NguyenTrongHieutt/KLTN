@@ -23,16 +23,17 @@ export function FitMetricsList({
   username: string | undefined
   memberSince: string | undefined
 }) {
-  // A failed read of the histories leaves the Rating out: its error and "Thử lại" stand once, under "Lịch sử"
-  // (UX-DR26), and "Chưa có đánh giá" here would be a claim nothing was read for.
+  // A failed read of the histories: the Rating's line says it was not read, since "Chưa có lượt chấm sao" would be a
+  // claim nothing was read for. On a card the error and "Thử lại" stand under "Lịch sử" (UX-DR26); CUS-12's Sheet has
+  // no such part.
   const unread = username !== undefined && histories.isError
+  const read = profileFacts(username ? histories.byUsername.get(username) : undefined, memberSince)
   const facts = (
     <ul className="flex flex-col gap-0.5 text-caption text-muted-foreground">
-      {profileFacts(username ? histories.byUsername.get(username) : undefined, memberSince)
-        .slice(unread ? 1 : 0)
-        .map((fact) => (
-          <li key={fact}>{fact}</li>
-        ))}
+      {/* The Rating's line is the first fact. */}
+      {(unread ? [t('screen.matching.fit.ratingUnread'), ...read.slice(1)] : read).map((fact) => (
+        <li key={fact}>{fact}</li>
+      ))}
     </ul>
   )
   return (

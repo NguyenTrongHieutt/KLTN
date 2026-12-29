@@ -174,11 +174,11 @@ function MentorFunding({ funding }: { funding: MentorJobFunding }) {
           <ul className="flex flex-col divide-y divide-border text-body-sm">
             {funding.orders.map((order, index) => (
               <li key={`${order.createdAt}-${index}`} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span className="flex flex-col gap-0.5">
+                <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="tabular-nums">
                     {formatVnd(order.amountVnd)} <TestTag />
                   </span>
-                  <span className="text-caption text-muted-foreground">
+                  <span className="text-caption wrap-anywhere text-muted-foreground">
                     {`${t('screen.payment.history.funding', { n: order.number })} · ${formatDayMonthTime(order.createdAt)}`}
                   </span>
                 </span>
@@ -498,7 +498,7 @@ function Funding({ funding, selfMentored }: { funding: JobFunding; selfMentored:
               />
               {milestone.refundAtEndVnd > 0 && (
                 <p className="text-caption text-muted-foreground">
-                  {t('screen.payment.refundAtEnd', { amount: formatVnd(milestone.refundAtEndVnd) })} <TestTag />
+                  {t('screen.payment.refundAtEnd', { amount: formatVnd(milestone.refundAtEndVnd) })}
                 </p>
               )}
               {milestone.milestoneId === next && (
@@ -582,12 +582,12 @@ function Funding({ funding, selfMentored }: { funding: JobFunding; selfMentored:
           <ul className="flex flex-col divide-y divide-border">
             {funding.orders.map((order) => (
               <li key={order.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-body-sm">
-                <span className="flex flex-col gap-0.5">
+                <span className="flex min-w-0 flex-col gap-0.5">
                   <span>
                     {formatVnd(order.amountVnd)} <TestTag />
                   </span>
                   {order.refund && <RefundLine refund={order.refund} />}
-                  <span className="text-caption text-muted-foreground">
+                  <span className="text-caption wrap-anywhere text-muted-foreground">
                     {t('screen.payment.orderLine', {
                       n: order.number,
                       time: formatDayMonthTime(order.createdAt),

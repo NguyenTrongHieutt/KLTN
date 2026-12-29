@@ -121,7 +121,7 @@ export function SourceAppGuidance({ repository, sourceApp }: { repository: strin
           href={sourceApp.settingsUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex w-fit flex-wrap items-center gap-1 text-body-sm text-primary underline-offset-4 hover:underline"
+          className="inline-flex w-fit max-w-full flex-wrap items-center gap-1 text-body-sm text-primary underline-offset-4 wrap-anywhere hover:underline"
         >
           {t('screen.product.detail.appSettings')}
           <ExternalLink aria-hidden="true" className="size-3.5" />
