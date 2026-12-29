@@ -229,7 +229,7 @@ class JobSetups {
 			Map.entry(Block.NO_ADMIN_PERMISSION, "tài khoản GitHub của khách hàng không còn quyền quản trị dự án gốc"),
 			Map.entry(Block.WORKFLOW_TOO_OLD,
 					"file workflow vibefix.yml trong dự án gốc là bản cũ, chưa sao chép được vào một kho chỉ đọc; hãy thêm"
-							+ " lại bản nền tảng công bố mới nhất"),
+							+ " lại bản mới nhất do nền tảng công bố"),
 			Map.entry(Block.EXCHANGE_REFUSED,
 					"GitHub chưa xác nhận được lần chạy sao chép trên GitHub Actions; nền tảng đã báo quản trị viên"),
 			Map.entry(Block.RUN_FAILED,

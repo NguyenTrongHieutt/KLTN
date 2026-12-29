@@ -65,7 +65,8 @@ class DataRequestController {
 	@GetMapping("/api/v1/account/data/export")
 	ResponseEntity<byte[]> export() {
 		UUID account = person();
-		String name = "vibefix-du-lieu-" + LocalDate.ofInstant(this.clock.instant(), StudentVerifications.VIETNAM) + ".json";
+		String name = "mentoreddev-du-lieu-" + LocalDate.ofInstant(this.clock.instant(), StudentVerifications.VIETNAM)
+				+ ".json";
 		return ResponseEntity.ok()
 			.contentType(MediaType.APPLICATION_JSON)
 			.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(name).build().toString())

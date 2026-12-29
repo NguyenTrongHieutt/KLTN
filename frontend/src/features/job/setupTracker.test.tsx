@@ -132,7 +132,7 @@ describe('JOB-H step tracker (UX-DR114, AD-11, Stories 23.6c and 23.11b)', () =>
     expect(screen.getByText('Bạn không cần làm gì.')).toBeInTheDocument()
   })
 
-  it('shows the Customer the SHA confirmation card, enabled once ticked, and records the head with N-32 1.1', async () => {
+  it('shows the Customer the SHA confirmation card, enabled once ticked, and records the head with N-32 1.2', async () => {
     const user = userEvent.setup()
     const sent: unknown[] = []
     fakeBackend(signedInUser, {

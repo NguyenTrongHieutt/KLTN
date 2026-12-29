@@ -49,6 +49,12 @@ class ClosureProposals {
 
 	static final String ANSWER = "job.answer_closure";
 
+	/**
+	 * Who {@value #PROPOSED} names for the automatic proposal, in the words of the closure screen ("Hệ thống đề nghị
+	 * kết thúc công việc").
+	 */
+	static final String SYSTEM_PROPOSER = "Hệ thống";
+
 	static final int DEFAULT_AUTOMATIC_DAYS = 7;
 
 	static final int DEFAULT_CONFIRMATION_DAYS = 5;
@@ -127,7 +133,7 @@ class ClosureProposals {
 			asked.add(new Recipient(Objects.requireNonNull(job.mentorId()), Audience.MENTOR));
 		}
 		this.notifications.send(new NotificationRequest(PROPOSED, causeId, asked,
-				Map.of("job", job.title(), "proposer", "vibefix"), "/cong-viec/" + job.id(), job.id(), null));
+				Map.of("job", job.title(), "proposer", SYSTEM_PROPOSER), "/cong-viec/" + job.id(), job.id(), null));
 		answer(job, Party.CUSTOMER, id, confirmAt, 1);
 		if (!job.selfMentored()) {
 			answer(job, Party.MENTOR, id, confirmAt, 1);

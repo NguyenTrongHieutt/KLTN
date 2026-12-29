@@ -73,6 +73,10 @@ class ClosureIT extends IntegrationTest {
 		assertThat(count("SELECT count(*) FROM job.closure_proposal WHERE kind = 'AUTOMATIC' AND status = 'OPEN'")).isOne();
 		assertThat(notifications("job.closure_proposed")).isEqualTo(2);
 		assertThat(this.jdbc.sql("""
+				SELECT DISTINCT params ->> 'proposer' FROM notification.notification WHERE type = 'job.closure_proposed'
+				""").query(String.class).list()).as("the proposal names its proposer as the closure screen does")
+			.containsExactly("Hệ thống");
+		assertThat(this.jdbc.sql("""
 				SELECT count(*) FROM notification.todo WHERE todo_key = 'job.answer_closure' AND tier = 1 AND closed_at IS NULL
 				""").query(Long.class).single()).isEqualTo(2);
 		assertThat(count("SELECT count(*) FROM timers.deadline WHERE kind = 'job.closure_auto_confirm' AND status = 'PENDING'"))

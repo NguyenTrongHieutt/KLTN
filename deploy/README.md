@@ -508,11 +508,11 @@ repository, and revokes it after use.
    docker compose -f deploy/compose.yaml -f deploy/compose.integrations.yaml up -d --build --wait backend
    ```
    Without them, registration and the Source checks answer `GITHUB_UNAVAILABLE`.
-3. **Run it once.** As a Customer on CUS-3, paste a test repository you administer, tap "Cài ứng dụng vibefix
+3. **Run it once.** As a Customer on CUS-3, paste a test repository you administer, tap "Cài ứng dụng của nền tảng
    trên GitHub", choose "Only select repositories" and only that repository, and come back: the wizard runs
    "Kiểm tra" and binds it. On step 3, "Thêm file workflow" opens GitHub's new-file page with
    `.github/workflows/vibefix.yml` prefilled; commit it on the default branch, come back, and tap "Kiểm tra":
-   "Đúng bản vibefix công bố". Then register. Checks to try on the way: select all repositories
+   "Đúng bản nền tảng công bố". Then register. Checks to try on the way: select all repositories
    (`SOURCE_APP_WRONG_REPOSITORY`), uninstall (`SOURCE_APP_MISSING`), or edit the file
    (`WORKFLOW_MISMATCH`). An organization repository whose owner must approve the install comes back with
    "Chờ chủ tổ chức duyệt"; the next "Kiểm tra" binds it once approved.
