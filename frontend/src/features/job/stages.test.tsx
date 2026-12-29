@@ -11,6 +11,9 @@ describe('the 7-stage strip (EXPERIENCE.md, UX changes of 2026-11-23)', () => {
     expect(currentStage('AGREEMENT')).toBe(3)
     expect(currentStage('STARTING')).toBe(4)
     expect(currentStage('ACTIVE')).toBe(5)
+    // Stage 6 while a handover waits on the Customer; only an Active Job's stage follows it.
+    expect(currentStage('ACTIVE', true)).toBe(6)
+    expect(currentStage('CLOSING', true)).toBe(7)
     expect(currentStage('CLOSING')).toBe(7)
     expect(currentStage('CLOSED')).toBe(8)
     expect(currentStage('CANCELLED')).toBeUndefined()

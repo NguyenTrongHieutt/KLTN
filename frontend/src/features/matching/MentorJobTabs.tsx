@@ -2,11 +2,8 @@ import { hasChat, mayHaveChat, useCrewChat, useJobChat } from '@/features/chat/c
 import { JobTabRow, SelfMentoredJobTabs } from '@/features/job/JobTabs'
 import { useJobRole } from '@/features/job/jobRoleApi'
 import { useJobSplits } from '@/features/split/splitApi'
-import { hasStarted } from '@/features/job/jobState'
+import { hasStarted, isRecruiting } from '@/features/job/jobState'
 import { t } from '@/i18n/t'
-
-/** The states the Mentor recruits the Crew in: from J4 until J8 (AD-41). */
-const RECRUITS = ['AGREEMENT', 'STARTING', 'ACTIVE']
 
 /**
  * The Mentor's Job tabs (UX-DR17): "Tổng quan"; from Active on, "Bàn giao" (JOB-5); from
@@ -74,7 +71,7 @@ function MentorOnlyJobTabs({
         ...(live || (ask && payment) || current === 'agreement'
           ? [{ key: 'agreement', to: `/cong-viec/${jobId}/thoa-thuan`, label: t('screen.agreement.tab') }]
           : []),
-        ...(RECRUITS.includes(state)
+        ...(isRecruiting(state)
           ? [{ key: 'recruitment', to: `/cong-viec/${jobId}/tuyen-thanh-vien`, label: t('screen.recruitment.tab') }]
           : []),
         ...(payment ? [{ key: 'payment', to: `/cong-viec/${jobId}/thanh-toan`, label: t('screen.payment.tab') }] : []),

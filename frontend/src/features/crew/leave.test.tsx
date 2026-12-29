@@ -222,6 +222,21 @@ describe('JOB-1 for a Crew member (FR-77, UX-DR104)', () => {
     expect(within(dialog).getByText(`${N28.noRepository} ${N28.duties} ${N28.customer}`)).toBeInTheDocument()
   })
 
+  it('tells a signed member of a Self-mentored Job that only Milestone 1 is awaited, naming no Mentor', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...role({ role: 'CREW', crewKind: 'ACTIVE', left: false, noCrew: false }),
+      'GET /api/v1/jobs/j1/crew/me': () => json(crewMe({ state: 'AGREEMENT', selfMentored: true })),
+      'GET /api/v1/crew/jobs/j1/agreement': () =>
+        json({ versions: [{ confirmed: true, versionNo: 1, at: '2026-10-20T03:00:00Z' }] }),
+    })
+    renderAt('/cong-viec/j1')
+
+    const body = await screen.findByText(/^Thỏa thuận đã được xác nhận\. Công việc bắt đầu khi khách hàng thanh toán Giai đoạn 1\./)
+    expect(body).toHaveTextContent('nói chuyện với khách hàng và các thành viên nhóm')
+    expect(body).not.toHaveTextContent('người hướng dẫn')
+    expect(screen.getByRole('link', { name: 'Đọc thỏa thuận' })).toHaveAttribute('href', '/cong-viec/j1/thoa-thuan')
+  })
+
   /** B-16, AD-47 exception 12 (c), Story 25.4: in a Self-mentored Job the Customer is the Mentor. */
   it('says in a Self-mentored Job that the Customer reads the reason and is told the name', { timeout: 20_000 }, async () => {
     const user = userEvent.setup()

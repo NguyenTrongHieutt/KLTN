@@ -439,7 +439,7 @@ function JobRows({ jobs }: { jobs: MyJob[] }) {
             </span>
             <span className="mt-auto flex flex-col gap-3">
               <span>
-                <JobStateBadge state={job.state} audience="mentor" />
+                <JobStateBadge state={job.state} audience="mentor" short />
               </span>
               <StageStrip state={job.state} compact />
             </span>

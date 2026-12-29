@@ -324,7 +324,7 @@ describe('JOB-1 progress (FR-28, AD-33, UX-DR68)', () => {
     expect(within(crew).queryByText('SDB-2')).toBeNull()
     expect(within(crew).queryByText('Chờ duyệt')).toBeNull()
     // UX-DR68, AD-41: each member's state on the Crew list; a former member is not in the people aside.
-    for (const state of ['Đang tham gia', 'Đã phân công', 'Đã rời']) {
+    for (const state of ['Đang tham gia', 'Đã chọn · chờ ký', 'Đã rời']) {
       expect(within(crew).getByText(state)).toBeInTheDocument()
     }
     // Story 20.4: a lock counts as leaving, so no member is "Tạm ngừng" and no reassignment banner shows.

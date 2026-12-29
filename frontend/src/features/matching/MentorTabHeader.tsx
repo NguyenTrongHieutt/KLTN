@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react'
 import { JobHeader } from '@/features/job/JobHeader'
-import { mentorMeta } from '@/features/job/jobMeta'
+import { jobMeta } from '@/features/job/jobMeta'
 import { MentorJobTabs } from './MentorJobTabs'
 import type { MentorJob } from './mentorJobApi'
 
@@ -17,7 +17,7 @@ export function MentorTabHeader({
   current: ComponentProps<typeof MentorJobTabs>['current']
 }) {
   return (
-    <JobHeader title={job.title} state={job.state} meta={mentorMeta(job)}>
+    <JobHeader title={job.title} state={job.state} meta={jobMeta(job)}>
       <MentorJobTabs jobId={job.id} state={job.state} current={current} payment={job.agreementConfirmed} />
     </JobHeader>
   )

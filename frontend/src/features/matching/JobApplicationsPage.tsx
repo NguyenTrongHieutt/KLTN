@@ -8,9 +8,9 @@ import { buttonVariants } from '@/components/ui/button-variants'
 import { Button } from '@/components/ui/button'
 import { useJob, type Job } from '@/features/job/jobApi'
 import { JobHeader } from '@/features/job/JobHeader'
-import { customerMeta } from '@/features/job/jobMeta'
+import { jobMeta } from '@/features/job/jobMeta'
 import { JobTabs } from '@/features/job/JobTabs'
-import { SelfMentorSwitch } from '@/features/job/SelfMentorSwitch'
+import { OpenJobActions } from '@/features/job/OpenJobActions'
 import { useReputationHistories } from '@/features/reputation/historyApi'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { t } from '@/i18n/t'
@@ -88,8 +88,8 @@ function BidList({ job }: { job: Job }) {
       <JobHeader
         title={job.title}
         state={job.state}
-        meta={customerMeta(job)}
-        actions={<SelfMentorSwitch job={job} openBids={applications.data?.length} />}
+        meta={jobMeta(job)}
+        actions={<OpenJobActions job={job} openBids={applications.data?.length} />}
       >
         <JobTabs jobId={job.id} current="applications" applications={applications.data?.length ?? null} />
       </JobHeader>

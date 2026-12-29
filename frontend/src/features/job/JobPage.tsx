@@ -2,7 +2,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import { TestTag } from '@/components/TestTag'
 import { Clock, TriangleAlert, X } from 'lucide-react'
 import { useState } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useParams } from 'react-router'
 import { usePageTitle } from '@/app/usePageTitle'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
@@ -23,12 +23,13 @@ import { formatVnd } from '@/lib/money'
 import { NoCrewAlert, NoCrewBanner } from '@/features/crew/NoCrew'
 import { ByJobRole } from './ByJobRole'
 import { LeaverRevocations } from './closure/RevocationChecklist'
-import { useJob, useWithdrawJob, type Job } from './jobApi'
+import { useJob, type Job } from './jobApi'
 import { IntermediaryReadSwitch } from './IntermediaryReadSwitch'
 import { JobHeaderCard } from './JobHeader'
 import { JobTabs } from './JobTabs'
 import { RepositoryLinkPanel } from './link/RepositoryLinkPanel'
-import { SelfMentorSwitch } from './SelfMentorSwitch'
+import { jobMeta } from './jobMeta'
+import { OpenJobActions } from './OpenJobActions'
 import { hasStarted } from '@/features/job/jobState'
 import { DisputeSection } from '@/features/dispute/DisputeSection'
 import { CancellationSection } from './cancellation/CancellationSection'
@@ -42,7 +43,7 @@ import { ClampedText } from '@/components/ui/clamped-text'
 import { BusyBanner } from './BusyBanner'
 import { DriftWarning } from './DriftWarning'
 import { PostScreenshots } from './PostScreenshots'
-import { JobTabBody, PostingInfoCard } from './progress/JobInfoAside'
+import { JobTabBody, OverviewInfoCard } from './progress/JobInfoAside'
 import { StatusBadge } from '@/components/ui/status-badge'
 
 /**
@@ -93,7 +94,6 @@ function Overview({ job }: { job: Job }) {
   const applications = bids.data ?? []
   // A Self-mentored Job has no Job Chat to ask for (FR-85).
   const chat = useJobChat(mayHaveChat(job.state) && !job.selfMentored ? job.id : undefined)
-  const types = job.jobTypes.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(', ')
   const open = job.state === 'OPEN' && job.lapsesAt != null
   // The optional repository link (R81 to R83): offered while the window is open, fixed and read-only after it.
   const link = <RepositoryLinkPanel job={job} returnTo={`/cong-viec/${job.id}`} />
@@ -102,16 +102,9 @@ function Overview({ job }: { job: Job }) {
       <JobHeaderCard
         title={job.title}
         state={job.state}
-        meta={`${job.productName} · ${types}`}
+        meta={jobMeta(job)}
         namedStages
-        actions={
-          job.state === 'OPEN' && (
-            <>
-              <SelfMentorSwitch job={job} openBids={bids.data?.length} />
-              <Withdraw job={job} />
-            </>
-          )
-        }
+        actions={<OpenJobActions job={job} openBids={bids.data?.length} />}
       >
         <JobTabs
           jobId={job.id}
@@ -130,7 +123,7 @@ function Overview({ job }: { job: Job }) {
       {(job.state === 'ACTIVE' || job.state === 'CLOSING') && <BusyBanner jobId={job.id} />}
       {job.state === 'STARTING' && <DriftWarning jobId={job.id} />}
       {job.state === 'SELECTING' && job.mentor && job.ndaDueAt ? (
-        <JobTabBody jobId={job.id} state={job.state}>
+        <JobTabBody jobId={job.id} state={job.state} aside={<OverviewInfoCard job={job} />}>
           <Card as="section" aria-labelledby="job-selecting" className="flex flex-col gap-2">
             <h2 id="job-selecting" className="text-h3">
               {t('screen.matching.selecting.title', { mentor: job.mentor.displayName })}
@@ -172,7 +165,7 @@ function Overview({ job }: { job: Job }) {
           {link}
         </JobTabBody>
       ) : open && job.lapsesAt ? (
-        <JobTabBody jobId={job.id} aside={<PostingInfoCard job={job} lapsesAt={job.lapsesAt} />}>
+        <JobTabBody jobId={job.id} aside={<OverviewInfoCard job={job} lapsesAt={job.lapsesAt} />}>
           <NextSteps lapsesAt={job.lapsesAt} jobId={job.id} bids={bids} />
           <JobPost job={job} />
           {link}
@@ -185,7 +178,11 @@ function Overview({ job }: { job: Job }) {
           {link}
         </ProgressOverview>
       ) : (
-        <JobTabBody jobId={job.id} state={job.state}>
+        <JobTabBody
+          jobId={job.id}
+          state={job.state}
+          aside={(job.state === 'AGREEMENT' || job.state === 'STARTING') && <OverviewInfoCard job={job} />}
+        >
           {job.state === 'AGREEMENT' && (
             <>
               <AgreementStep job={job} />
@@ -442,56 +439,6 @@ function JobPost({ job }: { job: Job }) {
       )}
       {job.screenshots.length > 0 && <PostScreenshots screenshots={job.screenshots} labelAs="h3" />}
     </Card>
-  )
-}
-
-/** "Rút tin" (J2): the Job Post returns to Draft, after a confirmation. */
-function Withdraw({ job }: { job: Job }) {
-  const [open, setOpen] = useState(false)
-  const withdraw = useWithdrawJob()
-  const toasts = useToasts()
-  const navigate = useNavigate()
-  const confirm = () =>
-    withdraw.mutate(job.id, {
-      onSuccess: () => {
-        setOpen(false)
-        toasts.success(t('screen.job.detail.withdrawn'))
-        void navigate(`/cong-viec/${job.id}/sua`)
-      },
-      onError: (error) => {
-        setOpen(false)
-        toasts.error(problemMessage(error, { module: 'job' }).text)
-      },
-    })
-  return (
-    <>
-      <Button type="button" variant="secondary" onClick={() => setOpen(true)}>
-        {t('screen.job.detail.withdraw')}
-      </Button>
-      <Dialog.Root open={open} onOpenChange={setOpen}>
-        <Dialog.Portal>
-          <DialogBackdrop />
-          <DialogPopup>
-            <div className="flex items-start justify-between gap-3">
-              <Dialog.Title className="text-h2">{t('screen.job.detail.withdrawTitle')}</Dialog.Title>
-              <Dialog.Close
-                aria-label={t('screen.shared.close')}
-                className="-mt-2 -mr-2 flex size-tap-min shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted md:mt-0 md:mr-0 md:size-9"
-              >
-                <X aria-hidden="true" className="size-5" />
-              </Dialog.Close>
-            </div>
-            <Dialog.Description className="text-body-sm">{t('screen.job.detail.withdrawBody')}</Dialog.Description>
-            <div className="flex flex-wrap justify-between gap-3">
-              <Dialog.Close render={<Button variant="secondary" />}>{t('screen.job.detail.withdrawCancel')}</Dialog.Close>
-              <Button type="button" onClick={confirm} disabled={withdraw.isPending}>
-                {t(withdraw.isPending ? 'screen.job.detail.withdrawing' : 'screen.job.detail.withdrawConfirm')}
-              </Button>
-            </div>
-          </DialogPopup>
-        </Dialog.Portal>
-      </Dialog.Root>
-    </>
   )
 }
 

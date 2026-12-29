@@ -12,7 +12,7 @@ import { useCrewMe } from '@/features/crew/crewApi'
 import { ByJobRole } from '@/features/job/ByJobRole'
 import { useJob, type JobState } from '@/features/job/jobApi'
 import { JobHeader } from '@/features/job/JobHeader'
-import { customerMeta, mentorMeta } from '@/features/job/jobMeta'
+import { jobMeta } from '@/features/job/jobMeta'
 import { JobTabs } from '@/features/job/JobTabs'
 import { JobTabBody } from '@/features/job/progress/JobInfoAside'
 import { MentorJobTabs } from '@/features/matching/MentorJobTabs'
@@ -70,7 +70,7 @@ function CustomerHandovers({ jobId, handoverId }: { jobId: string; handoverId: s
       header={
         <RegionState query={job} skeleton={<Skeleton className="h-24 w-full" />}>
           {job.data && (
-            <JobHeader title={job.data.title} state={job.data.state} meta={customerMeta(job.data)}>
+            <JobHeader title={job.data.title} state={job.data.state} meta={jobMeta(job.data)}>
               <JobTabs
                 jobId={job.data.id}
                 state={job.data.state}
@@ -104,7 +104,7 @@ function MentorHandovers({ jobId, handoverId }: { jobId: string; handoverId: str
       header={
         <RegionState query={job} skeleton={<Skeleton className="h-24 w-full" />}>
           {job.data && (
-            <JobHeader title={job.data.title} state={job.data.state} meta={mentorMeta(job.data)}>
+            <JobHeader title={job.data.title} state={job.data.state} meta={jobMeta(job.data)}>
               <MentorJobTabs jobId={job.data.id} state={job.data.state} current="handover" payment={job.data.agreementConfirmed} />
             </JobHeader>
           )}
@@ -276,7 +276,11 @@ function HandoverListPanel({ list, jobId, current }: { list: HandoverList; jobId
                 <span className="text-caption text-muted-foreground">
                   {t('screen.handover.itemMeta', { round: handover.round, date: formatDate(handover.createdAt) })}
                 </span>
-                <StatusBadge tone={handoverTone(handover.status, handover.auto, list.audience === 'CUSTOMER')} className="mt-1">
+                <StatusBadge
+                  tone={handoverTone(handover.status, handover.auto, list.audience === 'CUSTOMER')}
+                  // On the selected item's soft fill a badge of the same colour would not read as a pill.
+                  className={cn('mt-1', handover.id === current && 'border border-border-strong bg-card')}
+                >
                   {handover.auto
                     ? t('screen.handover.status.auto')
                     : handover.returned

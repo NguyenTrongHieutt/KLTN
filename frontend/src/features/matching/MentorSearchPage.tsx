@@ -13,9 +13,9 @@ import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
 import { useJob, type Job } from '@/features/job/jobApi'
 import { JobHeader } from '@/features/job/JobHeader'
-import { customerMeta } from '@/features/job/jobMeta'
+import { jobMeta } from '@/features/job/jobMeta'
 import { JobTabs } from '@/features/job/JobTabs'
-import { SelfMentorSwitch } from '@/features/job/SelfMentorSwitch'
+import { OpenJobActions } from '@/features/job/OpenJobActions'
 import { PersonProfileContent } from '@/features/identity/PersonProfile'
 import { experienceText, initials } from '@/features/identity/personText'
 import { VerifiedFactChips } from '@/features/identity/VerifiedFacts'
@@ -140,8 +140,8 @@ function FindMentors({ job }: { job: Job }) {
       <JobHeader
         title={job.title}
         state={job.state}
-        meta={customerMeta(job)}
-        actions={<SelfMentorSwitch job={job} openBids={applications.data?.length} />}
+        meta={jobMeta(job)}
+        actions={<OpenJobActions job={job} openBids={applications.data?.length} />}
       >
         <JobTabs jobId={job.id} current="find" applications={applications.data?.length ?? null} />
       </JobHeader>

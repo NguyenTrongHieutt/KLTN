@@ -226,7 +226,7 @@ function RunningJob({ job }: { job: MyJob }) {
           </span>
         </span>
         <span className="flex flex-wrap items-center gap-2">
-          <JobStateBadge state={job.state} audience={audienceOf(job.role)} />
+          <JobStateBadge state={job.state} audience={audienceOf(job.role)} short />
           {job.role === 'CUSTOMER_MENTOR' && (
             <StatusBadge tone="neutral">{t('screen.reputation.selfMentoredTag')}</StatusBadge>
           )}

@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { cn } from '@/lib/utils'
 
+/** The width of a faded edge, which the current tab is kept clear of. */
+const FADE_PX = 40
+
 export interface TabNavItem {
   key: string
   to: string
@@ -13,7 +16,8 @@ export interface TabNavItem {
 /**
  * A row of tabs that are routes (DESIGN.md, Job tabs: the underline variant, the current tab underlined in
  * `{colors.primary}`). When the row is wider than the screen it scrolls sideways with no visible scroll bar, and
- * the edge that hides tabs fades; the current tab is scrolled into view.
+ * the edge that hides tabs fades. The row scrolls so that the current tab is whole and clear of the fade, again
+ * whenever a tab changes width (a late font, a count in a label); only the row scrolls, never the page.
  */
 export function TabNav({ label, items, current, className }: { label: string; items: TabNavItem[]; current: string; className?: string }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -26,12 +30,33 @@ export function TabNav({ label, items, current, className }: { label: string; it
     }
     const update = () =>
       setFade({ start: row.scrollLeft > 1, end: row.scrollLeft + row.clientWidth < row.scrollWidth - 1 })
-    row.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-    update()
+    const reveal = () => {
+      const tab = row.querySelector<HTMLElement>('[aria-current="page"]')
+      if (tab) {
+        const from = tab.offsetLeft - FADE_PX
+        const to = tab.offsetLeft + tab.offsetWidth + FADE_PX
+        if (from < row.scrollLeft) {
+          row.scrollLeft = Math.max(0, from)
+        } else if (to > row.scrollLeft + row.clientWidth) {
+          row.scrollLeft = to - row.clientWidth
+        }
+      }
+      update()
+    }
+    reveal()
     row.addEventListener('scroll', update, { passive: true })
-    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update)
-    observer?.observe(row)
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(reveal)
+    for (const element of [row, ...Array.from(row.children)]) {
+      observer?.observe(element)
+    }
+    let mounted = true
+    void document.fonts?.ready.then(() => {
+      if (mounted) {
+        reveal()
+      }
+    })
     return () => {
+      mounted = false
       row.removeEventListener('scroll', update)
       observer?.disconnect()
     }
@@ -58,7 +83,7 @@ export function TabNav({ label, items, current, className }: { label: string; it
               to={item.to}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'relative flex min-h-tap-min md:min-h-10 shrink-0 items-center gap-1.5 rounded-t-md px-3 text-label whitespace-nowrap no-underline transition-colors focus-visible:-outline-offset-2',
+                'relative flex min-h-tap-min md:min-h-10 shrink-0 scroll-mx-10 items-center gap-1.5 rounded-t-md px-3 text-label whitespace-nowrap no-underline transition-colors focus-visible:-outline-offset-2',
                 'after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full',
                 active
                   ? 'font-semibold text-primary after:bg-primary'

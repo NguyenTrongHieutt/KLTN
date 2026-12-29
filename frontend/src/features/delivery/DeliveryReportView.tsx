@@ -384,7 +384,7 @@ function GitHubAccessNote({ jobId }: { jobId: string }) {
       <span>{t(off ? 'screen.handover.code.linksSwitchOff' : 'screen.handover.code.linksCustomer')}</span>
       <Link
         to={off ? `/cong-viec/${jobId}` : `/cong-viec/${jobId}/kho-trung-gian`}
-        className="w-fit text-primary underline-offset-4 hover:underline"
+        className="inline-flex min-h-tap-min w-fit items-center text-primary underline-offset-4 hover:underline md:min-h-6"
       >
         {t(off ? 'screen.handover.code.openJob' : 'screen.handover.code.openInvitation')}
       </Link>

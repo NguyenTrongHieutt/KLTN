@@ -285,8 +285,12 @@ describe('JOB-9, the Mentor recruits the Crew (UX-DR102, Story 21.4)', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Đóng' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(within(item).getByRole('button', { name: 'Chọn' })).toBeInTheDocument()
-    expect(screen.getByText('Đang tham gia · từ 19/10')).toBeInTheDocument()
-    expect(screen.getByText('Đã rời 15/10')).toBeInTheDocument()
+    // The Crew line: the state as its badge, the join and leave dates under the name (DESIGN.md, Crew line).
+    const crew = screen.getByRole('heading', { level: 2, name: 'Nhóm thực hiện' }).closest('section')!
+    expect(within(crew).getByText('Đang tham gia')).toBeInTheDocument()
+    expect(within(crew).getByText('Tham gia từ 19/10')).toBeInTheDocument()
+    expect(within(crew).getByText('Đã rời')).toBeInTheDocument()
+    expect(within(crew).getByText('Rời ngày 15/10')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Bỏ|Xóa/ })).toBeNull()
 
     await user.click(within(item).getByRole('button', { name: 'Không chọn' }))

@@ -5,6 +5,7 @@ import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { TestTag } from '@/components/TestTag'
 import { useMentorCrew } from '@/features/crew/crewApi'
+import { CrewLine } from '@/features/crew/CrewLine'
 import { FollowUpSection } from '@/features/delivery/FollowUpSection'
 import { DisputeSection } from '@/features/dispute/DisputeSection'
 import { DriftWarning } from '@/features/job/DriftWarning'
@@ -18,7 +19,7 @@ import { ownGitHubLink, ownLinkSettled, ownRow, useSetup } from '@/features/job/
 import { JobPortfolioSection } from '@/features/reputation/JobPortfolioSection'
 import { RatingSection } from '@/features/reputation/RatingSection'
 import { JobTeamIssues } from '@/features/teamIssue/JobTeamIssues'
-import { t, type MessageKey } from '@/i18n/t'
+import { t } from '@/i18n/t'
 import { formatCalendarDayMonth, formatDayMonth } from '@/lib/dates'
 import { formatVnd } from '@/lib/money'
 import { isNotFound } from '@/lib/problemMessage'
@@ -28,7 +29,7 @@ import { objectNames } from '@/features/agreement/handoverObjects'
 import { useJobProgress, type JobProgress, type MilestoneProgress } from './progressApi'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
-import { StatusBadge, type StatusTone } from '@/components/ui/status-badge'
+import { StatusBadge } from '@/components/ui/status-badge'
 
 export type ProgressAudience = 'customer' | 'mentor' | 'crew'
 
@@ -150,20 +151,26 @@ function Content({
               {t('screen.progress.crew')}
             </h2>
             {progress.crew.length === 0 ? (
-              <EmptyState compact icon={Users} title={t('screen.progress.noCrew')} />
+              <EmptyState
+                compact
+                icon={Users}
+                title={t(progress.state === 'CLOSED' || progress.state === 'CANCELLED' ? 'screen.crew.emptyEnded' : 'screen.crew.empty')}
+              />
             ) : (
-              <ul className="flex flex-col gap-3">
+              <Card as="ul" padding="none" className="flex flex-col divide-y divide-border">
                 {progress.crew.map((member) => (
-                  <CrewMemberRow key={member.accountId} name={member.name} state={member.state} />
+                  <li key={member.accountId} className="px-4 py-3">
+                    <CrewLine name={member.name} state={member.state} />
+                  </li>
                 ))}
-              </ul>
+              </Card>
             )}
           </section>
         )}
         {ownCrew && <OwnCrewSection jobId={jobId} />}
         {children}
       </div>
-      <JobInfoCard progress={progress} audience={audience} />
+      <JobInfoCard jobId={jobId} progress={progress} audience={audience} />
     </div>
   )
 }
@@ -186,26 +193,17 @@ function OwnCrewSection({ jobId }: { jobId: string }) {
         {t('screen.progress.crew')}
       </h2>
       {crew.data.members.length === 0 ? (
-        <EmptyState compact icon={Users} title={t('screen.progress.noCrew')} />
+        <EmptyState compact icon={Users} title={t('screen.crew.empty')} />
       ) : (
-        <ul className="flex flex-col gap-3">
+        <Card as="ul" padding="none" className="flex flex-col divide-y divide-border">
           {crew.data.members.map((member) => (
-            <CrewMemberRow key={member.rowId} name={member.name} state="ACTIVE" />
+            <li key={member.rowId} className="px-4 py-3">
+              <CrewLine name={member.name} state="ACTIVE" githubLogin={member.githubLogin} joinedAt={member.joinedAt} />
+            </li>
           ))}
-        </ul>
+        </Card>
       )}
     </section>
-  )
-}
-
-function CrewMemberRow({ name, state }: { name: string; state: string }) {
-  return (
-    <Card as="li" className="flex flex-wrap items-center gap-2">
-      <p className="min-w-0 text-label font-semibold wrap-anywhere">{name}</p>
-      <StatusBadge tone={crewStateTone(state)} className="whitespace-normal">
-        {t(`screen.progress.crewState.${state}` as MessageKey)}
-      </StatusBadge>
-    </Card>
   )
 }
 
@@ -231,7 +229,7 @@ function AssessmentCopyLink({ jobId }: { jobId: string }) {
       href={own.url}
       target="_blank"
       rel="noopener noreferrer nofollow"
-      className="flex w-fit flex-wrap items-center gap-2 text-body-sm text-primary underline-offset-4 hover:underline"
+      className="flex min-h-tap-min w-fit flex-wrap items-center gap-2 text-body-sm text-primary underline-offset-4 hover:underline md:min-h-6"
     >
       {t(own.accepted ? 'screen.progress.assessmentCopy' : 'screen.progress.assessmentCopyInvitation')}
       <span className="text-caption text-muted-foreground">{t('screen.job.setup.githubDomain')}</span>
@@ -328,9 +326,4 @@ function MilestoneCard({
       {milestone.overdueSince && audience === 'customer' && <OverdueOptions jobId={jobId} />}
     </Card>
   )
-}
-
-/** AD-41: an active member reads as success, and the rest muted. */
-function crewStateTone(state: string): StatusTone {
-  return state === 'ACTIVE' ? 'done' : 'neutral'
 }

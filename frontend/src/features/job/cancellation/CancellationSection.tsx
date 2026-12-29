@@ -147,7 +147,10 @@ function Content({ jobId, data }: { jobId: string; data: Cancellation }) {
         ? data.held
           ? 'screen.cancellation.self.leadHeld'
           : 'screen.cancellation.self.leadNow'
-        : 'screen.cancellation.lead'
+        : // Before any payment there is no held or released money to speak of.
+          !data.held && (data.state === 'AGREEMENT' || data.state === 'STARTING')
+          ? 'screen.cancellation.leadUnpaid'
+          : 'screen.cancellation.lead'
   return (
     <Card as="section"
       id="huy-cong-viec"
@@ -182,7 +185,7 @@ function Content({ jobId, data }: { jobId: string; data: Cancellation }) {
                     : 'screen.cancellation.unansweredOther',
               )}
               {disputeHere && (
-                <a href="#tranh-chap" className="text-primary underline-offset-4 hover:underline">
+                <a href="#tranh-chap" className="inline-flex min-h-tap-min items-center text-primary underline-offset-4 hover:underline md:min-h-6">
                   {t('screen.cancellation.openDispute')}
                 </a>
               )}
@@ -206,7 +209,7 @@ function Content({ jobId, data }: { jobId: string; data: Cancellation }) {
           <p className="flex flex-wrap items-center gap-2">
             {t(member ? 'screen.cancellation.self.refusedMember' : 'screen.cancellation.self.refused')}
             {disputeHere && (
-              <a href="#tranh-chap" className="text-primary underline-offset-4 hover:underline">
+              <a href="#tranh-chap" className="inline-flex min-h-tap-min items-center text-primary underline-offset-4 hover:underline md:min-h-6">
                 {t('screen.cancellation.openDispute')}
               </a>
             )}

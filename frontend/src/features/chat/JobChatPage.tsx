@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/Skeleton'
 import { ByJobRole } from '@/features/job/ByJobRole'
 import { useJob, type Job } from '@/features/job/jobApi'
 import { JobHeader } from '@/features/job/JobHeader'
-import { customerMeta, mentorMeta } from '@/features/job/jobMeta'
+import { jobMeta } from '@/features/job/jobMeta'
 import { JobTabs } from '@/features/job/JobTabs'
 import { MentorJobTabs } from '@/features/matching/MentorJobTabs'
 import { useMentorJob, type MentorJob } from '@/features/matching/mentorJobApi'
@@ -70,7 +70,7 @@ function CustomerChat({ jobId }: { jobId: string }) {
 
 function CustomerHeader({ job }: { job: Job }) {
   return (
-    <JobHeader title={job.title} state={job.state} meta={customerMeta(job)}>
+    <JobHeader title={job.title} state={job.state} meta={jobMeta(job)}>
       <JobTabs
         jobId={job.id}
         current="chat"
@@ -107,7 +107,7 @@ function MentorChat({ jobId }: { jobId: string }) {
 
 function MentorHeader({ job }: { job: MentorJob }) {
   return (
-    <JobHeader title={job.title} state={job.state} meta={mentorMeta(job)}>
+    <JobHeader title={job.title} state={job.state} meta={jobMeta(job)}>
       <MentorJobTabs jobId={job.id} state={job.state} current="chat" payment={job.agreementConfirmed} />
     </JobHeader>
   )

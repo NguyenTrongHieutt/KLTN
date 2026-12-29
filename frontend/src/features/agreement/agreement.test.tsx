@@ -836,8 +836,7 @@ describe('JOB-6 in a Cancelled Job, for the one who drafted the Agreement (UX-DR
       expect(screen.queryByRole('button', { name: 'Xác nhận thỏa thuận' })).toBeNull()
       // Every Crew row is released at the cancellation: the page names the members of the confirmed version.
       expect(await screen.findByText('@minhtq')).toBeInTheDocument()
-      expect(screen.queryByText(/Chưa có thành viên nào ký cam kết/)).toBeNull()
-      expect(screen.queryByText(/chưa có thành viên nào ký/)).toBeNull()
+      expect(screen.queryByText(/[Cc]hưa có thành viên/)).toBeNull()
     })
   }
 

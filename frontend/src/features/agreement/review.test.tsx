@@ -304,7 +304,7 @@ describe('JOB-6 for the Mentor: the Customer review and the confirmation (FR-16,
     expect(screen.getByRole('button', { name: 'Xác nhận thỏa thuận' })).toBeDisabled()
     // R7, Story 21.5: the confirmation waits for no Crew condition.
     expect(screen.getByText('Chưa xác nhận được: khách hàng chưa duyệt bản nháp mới nhất.')).toBeInTheDocument()
-    expect(screen.getByText('Nhóm thực hiện: chưa có thành viên nào ký')).toBeInTheDocument()
+    expect(screen.getByText('Nhóm thực hiện: chưa có thành viên')).toBeInTheDocument()
     const crew = screen.getByRole('region', { name: 'Nhóm thực hiện' })
     expect(within(crew).getByRole('link', { name: 'Tuyển thành viên' })).toHaveAttribute('href', '/cong-viec/j1/tuyen-thanh-vien')
 

@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { hasChat, mayHaveChat, useJobChat } from '@/features/chat/chatApi'
 import { useJob, type Job } from '@/features/job/jobApi'
 import { JobHeader } from '@/features/job/JobHeader'
-import { customerMeta } from '@/features/job/jobMeta'
+import { jobMeta } from '@/features/job/jobMeta'
 import { JobTabs } from '@/features/job/JobTabs'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { rich } from '@/i18n/rich'
@@ -496,7 +496,7 @@ function ChoiceDialog({
 function CustomerHeader({ job }: { job: Job }) {
   const chat = useJobChat(mayHaveChat(job.state) ? job.id : undefined)
   return (
-    <JobHeader title={job.title} state={job.state} meta={customerMeta(job)}>
+    <JobHeader title={job.title} state={job.state} meta={jobMeta(job)}>
       <JobTabs
         jobId={job.id}
         current="agreement"

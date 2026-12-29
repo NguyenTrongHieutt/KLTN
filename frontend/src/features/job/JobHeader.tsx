@@ -14,6 +14,7 @@ import { audienceOf } from './jobStateText'
 import { DriftWarning } from './DriftWarning'
 import { SetupTracker } from './SetupTracker'
 import { jobHeaderCard } from './jobFrame'
+import { useJobProgress } from './progress/progressApi'
 import { StageStrip } from './StageStrip'
 
 /** The states before the Agreement, in which nothing can be disputed, so the header does not ask. */
@@ -53,6 +54,10 @@ export function JobHeaderCard({
 }: JobHeaderProps) {
   const { jobId } = useParams()
   const view = useJobRole(jobId).data
+  // The strip's stage 6 follows the Milestones: the same read the body under this card draws, so it is asked for once.
+  const reads = state === 'ACTIVE' && view !== undefined && view.crewKind !== 'FORMER'
+  const progress = useJobProgress(reads ? jobId : undefined)
+  const handoverWaiting = progress.data?.milestones.some((milestone) => milestone.state === 'SUBMITTED')
   return (
     <div className={jobHeaderCard}>
       <nav aria-label={t('screen.job.detail.breadcrumb')} className="text-caption text-muted-foreground">
@@ -92,7 +97,7 @@ export function JobHeaderCard({
           )}
         </div>
       </div>
-      <StageStrip state={state as Job['state']} compact={!namedStages} />
+      <StageStrip state={state as Job['state']} compact={!namedStages} handoverWaiting={handoverWaiting} />
       {children}
     </div>
   )

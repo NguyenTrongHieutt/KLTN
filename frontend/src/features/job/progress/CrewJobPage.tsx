@@ -1,12 +1,16 @@
+import { Link } from 'react-router'
 import { usePageTitle } from '@/app/usePageTitle'
 import { RegionState } from '@/components/RegionState'
+import { buttonVariants } from '@/components/ui/button-variants'
+import { useCrewAgreement } from '@/features/agreement/agreementApi'
 import { Skeleton } from '@/components/Skeleton'
 import { useCrewMe, type CrewMe } from '@/features/crew/crewApi'
 import { DisputeSection } from '@/features/dispute/DisputeSection'
 import { LeaveJob } from '@/features/crew/LeaveJob'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
-import { t } from '@/i18n/t'
+import { t, type MessageKey } from '@/i18n/t'
 import { isNotFound } from '@/lib/problemMessage'
+import { cn } from '@/lib/utils'
 import { BusyBanner } from '@/features/job/BusyBanner'
 import { ClosureSection, DeletionChecklist } from '@/features/job/closure/ClosureSection'
 import { useDataDeletion } from '@/features/job/closure/closureApi'
@@ -72,11 +76,7 @@ function Content({ me }: { me: CrewMe }) {
           {started ? (
             <ProgressOverview jobId={jobId} audience="crew" />
           ) : me.state === 'AGREEMENT' ? (
-            // Signed, and waiting for the Agreement and Milestone 1: what happens next ("Trao đổi nhóm" is a tab above).
-            <Card as="section" className="flex flex-col gap-2">
-              <h2 className="text-h3">{t('screen.job.detail.crewWaitingTitle')}</h2>
-              <p className="text-body-sm text-muted-foreground">{t('screen.job.detail.crewWaitingBody')}</p>
-            </Card>
+            <CrewWaitingCard me={me} />
           ) : (
             // While Starting, the step tracker above is the page.
             me.state !== 'STARTING' && <p className="text-body-sm text-muted-foreground">{t('screen.job.detail.notYet')}</p>
@@ -87,6 +87,41 @@ function Content({ me }: { me: CrewMe }) {
         </>
       )}
     </>
+  )
+}
+
+/**
+ * A signed member while the Job is not started: what is still awaited before the start, who is in "Trao đổi nhóm", and
+ * the way to the Agreement once there is one to read. A Self-mentored Job (FR-85) has no Mentor, so it names the
+ * Customer and the other members alone.
+ */
+function CrewWaitingCard({ me }: { me: CrewMe }) {
+  // The Agreement as this member may read it says whether it is in force, and whether there is one to read at all.
+  const versions = useCrewAgreement(me.jobId, undefined).data?.versions ?? []
+  const confirmed = versions.some((version) => version.confirmed)
+  const body: MessageKey = confirmed
+    ? me.selfMentored
+      ? 'screen.job.detail.crewWaitingConfirmedSelfBody'
+      : 'screen.job.detail.crewWaitingConfirmedBody'
+    : me.selfMentored
+      ? 'screen.job.detail.crewWaitingSelfBody'
+      : 'screen.job.detail.crewWaitingBody'
+  return (
+    <Card as="section" className="flex flex-col gap-2">
+      <h2 className="text-h3">{t('screen.job.detail.crewWaitingTitle')}</h2>
+      <p className="text-body-sm text-muted-foreground">{t(body)}</p>
+      {versions.length > 0 && (
+        <>
+          {!confirmed && <p className="text-body-sm text-muted-foreground">{t('screen.job.detail.crewDraftReadable')}</p>}
+          <Link
+            to={`/cong-viec/${me.jobId}/thoa-thuan`}
+            className={cn(buttonVariants({ variant: 'secondary', size: 'compact' }), 'w-fit')}
+          >
+            {t(confirmed ? 'screen.job.detail.crewReadAgreement' : 'screen.job.detail.crewReadDraft')}
+          </Link>
+        </>
+      )}
+    </Card>
   )
 }
 

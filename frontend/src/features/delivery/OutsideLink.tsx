@@ -32,13 +32,16 @@ export function OutsideLink({
             href={url}
             target="_blank"
             rel="noopener noreferrer"
-            className="max-w-full min-w-0 text-primary underline-offset-4 wrap-anywhere hover:underline"
+            className="inline-flex min-h-tap-min max-w-full min-w-0 items-center text-primary underline-offset-4 hover:underline md:min-h-6"
           >
-            {label}
-            {/* The word joiner keeps the icon on the line of the link's last character. */}
-            <span aria-hidden="true">
-              {'\u2060'}
-              <ExternalLink className="ml-1 inline size-3.5 align-text-bottom" />
+            {/* One run of text inside the taller target, so the label wraps as before. */}
+            <span className="min-w-0 wrap-anywhere">
+              {label}
+              {/* The word joiner keeps the icon on the line of the link's last character. */}
+              <span aria-hidden="true">
+                {'\u2060'}
+                <ExternalLink className="ml-1 inline size-3.5 align-text-bottom" />
+              </span>
             </span>
           </a>
         ) : (

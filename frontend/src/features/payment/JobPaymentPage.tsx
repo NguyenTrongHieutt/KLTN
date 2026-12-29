@@ -11,9 +11,8 @@ import { useCrewMe } from '@/features/crew/crewApi'
 import { ByJobRole } from '@/features/job/ByJobRole'
 import { useJob, type Job } from '@/features/job/jobApi'
 import { JobHeader } from '@/features/job/JobHeader'
-import { customerMeta } from '@/features/job/jobMeta'
+import { jobMeta } from '@/features/job/jobMeta'
 import { JobTabs } from '@/features/job/JobTabs'
-import { mentorMeta } from '@/features/job/jobMeta'
 import { MentorJobTabs } from '@/features/matching/MentorJobTabs'
 import { useMentorJob } from '@/features/matching/mentorJobApi'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
@@ -128,7 +127,7 @@ function MentorPayment({ jobId }: { jobId: string }) {
     <Page>
       <RegionState query={job} skeleton={<Skeleton className="h-24 w-full" />}>
         {job.data && (
-          <JobHeader title={job.data.title} state={job.data.state} meta={mentorMeta(job.data)}>
+          <JobHeader title={job.data.title} state={job.data.state} meta={jobMeta(job.data)}>
             <MentorJobTabs jobId={job.data.id} state={job.data.state} current="payment" payment={job.data.agreementConfirmed} />
           </JobHeader>
         )}
@@ -409,7 +408,7 @@ function MemberSplits({ jobId }: { jobId: string }) {
 function Header({ job }: { job: Job }) {
   const chat = useJobChat(mayHaveChat(job.state) && !job.selfMentored ? job.id : undefined)
   return (
-    <JobHeader title={job.title} state={job.state} meta={customerMeta(job)}>
+    <JobHeader title={job.title} state={job.state} meta={jobMeta(job)}>
       <JobTabs
         jobId={job.id}
         state={job.state}

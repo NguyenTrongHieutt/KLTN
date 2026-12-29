@@ -8,7 +8,7 @@ import { useCrewMe } from '@/features/crew/crewApi'
 import { ByJobRole } from '@/features/job/ByJobRole'
 import { JobHeader } from '@/features/job/JobHeader'
 import { useJobRole } from '@/features/job/jobRoleApi'
-import { mentorMeta } from '@/features/job/jobMeta'
+import { jobMeta } from '@/features/job/jobMeta'
 import { MentorJobTabs } from '@/features/matching/MentorJobTabs'
 import { useMentorJob } from '@/features/matching/mentorJobApi'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
@@ -56,7 +56,7 @@ function MentorCrewChat({ jobId }: { jobId: string }) {
     <Frame>
       <RegionState query={job} skeleton={<Skeleton className="h-44 w-full" />}>
         {job.data && (
-          <JobHeader title={job.data.title} state={job.data.state} meta={mentorMeta(job.data)}>
+          <JobHeader title={job.data.title} state={job.data.state} meta={jobMeta(job.data)}>
             <MentorJobTabs jobId={job.data.id} state={job.data.state} current="crewChat" payment={job.data.agreementConfirmed} />
           </JobHeader>
         )}

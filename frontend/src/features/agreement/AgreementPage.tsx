@@ -14,7 +14,8 @@ import { useMentorCrew } from '@/features/crew/crewApi'
 import { CrewHeaderLine, MentorCrewSection } from '@/features/crew/MentorCrew'
 import { ByJobRole } from '@/features/job/ByJobRole'
 import { JobHeader } from '@/features/job/JobHeader'
-import { mentorMeta } from '@/features/job/jobMeta'
+import { jobMeta } from '@/features/job/jobMeta'
+import { isRecruiting } from '@/features/job/jobState'
 import { MentorJobTabs } from '@/features/matching/MentorJobTabs'
 import { useMentorJob } from '@/features/matching/mentorJobApi'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
@@ -119,7 +120,7 @@ function MentorAgreement({ jobId }: { jobId: string }) {
           <JobHeader
             title={job.data.title}
             state={job.data.state}
-            meta={mentorMeta(job.data)}
+            meta={jobMeta(job.data)}
             status={crew.data && !(ended && crew.data.members.length === 0) && <CrewHeaderLine crew={crew.data} />}
           >
             <MentorJobTabs
@@ -169,6 +170,7 @@ function MentorAgreement({ jobId }: { jobId: string }) {
               <MentorCrewSection
                 jobId={jobId}
                 crew={crew.data}
+                recruits={job.data !== undefined && isRecruiting(job.data.state)}
                 ended={ended ? { confirmedCrew: draft.data?.confirmed?.crew ?? [] } : undefined}
               />
             )}

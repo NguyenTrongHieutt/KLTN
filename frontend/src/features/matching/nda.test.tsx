@@ -262,6 +262,21 @@ describe('JOB-1 while the Agreement is open: what comes next', () => {
     expect(after.queryByRole('link', { name: 'Soạn thỏa thuận' })).toBeNull()
   })
 
+  it('tells the Mentor a sent draft waits for the Customer, and puts the recruitment first', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('MENTOR'),
+      'GET /api/v1/mentor/jobs/j1': () => json(mentorJob({ state: 'AGREEMENT', ndaDueAt: undefined })),
+      'GET /api/v1/mentor/jobs/j1/agreement': () =>
+        json({ review: { latestVersionNo: 1, draftMatchesShared: true, comments: [] } }),
+    })
+    renderAt('/cong-viec/j1')
+
+    expect(await screen.findByText(/Đã gửi bản nháp 1 cho khách hàng, đang chờ họ góp ý hoặc duyệt/)).toBeInTheDocument()
+    const signed = card('Bạn đã ký cam kết bảo mật')
+    expect(signed.getByRole('link', { name: 'Xem thỏa thuận' })).toHaveAttribute('href', '/cong-viec/j1/thoa-thuan')
+    expect(signed.queryByRole('link', { name: 'Soạn thỏa thuận' })).toBeNull()
+  })
+
   it.each([
     [{}, 'Người hướng dẫn đang soạn thỏa thuận', ['/cong-viec/j1/tro-chuyen']],
     [{ agreementShared: true }, 'Thỏa thuận đang chờ hai bên thống nhất', ['/cong-viec/j1/thoa-thuan', '/cong-viec/j1/tro-chuyen']],

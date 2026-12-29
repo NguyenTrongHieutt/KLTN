@@ -41,6 +41,7 @@ import { SkillChips } from './SkillChips'
 import { FitMetricsList } from './FitMetrics'
 import { MentorTabHeader } from './MentorTabHeader'
 import { JobTabBody } from '@/features/job/progress/JobInfoAside'
+import { CrewLine } from '@/features/crew/CrewLine'
 import { useJobRole } from '@/features/job/jobRoleApi'
 import { useMentorJob, type MentorJob } from './mentorJobApi'
 import { ProofList } from './ProofList'
@@ -48,6 +49,7 @@ import { Page } from '@/components/ui/page'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 import { Card } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { Switch } from '@/components/ui/switch'
 import { EmptyState } from '@/components/ui/empty-state'
 
 /**
@@ -109,7 +111,7 @@ function Recruiting({ job, recruitment }: { job: MentorJob; recruitment: Recruit
           selfMentored={role.data?.role === 'CUSTOMER_MENTOR'}
         />
         <Applicants jobId={job.id} />
-        <CrewList crew={recruitment.crew} />
+        <CrewList crew={recruitment.crew} ended={recruitment.state === 'CLOSED' || recruitment.state === 'CANCELLED'} />
       </JobTabBody>
     </>
   )
@@ -210,15 +212,8 @@ function Settings({ jobId, recruitment, selfMentored }: { jobId: string; recruit
             : t('screen.recruitment.summaryOff')}
       </p>
       <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-        <label className="flex items-center gap-3 text-body-sm">
-          <input
-            type="checkbox"
-            role="switch"
-            aria-checked={on}
-            checked={on}
-            disabled={full && !recruitment.recruiting}
-            onChange={(event) => setOn(event.target.checked)}
-          />
+        <label className="flex min-h-tap-min items-center gap-3 text-body-sm md:min-h-6">
+          <Switch checked={on} disabled={full && !recruitment.recruiting} onChange={(event) => setOn(event.target.checked)} />
           <span className="text-label">{t('screen.recruitment.switch')}</span>
         </label>
         {on && (
@@ -263,7 +258,7 @@ function Settings({ jobId, recruitment, selfMentored }: { jobId: string; recruit
                 maxLength={MAX_RECRUIT_NOTE}
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
-                className={cn(inputClass, 'min-h-20')}
+                className={cn(inputClass, 'field-sizing-content max-h-60 min-h-20')}
               />
             </FormField>
           </>
@@ -544,7 +539,7 @@ function ApplicantCardItem({
             </Button>
           </>
         )}
-        <Button type="button" variant="secondary" onClick={onProfile}>
+        <Button type="button" variant="link" className="px-0 md:px-0" onClick={onProfile}>
           {t('screen.recruitment.profile')}
         </Button>
         <label
@@ -589,7 +584,7 @@ function DeclineDialog({ jobId, application, onClose }: { jobId: string; applica
 }
 
 /** JOB-9's Crew list (UX-DR102): who joined and when, who left and when (a lock reads the same), no remove action. */
-function CrewList({ crew }: { crew: RecruitmentMember[] }) {
+function CrewList({ crew, ended }: { crew: RecruitmentMember[]; ended: boolean }) {
   const ids = useId()
   return (
     <section aria-labelledby={`${ids}-heading`} className="flex flex-col gap-2">
@@ -597,36 +592,30 @@ function CrewList({ crew }: { crew: RecruitmentMember[] }) {
         {t('screen.recruitment.crew')}
       </h2>
       {crew.length === 0 ? (
-        <EmptyState compact icon={Users} title={t('screen.recruitment.crewEmpty')} />
+        <EmptyState compact icon={Users} title={t(ended ? 'screen.crew.emptyEnded' : 'screen.crew.empty')} />
       ) : (
         <Card as="ul" padding="none" className="flex flex-col divide-y divide-border">
           {crew.map((member) => (
-            <li key={member.rowId} className="flex flex-col gap-1 px-4 py-3 text-body-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="min-w-0 font-semibold wrap-anywhere">{member.name}</span>
-                <StatusBadge tone={member.status === 'ACTIVE' ? 'progress' : 'neutral'}>{memberText(member)}</StatusBadge>
-              </div>
-              {member.leftNote && (
-                <p className="text-caption text-muted-foreground wrap-anywhere whitespace-pre-line">
-                  {t('screen.recruitment.memberLeftNote', { note: member.leftNote })}
-                </p>
-              )}
+            <li key={member.rowId} className="px-4 py-3">
+              <CrewLine
+                name={member.name}
+                state={member.status}
+                githubLogin={member.githubLogin}
+                joinedAt={member.joinedAt}
+                leftAt={member.status === 'RELEASED' ? member.leftAt : undefined}
+              >
+                {member.leftNote && (
+                  <p className="text-caption text-muted-foreground wrap-anywhere whitespace-pre-line">
+                    {t('screen.recruitment.memberLeftNote', { note: member.leftNote })}
+                  </p>
+                )}
+              </CrewLine>
             </li>
           ))}
         </Card>
       )}
     </section>
   )
-}
-
-function memberText(member: RecruitmentMember): string {
-  if (member.status === 'RELEASED') {
-    return t('screen.recruitment.memberLeft', { date: member.leftAt ? formatDayMonth(member.leftAt) : '' })
-  }
-  if (member.status === 'ACTIVE') {
-    return t('screen.recruitment.memberActive', { date: member.joinedAt ? formatDayMonth(member.joinedAt) : '' })
-  }
-  return t('screen.recruitment.memberPicked')
 }
 
 function ConfirmDialog({

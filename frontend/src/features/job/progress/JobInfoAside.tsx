@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Card } from '@/components/ui/card'
 import { DescriptionList, type DescriptionItem } from '@/components/ui/description-list'
+import { useCrewMe } from '@/features/crew/crewApi'
 import type { Job, JobState } from '@/features/job/jobApi'
 import { jobBody, jobBodyWithAside } from '@/features/job/jobFrame'
 import { useJobRole } from '@/features/job/jobRoleApi'
@@ -19,7 +20,7 @@ const STICKY = 'lg:sticky lg:top-[calc(var(--spacing-header-height)+1.5rem)] lg:
  * Every Job tab's body (UX-DR17): the tab's content in the main column and, from 1024 px, the side column
  * "Thông tin công việc" once the Job has started, and on a Cancelled Job that had, so the main column keeps one width on
  * every tab. With no side column to draw (before the start, or a progress read that answers nothing) the content takes
- * the whole width. `aside` is the side column of a Job that has none of its own yet: the Open Job's.
+ * the whole width. `aside` is the side column of an overview whose Job has not started (Open to Starting).
  */
 export function JobTabBody({
   jobId,
@@ -44,55 +45,82 @@ export function JobTabBody({
     <div className={cn(jobBody, (aside || info) && jobBodyWithAside)}>
       <div className="flex min-w-0 flex-col gap-6">{children}</div>
       {aside}
-      {info && progress.data && <JobInfoCard progress={progress.data} audience={role === 'MENTOR' ? 'mentor' : 'customer'} />}
+      {info && progress.data && (
+        <JobInfoCard
+          jobId={jobId}
+          progress={progress.data}
+          audience={role === 'MENTOR' ? 'mentor' : role === 'CREW' ? 'crew' : 'customer'}
+        />
+      )}
     </div>
   )
 }
 
 /**
  * "Thông tin công việc" (UX-DR19): the next due date and the people (the Mentor, and for the Mentor the Crew still on
- * it). The Product is in the Job's header on every tab, so it is not said here a second time (2026-11-24). It sticks
- * under the top bar while the main column scrolls.
+ * it). A Crew member reads the Mentor's name alone, under "Người hướng dẫn", and a Self-mentored Job, which has no
+ * Mentor, names its Customer as that. A handed-over Milestone is no deadline ahead: it waits for its acceptance. The
+ * Product is in the Job's header on every tab, so it is not said here a second time (2026-11-24). It sticks under the
+ * top bar while the main column scrolls.
  */
-export function JobInfoCard({ progress, audience }: { progress: JobProgress; audience: ProgressAudience }) {
-  const nextDue = progress.milestones.find(
-    (milestone) => milestone.dueOn && !['ACCEPTED', 'CANCELLED', 'SETTLED'].includes(milestone.state),
-  )
+export function JobInfoCard({
+  jobId,
+  progress,
+  audience,
+}: {
+  jobId: string
+  progress: JobProgress
+  audience: ProgressAudience
+}) {
+  const role = useJobRole(jobId).data?.role
+  // Only a Crew member's own read says their Job is self-mentored; the Crew pages' headers already ask for it.
+  const me = useCrewMe(jobId, role === 'CREW')
+  const selfMentored = role === 'CUSTOMER_MENTOR' || me.data?.selfMentored === true
+  const open = progress.milestones.filter((milestone) => !['ACCEPTED', 'CANCELLED', 'SETTLED'].includes(milestone.state))
+  const nextDue = open.find((milestone) => milestone.dueOn && milestone.state !== 'SUBMITTED')
+  const handedOver = open.find((milestone) => milestone.state === 'SUBMITTED')
   // An ended Job has no due date ahead of it, so it says nothing about one.
   const over = progress.state === 'CLOSED' || progress.state === 'CANCELLED'
   const deadline = {
     term: t('screen.progress.deadline'),
     value: nextDue?.dueOn
       ? t('screen.progress.deadlineLine', { n: nextDue.number, date: formatCalendarDayMonth(nextDue.dueOn) })
-      : t('screen.progress.noDeadline'),
+      : handedOver
+        ? t('screen.progress.handedOver', { n: handedOver.number })
+        : t('screen.progress.noDeadline'),
   }
-  return (
-    <SideCard
-      items={[
-        ...(over ? [] : [deadline]),
-        {
+  const crew = audience === 'mentor' ? progress.crew.filter((member) => member.state !== 'RELEASED') : []
+  const people: DescriptionItem = selfMentored
+    ? { term: t('screen.progress.selfMentor'), value: progress.mentorName }
+    : audience === 'crew'
+      ? { term: t('screen.progress.mentorTerm'), value: progress.mentorName }
+      : {
           term: t('screen.progress.people'),
           value: (
             <span className="flex flex-col">
               <span>{t('screen.progress.mentor', { name: progress.mentorName })}</span>
-              {audience === 'mentor' &&
-                progress.crew
-                  .filter((member) => member.state !== 'RELEASED')
-                  .map((member) => <span key={member.accountId}>{t('screen.progress.member', { name: member.name })}</span>)}
+              {crew.map((member) => (
+                <span key={member.accountId}>{t('screen.progress.member', { name: member.name })}</span>
+              ))}
             </span>
           ),
-        },
-      ]}
-    />
-  )
+        }
+  // A Self-mentored Job's Customer may have no Mentor profile to name them by; then the card says nobody.
+  const named = !selfMentored || progress.mentorName !== ''
+  return <SideCard items={[...(over ? [] : [deadline]), ...(named ? [people] : [])]} />
 }
 
-/** The same one card while the Job Post is Open: when the post lapses, and the Product it is about. */
-export function PostingInfoCard({ job, lapsesAt }: { job: Job; lapsesAt: string }) {
+/**
+ * The same one card before the Job starts: when an Open post lapses, the Mentor once one is chosen (a Self-mentored Job
+ * has none), and the Product.
+ */
+export function OverviewInfoCard({ job, lapsesAt }: { job: Job; lapsesAt?: string }) {
+  const mentor = job.selfMentored ? undefined : job.mentor?.displayName
   return (
     <SideCard
       items={[
-        { term: t('screen.job.detail.lapses'), value: formatDayMonth(lapsesAt) },
+        ...(lapsesAt ? [{ term: t('screen.job.detail.lapses'), value: formatDayMonth(lapsesAt) }] : []),
+        ...(mentor ? [{ term: t('screen.progress.people'), value: t('screen.progress.mentor', { name: mentor }) }] : []),
         {
           term: t('screen.job.detail.product'),
           value: (

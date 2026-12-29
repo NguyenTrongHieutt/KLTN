@@ -12,12 +12,14 @@ import { buttonVariants } from '@/components/ui/button-variants'
 import { NoCrewBanner } from '@/features/crew/NoCrew'
 import { JobHeaderCard } from '@/features/job/JobHeader'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
-import { t, type MessageKey } from '@/i18n/t'
+import { t } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
 import { formatDayMonth, formatDayMonthTime } from '@/lib/dates'
 import { isNotFound, problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { MentorJobTabs } from './MentorJobTabs'
+import { useMentorAgreement } from '@/features/agreement/agreementApi'
+import { jobMeta } from '@/features/job/jobMeta'
 import { useDeclineSelection, useMentorJob, useSignNda, type MentorJob } from './mentorJobApi'
 import { NDA_VERSION } from './nda'
 import { CommitEmailNotice, NdaText } from './NdaText'
@@ -55,14 +57,14 @@ export function MentorJobPage({ jobId }: { jobId: string }) {
 }
 
 function Overview({ job }: { job: MentorJob }) {
-  const types = job.jobTypes.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(', ')
   return (
     <>
       <JobHeaderCard
         title={job.title}
         state={job.state}
-        meta={t('screen.nda.meta', { product: job.productName, types, date: formatDayMonth(job.selectedAt) })}
+        meta={jobMeta(job)}
         namedStages
+        status={<p className="text-body-sm">{t('screen.nda.chosen', { date: formatDayMonth(job.selectedAt) })}</p>}
       >
         <MentorJobTabs jobId={job.id} state={job.state} current="overview" payment={job.agreementConfirmed} />
       </JobHeaderCard>
@@ -116,23 +118,40 @@ function Overview({ job }: { job: MentorJob }) {
 
 /**
  * While the Agreement is open: what the Mentor does next, and the tabs it happens in. Until the Agreement is confirmed,
- * drafting it and recruiting the Crew; after that, only the Crew is missing (R7).
+ * drafting it and recruiting the Crew; once a draft is sent and says what the live one says, it waits for the Customer
+ * and recruiting is the next step, and once they approved it, confirming is. After the confirmation only the Crew is
+ * missing (R7).
  */
 function AgreementStep({ job }: { job: MentorJob }) {
   const confirmed = job.agreementConfirmed
+  // Only the Agreement's own read says whether a draft was sent; the Thỏa thuận tab reads the same one.
+  const review = useMentorAgreement(job.id, !confirmed).data?.review
+  const sent = !confirmed && review?.draftMatchesShared && !review.changeRequest ? review.latestVersionNo : undefined
+  const approved = sent !== undefined && !!review?.approvedAt
+  // Waiting on the Customer, the draft is no longer the step ahead.
+  const waiting = sent !== undefined && !approved
   return (
     <Card as="section" className="flex flex-col gap-2">
       <h2 className="text-h3">{t(confirmed ? 'screen.nda.confirmedTitle' : 'screen.nda.signedTitle')}</h2>
-      <p className="text-body-sm text-muted-foreground">{t(confirmed ? 'screen.nda.confirmedBody' : 'screen.nda.signedBody')}</p>
+      <p className="text-body-sm text-muted-foreground">
+        {confirmed
+          ? t('screen.nda.confirmedBody')
+          : sent === undefined
+            ? t('screen.nda.signedBody')
+            : t(approved ? 'screen.nda.approvedBody' : 'screen.nda.sentBody', { n: sent })}
+      </p>
       <div className="flex flex-wrap gap-2 pt-1">
         {!confirmed && (
-          <Link to={`/cong-viec/${job.id}/thoa-thuan`} className={buttonVariants({ size: 'compact' })}>
-            {t('screen.nda.openDraft')}
+          <Link
+            to={`/cong-viec/${job.id}/thoa-thuan`}
+            className={buttonVariants({ variant: waiting ? 'secondary' : 'primary', size: 'compact' })}
+          >
+            {t(approved ? 'screen.nda.confirmAgreement' : waiting ? 'screen.nda.openAgreement' : 'screen.nda.openDraft')}
           </Link>
         )}
         <Link
           to={`/cong-viec/${job.id}/tuyen-thanh-vien`}
-          className={buttonVariants({ variant: confirmed ? 'primary' : 'secondary', size: 'compact' })}
+          className={buttonVariants({ variant: confirmed || waiting ? 'primary' : 'secondary', size: 'compact' })}
         >
           {t('screen.recruitment.tab')}
         </Link>
