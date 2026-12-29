@@ -3529,7 +3529,7 @@
         "newTitle": "Tên giai đoạn",
         "newPrice": "Giá (đồng)",
         "newDue": "Hạn",
-        "newRounds": "Số lần yêu cầu sửa",
+        "newRounds": "Lượt yêu cầu sửa",
         "dropMilestone": "Bỏ giai đoạn mới này",
         "addMilestone": "Thêm giai đoạn",
         "noShares": "Phần chia của từng thành viên được đặt theo từng giai đoạn sau khi nghiệm thu, không nằm trong yêu cầu thay đổi.",
@@ -4184,13 +4184,13 @@
       "guidance": "Nền tảng không quét mã của bạn. Trước khi người khác đọc mã, hãy tự kiểm tra toàn bộ lịch sử dự án: mọi API key và mật khẩu (ví dụ Supabase, Firebase, VNPay, OpenAI) phải được đổi hoặc thu hồi, và dữ liệu cá nhân của khách hàng bạn (số điện thoại, email, số CCCD) phải được gỡ. Bạn có thể tự chạy công cụ miễn phí gitleaks trên GitHub Actions của dự án; nền tảng không chạy và không đọc kết quả."
     },
     "selfConfirmation": {
-      "version": "1.1",
+      "version": "1.2",
       "versionLine": "Lưu ý khi xác nhận repo nguồn · phiên bản {version}",
       "title": "Xác nhận repo nguồn đã sạch",
       "checkbox": "Tôi xác nhận: trong toàn bộ lịch sử của {repo} đến commit {shortSha}, mọi secret và mật khẩu đã được đổi hoặc thu hồi, và dữ liệu cá nhân của khách hàng tôi đã được gỡ. Tôi hiểu nền tảng không quét mã, và người hướng dẫn cùng nhóm thực hiện sẽ đọc toàn bộ lịch sử này."
     },
     "teamCode": {
-      "version": "1.1",
+      "version": "1.2",
       "versionLine": "Lưu ý về mã của nhóm · phiên bản {version}",
       "title": "Mã của nhóm không được nền tảng quét",
       "checkbox": "Nền tảng không quét mã của nhóm. Tôi đã kiểm tra: các commit của bàn giao này không chứa secret, mật khẩu hay dữ liệu thật. Nếu có khóa đã bị đẩy lên, tôi đã đổi hoặc thu hồi nó.",

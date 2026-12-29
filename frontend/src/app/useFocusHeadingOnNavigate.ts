@@ -7,7 +7,9 @@ const HEADING_WAIT_MS = 5000
 /**
  * After a route change, focus moves to the new page's `h1` inside `main`, so a screen reader starts
  * at the new content (Accessibility Floor). The first load keeps the browser's own focus. A page that reads before it
- * can name itself shows its `h1` a moment later: focus moves when it appears, unless the user has moved it meanwhile.
+ * can name itself shows its `h1` a moment later: focus moves when it appears, unless the user has by then put it into
+ * the new page or into a field they type in. A focus left on the shell moves: the link just pressed, or a popup's
+ * trigger, which gets the focus back by itself when its popup closes.
  */
 export function useFocusHeadingOnNavigate(mainId: string) {
   const { pathname } = useLocation()
@@ -27,10 +29,15 @@ export function useFocusHeadingOnNavigate(mainId: string) {
     if (!main || focusHeading() || typeof MutationObserver === 'undefined') {
       return
     }
-    const held = document.activeElement
-    const observer = new MutationObserver(() => {
+    const userHasFocus = () => {
       const active = document.activeElement
-      if ((active !== held && active !== document.body) || focusHeading()) {
+      return (
+        active instanceof HTMLElement &&
+        (main.contains(active) || active.matches('input, textarea, select, [contenteditable]'))
+      )
+    }
+    const observer = new MutationObserver(() => {
+      if (userHasFocus() || focusHeading()) {
         observer.disconnect()
       }
     })

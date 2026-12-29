@@ -2,7 +2,7 @@ subject: Đang hoàn {amount} (thử nghiệm) cho {job} qua VNPay
 ---
 Xin chào,
 
-vibefix đang hoàn lại cho bạn {amount} của công việc {job}.
+Nền tảng đang hoàn lại cho bạn {amount} của công việc {job}.
 VNPay trả lại số tiền thử nghiệm về thẻ thử bạn đã dùng để thanh toán.
 
-Giao dịch thử nghiệm — không dùng tiền thật. vibefix đang chạy thử với môi trường thử nghiệm của VNPay.
+Giao dịch thử nghiệm — không dùng tiền thật. Nền tảng đang chạy thử với môi trường thử nghiệm của VNPay.

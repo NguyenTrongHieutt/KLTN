@@ -52,7 +52,7 @@ export function ClosureSection({ jobId, cancelled = false }: { jobId: string; ca
   const retrying = useRetrying(closure)
   // First of all: a view cached from before the cancellation is out of date, and a later not-found answer keeps it.
   if (cancelled) {
-    return <CancelledDuties jobId={jobId} deletion={deletion.data} />
+    return <CancelledDuties jobId={jobId} />
   }
   if ((closure.isLoadingError && !isNotFound(closure.error)) || retrying) {
     return (
@@ -70,12 +70,15 @@ export function ClosureSection({ jobId, cancelled = false }: { jobId: string; ca
  * data-deletion Checklist of whoever holds a copy. Each part reads for itself and draws nothing when it has nothing,
  * and the card hides while all of them are empty, so a Job cancelled before any work shows no card. The Job's version
  * comes from the cancellation read, which answers for a Cancelled Job; when that read fails the card says so, with
- * Retry, since the Customer's download hangs on it.
+ * Retry, since the Customer's download hangs on it, and holds its place while that Retry runs.
  */
-function CancelledDuties({ jobId, deletion }: { jobId: string; deletion: DataDeletion | undefined }) {
+function CancelledDuties({ jobId }: { jobId: string }) {
   const ids = useId()
   const role = useJobRole(jobId).data?.role
   const cancellation = useCancellation(jobId)
+  const retrying = useRetrying(cancellation)
+  // Read here, not handed down: this observer mounts when the Job turns Cancelled, so what it holds is read again then.
+  const deletion = useDataDeletion(jobId).data
   const version = cancellation.data?.version
   return (
     <Card as="section" aria-labelledby={`${ids}-title`} className="flex flex-col gap-3 has-[>div:empty]:hidden">
@@ -83,8 +86,8 @@ function CancelledDuties({ jobId, deletion }: { jobId: string; deletion: DataDel
         {t('screen.closure.titleCancelled')}
       </h2>
       <div className="flex flex-col gap-4">
-        {cancellation.isLoadingError && !isNotFound(cancellation.error) ? (
-          <RegionState query={cancellation} skeleton={null}>
+        {(cancellation.isLoadingError && !isNotFound(cancellation.error)) || retrying ? (
+          <RegionState query={cancellation} skeleton={<Skeleton className="h-10 w-full" />}>
             {null}
           </RegionState>
         ) : (

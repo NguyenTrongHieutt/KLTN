@@ -2,4 +2,4 @@ subject: Đề nghị kết thúc {job} bị từ chối. Bạn có thể mở t
 ---
 Xin chào,
 
-Đề nghị kết thúc công việc {job} đã bị từ chối. Công việc vẫn đang tiếp tục. Nếu hai bên không thống nhất được, bạn có thể mở tranh chấp trên vibefix để quản trị viên quyết định.
+Đề nghị kết thúc công việc {job} đã bị từ chối. Công việc vẫn đang tiếp tục. Nếu hai bên không thống nhất được, bạn có thể mở tranh chấp trên nền tảng để quản trị viên quyết định.

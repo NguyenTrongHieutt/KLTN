@@ -755,6 +755,49 @@ describe('JOB-6 Change Requests, what the section says', () => {
     expect(send).toHaveAccessibleDescription('Chưa gửi được: Giai đoạn mới 3 chưa đủ tên, giá, hạn, lượt yêu cầu sửa và tiêu chí.')
   })
 
+  it('keeps a request with an emptied scope, price or revision rounds from being sent, and says which', { timeout: 45_000 }, async () => {
+    const user = userEvent.setup()
+    backend({ 'GET /api/v1/boards/j1/change-requests': () => json(view()) })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = await sectionOf()
+    await user.click(await within(section).findByRole('button', { name: 'Đề nghị thay đổi' }))
+    fireEvent.change(within(section).getByLabelText('Hạn mới 1'), { target: { value: '2027-01-20' } })
+    await user.type(within(section).getByLabelText(/Bạn muốn thay đổi gì/), 'Thêm kiểm thử')
+    const send = within(section).getByRole('button', { name: 'Gửi đề nghị' })
+    expect(send).toBeEnabled()
+
+    // An emptied field is not "no change": each is named, and filling it again frees the button.
+    const scope = within(section).getByLabelText('Phạm vi công việc') as HTMLTextAreaElement
+    const scopeWas = scope.value
+    fireEvent.change(scope, { target: { value: '' } })
+    expect(send).toBeDisabled()
+    expect(send).toHaveAccessibleDescription('Chưa gửi được: chưa có phạm vi công việc.')
+    fireEvent.change(scope, { target: { value: scopeWas } })
+    expect(send).toBeEnabled()
+
+    await user.click(within(section).getAllByText('Đổi tên, giá, tiêu chí hoặc bỏ giai đoạn')[0])
+    // The label of a Held Milestone's price also holds its note, so it is matched by its start.
+    const price = within(section).getByLabelText(/^Giá giai đoạn 1 \(đồng\)/) as HTMLInputElement
+    const priceWas = price.value
+    fireEvent.change(price, { target: { value: '' } })
+    expect(send).toBeDisabled()
+    expect(send).toHaveAccessibleDescription('Chưa gửi được: Giai đoạn 1 chưa có giá.')
+    fireEvent.change(price, { target: { value: priceWas } })
+    expect(send).toBeEnabled()
+
+    await user.click(within(section).getByRole('button', { name: 'Thêm giai đoạn' }))
+    await user.type(within(section).getByLabelText('Tên giai đoạn'), 'Kiểm thử')
+    await user.type(within(section).getByLabelText('Giá (đồng)'), '300000')
+    fireEvent.change(within(section).getByLabelText('Hạn'), { target: { value: '2027-02-25' } })
+    await user.type(within(section).getByLabelText('Tiêu chí mới của giai đoạn 3'), 'Có báo cáo kiểm thử')
+    await user.type(within(section).getAllByLabelText('Cách kiểm tra').at(-1)!, '1. Mở.')
+    expect(send).toBeEnabled()
+    fireEvent.change(within(section).getByLabelText('Lượt yêu cầu sửa'), { target: { value: '' } })
+    expect(send).toBeDisabled()
+    expect(send).toHaveAccessibleDescription('Chưa gửi được: Giai đoạn mới 3 chưa đủ tên, giá, hạn, lượt yêu cầu sửa và tiêu chí.')
+  })
+
   it('speaks of a change, not of new due dates, when a request changes a price', { timeout: 25_000 }, async () => {
     const user = userEvent.setup()
     const price = { milestoneId: 'm1', number: 1, oldTitle: 'Sửa lỗi trùng giờ', oldPriceVnd: 800000, priceVnd: 900000, remove: false }

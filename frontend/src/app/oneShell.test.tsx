@@ -194,6 +194,22 @@ describe('the to-dos of every role (UX-DR88, AD-27, Story 20.6)', () => {
     expect(screen.queryByRole('region', { name: 'Việc cần làm tiếp theo' })).not.toBeInTheDocument()
   })
 
+  it('shows no strip on the posting form of a Draft either, and asks for no to-dos of that Job', { timeout: 15_000 }, async () => {
+    const asked: (string | null)[] = []
+    fakeBackend(signedInUser, {
+      'GET /api/v1/todos': (request) => {
+        asked.push(new URL(request.url, 'http://localhost').searchParams.get('jobId'))
+        return json({ items: [todo('identity.link_github', { tier: 1 })], total: 1 })
+      },
+    })
+    renderAt('/cong-viec/j1/sua')
+
+    // The strip would ask for the Job's to-dos as it mounts, beside the tab bar's count.
+    expect(await screen.findByRole('link', { name: 'Trang chủ, 1 việc cần làm' })).toBeInTheDocument()
+    expect(asked).not.toContain('j1')
+    expect(screen.queryByRole('region', { name: 'Việc cần làm tiếp theo' })).not.toBeInTheDocument()
+  })
+
   it("shows only that Job's to-dos in the strip inside a Job, at the one density of 2026-11-23", { timeout: 15_000 }, async () => {
     const asked: (string | null)[] = []
     twoRoles({

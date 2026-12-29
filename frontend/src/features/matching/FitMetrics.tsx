@@ -25,9 +25,10 @@ export function FitMetricsList({
 }) {
   // A failed read of the histories: the Rating's line says it was not read, since "Chưa có lượt chấm sao" would be a
   // claim nothing was read for. On a card the error and "Thử lại" stand under "Lịch sử" (UX-DR26); CUS-12's Sheet has
-  // no such part.
-  const unread = username !== undefined && histories.isError
-  const read = profileFacts(username ? histories.byUsername.get(username) : undefined, memberSince)
+  // no such part. One failed page fails the whole read, so a person whose history did arrive is shown it.
+  const history = username ? histories.byUsername.get(username) : undefined
+  const unread = username !== undefined && histories.isError && history === undefined
+  const read = profileFacts(history, memberSince)
   const facts = (
     <ul className="flex flex-col gap-0.5 text-caption text-muted-foreground">
       {/* The Rating's line is the first fact. */}
@@ -42,7 +43,7 @@ export function FitMetricsList({
         className="text-body-sm"
         items={fitRows(metrics).map((row) => ({ term: <TermHint term={row.term} />, value: row.value }))}
       />
-      {username && !unread ? <HistoryRegion histories={histories}>{facts}</HistoryRegion> : facts}
+      {username && !unread && history === undefined ? <HistoryRegion histories={histories}>{facts}</HistoryRegion> : facts}
       <p className="text-caption text-muted-foreground">{t('screen.matching.fit.note')}</p>
     </div>
   )

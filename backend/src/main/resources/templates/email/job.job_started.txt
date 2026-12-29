@@ -3,4 +3,4 @@ subject: {job} đã bắt đầu
 Xin chào,
 
 Mọi người trong công việc {job} đã nhận lời mời trên GitHub và có quyền ghi vào kho làm việc, nên công việc đã bắt đầu.
-Phần trao đổi trên vibefix đã mở.
+Phần trao đổi trên nền tảng đã mở.

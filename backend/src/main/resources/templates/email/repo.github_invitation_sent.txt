@@ -2,6 +2,6 @@ subject: Hãy bật 2FA trên GitHub (nếu chưa bật), rồi chấp nhận l�
 ---
 Xin chào,
 
-vibefix đã mời bạn vào kho làm việc của {job} trên GitHub, với quyền đọc.
+Nền tảng đã mời bạn vào kho làm việc của {job} trên GitHub, với quyền đọc.
 Trước khi chấp nhận, hãy bật xác thực hai lớp cho tài khoản GitHub của bạn tại https://github.com/settings/security. Khi chưa bật, GitHub làm mờ nút chấp nhận lời mời.
-Sau đó chấp nhận lời mời trong 7 ngày. Khi mọi người đã chấp nhận, vibefix cấp quyền ghi và công việc bắt đầu.
+Sau đó chấp nhận lời mời trong 7 ngày. Khi mọi người đã chấp nhận, nền tảng cấp quyền ghi và công việc bắt đầu.

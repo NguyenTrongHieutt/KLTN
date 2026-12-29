@@ -2,4 +2,4 @@ subject: Bước {step} của một quyết định tranh chấp không chạy �
 ---
 Xin chào,
 
-Bước {step} trong việc thực hiện một quyết định tranh chấp không chạy được. Công việc vẫn đang tạm dừng. Hãy mở trang tranh chấp trên vibefix để xem lỗi và thử lại.
+Bước {step} trong việc thực hiện một quyết định tranh chấp không chạy được. Công việc vẫn đang tạm dừng. Hãy mở trang tranh chấp trên nền tảng để xem lỗi và thử lại.

@@ -95,10 +95,14 @@ describe('JOB-1, the closing duties of a Cancelled Job (FR-37, FR-66)', () => {
   it('says so, with a way to try again, when the read the download hangs on fails', { timeout: 15_000 }, async () => {
     const user = userEvent.setup()
     let fails = true
+    let answer = () => {}
+    const second = new Promise<void>((resolve) => {
+      answer = resolve
+    })
     fakeBackend(signedInUser, {
       ...cancelledWithCode(),
       'GET /api/v1/boards/j1/cancellation': () =>
-        fails ? json({ status: 500, code: 'INTERNAL_ERROR' }, 500) : json({ version: 12 }),
+        fails ? json({ status: 500, code: 'INTERNAL_ERROR' }, 500) : second.then(() => json({ version: 12 })),
     })
     renderSection(true)
 
@@ -106,6 +110,9 @@ describe('JOB-1, the closing duties of a Cancelled Job (FR-37, FR-66)', () => {
     expect(screen.queryByRole('button', { name: 'Tải mã về máy' })).toBeNull()
     fails = false
     await user.click(retry)
+    // While the retry runs the card holds its place: it has no other part to show for this Customer.
+    expect(screen.getByRole('heading', { level: 2, name: 'Sau khi công việc bị hủy' })).toBeInTheDocument()
+    answer()
     expect(await screen.findByRole('button', { name: 'Tải mã về máy' })).toBeInTheDocument()
   })
 })

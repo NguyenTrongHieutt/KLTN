@@ -82,8 +82,9 @@ function SignedInShell() {
   const wide = useMatchMedia(WIDE)
   const [collapsed, toggleSidebar] = useSidebarCollapsed()
   // The new Job page (CUS-6) sits at an address shaped like a Job's: "moi" is no Job id, and the posting form is a
-  // focused task with no strip (EXPERIENCE.md, Focused task routes).
+  // focused task with no strip (EXPERIENCE.md, Focused task routes), also when it edits a Draft.
   const newJob = useMatch(NEW_JOB_PATH) !== null
+  const editJob = useMatch('/cong-viec/:jobId/sua') !== null
   const jobMatch = useMatch('/cong-viec/:jobId/*')
   const jobId = newJob ? undefined : jobMatch?.params.jobId
   // Trang chủ lists the same to-dos first, so the strip would only repeat its first row there.
@@ -158,7 +159,7 @@ function SignedInShell() {
           collapsed={collapsed}
         />
         <div className="flex min-w-0 grow flex-col">
-          {!home && !newJob && <NextActionStrip jobId={jobId} />}
+          {!home && !newJob && !editJob && <NextActionStrip jobId={jobId} />}
           <main id={MAIN_ID} tabIndex={-1} className="grow pb-tab-bar-height focus:outline-none md:pb-0">
             <Outlet />
           </main>

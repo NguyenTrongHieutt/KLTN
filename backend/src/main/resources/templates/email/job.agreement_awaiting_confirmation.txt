@@ -3,4 +3,4 @@ subject: Khách hàng đã duyệt thỏa thuận {job}. Hãy xác nhận.
 Xin chào,
 
 Khách hàng đã duyệt thỏa thuận của công việc {job}.
-Hãy xác nhận thỏa thuận trên vibefix.
+Hãy xác nhận thỏa thuận trên nền tảng.

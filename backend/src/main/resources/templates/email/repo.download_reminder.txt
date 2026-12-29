@@ -2,7 +2,7 @@ subject: Repo trung gian của {job} sẽ bị xóa ngày {date}. Hãy chọn T�
 ---
 Xin chào,
 
-Kho trung gian của công việc {job} sẽ bị xóa ngày {date}, và vibefix chưa có ghi nhận nào về việc bạn đã nhận mã.
-Hãy mở công việc trên vibefix và bấm "Tải mã về máy": trình duyệt tải một tệp nén từ GitHub, và bạn không cần tài khoản GitHub. Bạn không cần chạy lệnh nào.
+Kho trung gian của công việc {job} sẽ bị xóa ngày {date}, và nền tảng chưa có ghi nhận nào về việc bạn đã nhận mã.
+Hãy mở công việc trên nền tảng và bấm "Tải mã về máy": trình duyệt tải một tệp nén từ GitHub, và bạn không cần tài khoản GitHub. Bạn không cần chạy lệnh nào.
 Sau ngày {date}, mã không còn tải được nữa.
-Khi đã có bản mã, xác nhận "Tôi đã tự tải / clone từ GitHub" trên trang công việc; sau đó vibefix không nhắc bạn nữa.
+Khi đã có bản mã, xác nhận "Tôi đã tự tải / clone từ GitHub" trên trang công việc; sau đó nền tảng không nhắc bạn nữa.

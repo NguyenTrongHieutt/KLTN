@@ -2,5 +2,5 @@ subject: Bật 2FA trên GitHub để nhận quyền write ở {job}
 ---
 Xin chào,
 
-Tài khoản GitHub của bạn chưa bật xác thực hai lớp, nên vibefix chưa cấp quyền ghi vào kho làm việc của {job}.
-Hãy bật nó trong Settings > Password and authentication trên GitHub. vibefix tự kiểm tra lại sau đó.
+Tài khoản GitHub của bạn chưa bật xác thực hai lớp, nên nền tảng chưa cấp quyền ghi vào kho làm việc của {job}.
+Hãy bật nó trong Settings > Password and authentication trên GitHub. Nền tảng tự kiểm tra lại sau đó.

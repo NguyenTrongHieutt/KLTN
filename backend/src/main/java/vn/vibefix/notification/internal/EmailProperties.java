@@ -7,7 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * {@code vibefix.email.*}: how vibefix email goes out (AD-27, AD-34).
- * @param from the sender, for example {@code vibefix <no-reply@vibefix.vn>}
+ * @param from the sender, for example {@code MentoredDev <no-reply@vibefix.vn>}
  * @param dailyBudget emails per UTC day the provider allows; past it, email waits for the next day
  * @param alertPercent the share of the budget whose crossing records {@code notification.email_budget_80}
  * @param linkBaseUrl the platform's address, before a template's {@code link:} path
