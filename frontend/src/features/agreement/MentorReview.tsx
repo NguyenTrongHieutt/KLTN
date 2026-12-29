@@ -1,12 +1,13 @@
-import { CircleCheck, MessageSquare } from 'lucide-react'
+import { MessageSquare } from 'lucide-react'
 import { useState } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { useToasts } from '@/components/toasts'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import type { MentorJob } from '@/features/matching/mentorJobApi'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatDayMonthTime } from '@/lib/dates'
-import { AgreementContentView } from './AgreementContent'
+import { AgreementContentView, ConfirmedCard } from './AgreementContent'
 import { confirmFailed } from './confirmText'
 import { useConfirmAgreement, type AgreementContent, type AgreementDraft, type ConfirmedAgreement } from './agreementApi'
 import { inOrder, targetLabel } from './reviewTargets'
@@ -38,17 +39,19 @@ export function CustomerFeedback({
         {t('screen.agreement.review.reviewTitle', { n: review.latestVersionNo })}
       </h2>
       {request && (
-        <div className="flex flex-col gap-2 rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
+        <Alert tone="warning">
           <p className="font-semibold">
             {t('screen.agreement.review.changeTitle', { n: request.versionNo, time: formatDayMonthTime(request.createdAt) })}
           </p>
-          <p className="break-words whitespace-pre-line">{request.note}</p>
+          <p className="wrap-anywhere whitespace-pre-line">{request.note}</p>
           {order && (
             <>
               <p>{t('screen.agreement.review.proposedOrder')}</p>
               <ol className="list-decimal pl-5">
                 {inOrder(content.milestones, order).map((milestone) => (
-                  <li key={milestone.id}>{milestone.title}</li>
+                  <li key={milestone.id} className="wrap-anywhere">
+                    {milestone.title}
+                  </li>
                 ))}
               </ol>
               <Button type="button" variant="secondary" size="compact" className="self-start" onClick={() => onApplyOrder(order)}>
@@ -56,19 +59,24 @@ export function CustomerFeedback({
               </Button>
             </>
           )}
-        </div>
+        </Alert>
       )}
       {review.comments.length === 0 ? (
-        <p className="text-body-sm text-muted-foreground">{t('screen.agreement.review.noComments')}</p>
+        // A change request with only its note is what the Customer said: no line says they said nothing.
+        !request && <p className="text-body-sm text-muted-foreground">{t('screen.agreement.review.noComments')}</p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul
+          tabIndex={0}
+          aria-label={t('screen.agreement.review.commentList')}
+          className="flex max-h-96 flex-col gap-2 overflow-y-auto"
+        >
           {review.comments.map((comment) => (
             <li key={comment.id} className="flex flex-col gap-0.5 rounded-md bg-muted px-3 py-2 text-body-sm">
               <span className="text-caption text-muted-foreground">
                 {targetLabel(content, comment.targetKind, comment.targetId)} ·{' '}
                 {t('screen.agreement.review.customerComment', { time: formatDayMonthTime(comment.createdAt) })}
               </span>
-              <span className="break-words whitespace-pre-line">{comment.body}</span>
+              <span className="wrap-anywhere whitespace-pre-line">{comment.body}</span>
             </li>
           ))}
         </ul>
@@ -113,7 +121,7 @@ export function ConfirmCard({ job, draft, crewVersion }: { job: MentorJob; draft
       },
     )
   return (
-    <Card as="section" aria-labelledby="confirm-heading" className="flex w-full max-w-[1120px] flex-col gap-3 self-center">
+    <Card as="section" aria-labelledby="confirm-heading" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="confirm-heading" className="text-h3">
           {t('screen.agreement.review.confirmTitle')}
@@ -170,23 +178,20 @@ export function ConfirmedView({
   alone?: boolean
 }) {
   return (
-    <div className="flex w-full max-w-reading-max flex-col gap-5">
-      <Card as="section" role="status" className="flex flex-col gap-1 text-body-sm">
-        <p className="flex items-center gap-2 text-h3">
-          <CircleCheck aria-hidden="true" className="size-5 text-success" />
-          {t('screen.agreement.review.confirmedTitle', { n: confirmed.versionNo })}
-        </p>
-        <p>{t(alone ? 'screen.agreement.alone.confirmedLine' : 'screen.agreement.review.confirmedLine')}</p>
-        <p className="text-caption text-muted-foreground">
-          {alone
+    <div className="flex w-full flex-col gap-5">
+      <ConfirmedCard
+        versionNo={confirmed.versionNo}
+        line={t(alone ? 'screen.agreement.alone.confirmedLine' : 'screen.agreement.review.confirmedLine')}
+        meta={
+          alone
             ? t('screen.agreement.alone.confirmedMeta', { confirmed: formatDayMonthTime(confirmed.confirmedAt) })
             : t('screen.agreement.review.confirmedMeta', {
                 draft: confirmed.draftVersionNo,
                 approved: formatDayMonthTime(confirmed.approvedAt),
                 confirmed: formatDayMonthTime(confirmed.confirmedAt),
-              })}
-        </p>
-      </Card>
+              })
+        }
+      />
       <AgreementContentView
         content={confirmed.content}
         reworkDays={reworkDays}

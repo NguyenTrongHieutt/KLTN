@@ -234,10 +234,10 @@ describe('ADM-2 users (FR-59, FR-78, AD-19)', () => {
     )
     // ADM-2 reads about another user, so its labels speak of them, never "bạn".
     expect(
-      screen.getByRole('link', { name: 'Cột mốc người này đã tham gia chưa thanh toán xong · Trang đặt món' }),
+      screen.getByRole('link', { name: 'Giai đoạn người này đã tham gia chưa thanh toán xong · Trang đặt món' }),
     ).toHaveAttribute('href', '/quan-tri/cong-viec/j2')
     expect(
-      screen.getByRole('link', { name: 'Tiền của một cột mốc người này tham gia chưa chia xong · Báo cáo đặt bàn' }),
+      screen.getByRole('link', { name: 'Tiền của một giai đoạn người này tham gia chưa chia xong · Báo cáo đặt bàn' }),
     ).toHaveAttribute('href', '/quan-tri/cong-viec/j3')
     expect(screen.queryByText(/bạn đã tham gia/)).toBeNull()
     expect(screen.getByRole('button', { name: 'Xác nhận xóa tài khoản' })).toBeDisabled()

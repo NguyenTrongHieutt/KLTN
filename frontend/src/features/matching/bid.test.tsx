@@ -230,6 +230,13 @@ describe('FND-1, a bid with a quote and proof (UX-DR99, FR-13)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Gửi chào giá' }))
     expect(await screen.findByText('Hãy đánh dấu ô xác nhận trước khi gửi chào giá.')).toBeInTheDocument()
+    // The summary at the top takes the focus and links to the field (UX-DR44).
+    const summaryLink = screen.getByRole('link', { name: 'Ô xác nhận: Hãy đánh dấu ô xác nhận trước khi gửi chào giá.' })
+    expect(summaryLink.closest('[role="alert"]')).toHaveFocus()
+    // A second send with the same field wrong brings the focus back to the summary.
+    await user.click(screen.getByRole('button', { name: 'Gửi chào giá' }))
+    const again = screen.getByRole('link', { name: 'Ô xác nhận: Hãy đánh dấu ô xác nhận trước khi gửi chào giá.' })
+    expect(again.closest('[role="alert"]')).toHaveFocus()
     await user.click(screen.getByRole('checkbox', { name: /Tôi hiểu mã tôi và nhóm làm/ }))
     await user.click(screen.getByRole('button', { name: 'Gửi chào giá' }))
 
@@ -296,7 +303,7 @@ describe('FND-1, a bid with a quote and proof (UX-DR99, FR-13)', () => {
     [
       'a contributor read GitHub did not answer',
       { status: 422, code: 'GUARD_FAILED', reason: 'CONTRIBUTORS_UNKNOWN' },
-      'chưa kiểm tra được repo của khách hàng nên chưa nhận đơn chào giá này. Có thể khách hàng cần sửa lại app vibefix trên GitHub cho dự án của họ. Việc này không do bạn; hãy thử lại sau.',
+      'chưa kiểm tra được repo của khách hàng nên chưa nhận đơn chào giá này. Có thể khách hàng cần sửa lại ứng dụng của nền tảng trên GitHub cho dự án của họ. Việc này không do bạn; hãy thử lại sau.',
       undefined,
     ],
   ])('says %s inline', async (_, problem, text, link) => {
@@ -374,7 +381,7 @@ describe('FND-1, a bid with a quote and proof (UX-DR99, FR-13)', () => {
     expect(screen.getByRole('link', { name: /bao-cao\.pdf/ })).toHaveAttribute('href', '/api/v1/files/f1')
     expect(screen.getByRole('link', { name: /docs\.example\.vn\/danh-gia/ })).toHaveAttribute('rel', 'noopener noreferrer')
     expect(screen.getByText('(docs.example.vn)')).toBeInTheDocument()
-    expect(screen.getByText(/Trang này nằm ngoài vibefix \(docs\.example\.vn\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Trang này nằm ngoài nền tảng \(docs\.example\.vn\)/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Giá đề xuất')).toBeNull()
   })
 

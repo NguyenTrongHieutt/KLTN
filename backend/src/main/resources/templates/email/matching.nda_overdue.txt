@@ -3,4 +3,4 @@ subject: Người hướng dẫn chưa ký cam kết bảo mật cho {job}. Bạ
 Xin chào,
 
 Đã hết 3 ngày mà người hướng dẫn bạn chọn cho {job} chưa ký cam kết bảo mật.
-Bạn có thể hủy lựa chọn trên vibefix để chọn lại từ các đơn đang tạm giữ.
+Bạn có thể hủy lựa chọn trên nền tảng để chọn lại từ các đơn đang tạm giữ.

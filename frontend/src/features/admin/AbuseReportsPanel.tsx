@@ -1,4 +1,5 @@
-import { useId, useState, type FormEvent } from 'react'
+import { Flag } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { inputClass } from '@/components/formField-props'
 import { MessageText } from '@/components/MessageText'
@@ -6,6 +7,8 @@ import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
+import { ClampedText } from '@/components/ui/clamped-text'
+import { EmptyState } from '@/components/ui/empty-state'
 import { rich } from '@/i18n/rich'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatDayMonthTime } from '@/lib/dates'
@@ -19,6 +22,8 @@ import {
   type AbuseAction,
   type AbuseReport,
 } from './adminAbuseReportsApi'
+import { BackToList } from './BackToList'
+import { rowClass } from './listStyles'
 import { Card } from '@/components/ui/card'
 
 /**
@@ -34,56 +39,89 @@ import { Card } from '@/components/ui/card'
 export function AbuseReportsPanel() {
   const reports = useAbuseReports()
   const [current, setCurrent] = useState<string>()
+  const list = useRef<HTMLDivElement>(null)
+  const detail = useRef<HTMLDivElement>(null)
+  const shown = useRef<string>(undefined)
+
+  // Below 1024 px the report and the list take each other's place, and the pressed button goes with the one hidden:
+  // focus follows, to the report's top on the way in and to the row that was open on the way back.
+  useEffect(() => {
+    const before = shown.current
+    shown.current = current
+    if (before === current || window.matchMedia('(min-width: 1024px)').matches) {
+      return
+    }
+    if (current) {
+      detail.current?.scrollIntoView?.({ block: 'start' })
+      detail.current?.focus({ preventScroll: true })
+    } else {
+      list.current?.querySelector<HTMLElement>(`[data-report="${before}"]`)?.focus()
+    }
+  }, [current])
+
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-      <RegionState query={reports} skeleton={<Skeleton className="h-64 w-full" />}>
-        {reports.data &&
-          (reports.data.length === 0 ? (
-            <Card as="p" className="text-body-sm text-muted-foreground">
-              {t('screen.admin.reports.empty')}
-            </Card>
-          ) : (
-            <ul aria-label={t('screen.admin.reports.listLabel')} className="flex flex-col gap-2">
-              {reports.data.map((row) => (
-                <li key={row.id}>
-                  <button
-                    type="button"
-                    aria-current={row.id === current ? 'true' : undefined}
-                    onClick={() => setCurrent(row.id)}
-                    className={cn(
-                      'flex w-full flex-col gap-0.5 rounded-md border border-border bg-card p-3 text-left text-body-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-                      row.id === current && 'border-primary',
-                    )}
-                  >
-                    <span className="text-caption text-muted-foreground">
-                      {t(`screen.admin.reports.kind.${row.kind}` as MessageKey)} ·{' '}
-                      {t(`screen.admin.reports.status.${row.status}` as MessageKey)}
-                    </span>
-                    <span className="text-label font-semibold break-words">{row.label}</span>
-                    <span className="line-clamp-2 break-words">{row.reason}</span>
-                    <span className="text-caption text-muted-foreground">
-                      {[
-                        row.reporterName,
-                        formatDayMonthTime(row.createdAt),
-                        row.assignedToMe
-                          ? t('screen.admin.reports.assignedToMe')
-                          : row.assigned
-                            ? t('screen.admin.reports.assigned')
-                            : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ))}
-      </RegionState>
+      {/* The choice is in state, not in the route: below 1024 px the list is hidden while a report is open. */}
+      <div ref={list} className={cn('flex min-w-0 flex-col', current && 'hidden lg:flex')}>
+        <RegionState query={reports} skeleton={<Skeleton className="h-64 w-full" />}>
+          {reports.data &&
+            (reports.data.length === 0 ? (
+              <EmptyState compact icon={Flag} title={t('screen.admin.reports.empty')} />
+            ) : (
+              <Card
+                as="ul"
+                padding="none"
+                aria-label={t('screen.admin.reports.listLabel')}
+                className="flex flex-col divide-y divide-border overflow-hidden"
+              >
+                {reports.data.map((row) => (
+                  <li key={row.id}>
+                    <button
+                      type="button"
+                      data-report={row.id}
+                      aria-current={row.id === current ? 'true' : undefined}
+                      onClick={() => setCurrent(row.id)}
+                      className={cn(rowClass(row.id === current), 'w-full text-left')}
+                    >
+                      <span className="text-caption text-muted-foreground">
+                        {t(`screen.admin.reports.kind.${row.kind}` as MessageKey)} ·{' '}
+                        {t(`screen.admin.reports.status.${row.status}` as MessageKey)}
+                      </span>
+                      <span className="text-label font-semibold line-clamp-2 wrap-anywhere" title={row.label}>
+                        {row.label}
+                      </span>
+                      <span className="line-clamp-2 wrap-anywhere">{row.reason}</span>
+                      <span className="text-caption text-muted-foreground">
+                        {[
+                          row.reporterName,
+                          formatDayMonthTime(row.createdAt),
+                          row.assignedToMe
+                            ? t('screen.admin.reports.assignedToMe')
+                            : row.assigned
+                              ? t('screen.admin.reports.assigned')
+                              : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </Card>
+            ))}
+        </RegionState>
+      </div>
       {current ? (
-        <ReportDetail key={current} reportId={current} />
+        <div ref={detail} tabIndex={-1} className="flex min-w-0 flex-col gap-3 focus:outline-none">
+          <BackToList onClick={() => setCurrent(undefined)} />
+          <ReportDetail key={current} reportId={current} />
+        </div>
       ) : (
-        <p className="text-body-sm text-muted-foreground">{t('screen.admin.reports.pick')}</p>
+        !!reports.data?.length && (
+          <Card as="p" dashed className="text-body-sm text-muted-foreground">
+            {t('screen.admin.reports.pick')}
+          </Card>
+        )
       )}
     </div>
   )
@@ -106,7 +144,7 @@ function Detail({ data }: { data: AbuseReport }) {
     <Card as="section" className="flex flex-col gap-4 text-body-sm">
       <div className="flex flex-col gap-1">
         <span className="text-caption text-muted-foreground">{t(`screen.admin.reports.kind.${data.kind}` as MessageKey)}</span>
-        <h2 className="text-h3 break-words">{data.label}</h2>
+        <h2 className="text-h3 wrap-anywhere">{data.label}</h2>
         <p className="text-caption text-muted-foreground">
           {t('screen.admin.reports.filedBy', {
             name: data.reporterName ?? t('screen.admin.reports.erased'),
@@ -131,12 +169,12 @@ function Detail({ data }: { data: AbuseReport }) {
       </div>
       <div className="flex flex-col gap-1">
         <span className="text-label">{t('screen.admin.reports.reason')}</span>
-        <p className="break-words whitespace-pre-line">{data.reason}</p>
+        <ClampedText lines={6}>{data.reason}</ClampedText>
       </div>
       {data.reportedText && (
         <div className="flex flex-col gap-1 rounded-md border border-border p-3">
           <span className="text-label">{t('screen.admin.reports.item')}</span>
-          <p className="break-words whitespace-pre-line">{data.reportedText}</p>
+          <p className="wrap-anywhere whitespace-pre-line">{data.reportedText}</p>
         </div>
       )}
       {data.itemReadable && <ReportedItem data={data} />}
@@ -148,7 +186,7 @@ function Detail({ data }: { data: AbuseReport }) {
       {!open ? (
         <div className="flex flex-col gap-1 rounded-md bg-muted p-3">
           <p className="font-semibold">{t(`screen.admin.reports.status.${data.status}` as MessageKey)}</p>
-          {data.outcome && <p className="break-words whitespace-pre-line">{data.outcome}</p>}
+          {data.outcome && <p className="wrap-anywhere whitespace-pre-line">{data.outcome}</p>}
           {data.decidedAt && <p className="text-caption text-muted-foreground">{formatDayMonthTime(data.decidedAt)}</p>}
         </div>
       ) : !data.assignedToMe ? (
@@ -192,7 +230,7 @@ function ReportedItem({ data }: { data: AbuseReport }) {
             <p className="text-caption text-muted-foreground">
               {message.data.author} · {formatDayMonthTime(message.data.sentAt)}
             </p>
-            <p className="break-words whitespace-pre-line">
+            <p className="wrap-anywhere whitespace-pre-line">
               <MessageText text={message.data.body} />
             </p>
           </>

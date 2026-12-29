@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -209,6 +209,18 @@ describe('JOB-4 "Trò chuyện" (FR-46, UX-DR25, UX-DR40)', () => {
     expect(screen.queryByText(/mã nguồn đang có gửi được ở đây/)).toBeNull()
   })
 
+  it('invites no message into a closed chat that has none', { timeout: 15_000 }, async () => {
+    customerChat({
+      'GET /api/v1/jobs/j1': () => json({ ...agreementJob, state: 'CLOSED' }),
+      'GET /api/v1/jobs/j1/chat': () => json({ chatId: 'c1', unread: false, readOnly: true }),
+      'GET /api/v1/jobs/j1/chat/messages': () => json({ items: [], hasOlder: false }),
+    })
+    renderAt('/cong-viec/j1/tro-chuyen')
+
+    expect(await screen.findByText('Chưa có tin nhắn.')).toBeInTheDocument()
+    expect(screen.queryByText(/Hãy chào hỏi/)).toBeNull()
+  })
+
   it('loads older messages on "Xem tin cũ hơn"', { timeout: 15_000 }, async () => {
     const user = userEvent.setup()
     customerChat({
@@ -222,8 +234,12 @@ describe('JOB-4 "Trò chuyện" (FR-46, UX-DR25, UX-DR40)', () => {
     await user.click(await screen.findByRole('button', { name: 'Xem tin cũ hơn' }))
 
     expect(await screen.findByText('Tin cũ nhất')).toBeInTheDocument()
+    // Not read out: the log is still off once the older message is in it, and polite again after that.
+    const log = screen.getByRole('log')
+    expect(log).toHaveAttribute('aria-live', 'off')
     expect(screen.getByText('Tin mới')).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Xem tin cũ hơn' })).toBeNull())
+    await waitFor(() => expect(log).not.toHaveAttribute('aria-live'), { timeout: 3_000 })
   })
 
   it('keeps planted payloads in messages as text (SG-30)', { timeout: 15_000 }, async () => {
@@ -268,5 +284,83 @@ describe('JOB-4 "Trò chuyện" (FR-46, UX-DR25, UX-DR40)', () => {
     renderAt('/cong-viec/j1/tro-chuyen')
 
     expect(await screen.findByRole('heading', { name: /Không tìm thấy/ })).toBeInTheDocument()
+  })
+})
+
+describe('The chats and the Agreement of a Cancelled Job, to read only (UX-DR17)', () => {
+  const mentorJob = (overrides: object = {}) => ({
+    id: 'j1',
+    title: 'Sửa lỗi đặt bàn và thêm nhắc lịch',
+    productName: 'Sổ đặt bàn Quán Mây',
+    state: 'CANCELLED',
+    version: 3,
+    jobTypes: ['BUG_FIX'],
+    selectedAt: '2026-10-18T03:00:00Z',
+    codeJob: true,
+    commitEmailNoticeAcknowledged: true,
+    ...overrides,
+  })
+
+  it('keeps the chat for the Mentor too, with the tabs that still open', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('MENTOR'),
+      'GET /api/v1/mentor/jobs/j1': () => json(mentorJob({ agreementConfirmed: true })),
+      'GET /api/v1/jobs/j1/chat': () => json({ chatId: 'c1', unread: false, readOnly: true }),
+      'GET /api/v1/jobs/j1/chat/messages': () => json({ items: [message()], hasOlder: false }),
+      'POST /api/v1/jobs/j1/chat/read': () => new Response(null, { status: 204 }),
+    })
+    renderAt('/cong-viec/j1/tro-chuyen')
+
+    expect(await screen.findByText('Chị cần tài khoản thử của Supabase không?')).toBeInTheDocument()
+    expect(screen.getByText('Công việc đã kết thúc. Cuộc trò chuyện chỉ còn để xem.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Trò chuyện/, current: 'page' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Thỏa thuận' })).toHaveAttribute('href', '/cong-viec/j1/thoa-thuan')
+  })
+
+  it('leads the chat address of a Cancelled Job whose chat is no longer kept back to the overview, with no chat tab', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('MENTOR'),
+      'GET /api/v1/mentor/jobs/j1': () => json(mentorJob()),
+    })
+    renderAt('/cong-viec/j1/tro-chuyen')
+
+    expect(await screen.findByRole('link', { name: 'Tổng quan', current: 'page' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Trò chuyện/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Thỏa thuận' })).toBeNull()
+  })
+
+  it('shows the Customer of a Self-mentored Job no tab that would not open', { timeout: 20_000 }, async () => {
+    let answered = false
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER_MENTOR'),
+      'GET /api/v1/jobs/j1': () => json({ ...agreementJob, state: 'CANCELLED', selfMentored: true, agreementConfirmed: false }),
+      'GET /api/v1/jobs/j1/crew-chat': () => {
+        answered = true
+        return json({ status: 404, code: 'NOT_FOUND' }, 404)
+      },
+    })
+    renderAt('/cong-viec/j1')
+
+    expect(await screen.findByRole('link', { name: 'Tổng quan', current: 'page' })).toBeInTheDocument()
+    // The Crew Chat was asked for, is not there, and the row has had the time to draw what it would.
+    await waitFor(() => expect(answered).toBe(true))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    expect(screen.queryByRole('link', { name: /Trao đổi nhóm/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Thỏa thuận' })).toBeNull()
+  })
+
+  it('shows the Customer of a Self-mentored Job the Crew Chat it had and the Agreement it confirmed', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER_MENTOR'),
+      'GET /api/v1/jobs/j1': () => json({ ...agreementJob, state: 'CANCELLED', selfMentored: true, agreementConfirmed: true }),
+      'GET /api/v1/jobs/j1/crew-chat': () =>
+        json({ chatId: 'cc1', title: agreementJob.title, unread: false, closed: true, readOnly: true }),
+    })
+    renderAt('/cong-viec/j1')
+
+    expect(await screen.findByRole('link', { name: /Trao đổi nhóm/ })).toHaveAttribute('href', '/cong-viec/j1/trao-doi-nhom')
+    expect(screen.getByRole('link', { name: 'Thỏa thuận' })).toHaveAttribute('href', '/cong-viec/j1/thoa-thuan')
   })
 })

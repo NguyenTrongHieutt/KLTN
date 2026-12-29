@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { FileText, TriangleAlert, X } from 'lucide-react'
+import { CircleAlert, FileText, X } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
@@ -26,7 +26,7 @@ import { formatSize } from '@/lib/fileSize'
 import { isNotFound, problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { MERGE_BRANCH_PARAM, MERGE_CODE_PARAM, mergeBranch } from './closure/finalMergeApi'
-import { CONTINUE_PARAM, FOLLOW_UP_PARAM, NEW_JOB_PATH } from './newJobRoute'
+import { CONTINUE_PARAM, FOLLOW_UP_PARAM } from './newJobRoute'
 import {
   BUDGETS,
   JOB_TYPES,
@@ -56,6 +56,16 @@ const SELF_MENTORED_NOTICE_VERSION = t('screen.job.form.selfMentored.noticeVersi
 const REQUIRED = ['problem', 'expected', 'appUsers', 'jobTypes', 'budget', 'deadline'] as const
 
 type Required = (typeof REQUIRED)[number]
+
+/** What each unanswered question says at its own field, beside the one list of them above the buttons. */
+const MISSING_AT_FIELD: Record<Required, MessageKey> = {
+  problem: 'form.required',
+  expected: 'form.required',
+  appUsers: 'form.required',
+  jobTypes: 'screen.job.form.jobTypesRequired',
+  budget: 'screen.job.form.budgetRequired',
+  deadline: 'screen.job.form.deadlineRequired',
+}
 
 function missingAnswers(values: FormValues): Required[] {
   return REQUIRED.filter((field) => {
@@ -183,7 +193,7 @@ function EditForm({ job }: { job: Job }) {
   const suggested = noSkills ? (suggestions.data ?? []) : []
   return (
     <RegionState query={product} skeleton={<Skeleton className="h-96 w-full" />}>
-      {ready && product.data && (
+      {ready && product.data ? (
         <JobForm
           job={job}
           initial={fromJob(job, product.data, suggested.map((skill) => skill.id))}
@@ -198,6 +208,9 @@ function EditForm({ job }: { job: Job }) {
               : undefined
           }
         />
+      ) : (
+        // A cached Product is read again, and a new Draft's Skills are suggested, before the form opens.
+        <Skeleton className="h-96 w-full" />
       )}
     </RegionState>
   )
@@ -268,8 +281,8 @@ function ContinueNotClosed({ job }: { job: Job }) {
     <>
       <PageHeading>{t('screen.job.form.newTitle')}</PageHeading>
       <Alert tone="warning">
-        <p className="break-words">{t('screen.job.form.continueNotClosed', { title: job.title })}</p>
-        <Link to={`/san-pham/${job.productId}`} className="w-fit font-semibold break-words text-primary underline-offset-4 hover:underline">
+        <p className="wrap-anywhere">{t('screen.job.form.continueNotClosed', { title: job.title })}</p>
+        <Link to={`/san-pham/${job.productId}`} className="w-fit font-semibold wrap-anywhere text-primary underline-offset-4 hover:underline">
           {t('screen.job.form.continueBack', { product: job.productName })}
         </Link>
       </Alert>
@@ -389,8 +402,16 @@ function JobForm({
   useEffect(() => {
     skillsOnScreen.current = values.skillIds
   })
-  const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) =>
+  const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => {
     setValues((current) => ({ ...current, [key]: value }))
+    // An answered question leaves the list of unanswered ones.
+    setMissing((current) => current.filter((field) => field !== key))
+  }
+  const errorFor = (field: Required) => (missing.includes(field) ? t(MISSING_AT_FIELD[field]) : undefined)
+  const typesError = errorFor('jobTypes')
+  const budgetError = errorFor('budget')
+  const deadlineError = errorFor('deadline')
+  const focusAnswer = (field: Required) => document.getElementById(`${ids}-${field}`)?.focus()
   // A change in the Product step clears that field's error: the next save or publish checks it again.
   const setProduct = <K extends ProductField>(key: K, value: ProductValues[K]) => {
     setValues((current) => ({ ...current, product: { ...current.product, [key]: value } }))
@@ -484,6 +505,8 @@ function JobForm({
       setConfirming(true)
     } else if (unanswered.length === 0) {
       notice.current?.focus()
+    } else {
+      focusAnswer(unanswered[0])
     }
   }
   // Going to GitHub (the gate, the Source App's install) leaves the page: the Draft is saved first, as "Lưu nháp" does,
@@ -541,6 +564,11 @@ function JobForm({
       const problem = error instanceof ApiError ? error.problem : undefined
       if (problem?.reason === 'JOB_INCOMPLETE') {
         setMissing(problem.missing ?? [])
+        const first = REQUIRED.find((field) => problem.missing?.includes(field))
+        if (first) {
+          // After the dialog closes, so the field keeps the focus.
+          window.setTimeout(() => focusAnswer(first))
+        }
       } else {
         const message = problemMessage(error, { module: 'job', action: t('screen.job.form.publishAction') })
         toasts.error(message.text, message.link)
@@ -578,10 +606,12 @@ function JobForm({
       </nav>
       <div className="flex flex-col gap-1">
         <PageHeading>{t(job ? 'screen.job.form.editTitle' : 'screen.job.form.newTitle')}</PageHeading>
-        <p className="text-body-sm text-muted-foreground">{t('screen.job.form.lead')}</p>
+        <p className="text-body-sm text-muted-foreground">
+          {t(selfMentored ? 'screen.job.form.selfMentored.lead' : 'screen.job.form.lead')}
+        </p>
       </div>
       {continues && (
-        <p role="note" className="rounded-md bg-muted p-3 text-body-sm break-words">
+        <p role="note" className="rounded-md bg-muted p-3 text-body-sm wrap-anywhere">
           {t('screen.job.form.continues', { title: continues.title, product: continues.productName })}
         </p>
       )}
@@ -592,173 +622,206 @@ function JobForm({
           errors={productProblems}
           onChange={setProduct}
           copiedFrom={copiedFrom}
+          selfMentored={selfMentored}
         />
 
-        <h2 className="text-h2">{t('screen.job.form.needHeading')}</h2>
-        <Question
-          id={`${ids}-title`}
-          label={t('screen.job.form.titleLabel')}
-          example={t('screen.job.form.titleExample')}
-          error={titleMissing ? t('screen.job.form.titleRequired') : undefined}
-        >
-          {(props) => (
-            <input
-              {...props}
-              type="text"
-              maxLength={120}
-              value={values.title}
-              onChange={(event) => {
-                set('title', event.target.value)
-                setTitleMissing(false)
-              }}
-              className={inputClass}
-            />
-          )}
-        </Question>
-        <TextQuestion id={`${ids}-problem`} field="problem" values={values} set={set} max={2000} />
-        <TextQuestion id={`${ids}-expected`} field="expected" values={values} set={set} max={2000} />
-        <TextQuestion id={`${ids}-appUsers`} field="appUsers" values={values} set={set} max={1000} />
-        <TextQuestion id={`${ids}-doneCheck`} field="doneCheck" values={values} set={set} max={1000} />
-
-        <fieldset className="flex flex-col gap-2.5">
-          <legend className="mb-1 text-label font-semibold">{t('screen.job.form.jobTypes')}</legend>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {JOB_TYPES.map((type) => {
-              const disabled = type !== 'ASSESSMENT' && assessment
-              return (
-                <label
-                  key={type}
-                  className={cn(
-                    'flex items-start gap-2 rounded-md border border-border bg-card p-3 text-body-sm',
-                    values.jobTypes.includes(type) && 'border-primary',
-                    disabled && 'opacity-60',
-                  )}
-                >
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={values.jobTypes.includes(type)}
-                    disabled={disabled}
-                    onChange={(event) => toggleType(type, event.target.checked)}
-                  />
-                  <TermHint term={`jobType${type}`} />
-                </label>
-              )
-            })}
-            <label
-              className={cn(
-                'flex items-start gap-2 rounded-md border border-border bg-card p-3 text-body-sm',
-                assessment && 'border-primary',
-              )}
-            >
+        <Card as="section" aria-labelledby={`${ids}-need`} className="flex flex-col gap-4">
+          <CardHeader id={`${ids}-need`} title={t('screen.job.form.needHeading')} />
+          <Question
+            id={`${ids}-title`}
+            label={t('screen.job.form.titleLabel')}
+            example={t('screen.job.form.titleExample')}
+            error={titleMissing ? t('screen.job.form.titleRequired') : undefined}
+          >
+            {(props) => (
               <input
-                type="checkbox"
-                className="mt-1"
-                checked={assessment}
-                aria-describedby={`${ids}-notSure`}
-                onChange={(event) => set('jobTypes', event.target.checked ? ['ASSESSMENT'] : [])}
+                {...props}
+                type="text"
+                maxLength={120}
+                value={values.title}
+                onChange={(event) => {
+                  set('title', event.target.value)
+                  setTitleMissing(false)
+                }}
+                className={inputClass}
               />
-              <span className="flex flex-col gap-0.5">
-                <span>{t('screen.job.form.notSure')}</span>
-                <span id={`${ids}-notSure`} className="text-caption text-muted-foreground">
-                  {t('screen.job.form.notSureHint')}
-                </span>
-              </span>
-            </label>
-          </div>
-        </fieldset>
-
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${ids}-skills`} className="text-label font-semibold">
-            {t('screen.job.form.skillsLabel')}
-          </label>
-          <p id={`${ids}-skillsHint`} className="text-caption text-muted-foreground">
-            {t('screen.job.form.skillsHint')}
-          </p>
-          <SkillPicker
-            id={`${ids}-skills`}
-            value={values.skillIds}
-            onChange={(skillIds) => set('skillIds', skillIds)}
-            known={known}
-            max={10}
-            showHints
-            describedBy={`${ids}-skillsHint ${ids}-skillsCount`}
+            )}
+          </Question>
+          <TextQuestion
+            id={`${ids}-problem`}
+            field="problem"
+            values={values}
+            set={set}
+            max={2000}
+            error={errorFor('problem')}
           />
-          <p id={`${ids}-skillsCount`} className="text-caption text-muted-foreground">
-            {t('screen.job.form.skillsCount', { n: values.skillIds.length })}
-          </p>
-        </div>
+          <TextQuestion
+            id={`${ids}-expected`}
+            field="expected"
+            values={values}
+            set={set}
+            max={2000}
+            error={errorFor('expected')}
+          />
+          <TextQuestion
+            id={`${ids}-appUsers`}
+            field="appUsers"
+            values={values}
+            set={set}
+            max={1000}
+            error={errorFor('appUsers')}
+          />
+          <TextQuestion id={`${ids}-doneCheck`} field="doneCheck" values={values} set={set} max={1000} />
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1">
-            <label htmlFor={`${ids}-budget`} className="text-label font-semibold">
-              {t('screen.job.form.budgetLabel')}
-            </label>
-            <select
-              id={`${ids}-budget`}
-              value={values.budget}
-              onChange={(event) => set('budget', event.target.value as Budget | '')}
-              aria-describedby={`${ids}-budgetNote`}
-              className={inputClass}
-            >
-              <option value="">{t('screen.job.form.budgetNone')}</option>
-              {BUDGETS.map((budget) => (
-                <option key={budget} value={budget}>
-                  {t(`screen.job.form.budget${budget}` as MessageKey)}
-                </option>
-              ))}
-            </select>
-            <p id={`${ids}-budgetNote`} className="text-caption text-muted-foreground">
-              {t('screen.job.form.budgetNote')}
-            </p>
-          </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor={`${ids}-deadline`} className="text-label font-semibold">
-              {t('screen.job.form.deadlineLabel')}
-            </label>
-            <input
-              id={`${ids}-deadline`}
-              type="date"
-              value={values.deadline}
-              onChange={(event) => set('deadline', event.target.value)}
-              className={inputClass}
-            />
-          </div>
-        </div>
-
-        <Screenshots job={job} />
-
-        {assessment ? (
-          // An Assessment delivers a link to its report, so there is nothing to choose: one fixed line, and `LINK` is sent.
-          <div className="flex flex-col gap-1">
-            <p className="text-label font-semibold">{t('screen.job.form.wantedTitle')}</p>
-            <p className="text-body-sm">{t('screen.job.form.wantedAssessment')}</p>
-          </div>
-        ) : (
-          <fieldset className="flex flex-col gap-2.5" aria-describedby={`${ids}-wantedHint`}>
-            <legend className="mb-1 text-label font-semibold">{t('screen.job.form.wantedLabel')}</legend>
-            <p id={`${ids}-wantedHint`} className="text-caption text-muted-foreground">
-              {t('screen.job.form.wantedHint')}
-            </p>
+          <fieldset className="flex flex-col gap-2.5" aria-describedby={typesError ? `${ids}-jobTypes-error` : undefined}>
+            <legend className="mb-1 text-label font-semibold">{t('screen.job.form.jobTypes')}</legend>
             <div className="grid gap-2 sm:grid-cols-3">
-              {WANTED_OBJECTS.map((object) => (
-                <ChoiceTile
-                  key={object}
-                  checked={values.wantedObjects.includes(object)}
-                  label={t(`screen.job.form.wanted${object}` as MessageKey)}
-                  onChange={(checked) =>
-                    set(
-                      'wantedObjects',
-                      checked
-                        ? WANTED_OBJECTS.filter((other) => other === object || values.wantedObjects.includes(other))
-                        : values.wantedObjects.filter((other) => other !== object),
-                    )
-                  }
+              {JOB_TYPES.map((type, index) => {
+                const disabled = type !== 'ASSESSMENT' && assessment
+                return (
+                  <label
+                    key={type}
+                    className={cn(
+                      'flex min-h-tap-min items-start gap-2 rounded-md border border-border bg-card p-3 text-body-sm md:min-h-control-compact',
+                      values.jobTypes.includes(type) && 'border-primary',
+                      disabled && 'opacity-60',
+                    )}
+                  >
+                    <input
+                      id={index === 0 ? `${ids}-jobTypes` : undefined}
+                      type="checkbox"
+                      className="mt-1"
+                      aria-invalid={typesError ? true : undefined}
+                      aria-describedby={typesError ? `${ids}-jobTypes-error` : undefined}
+                      checked={values.jobTypes.includes(type)}
+                      disabled={disabled}
+                      onChange={(event) => toggleType(type, event.target.checked)}
+                    />
+                    <TermHint term={`jobType${type}`} />
+                  </label>
+                )
+              })}
+              <label
+                className={cn(
+                  'flex min-h-tap-min items-start gap-2 rounded-md border border-border bg-card p-3 text-body-sm md:min-h-control-compact',
+                  assessment && 'border-primary',
+                )}
+              >
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={assessment}
+                  aria-describedby={`${ids}-notSure`}
+                  onChange={(event) => set('jobTypes', event.target.checked ? ['ASSESSMENT'] : [])}
                 />
-              ))}
+                <span className="flex flex-col gap-0.5">
+                  <span>{t('screen.job.form.notSure')}</span>
+                  <span id={`${ids}-notSure`} className="text-caption text-muted-foreground">
+                    {t('screen.job.form.notSureHint')}
+                  </span>
+                </span>
+              </label>
             </div>
+            {typesError && <FieldError id={`${ids}-jobTypes-error`}>{typesError}</FieldError>}
           </fieldset>
-        )}
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${ids}-skills`} className="text-label font-semibold">
+              {t('screen.job.form.skillsLabel')}
+            </label>
+            <p id={`${ids}-skillsHint`} className="text-caption text-muted-foreground">
+              {t('screen.job.form.skillsHint')}
+            </p>
+            <SkillPicker
+              id={`${ids}-skills`}
+              value={values.skillIds}
+              onChange={(skillIds) => set('skillIds', skillIds)}
+              known={known}
+              max={10}
+              showHints
+              describedBy={`${ids}-skillsHint ${ids}-skillsCount`}
+            />
+            <p id={`${ids}-skillsCount`} className="text-caption text-muted-foreground">
+              {t('screen.job.form.skillsCount', { n: values.skillIds.length })}
+            </p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              <label htmlFor={`${ids}-budget`} className="text-label font-semibold">
+                {t('screen.job.form.budgetLabel')}
+              </label>
+              <select
+                id={`${ids}-budget`}
+                value={values.budget}
+                onChange={(event) => set('budget', event.target.value as Budget | '')}
+                aria-describedby={`${ids}-budgetNote${budgetError ? ` ${ids}-budget-error` : ''}`}
+                aria-invalid={budgetError ? true : undefined}
+                className={inputClass}
+              >
+                <option value="">{t('screen.job.form.budgetNone')}</option>
+                {BUDGETS.map((budget) => (
+                  <option key={budget} value={budget}>
+                    {t(`screen.job.form.budget${budget}` as MessageKey)}
+                  </option>
+                ))}
+              </select>
+              <p id={`${ids}-budgetNote`} className="text-caption text-muted-foreground">
+                {t('screen.job.form.budgetNote')}
+              </p>
+              {budgetError && <FieldError id={`${ids}-budget-error`}>{budgetError}</FieldError>}
+            </div>
+            <div className="flex flex-col gap-1">
+              <label htmlFor={`${ids}-deadline`} className="text-label font-semibold">
+                {t('screen.job.form.deadlineLabel')}
+              </label>
+              <input
+                id={`${ids}-deadline`}
+                type="date"
+                value={values.deadline}
+                onChange={(event) => set('deadline', event.target.value)}
+                aria-describedby={deadlineError ? `${ids}-deadline-error` : undefined}
+                aria-invalid={deadlineError ? true : undefined}
+                className={inputClass}
+              />
+              {deadlineError && <FieldError id={`${ids}-deadline-error`}>{deadlineError}</FieldError>}
+            </div>
+          </div>
+
+          <Screenshots job={job} />
+
+          {assessment ? (
+            // An Assessment delivers a link to its report, so there is nothing to choose: one fixed line, and `LINK` is sent.
+            <div className="flex flex-col gap-1">
+              <p className="text-label font-semibold">{t('screen.job.form.wantedTitle')}</p>
+              <p className="text-body-sm">{t('screen.job.form.wantedAssessment')}</p>
+            </div>
+          ) : (
+            <fieldset className="flex flex-col gap-2.5" aria-describedby={`${ids}-wantedHint`}>
+              <legend className="mb-1 text-label font-semibold">{t('screen.job.form.wantedLabel')}</legend>
+              <p id={`${ids}-wantedHint`} className="text-caption text-muted-foreground">
+                {t('screen.job.form.wantedHint')}
+              </p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {WANTED_OBJECTS.map((object) => (
+                  <ChoiceTile
+                    key={object}
+                    checked={values.wantedObjects.includes(object)}
+                    label={t(`screen.job.form.wanted${object}` as MessageKey)}
+                    onChange={(checked) =>
+                      set(
+                        'wantedObjects',
+                        checked
+                          ? WANTED_OBJECTS.filter((other) => other === object || values.wantedObjects.includes(other))
+                          : values.wantedObjects.filter((other) => other !== object),
+                      )
+                    }
+                  />
+                ))}
+              </div>
+            </fieldset>
+          )}
+        </Card>
 
         {job ? (
           <RepositoryLinkPanel
@@ -773,47 +836,67 @@ function JobForm({
         )}
 
         {offered && (
-          <fieldset className="flex flex-col gap-2">
-            <legend className="text-label font-semibold">{t('screen.job.form.selfMentored.question')}</legend>
-            {([false, true] as const).map((own) => (
-              <label key={String(own)} className="flex items-start gap-2 text-body-sm">
-                <input
-                  type="radio"
-                  name={`${ids}-mode`}
-                  className="mt-1"
-                  checked={values.selfMentored === own}
-                  onChange={() => {
-                    set('selfMentored', own)
-                    // The acknowledgement belongs to the choice just made: choosing again asks again.
-                    setUnderstood(false)
-                    setNoticeMissing(false)
-                  }}
-                />
-                <span className="flex flex-col">
-                  <span className="font-semibold">
-                    {t(own ? 'screen.job.form.selfMentored.own' : 'screen.job.form.selfMentored.find')}
+          <Card>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 text-h3">{t('screen.job.form.selfMentored.question')}</legend>
+              {([false, true] as const).map((own) => (
+                <label
+                  key={String(own)}
+                  className={cn(
+                    'flex min-h-tap-min cursor-pointer items-start gap-2 rounded-md border border-border bg-card p-3 text-body-sm md:min-h-control-compact',
+                    values.selfMentored === own && 'border-primary',
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name={`${ids}-mode`}
+                    className="mt-1"
+                    checked={values.selfMentored === own}
+                    onChange={() => {
+                      set('selfMentored', own)
+                      // The acknowledgement belongs to the choice just made: choosing again asks again.
+                      setUnderstood(false)
+                      setNoticeMissing(false)
+                    }}
+                  />
+                  <span className="flex flex-col">
+                    <span className="font-semibold">
+                      {t(own ? 'screen.job.form.selfMentored.own' : 'screen.job.form.selfMentored.find')}
+                    </span>
+                    <span className="text-caption text-muted-foreground">
+                      {t(own ? 'screen.job.form.selfMentored.ownHint' : 'screen.job.form.selfMentored.findHint')}
+                    </span>
                   </span>
-                  <span className="text-caption text-muted-foreground">
-                    {t(own ? 'screen.job.form.selfMentored.ownHint' : 'screen.job.form.selfMentored.findHint')}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
+                </label>
+              ))}
+            </fieldset>
+          </Card>
         )}
 
         {modeOff && <Alert tone="warning">{t('screen.job.form.selfMentored.off')}</Alert>}
 
         {needsGitHub && (
           <div ref={gate} tabIndex={-1}>
-            <GitHubGate
-              action={t('screen.job.form.selfMentored.gateAction')}
-              returnTo={job ? `/cong-viec/${job.id}/sua` : NEW_JOB_PATH}
-              keepsInput={job !== undefined}
-              onLeave={() => undefined}
-            >
-              {null}
-            </GitHubGate>
+            {job ? (
+              <GitHubGate
+                action={t('screen.job.form.selfMentored.gateAction')}
+                returnTo={`/cong-viec/${job.id}/sua`}
+                keepsInput={job.state === 'DRAFT'}
+                onLeave={saveBeforeLeaving}
+              >
+                {null}
+              </GitHubGate>
+            ) : (
+              // A Draft not saved yet would be lost on the way to GitHub: it is saved first, as for the repository link.
+              <Card as="section" aria-labelledby={`${ids}-gate`} className="flex flex-col gap-2">
+                <CardHeader
+                  id={`${ids}-gate`}
+                  title={t('screen.githubGate.heading', { action: t('screen.job.form.selfMentored.gateAction') })}
+                />
+                <p className="text-body-sm">{t('screen.githubGate.why')}</p>
+                <p className="text-body-sm text-muted-foreground">{t('screen.job.form.selfMentored.gateSaveFirst')}</p>
+              </Card>
+            )}
           </div>
         )}
 
@@ -843,13 +926,10 @@ function JobForm({
           </Alert>
         )}
 
-        <div role="note" className="flex gap-3 rounded-md border-l-4 border-warning bg-warning-soft p-4">
-          <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
-          <div className="flex flex-col gap-2 text-body-sm">
-            <p>{t(selfMentored ? 'screen.job.form.selfMentored.confidentiality' : 'screen.job.form.confidentiality')}</p>
-            <p>{t('screen.job.form.noCodeDuty')}</p>
-          </div>
-        </div>
+        <Alert tone="warning">
+          <p>{t(selfMentored ? 'screen.job.form.selfMentored.confidentiality' : 'screen.job.form.confidentiality')}</p>
+          <p>{t('screen.job.form.noCodeDuty')}</p>
+        </Alert>
 
         {missing.length > 0 && (
           <p role="alert" className="text-body-sm text-destructive">
@@ -873,7 +953,7 @@ function JobForm({
               <Dialog.Title className="text-h2">{t('screen.job.form.publishTitle')}</Dialog.Title>
               <Dialog.Close
                 aria-label={t('screen.shared.close')}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted"
+                className="-mt-2 -mr-2 flex size-tap-min shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted md:mt-0 md:mr-0 md:size-9"
               >
                 <X aria-hidden="true" className="size-5" />
               </Dialog.Close>
@@ -948,6 +1028,7 @@ function ChoiceTile({
 /**
  * "Sản phẩm của bạn", the first step of CUS-6 (2026-12-02): the name, the description, the AI tools used (one at least)
  * and an optional demo address. Saving the Draft creates this Product with it; no repository or GitHub account is asked.
+ * In a Self-mentored Job (`selfMentored`) its texts name those who ask to join the Crew as its readers, not a Mentor.
  */
 function ProductStep({
   idPrefix,
@@ -955,20 +1036,26 @@ function ProductStep({
   errors,
   onChange,
   copiedFrom,
+  selfMentored,
 }: {
   idPrefix: string
   values: ProductValues
   errors: ProductErrors
   onChange: <K extends ProductField>(key: K, value: ProductValues[K]) => void
   copiedFrom?: string
+  selfMentored: boolean
 }) {
   const headingId = `${idPrefix}-heading`
   const toolsId = `${idPrefix}-tools`
   return (
     <Card as="section" aria-labelledby={headingId} className="flex flex-col gap-4">
-      <CardHeader id={headingId} title={t('screen.job.form.product.heading')} description={t('screen.job.form.product.lead')} />
+      <CardHeader
+        id={headingId}
+        title={t('screen.job.form.product.heading')}
+        description={t(selfMentored ? 'screen.job.form.product.leadSelfMentored' : 'screen.job.form.product.lead')}
+      />
       {copiedFrom && (
-        <p role="note" className="rounded-md bg-muted p-3 text-body-sm break-words">
+        <p role="note" className="rounded-md bg-muted p-3 text-body-sm wrap-anywhere">
           {t('screen.job.form.product.copied', { name: copiedFrom })}
         </p>
       )}
@@ -1024,16 +1111,12 @@ function ProductStep({
             />
           ))}
         </div>
-        {errors.tools && (
-          <p id={`${toolsId}-error`} role="alert" className="text-body-sm text-destructive">
-            {errors.tools}
-          </p>
-        )}
+        {errors.tools && <FieldError id={`${toolsId}-error`}>{errors.tools}</FieldError>}
       </fieldset>
       <Question
         id={`${idPrefix}-demoUrl`}
         label={t('screen.job.form.product.demoLabel')}
-        example={t('screen.job.form.product.demoHelper')}
+        example={t(selfMentored ? 'screen.job.form.product.demoHelperSelfMentored' : 'screen.job.form.product.demoHelper')}
         error={errors.demoUrl}
       >
         {(props) => (
@@ -1057,6 +1140,16 @@ type ControlProps = {
   id: string
   'aria-describedby'?: string
   'aria-invalid'?: boolean
+}
+
+/** An error under its field: caption size with an icon (DESIGN.md Form field). */
+function FieldError({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <p id={id} role="alert" className="flex items-center gap-1 text-caption text-destructive">
+      <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
+      {children}
+    </p>
+  )
 }
 
 /** One guided question: its label, its example for a non-technical reader, and its control. */
@@ -1089,11 +1182,7 @@ function Question({
         'aria-describedby': describedBy || undefined,
         'aria-invalid': error ? true : undefined,
       })}
-      {error && (
-        <p id={`${id}-error`} role="alert" className="text-body-sm text-destructive">
-          {error}
-        </p>
-      )}
+      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
     </div>
   )
 }
@@ -1104,18 +1193,21 @@ function TextQuestion({
   values,
   set,
   max,
+  error,
 }: {
   id: string
   field: 'problem' | 'expected' | 'appUsers' | 'doneCheck'
   values: FormValues
   set: (key: 'problem' | 'expected' | 'appUsers' | 'doneCheck', value: string) => void
   max: number
+  error?: string
 }) {
   return (
     <Question
       id={id}
       label={t(`screen.job.form.${field}Label` as MessageKey)}
       example={t(`screen.job.form.${field}Example` as MessageKey)}
+      error={error}
     >
       {(props) => (
         <textarea
@@ -1182,14 +1274,24 @@ function ScreenshotUpload({ job, labelledBy }: { job: Job; labelledBy: string })
           {job.screenshots.map((shot) => (
             <li key={shot.fileId} className="flex items-center gap-3 rounded-md border border-border bg-card px-4 py-2.5">
               <FileText aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-              <a href={shot.url} target="_blank" rel="noopener noreferrer" className="grow text-body-sm break-all text-primary underline-offset-4 hover:underline">
+              <a
+                href={shot.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-w-0 grow text-body-sm wrap-anywhere text-primary underline-offset-4 hover:underline"
+              >
                 {shot.fileName} · {formatSize(shot.sizeBytes)}
               </a>
               <Button
                 type="button"
                 variant="ghost"
                 aria-label={t('screen.job.form.removeFile', { name: shot.fileName })}
-                onClick={() => remove.mutate(shot.fileId)}
+                disabled={remove.isPending}
+                onClick={() =>
+                  remove.mutate(shot.fileId, {
+                    onError: (error) => toasts.error(problemMessage(error, { module: 'job' }).text),
+                  })
+                }
               >
                 {t('screen.job.form.remove')}
               </Button>

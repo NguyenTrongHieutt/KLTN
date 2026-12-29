@@ -3,6 +3,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { t } from '@/i18n/t'
 import { GitHubNoticeDialog } from './GitHubNoticeDialog'
 import { useGitHubLink } from './githubApi'
@@ -45,7 +46,11 @@ export function GitHubGate({
       {open ? (
         children
       ) : (
-        <section aria-labelledby={headingId} className="flex flex-col gap-4 rounded-lg border-l-4 border-primary bg-card p-5">
+        <Card
+          as="section"
+          aria-labelledby={headingId}
+          className="flex flex-col gap-4 border-l-4 border-l-primary dark:border-l-primary"
+        >
           <div className="flex items-start gap-3">
             <Link2 aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-primary" />
             <div className="flex flex-col gap-2">
@@ -72,7 +77,7 @@ export function GitHubGate({
             </Button>
           </div>
           <GitHubNoticeDialog open={notice} onOpenChange={setNotice} returnTo={returnTo} beforeLeaving={onLeave} />
-        </section>
+        </Card>
       )}
     </RegionState>
   )

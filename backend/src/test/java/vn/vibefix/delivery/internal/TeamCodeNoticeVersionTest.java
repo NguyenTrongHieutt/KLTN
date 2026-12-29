@@ -37,7 +37,8 @@ class TeamCodeNoticeVersionTest {
 	/** Each N-33 version's text: the SHA-256 of its title, a line feed, and its checkbox, as {@code vi.json} holds them. */
 	private static final Map<String, String> TEXTS = Map.of("1.0",
 			"e60f3f273b80b76ba8c18d1bfbc424227a00c240f810c8fcdafe94dbd8912160", "1.1",
-			"a3348e447d8f00c4ae1b44daf0fb8a58d266464a660bdcd3d64a1d2b118852a8");
+			"a3348e447d8f00c4ae1b44daf0fb8a58d266464a660bdcd3d64a1d2b118852a8", "1.2",
+			"dd8146bcfb6b7bbf0b5693a5b9c130dc036b3cc980de8e9e10c9ce254bb0bf24");
 
 	@Test
 	@SuppressWarnings("unchecked")
@@ -63,7 +64,7 @@ class TeamCodeNoticeVersionTest {
 	void theCustomersLineNamesTheMentor() throws IOException {
 		JsonNode notice = JsonMapper.builder().build().readTree(VI.toFile()).path("notice").path("teamCode");
 
-		assertThat(notice.path("customer").asString()).contains("{mentor}", "vibefix không quét mã của nhóm");
+		assertThat(notice.path("customer").asString()).contains("{mentor}", "Nền tảng không quét mã của nhóm");
 	}
 
 	/**

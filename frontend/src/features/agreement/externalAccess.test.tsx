@@ -5,7 +5,9 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/queryClient'
 import { routes } from '@/app/routes'
+import { Toaster } from '@/components/Toaster'
 import { fakeBackend, json, signedInUser, inEveryJob, heldJobs } from '@/test/fakeBackend'
+import { ExternalAccessSection } from './ExternalAccessSection'
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
@@ -108,7 +110,9 @@ describe('FR-66 External Access after confirmation (N-8, UX-DR83)', () => {
     renderAt('/cong-viec/j1/thoa-thuan')
 
     const section = (await screen.findByRole('heading', { level: 2, name: 'Cấp quyền cho người thực hiện' })).closest('section')!
-    const card = within(section).getByRole('heading', { level: 3, name: 'Supabase · đọc và ghi bảng đặt bàn' }).closest('article')!
+    const card = within(section).getByRole('heading', { level: 3, name: 'Supabase' }).closest('article')!
+    expect(within(card).getByText('đọc và ghi bảng đặt bàn')).toBeInTheDocument()
+    expect(within(card).getByText('Mức quyền: Đọc và ghi')).toBeInTheDocument()
     expect(within(card).getByText('Staging')).toBeInTheDocument()
     expect(within(card).getByText(/Mời đúng các tài khoản dưới đây/)).toBeInTheDocument()
     expect(within(card).getByText(/Đừng gửi mật khẩu của bạn qua Trò chuyện/)).toBeInTheDocument()
@@ -141,6 +145,8 @@ describe('FR-66 External Access after confirmation (N-8, UX-DR83)', () => {
 
     expect(await screen.findByRole('heading', { level: 3, name: 'Tài khoản để khách hàng mời' })).toBeInTheDocument()
     const field = screen.getByRole('textbox', { name: 'Tài khoản của bạn trên Supabase' })
+    // Nothing to save until the account differs from the one kept.
+    expect(screen.getByRole('button', { name: 'Lưu' })).toBeDisabled()
     expect(screen.getByText(/Chỉ khách hàng thấy tài khoản này/)).toBeInTheDocument()
     await user.type(field, 'sk_test_value')
     await user.click(screen.getByRole('button', { name: 'Lưu' }))
@@ -152,5 +158,23 @@ describe('FR-66 External Access after confirmation (N-8, UX-DR83)', () => {
     await waitFor(() => expect(sent).toHaveLength(2))
     expect(sent[1]).toEqual({ identifier: 'vy.le.dev@gmail.com' })
     await waitFor(() => expect(screen.queryByText(/Đây giống một mật khẩu hoặc secret/)).not.toBeInTheDocument())
+  })
+
+  it('names only the team and "Trao đổi nhóm" to the Customer of a Self-mentored Job', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      'GET /api/v1/jobs/j1/external-access': () => json({ viewer: 'CUSTOMER', open: true, items: [item()] }),
+    })
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Toaster>
+          <ExternalAccessSection jobId="j1" selfMentored />
+        </Toaster>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText(/từng thành viên nhóm thực hiện/)).toBeInTheDocument()
+    expect(screen.getByText(/Đừng gửi mật khẩu của bạn qua Trao đổi nhóm/)).toBeInTheDocument()
+    expect(screen.getByText('Các thành viên nhóm chưa gửi tài khoản để mời.')).toBeInTheDocument()
+    expect(screen.queryByText(/[Nn]gười hướng dẫn|Trò chuyện/)).toBeNull()
   })
 })

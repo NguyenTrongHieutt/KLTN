@@ -5,6 +5,7 @@ import { inputClass } from '@/components/formField-props'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { Button } from '@/components/ui/button'
+import { ClampedText } from '@/components/ui/clamped-text'
 import { t } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
 import { formatDate, formatDayMonth, formatDayMonthTime } from '@/lib/dates'
@@ -60,9 +61,10 @@ export function ResolutionPanel({ jobId, card }: { jobId: string; card: SplitCar
   return (
     <RegionState
       query={{ ...resolutions, isError: resolutions.isLoadingError }}
-      skeleton={<Skeleton className="h-16 w-full" />}
+      // Only a case under review is sure to have something here: elsewhere a placeholder would mostly turn into nothing.
+      skeleton={card.status === 'IN_RESOLUTION' ? <Skeleton className="h-16 w-full" /> : null}
     >
-      {data && (
+      {data && (data.viewerMayRaise || raising || raise.isError || data.resolutions.length > 0) && (
         <div className="flex flex-col gap-3">
           {(data.viewerMayRaise || raising || stale) && (
             <RaiseResolution card={card} raise={raise} open={raising} onOpenChange={setRaising} />
@@ -129,10 +131,10 @@ function RaiseResolution({
         <Dialog.Portal>
           <DialogBackdrop className="z-[60]" />
           <DialogPopup size="lg" className="z-[70]">
-            <Dialog.Title className="text-h2 break-words">
+            <Dialog.Title className="text-h2 wrap-anywhere">
               {t('screen.split.resolution.dialogTitle', { n: card.milestoneNumber })}
             </Dialog.Title>
-            <Dialog.Description className="text-body-sm break-words">{notice}</Dialog.Description>
+            <Dialog.Description className="text-body-sm wrap-anywhere">{notice}</Dialog.Description>
             <div className="flex flex-col gap-1">
               <label htmlFor={`${ids}-reason`} className="text-label">
                 {t('screen.split.resolution.reason')}
@@ -219,13 +221,13 @@ function ResolutionCase({
     : t('screen.split.resolution.case', { name: resolution.raiserName ?? t('screen.split.resolution.unnamed') })
   return (
     <section className="flex flex-col gap-2 rounded-md border border-border p-3 text-body-sm">
-      <h3 className="text-label break-words">{heading}</h3>
+      <h3 className="text-label wrap-anywhere">{heading}</h3>
       <p className="text-caption text-muted-foreground">
         {t('screen.split.resolution.raisedAt', { time: formatDayMonthTime(resolution.raisedAt) })}
       </p>
       <div className="flex flex-col gap-0.5">
         <span className="text-caption text-muted-foreground">{t('screen.split.resolution.reasonLabel')}</span>
-        <p className="break-words whitespace-pre-line">{resolution.reason}</p>
+        <ClampedText lines={6}>{resolution.reason}</ClampedText>
       </div>
       {resolution.statements.length > 0 && (
         <div className="flex flex-col gap-1">
@@ -233,12 +235,12 @@ function ResolutionCase({
           <ul className="flex flex-col gap-1">
             {resolution.statements.map((statement, index) => (
               <li key={statement.partyId ?? `drafter-${index}`} className="rounded-md bg-muted p-2">
-                <p className="text-caption text-muted-foreground break-words">
+                <p className="text-caption text-muted-foreground wrap-anywhere">
                   {statementAuthor(card, statement)}
                   {' · '}
                   {formatDayMonthTime(statement.submittedAt)}
                 </p>
-                <p className="break-words whitespace-pre-line">{statement.text}</p>
+                <ClampedText lines={6}>{statement.text}</ClampedText>
               </li>
             ))}
           </ul>
@@ -278,7 +280,7 @@ function Ending({ card, resolution, latest }: { card: SplitCard; resolution: Spl
           {t('screen.split.resolution.status.DECIDED', { time: formatDayMonthTime(resolution.endedAt ?? '') })}
         </p>
         <span className="text-caption text-muted-foreground">{t('screen.split.resolution.reasoning')}</span>
-        <p className="break-words whitespace-pre-line">{resolution.reasoning}</p>
+        <ClampedText lines={6}>{resolution.reasoning ?? ''}</ClampedText>
       </div>
     )
   }

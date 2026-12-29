@@ -63,7 +63,7 @@ export function CardHeader({
   return (
     <div className={cn('flex flex-wrap items-start justify-between gap-x-4 gap-y-2', className)}>
       <div className="flex min-w-0 flex-col gap-1">
-        {createElement(`h${level}`, { id, className: 'text-h3 break-words' }, title)}
+        {createElement(`h${level}`, { id, className: 'text-h3 wrap-anywhere' }, title)}
         {description && <p className="text-body-sm text-muted-foreground">{description}</p>}
       </div>
       {aside && <div className="flex shrink-0 flex-wrap items-center gap-2">{aside}</div>}
@@ -94,7 +94,7 @@ export function Section({
     <section aria-labelledby={id} className={cn('flex min-w-0 flex-col gap-3', className)}>
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 id={id} className="text-h2 break-words">
+          <h2 id={id} className="text-h2 wrap-anywhere">
             {title}
           </h2>
           {description && <p className="text-body-sm text-muted-foreground">{description}</p>}

@@ -67,7 +67,7 @@ class DataRequestIT extends IntegrationTest {
 		this.mvc.perform(get("/api/v1/account/data/export").with(as(this.world.vy(), Role.STUDENT)))
 			.andExpect(status().isOk())
 			.andExpect(header().string("Content-Disposition", containsString("attachment")))
-			.andExpect(header().string("Content-Disposition", containsString("vibefix-du-lieu-")))
+			.andExpect(header().string("Content-Disposition", containsString("mentoreddev-du-lieu-")))
 			.andExpect(jsonPath("$.accountId").value(this.world.vy().toString()))
 			.andExpect(jsonPath("$.sections").isArray())
 			.andExpect(content().string(not(containsString(this.world.minh().toString()))));

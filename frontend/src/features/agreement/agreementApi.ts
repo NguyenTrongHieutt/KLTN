@@ -53,6 +53,8 @@ export function useCustomerAgreement(jobId: string, version: number | undefined)
     queryFn: () =>
       unwrap(apiClient.GET('/api/v1/jobs/{jobId}/agreement', { params: { path: { jobId }, query: { version } } })),
     retry: false,
+    // The version on screen stays in place while the picked one loads.
+    placeholderData: keepPreviousData,
   })
 }
 

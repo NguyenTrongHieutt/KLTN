@@ -2,5 +2,5 @@ subject: Đã merge mã của {job} vào repo nguồn
 ---
 Xin chào,
 
-vibefix đã đưa toàn bộ mã đã nghiệm thu của công việc {job} vào dự án gốc trên GitHub và đọc lại thấy đã hợp nhất xong.
-Công việc đã kết thúc. Bạn có thể mở công việc trên vibefix để xem thay đổi và chấm sao.
+Nền tảng đã đưa toàn bộ mã đã nghiệm thu của công việc {job} vào dự án gốc trên GitHub và đọc lại thấy đã hợp nhất xong.
+Công việc đã kết thúc. Bạn có thể mở công việc trên nền tảng để xem thay đổi và chấm sao.

@@ -42,8 +42,8 @@ export function ConfirmDialog({
       <Dialog.Portal>
         <DialogBackdrop className="z-[60]" />
         <DialogPopup size="sm" className="z-[70]" finalFocus={finalFocus}>
-          <Dialog.Title className="text-h2 break-words">{title}</Dialog.Title>
-          <Dialog.Description className="text-body-sm break-words">{body}</Dialog.Description>
+          <Dialog.Title className="text-h2 wrap-anywhere">{title}</Dialog.Title>
+          <Dialog.Description className="text-body-sm wrap-anywhere">{body}</Dialog.Description>
           <div className="flex flex-wrap justify-between gap-3">
             <Dialog.Close aria-disabled={locked || undefined} render={<Button type="button" variant="secondary" />}>
               {t('screen.shared.back')}

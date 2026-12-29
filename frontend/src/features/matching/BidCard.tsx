@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { Sheet } from '@/components/Sheet'
 import { TestTag } from '@/components/TestTag'
 import { Button } from '@/components/ui/button'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { PersonProfileContent } from '@/features/identity/PersonProfile'
 import { experienceText } from '@/features/identity/personText'
 import { VerifiedFactLines } from '@/features/identity/VerifiedFacts'
@@ -15,18 +16,7 @@ import { cn } from '@/lib/utils'
 import type { JobApplication } from './applicationApi'
 import { FitMetricsList } from './FitMetrics'
 import { ProofList } from './ProofList'
-
-/** "{n} bằng chứng · {domain}": the proof count with the first item's domain, or the empty line (UX-DR100). */
-function proofSummary(application: JobApplication): string {
-  const proof = application.proof
-  if (proof.length === 0) {
-    return t('screen.matching.proof.none')
-  }
-  const first = proof[0]
-  return first.kind === 'LINK' && first.domain
-    ? t('screen.matching.bid.proofFirst', { n: proof.length, domain: first.domain })
-    : t('screen.matching.bid.proofCount', { n: proof.length })
-}
+import { proofSummary } from './proofSummary'
 
 /**
  * A Bid card (UX-DR100) in its fixed order: the bidder's Verified facts; what they posted (price, timeline, an approach
@@ -58,13 +48,11 @@ export function BidCard({
       className={cn('flex flex-col gap-4 p-4 md:p-5', cardSurface, compared && 'border-primary dark:border-primary')}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="flex flex-wrap items-center gap-2">
-          <span id={`${ids}-name`} className="text-label font-semibold break-words">
+        <span className="flex min-w-0 flex-wrap items-center gap-2">
+          <span id={`${ids}-name`} className="min-w-0 text-label font-semibold wrap-anywhere">
             {bidder.displayName}
           </span>
-          {application.invited && (
-            <span className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">{t('screen.matching.invitedChip')}</span>
-          )}
+          {application.invited && <StatusBadge tone="neutral">{t('screen.matching.invitedChip')}</StatusBadge>}
         </span>
         <span className="text-caption text-muted-foreground">
           {t('screen.matching.list.sent', { date: formatDayMonth(application.submittedAt) })}
@@ -85,8 +73,8 @@ export function BidCard({
             {experienceText(bidder.yearsOfExperience)} ({t('screen.person.selfDeclared')})
           </span>
         </p>
-        <p className="line-clamp-3 text-body-sm break-words whitespace-pre-line">{application.approach}</p>
-        <p className="text-caption text-muted-foreground">{proofSummary(application)}</p>
+        <p className="line-clamp-3 text-body-sm wrap-anywhere whitespace-pre-line">{application.approach}</p>
+        <p className="text-caption text-muted-foreground">{proofSummary(application.proof)}</p>
       </section>
       <section aria-label={t('screen.matching.bid.history')} className="flex flex-col gap-2">
         <p className="text-caption font-semibold text-muted-foreground">{t('screen.matching.bid.history')}</p>
@@ -108,7 +96,9 @@ export function BidCard({
         <Button type="button" variant="secondary" onClick={onProfile}>
           {t('screen.matching.compare.profile')}
         </Button>
-        <label className={cn('flex items-center gap-2 text-body-sm', compareFull && !compared && 'opacity-60')}>
+        <label
+          className={cn('flex min-h-tap-min items-center gap-2 text-body-sm md:min-h-0', compareFull && !compared && 'opacity-60')}
+        >
           <input type="checkbox" checked={compared} disabled={compareFull && !compared} onChange={onCompare} />
           {t('screen.matching.compare.toggle')}
         </label>
@@ -165,7 +155,12 @@ export function BidderSheet({
       footer={
         application && (
           <>
-            <label className={cn('mr-auto flex items-center gap-2 text-body-sm', compareFull && !compared && 'opacity-60')}>
+            <label
+              className={cn(
+                'mr-auto flex min-h-tap-min items-center gap-2 text-body-sm md:min-h-0',
+                compareFull && !compared && 'opacity-60',
+              )}
+            >
               <input type="checkbox" checked={compared} disabled={compareFull && !compared} onChange={onCompare} />
               {t('screen.matching.compare.toggle')}
             </label>
@@ -188,7 +183,7 @@ export function BidderSheet({
               {t('screen.matching.days', { n: application.timelineDays })}
             </p>
             <p className="text-caption text-muted-foreground">{t('screen.matching.bid.approach')}</p>
-            <p className="text-body-sm break-words whitespace-pre-line">{application.approach}</p>
+            <p className="text-body-sm wrap-anywhere whitespace-pre-line">{application.approach}</p>
             <p className="text-caption text-muted-foreground">{t('screen.matching.proof.heading')}</p>
             <ProofList proof={application.proof} />
           </section>

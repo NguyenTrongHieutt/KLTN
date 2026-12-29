@@ -1,10 +1,12 @@
-import { TriangleAlert } from 'lucide-react'
+import { Bell } from 'lucide-react'
 import { Link } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
+import { Alert } from '@/components/ui/alert'
 import { buttonVariants } from '@/components/ui/button-variants'
+import { EmptyState } from '@/components/ui/empty-state'
 import type { NotificationItem } from '@/features/notification/api'
 import { notificationTitle } from '@/features/notification/texts'
 import { t, type MessageKey } from '@/i18n/t'
@@ -13,15 +15,15 @@ import { cardInteractive, cardSurface } from '@/components/ui/card-surface'
 import { cn } from '@/lib/utils'
 import { useAdminAlerts, useAdminOverview } from './adminApi'
 import { Card } from '@/components/ui/card'
-import { StatusBadge } from '@/components/ui/status-badge'
+import { StatusBadge, type StatusTone } from '@/components/ui/status-badge'
 
 /** The alert badge of a notification type; anything not listed reads "Thông tin". */
-const CATEGORY: Record<string, { label: MessageKey; tone: string }> = {
-  'identity.admin_sign_in_locked': { label: 'screen.admin.overview.security', tone: 'bg-destructive-soft text-destructive' },
-  'identity.administrator_created': { label: 'screen.admin.overview.security', tone: 'bg-destructive-soft text-destructive' },
+const CATEGORY: Record<string, { label: MessageKey; tone: StatusTone }> = {
+  'identity.admin_sign_in_locked': { label: 'screen.admin.overview.security', tone: 'problem' },
+  'identity.administrator_created': { label: 'screen.admin.overview.security', tone: 'problem' },
 }
 
-const INFO = { label: 'screen.admin.overview.info' as MessageKey, tone: 'bg-muted text-muted-foreground' }
+const INFO: { label: MessageKey; tone: StatusTone } = { label: 'screen.admin.overview.info', tone: 'neutral' }
 
 /** A queue's tile: a card that is a link, so it rises on hover. */
 const tile = cn('flex flex-col gap-1 p-4 text-inherit no-underline md:p-5', cardSurface, cardInteractive)
@@ -39,6 +41,7 @@ export function AdminOverviewPage() {
   const stalled = overview.data?.stalledEvents
   const lowFeedback = overview.data?.lowFeedback
   const lowCustomerFeedback = overview.data?.lowCustomerFeedback
+  const disputes = overview.data?.disputes
 
   return (
     <div className="flex flex-col gap-6 px-gutter-mobile py-section-gap md:px-gutter-desktop">
@@ -51,16 +54,31 @@ export function AdminOverviewPage() {
         )}
       </div>
       {overview.data?.activeAdministrators === 1 && (
-        <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border-l-4 border-warning bg-warning-soft p-4">
-          <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
-          <p className="min-w-0 grow text-body-sm">{t('screen.admin.overview.onlyOne')}</p>
-          <Link to="/quan-tri/quan-tri-vien" className={buttonVariants({ variant: 'secondary', size: 'compact' })}>
-            {t('screen.admin.overview.onlyOneAction')}
-          </Link>
-        </div>
+        <Alert
+          tone="warning"
+          role="status"
+          action={
+            <Link to="/quan-tri/quan-tri-vien" className={buttonVariants({ variant: 'secondary', size: 'compact' })}>
+              {t('screen.admin.overview.onlyOneAction')}
+            </Link>
+          }
+        >
+          <p>{t('screen.admin.overview.onlyOne')}</p>
+        </Alert>
       )}
       <RegionState query={overview} skeleton={<Skeleton className="h-24 w-full max-w-xs" />}>
         <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label={t('screen.admin.overview.heading')}>
+          {disputes && (
+            <Link to="/quan-tri/tranh-chap" className={tile}>
+              <p className="text-caption text-muted-foreground">{t('screen.admin.overview.disputes')}</p>
+              <p className={cn('text-h1', disputes.count > 0 && 'text-warning')}>{disputes.count}</p>
+              <p className="text-caption text-muted-foreground">
+                {disputes.oldestAt
+                  ? t('screen.admin.overview.oldest', { date: formatDayMonth(disputes.oldestAt) })
+                  : t('screen.admin.overview.empty')}
+              </p>
+            </Link>
+          )}
           {lowFeedback && (
             <Link
               to="/quan-tri/nguoi-dung?status=LOW_FEEDBACK"
@@ -158,7 +176,7 @@ export function AdminOverviewPage() {
 function AlertList({ items, stalled }: { items: NotificationItem[]; stalled?: { count: number; oldestAt?: string } }) {
   const system = stalled && stalled.count > 0
   if (!system && items.length === 0) {
-    return <p className="text-body-sm text-muted-foreground">{t('screen.admin.overview.noAlerts')}</p>
+    return <EmptyState compact icon={Bell} title={t('screen.admin.overview.noAlerts')} />
   }
   return (
     <Card as="ul" padding="none" className="divide-y divide-border text-body-sm">
@@ -167,7 +185,7 @@ function AlertList({ items, stalled }: { items: NotificationItem[]; stalled?: { 
           <StatusBadge tone="waiting">
             {t('screen.admin.overview.system')}
           </StatusBadge>
-          <p className="min-w-0 grow">{t('screen.admin.overview.stalledEvents', { n: stalled.count })}</p>
+          <p className="min-w-0 flex-[1_1_12rem] wrap-anywhere">{t('screen.admin.overview.stalledEvents', { n: stalled.count })}</p>
           {stalled.oldestAt && <span className="text-caption text-muted-foreground">{formatDayMonthTime(stalled.oldestAt)}</span>}
         </li>
       )}
@@ -175,8 +193,8 @@ function AlertList({ items, stalled }: { items: NotificationItem[]; stalled?: { 
         const category = CATEGORY[item.type] ?? INFO
         return (
           <li key={item.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-            <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-semibold', category.tone)}>{t(category.label)}</span>
-            <p className="min-w-0 grow">{notificationTitle(item)}</p>
+            <StatusBadge tone={category.tone}>{t(category.label)}</StatusBadge>
+            <p className="min-w-0 flex-[1_1_12rem] wrap-anywhere">{notificationTitle(item)}</p>
             <span className="text-caption text-muted-foreground">{formatDayMonthTime(item.createdAt)}</span>
           </li>
         )

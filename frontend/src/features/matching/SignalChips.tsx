@@ -2,6 +2,9 @@ import type { ReactNode } from 'react'
 import { t, type MessageKey } from '@/i18n/t'
 import type { Signals } from './recommendationApi'
 
+/** How many shared Skills one chip names before it counts the rest: ten long names made the chip a block. */
+const NAMED_SKILLS = 3
+
 /**
  * A Recommendation's signals as chips the platform writes (AD-17, UX-DR48): "Hợp với {Skills}" by
  * their current names, "Đã làm {n} công việc {type}", and "Mới". No AI footnote: nothing here is
@@ -10,7 +13,13 @@ import type { Signals } from './recommendationApi'
 export function SignalChips({ signals, extra }: { signals: Signals; extra?: ReactNode }) {
   const chips: string[] = []
   if (signals.sharedSkills.length > 0) {
-    chips.push(t('screen.matching.signals.skills', { skills: signals.sharedSkills.join(', ') }))
+    const skills = signals.sharedSkills.slice(0, NAMED_SKILLS).join(', ')
+    const more = signals.sharedSkills.length - NAMED_SKILLS
+    chips.push(
+      more > 0
+        ? t('screen.matching.signals.skillsMore', { skills, n: more })
+        : t('screen.matching.signals.skills', { skills }),
+    )
   }
   for (const match of signals.jobTypeMatches) {
     chips.push(
@@ -29,7 +38,7 @@ export function SignalChips({ signals, extra }: { signals: Signals; extra?: Reac
   return (
     <ul className="flex flex-wrap gap-1.5">
       {chips.map((chip) => (
-        <li key={chip} className="rounded-full bg-info-soft px-2.5 py-0.5 text-caption font-semibold text-info">
+        <li key={chip} className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold wrap-anywhere">
           {chip}
         </li>
       ))}

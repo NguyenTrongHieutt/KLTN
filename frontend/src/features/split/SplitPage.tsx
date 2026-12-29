@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { JobRoleLine } from '@/features/job/ByJobRole'
 import { jobHeaderCard } from '@/features/job/jobFrame'
 import { Dialog } from '@base-ui/react/dialog'
+import { Coins } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
@@ -9,7 +11,10 @@ import { inputClass } from '@/components/formField-props'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { TestColumn, TestTag } from '@/components/TestTag'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
+import { StatusBadge, type StatusTone } from '@/components/ui/status-badge'
 import { MentorTabHeader } from '@/features/matching/MentorTabHeader'
 import { useMentorJob } from '@/features/matching/mentorJobApi'
 import { DeadlineChip } from '@/features/notification/DeadlineChip'
@@ -38,13 +43,6 @@ import { Page } from '@/components/ui/page'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 import { Card as UiCard } from '@/components/ui/card'
 
-const TONE = {
-  waiting: 'bg-warning-soft text-warning',
-  progress: 'bg-primary-soft text-primary',
-  problem: 'bg-destructive-soft text-destructive',
-  done: 'bg-success-soft text-success',
-}
-
 /** The Problem Details members a split's refusal carries beside its reason. */
 type SplitProblem = ApiError['problem'] & { cap?: number; n?: number; pastDue?: boolean }
 
@@ -71,7 +69,10 @@ export function SplitPage() {
   }
   return (
     <Page>
-      {job.data ? (
+      {/* The header's place is held until it is known which header this reader gets, so the page does not jump. */}
+      {splits.isPending || (mentor && job.isPending) ? (
+        <Skeleton className="h-24 w-full" />
+      ) : job.data ? (
         <MentorTabHeader job={job.data} current="split" />
       ) : (
         <div className={jobHeaderCard}>
@@ -82,7 +83,9 @@ export function SplitPage() {
             {t('screen.split.back')}
           </Link>
           <PageHeading>{t('screen.split.title')}</PageHeading>
-          {cards[0]?.jobTitle && <p className="text-caption text-muted-foreground break-words">{cards[0].jobTitle}</p>}
+          {cards[0]?.jobTitle && <p className="text-caption text-muted-foreground wrap-anywhere">{cards[0].jobTitle}</p>}
+          {/* Without the former member's read-only banner: here they may still confirm the split or ask for a review. */}
+          {cards[0]?.jobLive && <JobRoleLine jobId={jobId} formerNote={false} />}
         </div>
       )}
       <TestModeBanner />
@@ -92,7 +95,7 @@ export function SplitPage() {
         skeleton={<Skeleton className="h-48 w-full" />}
       >
         {cards.length === 0 ? (
-          <p className="text-body-sm text-muted-foreground">{t('screen.split.empty')}</p>
+          <EmptyState icon={Coins} title={t('screen.split.empty')} />
         ) : (
           <div className="flex flex-col gap-4">
             {cards.map((card) => (
@@ -124,10 +127,13 @@ function Card({ jobId, card, focused }: { jobId: string; card: SplitCard; focuse
         <h2 id={`split-${card.splitId}`} className="text-h3">
           {t('screen.split.milestone', { n: card.milestoneNumber })}
         </h2>
-        <span className={cn('rounded-full px-2.5 py-0.5 text-caption', state.tone)}>{state.text}</span>
+        {/* A split's state is a whole sentence (EXPERIENCE.md), so this badge alone may break onto a second line. */}
+        <StatusBadge tone={state.tone} className="rounded-2xl whitespace-normal">
+          {state.text}
+        </StatusBadge>
       </header>
       <p className="text-body-sm">
-        {formatVnd(card.pooledVnd)} <TestTag />{' '}
+        <span className="text-label font-bold tabular-nums">{formatVnd(card.pooledVnd)}</span> <TestTag />{' '}
         {t(card.status === 'FINAL' ? 'screen.split.ofMilestone' : 'screen.split.ofMilestonePending', {
           n: card.milestoneNumber,
         })}
@@ -145,11 +151,7 @@ function Card({ jobId, card, focused }: { jobId: string; card: SplitCard; focuse
  */
 function Chip({ card }: { card: SplitCard }) {
   if (card.status === 'IN_RESOLUTION') {
-    return (
-      <span className="inline-flex w-fit shrink-0 items-center rounded-full bg-muted px-2.5 py-0.5 text-caption text-muted-foreground">
-        {t('screen.split.paused')}
-      </span>
-    )
+    return <StatusBadge tone="neutral">{t('screen.split.paused')}</StatusBadge>
   }
   // The state badge beside the card's title already says this date ("Soạn phân chia trước 01/12", "… hạn 27/11"),
   // so the chip stands only when the deadline is near, where its warning colour says something new (2026-11-24).
@@ -216,7 +218,11 @@ function Body({ jobId, card }: { jobId: string; card: SplitCard }) {
  * card has no cap to lift, and its Customer has no share to speak of, so it never shows this.
  */
 function NoMemberNotice({ card }: { card: SplitCard }) {
-  return card.capApplies || card.selfMentored ? null : <p className="text-body-sm">{t('screen.split.noMember')}</p>
+  return card.capApplies || card.selfMentored ? null : (
+    <Alert tone="info">
+      <p>{t('screen.split.noMember')}</p>
+    </Alert>
+  )
 }
 
 function VersionNotices({ card }: { card: SplitCard }) {
@@ -277,35 +283,35 @@ function howOf(card: SplitCard): string {
 }
 
 /** What the state badge says (EXPERIENCE.md's split states), the tone following who waits on whom. */
-function stateOf(card: SplitCard): { text: string; tone: string } {
+function stateOf(card: SplitCard): { text: string; tone: StatusTone } {
   if (card.finality === 'MENTOR_ONLY') {
-    return { text: t('screen.split.state.mentorOnly'), tone: TONE.done }
+    return { text: t('screen.split.state.mentorOnly'), tone: 'done' }
   }
   if (card.finality === 'SOLE_MEMBER') {
     return {
       text: t(card.viewerIsMentor ? 'screen.split.state.soleMemberCm' : 'screen.split.state.soleMember'),
-      tone: TONE.done,
+      tone: 'done',
     }
   }
   if (card.status === 'FINAL') {
-    return { text: t('screen.split.state.final', { date: formatDayMonth(card.finalAt ?? '') }), tone: TONE.done }
+    return { text: t('screen.split.state.final', { date: formatDayMonth(card.finalAt ?? '') }), tone: 'done' }
   }
   if (card.status === 'IN_RESOLUTION') {
-    return { text: t('screen.split.state.inResolution'), tone: TONE.problem }
+    return { text: t('screen.split.state.inResolution'), tone: 'problem' }
   }
   if (card.pastDue) {
-    return { text: t('screen.split.state.pastDue'), tone: TONE.progress }
+    return { text: t('screen.split.state.pastDue'), tone: 'progress' }
   }
   if (card.status === 'AWAITING_DRAFT') {
     const date = formatDayMonth(card.draftDueAt)
     if (card.draftLate) {
-      return { text: t('screen.split.state.draftLate'), tone: TONE.progress }
+      return { text: t('screen.split.state.draftLate'), tone: 'progress' }
     }
     return card.viewerIsMentor
-      ? { text: t('screen.split.state.draftMentor', { date }), tone: TONE.waiting }
+      ? { text: t('screen.split.state.draftMentor', { date }), tone: 'waiting' }
       : {
           text: t(card.selfMentored ? 'screen.split.state.draftCustomer' : 'screen.split.state.draftParty', { date }),
-          tone: TONE.progress,
+          tone: 'progress',
         }
   }
   const date = formatDayMonth(card.confirmationDueAt ?? '')
@@ -316,14 +322,14 @@ function stateOf(card: SplitCard): { text: string; tone: string } {
       : card.selfMentored
         ? 'screen.split.state.defaultCm'
         : 'screen.split.state.defaultMentor'
-    return { text: t(key, { k: card.k, n: card.n, date }), tone: TONE.progress }
+    return { text: t(key, { k: card.k, n: card.n, date }), tone: 'progress' }
   }
   if (card.viewerConfirmed) {
-    return { text: t('screen.split.state.confirmed'), tone: TONE.progress }
+    return { text: t('screen.split.state.confirmed'), tone: 'progress' }
   }
   return {
     text: t(isDefault ? 'screen.split.state.defaultParty' : 'screen.split.state.waitingParty', { date }),
-    tone: TONE.waiting,
+    tone: 'waiting',
   }
 }
 
@@ -334,7 +340,7 @@ function partyOf(card: SplitCard, partyId: string): SplitParty | undefined {
 function PartyName({ party }: { party: SplitParty | undefined }) {
   return (
     <>
-      <span className="break-words">
+      <span className="wrap-anywhere">
         {party?.name || (party?.erased ? t('screen.split.erased') : t('screen.split.noName'))}
       </span>
       {party?.mentor && <span className="text-caption text-muted-foreground"> · {t('screen.split.mentorMark')}</span>}
@@ -369,6 +375,9 @@ function Lines({ card, version }: { card: SplitCard; version: SplitVersion | und
   }
   const current = version.versionNo === card.latest?.versionNo
   const raiser = openCase(resolutions.data)?.raiserPartyId
+  const statuses = version.lines.map((line) => lineStatus(card, partyOf(card, line.partyId), line, raiser))
+  // With nothing to say on any line (a final split not yet paid), the column would be a heading over blank cells.
+  const withStatus = current && statuses.some((status) => status !== null)
   return (
     <div className="relative overflow-x-auto">
       <table className="w-full border-collapse text-body-sm">
@@ -384,7 +393,7 @@ function Lines({ card, version }: { card: SplitCard; version: SplitVersion | und
             <th scope="col" className="border-b border-border py-2 pr-3 font-normal">
               <TestColumn>{t('screen.split.column.amount')}</TestColumn>
             </th>
-            {current && (
+            {withStatus && (
               <th scope="col" className="border-b border-border py-2 font-normal">
                 {t('screen.split.column.status')}
               </th>
@@ -392,7 +401,7 @@ function Lines({ card, version }: { card: SplitCard; version: SplitVersion | und
           </tr>
         </thead>
         <tbody>
-          {version.lines.map((line) => {
+          {version.lines.map((line, index) => {
             const party = partyOf(card, line.partyId)
             return (
               <tr key={line.partyId} className="align-top">
@@ -401,9 +410,7 @@ function Lines({ card, version }: { card: SplitCard; version: SplitVersion | und
                 </td>
                 <td className="border-b border-border py-2 pr-3">{line.percent}%</td>
                 <td className="border-b border-border py-2 pr-3 whitespace-nowrap tabular-nums">{formatVnd(line.amountVnd)}</td>
-                {current && (
-                  <td className="border-b border-border py-2 text-caption">{lineStatus(card, party, line, raiser)}</td>
-                )}
+                {withStatus && <td className="border-b border-border py-2 text-caption">{statuses[index]}</td>}
               </tr>
             )
           })}
@@ -438,7 +445,7 @@ function EarlierVersions({ card }: { card: SplitCard }) {
   }
   return (
     <details className="text-body-sm">
-      <summary className="cursor-pointer text-label">{t('screen.split.earlier')}</summary>
+      <summary className="cursor-pointer py-3 text-label md:py-1.5">{t('screen.split.earlier')}</summary>
       <div className="mt-2 flex flex-col gap-3">
         {card.earlier.map((version) => (
           <div key={version.versionNo} className="flex flex-col gap-1">
@@ -623,7 +630,7 @@ function Draft({
                 <span aria-hidden="true">%</span>
               </span>
               {/* Wide enough for any amount with its tag, so the percentage fields of every row line up. */}
-              <span className="min-w-52 text-right text-body-sm whitespace-nowrap tabular-nums">
+              <span className="w-full text-left text-body-sm whitespace-nowrap tabular-nums sm:w-auto sm:min-w-52 sm:text-right">
                 {amount !== undefined && valid && (
                   <>
                     {formatVnd(amount)} <TestTag />

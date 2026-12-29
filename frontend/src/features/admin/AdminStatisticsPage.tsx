@@ -99,8 +99,8 @@ export function AdminStatisticsPage() {
                         return (
                           <div key={count.key} className="flex flex-col gap-1">
                             <div className="flex items-baseline justify-between gap-3">
-                              <dt>{keyLabel(group.group, count.key)}</dt>
-                              <dd className="font-semibold tabular-nums">{formatted(count)}</dd>
+                              <dt className="min-w-0 wrap-anywhere">{keyLabel(group.group, count.key)}</dt>
+                              <dd className="shrink-0 font-semibold whitespace-nowrap tabular-nums">{formatted(count)}</dd>
                             </div>
                             {share !== undefined && (
                               <div aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full bg-muted">

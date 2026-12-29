@@ -1,10 +1,11 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { Info, TriangleAlert } from 'lucide-react'
+import { TriangleAlert } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
 import { FormField } from '@/components/FormField'
 import { fieldProps, inputClass } from '@/components/formField-props'
 import { useToasts } from '@/components/toasts'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
@@ -34,7 +35,7 @@ export function NoCrewBanner({ jobId }: { jobId: string }) {
   return (
     <div role="status" className={banner}>
       <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
-      <p className="min-w-60 flex-1 break-words">{t('screen.crew.noCrew.mentor')}</p>
+      <p className="min-w-60 flex-1 wrap-anywhere">{t('screen.crew.noCrew.mentor')}</p>
       <RecruitLink jobId={jobId} />
     </div>
   )
@@ -70,7 +71,7 @@ function NoMemberBanner({ jobId }: { jobId: string }) {
   return (
     <div className={banner}>
       <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
-      <p role="status" className="min-w-60 flex-1 break-words">
+      <p role="status" className="min-w-60 flex-1 wrap-anywhere">
         {t(text)}
       </p>
       <RecruitLink jobId={jobId} />
@@ -142,8 +143,8 @@ function CancelHeldDialog({ cancellation, onClose }: { cancellation: Cancellatio
               {error}
             </p>
           )}
-          <div className="flex flex-wrap justify-end gap-3">
-            <Dialog.Close render={<Button variant="secondary" />}>{t('screen.cancellation.cancel')}</Dialog.Close>
+          <div className="flex flex-wrap justify-between gap-3">
+            <Dialog.Close render={<Button variant="secondary" />}>{t('screen.shared.back')}</Dialog.Close>
             <Button
               type="button"
               variant="destructive"
@@ -169,9 +170,8 @@ export function NoCrewAlert({ jobId, mentor }: { jobId: string; mentor: string }
     return null
   }
   return (
-    <div role="status" className="flex gap-3 rounded-md border-l-4 border-info bg-info-soft p-4 text-body-sm">
-      <Info aria-hidden="true" className="size-5 shrink-0 text-primary" />
-      <p className="break-words">{t('screen.crew.noCrew.customer', { mentor })}</p>
-    </div>
+    <Alert tone="info" role="status">
+      <p className="wrap-anywhere">{t('screen.crew.noCrew.customer', { mentor })}</p>
+    </Alert>
   )
 }

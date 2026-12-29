@@ -22,6 +22,7 @@ import { ComparisonView, type ComparisonRow } from './Comparison'
 import { fitRows, profileFacts } from './fitRows'
 import { ProofList } from './ProofList'
 import { Page } from '@/components/ui/page'
+import { StatusBadge } from '@/components/ui/status-badge'
 
 type Row = ComparisonRow<JobApplication>
 
@@ -55,7 +56,17 @@ function rows(): Row[] {
     {
       key: 'approach',
       label: t('screen.matching.compare.rowApproach'),
-      cell: (application) => <span className="break-words whitespace-pre-line">{application.approach}</span>,
+      // Up to 2,000 characters: a box that scrolls, so the rows under it stay in reach.
+      cell: (application) => (
+        <span
+          tabIndex={0}
+          role="region"
+          aria-label={`${t('screen.matching.compare.rowApproach')}: ${application.mentor.displayName}`}
+          className="block max-h-48 overflow-auto wrap-anywhere whitespace-pre-line"
+        >
+          {application.approach}
+        </span>
+      ),
     },
     {
       key: 'proof',
@@ -145,25 +156,28 @@ function Comparison({ job }: { job: Job }) {
     void navigate(left.length < 2 ? back : comparePath(job.id, left), { replace: true })
   }
   const table = rows()
+  // No count in the heading until the bids are read: "So sánh 0 đơn chào giá" is not a fact.
+  const heading =
+    applications.data === undefined
+      ? t('screen.matching.compare.headingNoCount')
+      : t('screen.matching.compare.heading', { n: chosen.length })
   return (
     <>
       <div className="flex flex-col gap-2">
         <Link to={back} className="w-fit text-body-sm text-primary underline-offset-4 hover:underline">
           {t('screen.matching.compare.back')}
         </Link>
-        <PageHeading>{t('screen.matching.compare.heading', { n: chosen.length })}</PageHeading>
-        <p className="text-body-sm text-muted-foreground">{t('screen.matching.compare.order')}</p>
+        <PageHeading>{heading}</PageHeading>
       </div>
       <RegionState query={applications} skeleton={<Skeleton className="h-96 w-full" />}>
+        <p className="text-body-sm text-muted-foreground">{t('screen.matching.compare.order')}</p>
         <ComparisonView
-          heading={t('screen.matching.compare.heading', { n: chosen.length })}
+          heading={heading}
           items={chosen}
           rows={table}
           name={(application) => application.mentor.displayName}
           extra={(application) =>
-            application.invited && (
-              <span className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-normal">{t('screen.matching.invitedChip')}</span>
-            )
+            application.invited && <StatusBadge tone="neutral">{t('screen.matching.invitedChip')}</StatusBadge>
           }
           login={(application) => application.mentor.githubLogin}
           histories={histories}
@@ -171,8 +185,8 @@ function Comparison({ job }: { job: Job }) {
           onChoose={setChoosing}
           onRemove={(application) => remove(application.id)}
         />
+        <p className="text-caption text-muted-foreground">{t('screen.matching.fit.note')}</p>
       </RegionState>
-      <p className="text-caption text-muted-foreground">{t('screen.matching.fit.note')}</p>
       {choosing && (
         <ChooseDialog
           job={job}

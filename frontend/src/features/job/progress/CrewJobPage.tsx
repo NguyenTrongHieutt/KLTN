@@ -11,10 +11,14 @@ import { LeaveJob } from '@/features/crew/LeaveJob'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { t } from '@/i18n/t'
 import { isNotFound } from '@/lib/problemMessage'
+import { BusyBanner } from '@/features/job/BusyBanner'
 import { JobRoleLine } from '@/features/job/ByJobRole'
 import { ClosureSection, DeletionChecklist } from '@/features/job/closure/ClosureSection'
 import { useDataDeletion } from '@/features/job/closure/closureApi'
+import { DriftWarning } from '@/features/job/DriftWarning'
+import { JobStateBadge } from '@/features/job/JobStateBadge'
 import { SetupTracker } from '@/features/job/SetupTracker'
+import { StageStrip } from '@/features/job/StageStrip'
 import { useJobSplits } from '@/features/split/splitApi'
 import { JobPortfolioSection } from '@/features/reputation/JobPortfolioSection'
 import { RatingSection } from '@/features/reputation/RatingSection'
@@ -58,14 +62,21 @@ function Content({ me }: { me: CrewMe }) {
   return (
     <>
       <div className={jobHeaderCard}>
-        <Link to="/cong-viec" className="w-fit text-label text-muted-foreground underline-offset-4 hover:underline">
-          {t('screen.crewChat.back')}
-        </Link>
-        <PageHeading>{me.title}</PageHeading>
+        <nav aria-label={t('screen.job.detail.breadcrumb')} className="text-caption text-muted-foreground">
+          <Link to="/cong-viec" className="text-primary underline-offset-4 hover:underline">
+            {t('screen.job.detail.breadcrumb')}
+          </Link>{' '}
+          / <span className="wrap-anywhere">{me.title}</span>
+        </nav>
+        <div className="flex flex-wrap items-center gap-2">
+          <PageHeading className="text-h2 md:text-h1">{me.title}</PageHeading>
+          <JobStateBadge state={me.state} audience="mentor" />
+        </div>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <p className="text-caption text-muted-foreground break-words">{me.productName}</p>
+          <p className="text-caption text-muted-foreground wrap-anywhere">{me.productName}</p>
           <JobRoleLine jobId={jobId} />
         </div>
+        <StageStrip state={me.state} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <nav aria-label={t('screen.job.detail.tabs')} className="flex flex-wrap gap-2">
             {jobLinks && !me.former && (
@@ -100,8 +111,10 @@ function Content({ me }: { me: CrewMe }) {
         <FormerDuties jobId={jobId} state={me.state} />
       ) : (
         <>
+          {(me.state === 'ACTIVE' || me.state === 'CLOSING') && <BusyBanner jobId={jobId} />}
+          {me.state === 'STARTING' && <DriftWarning jobId={jobId} />}
           {/* While Starting, and on an Assessment Job while its read invitations are out (R6, Story 23.11b). */}
-          <SetupTracker jobId={jobId} />
+          <SetupTracker jobId={jobId} required={me.state === 'STARTING'} />
           {started ? (
             <ProgressOverview jobId={jobId} audience="crew" />
           ) : me.state === 'AGREEMENT' ? (

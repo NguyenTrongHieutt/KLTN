@@ -75,7 +75,11 @@ function RoleHistory({
             from={role === 'mentor' ? 'customers' : 'mentors'}
             newcomer={role === 'mentor' && newcomer}
           />
-          <PortfolioSection entries={history.portfolio} headingId={`${id}-portfolio`} level={below(level)} />
+          {/* An entry is published only after its data-deletion confirmation, so a count of Jobs can stand with none:
+              the card then says the count alone, never that no Job was finished. */}
+          {history.portfolio.length > 0 && (
+            <PortfolioSection entries={history.portfolio} headingId={`${id}-portfolio`} level={below(level)} />
+          )}
         </>
       ) : (
         <p className="text-body-sm text-muted-foreground">{t('screen.person.never')}</p>

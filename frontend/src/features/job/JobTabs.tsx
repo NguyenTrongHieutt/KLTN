@@ -58,13 +58,21 @@ export function SelfMentoredJobTabs({
         ...(state !== undefined && hasStarted(state)
           ? [{ key: 'handover', to: `/cong-viec/${jobId}/ban-giao`, label: t('screen.handover.tab') }]
           : []),
-        {
-          key: 'crewChat',
-          to: `/cong-viec/${jobId}/trao-doi-nhom`,
-          label: t('screen.crewChat.tab'),
-          dot: crewChat.data?.unread,
-        },
-        { key: 'agreement', to: `/cong-viec/${jobId}/thoa-thuan`, label: t('screen.agreement.tab') },
+        // A Cancelled Job keeps what it had, to read only: the Crew Chat while it is kept, the Agreement once confirmed.
+        // The tab of the page that is open is always in the row.
+        ...(state !== 'CANCELLED' || crewChat.data || current === 'crewChat'
+          ? [
+              {
+                key: 'crewChat',
+                to: `/cong-viec/${jobId}/trao-doi-nhom`,
+                label: t('screen.crewChat.tab'),
+                dot: crewChat.data?.unread,
+              },
+            ]
+          : []),
+        ...(state !== 'CANCELLED' || payment || current === 'agreement'
+          ? [{ key: 'agreement', to: `/cong-viec/${jobId}/thoa-thuan`, label: t('screen.agreement.tab') }]
+          : []),
         ...(state !== undefined && RECRUITS.includes(state)
           ? [{ key: 'recruitment', to: `/cong-viec/${jobId}/tuyen-thanh-vien`, label: t('screen.recruitment.tab') }]
           : []),
@@ -78,11 +86,10 @@ export function SelfMentoredJobTabs({
 }
 
 /**
- * The Customer's Job tabs (UX-DR17) as routes: "Tổng quan" always; "Đơn ứng tuyển ({n})" with
- * "Tìm người hướng dẫn" while the Job Post takes Applications (UX-DR66); "Trò chuyện" from Agreement
- * on, with the unread dot; "Thỏa thuận" once the Mentor shared a draft; "Thanh toán" once the
- * Agreement is confirmed (JOB-7); "Bàn giao" (JOB-5) from Active on. Later tabs join with
- * their stories.
+ * The Customer's Job tabs (UX-DR17) as routes: "Tổng quan" always; "Bàn giao" (JOB-5) from Active on, second as in
+ * every role's row; "Đơn ứng tuyển ({n})" with "Tìm người hướng dẫn" while the Job Post takes Applications (UX-DR66);
+ * "Trò chuyện" from Agreement on, with the unread dot; "Thỏa thuận" once the Mentor shared a draft; "Thanh toán" once
+ * the Agreement is confirmed (JOB-7). Later tabs join with their stories.
  * The Customer of a Self-mentored Job gets {@link SelfMentoredJobTabs} in its place.
  */
 export function JobTabs(props: Parameters<typeof CustomerJobTabs>[0] & { state?: string }) {
@@ -104,8 +111,8 @@ function CustomerJobTabs({
 }: {
   jobId: string
   current: 'overview' | 'applications' | 'find' | 'chat' | 'agreement' | 'payment' | 'handover'
-  /** The open Applications, when the tab is shown. */
-  applications?: number
+  /** The open Applications, when the tab is shown; `null` while their count is not read, so no number is claimed. */
+  applications?: number | null
   /** The Job Chat, when the Job has one: whether the Mentor wrote since the Customer last read. */
   chat?: { unread: boolean }
   /** Whether the Mentor shared an Agreement draft (FR-16). */
@@ -117,10 +124,15 @@ function CustomerJobTabs({
 }) {
   const tabs: JobTab[] = [
     { key: 'overview', to: `/cong-viec/${jobId}`, label: t('screen.job.detail.overview') },
+    ...(handover ? [{ key: 'handover', to: `/cong-viec/${jobId}/ban-giao`, label: t('screen.handover.tab') }] : []),
     ...(applications === undefined
       ? []
       : [
-          { key: 'applications', to: `/cong-viec/${jobId}/ung-tuyen`, label: t('screen.matching.tab', { n: applications }) },
+          {
+            key: 'applications',
+            to: `/cong-viec/${jobId}/ung-tuyen`,
+            label: applications === null ? t('screen.matching.tabUnknown') : t('screen.matching.tab', { n: applications }),
+          },
           { key: 'find', to: `/cong-viec/${jobId}/tim-nguoi`, label: t('screen.matching.find.tab') },
         ]),
     ...(chat === undefined
@@ -128,7 +140,6 @@ function CustomerJobTabs({
       : [{ key: 'chat', to: `/cong-viec/${jobId}/tro-chuyen`, label: t('screen.chat.tab'), dot: chat.unread }]),
     ...(agreement ? [{ key: 'agreement', to: `/cong-viec/${jobId}/thoa-thuan`, label: t('screen.agreement.tab') }] : []),
     ...(payment ? [{ key: 'payment', to: `/cong-viec/${jobId}/thanh-toan`, label: t('screen.payment.tab') }] : []),
-    ...(handover ? [{ key: 'handover', to: `/cong-viec/${jobId}/ban-giao`, label: t('screen.handover.tab') }] : []),
   ]
   return <JobTabRow tabs={tabs} current={current} />
 }

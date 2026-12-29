@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { t } from '@/i18n/t'
 import { problemMessage } from '@/lib/problemMessage'
+import { cn } from '@/lib/utils'
 import { useWithdrawCrewApplication, type CrewApplication } from './crewApplicationApi'
 import { crewApplicationStateText } from './crewText'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
@@ -14,9 +15,18 @@ import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 /**
  * The applicant's state (UX-DR103): "Đã gửi · chờ người hướng dẫn xem · hết hạn ngày {date}" with "Xem" (FND-2) and
  * "Rút" behind a confirmation while the application is pending, wherever it shows (MEN-3 while the Job is listed or
- * after it left the listing, and FND-2); an application that ended shows only why.
+ * after it left the listing, and FND-2); an application that ended shows only why. A Self-mentored Job's application
+ * is read by the Customer, so `selfMentored` words it so.
  */
-export function CrewApplicationState({ application, view = true }: { application: CrewApplication; view?: boolean }) {
+export function CrewApplicationState({
+  application,
+  view = true,
+  selfMentored = false,
+}: {
+  application: CrewApplication
+  view?: boolean
+  selfMentored?: boolean
+}) {
   const [confirming, setConfirming] = useState(false)
   const withdraw = useWithdrawCrewApplication()
   const toasts = useToasts()
@@ -34,7 +44,7 @@ export function CrewApplicationState({ application, view = true }: { application
   return (
     <div className="flex flex-col gap-2">
       <p role="status" className="text-label font-semibold">
-        {crewApplicationStateText(application)}
+        {crewApplicationStateText(application, selfMentored)}
       </p>
       {application.status === 'PENDING' && (
         <div className="flex flex-wrap items-center gap-3">
@@ -56,15 +66,17 @@ export function CrewApplicationState({ application, view = true }: { application
               <Dialog.Title className="text-h2">{t('screen.crewApply.withdrawTitle')}</Dialog.Title>
               <Dialog.Close
                 aria-label={t('screen.shared.close')}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted"
+                className={cn(buttonVariants({ variant: 'ghost', size: 'compact' }), 'min-w-tap-min px-2 md:min-w-0')}
               >
-                <X aria-hidden="true" className="size-5" />
+                <X aria-hidden="true" />
               </Dialog.Close>
             </div>
-            <Dialog.Description className="text-body-sm">{t('screen.crewApply.withdrawBody')}</Dialog.Description>
+            <Dialog.Description className="text-body-sm">
+              {t(selfMentored ? 'screen.crewApply.withdrawBodySelfMentored' : 'screen.crewApply.withdrawBody')}
+            </Dialog.Description>
             <div className="flex flex-wrap justify-between gap-3">
               <Dialog.Close render={<Button variant="secondary" />}>{t('screen.crewApply.keep')}</Dialog.Close>
-              <Button type="button" onClick={confirm} disabled={withdraw.isPending}>
+              <Button type="button" variant="destructive" onClick={confirm} disabled={withdraw.isPending}>
                 {t('screen.crewApply.withdraw')}
               </Button>
             </div>

@@ -2,6 +2,6 @@ subject: Hãy chọn cách nhận mã của {job} trước {date}
 ---
 Xin chào,
 
-Công việc {job} đang chờ bạn chọn cách nhận mã: đưa mã vào repo GitHub đã liên kết với công việc (nếu có), hoặc bấm "Tải mã về máy" rồi xác nhận trên vibefix. Tải mã về máy không cần tài khoản GitHub.
+Công việc {job} đang chờ bạn chọn cách nhận mã: đưa mã vào repo GitHub đã liên kết với công việc (nếu có), hoặc bấm "Tải mã về máy" rồi xác nhận trên nền tảng. Tải mã về máy không cần tài khoản GitHub.
 Hạn chọn là {date}. Nếu bạn chưa chọn, công việc vẫn kết thúc, và bạn vẫn tải được mã đến khi kho trung gian bị xóa.
-Mở công việc trên vibefix để chọn.
+Mở công việc trên nền tảng để chọn.

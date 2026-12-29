@@ -5,7 +5,11 @@ import { HandoverLinkList } from '@/features/delivery/HandoverLinkList'
 import { OutsideLink } from '@/features/delivery/OutsideLink'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatDayMonthTime } from '@/lib/dates'
+import { cn } from '@/lib/utils'
 import type { EvidenceReport } from './disputeEvidenceApi'
+
+/** On a phone the table has no header row in sight, so a stacked cell shows its column's name before its value. */
+const CELL_LABEL = 'max-md:before:mr-2 max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]'
 
 function mark(met: boolean | null | undefined) {
   if (met == null) {
@@ -27,6 +31,7 @@ function mark(met: boolean | null | undefined) {
  * returned carries the words "Khách hàng đã trả lại" with the Customer's reason, so the mark is a text, not a colour.
  */
 export function EvidenceReportItem({ report }: { report: EvidenceReport }) {
+  const reported = t(report.handedOverByName ? 'screen.admin.disputes.evidence.reportedMember' : 'screen.admin.disputes.evidence.reported')
   return (
     <li className="flex flex-col gap-2 rounded-md bg-muted p-3">
       <div className="flex flex-col gap-0.5">
@@ -65,34 +70,33 @@ export function EvidenceReportItem({ report }: { report: EvidenceReport }) {
               {t('screen.admin.disputes.evidence.returnedMark')}
             </StatusBadge>
             {report.returnReason && (
-              <span className="break-words whitespace-pre-line">
+              <span className="wrap-anywhere whitespace-pre-line">
                 {t('screen.admin.disputes.evidence.returnReason', { reason: report.returnReason })}
               </span>
             )}
           </p>
         )}
       </div>
-      <table className="w-full text-left text-caption">
-        <thead>
+      {/* Below 768 px each criterion stacks, and each mark says whose it is. */}
+      <table className="w-full table-fixed text-left text-caption max-md:block">
+        <thead className="max-md:sr-only">
           <tr>
             <th className="py-1 pr-2 font-semibold">{t('screen.admin.disputes.evidence.criterion')}</th>
-            <th className="py-1 pr-2 font-semibold">
-              {t(report.handedOverByName ? 'screen.admin.disputes.evidence.reportedMember' : 'screen.admin.disputes.evidence.reported')}
-            </th>
+            <th className="py-1 pr-2 font-semibold">{reported}</th>
             <th className="py-1 font-semibold">{t('screen.admin.disputes.evidence.checked')}</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="max-md:block">
           {report.criteria.map((criterion) => (
-            <tr key={criterion.criterionId} className="border-t border-border align-top">
-              <td className="py-1 pr-2 break-words">
+            <tr key={criterion.criterionId} className="border-t border-border align-top max-md:flex max-md:flex-col max-md:py-1">
+              <td className="py-1 pr-2 wrap-anywhere max-md:py-0.5 max-md:font-semibold">
                 {criterion.number}. {criterion.statement}
               </td>
-              <td className="py-1 pr-2 break-words">
+              <td data-label={reported} className={cn('py-1 pr-2 wrap-anywhere max-md:py-0.5', CELL_LABEL)}>
                 {mark(criterion.reportedMet)}
                 {criterion.reportNote ? ` · ${criterion.reportNote}` : ''}
               </td>
-              <td className="py-1 break-words">
+              <td data-label={t('screen.admin.disputes.evidence.checked')} className={cn('py-1 wrap-anywhere max-md:py-0.5', CELL_LABEL)}>
                 {mark(criterion.customerMet)}
                 {criterion.customerComment ? ` · ${criterion.customerComment}` : ''}
               </td>
@@ -127,7 +131,7 @@ function ReportEvidence({ report }: { report: EvidenceReport }) {
           <span className="text-caption font-semibold text-muted-foreground">
             {t('screen.admin.disputes.evidence.noPreviewReason')}
           </span>
-          <span className="break-words whitespace-pre-wrap">{noPreviewReason}</span>
+          <span className="wrap-anywhere whitespace-pre-wrap">{noPreviewReason}</span>
         </p>
       )}
       {links.length > 0 && (

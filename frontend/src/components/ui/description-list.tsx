@@ -31,7 +31,7 @@ export function DescriptionList({
       {items.map((item, index) => (
         <div key={index} className={cn('flex min-w-0 flex-col gap-0.5', !stacked && 'sm:contents')}>
           <dt className="text-body-sm text-muted-foreground">{item.term}</dt>
-          <dd className="m-0 min-w-0 break-words">{item.value}</dd>
+          <dd className="m-0 min-w-0 wrap-anywhere">{item.value}</dd>
         </div>
       ))}
     </dl>

@@ -1,4 +1,5 @@
 import { BadgeCheck, Circle } from 'lucide-react'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { t } from '@/i18n/t'
 import { formatMonthYear } from '@/lib/dates'
 import { cn } from '@/lib/utils'
@@ -37,14 +38,19 @@ export function VerifiedFactLines({ facts, compact = false }: { facts: VerifiedF
             ) : (
               <Circle aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
             )}
-            <span className="font-semibold">{t(`screen.person.fact.${fact.kind}`)}</span>
+            {/* Not verified, the student fact is named by what would verify it, never "đã xác minh". */}
+            <span className="font-semibold">
+              {fact.kind === 'STUDENT' && !fact.verifiedAt
+                ? t('screen.profile.verified.student')
+                : t(`screen.person.fact.${fact.kind}`)}
+            </span>
             {fact.kind === 'GITHUB' && fact.githubLogin && (
               <span className="break-all">{t('screen.person.fact.githubLogin', { login: fact.githubLogin })}</span>
             )}
             <span className="text-caption text-muted-foreground">{source(fact)}</span>
           </span>
           {fact.kind === 'STUDENT' && fact.verifiedAt && (fact.school || fact.name || fact.major) && (
-            <span className="ps-5.5 text-caption break-words">
+            <span className="ps-5.5 text-caption wrap-anywhere">
               {[fact.school, fact.name, fact.major].filter((part): part is string => !!part).join(' · ')}{' '}
               <span className="text-muted-foreground">({t('screen.person.fact.declared')})</span>
             </span>
@@ -80,14 +86,8 @@ export function VerifiedFactChips({ facts }: { facts: VerifiedFact[] }) {
   return (
     <ul className="flex flex-wrap gap-1.5">
       {chips.map((chip) => (
-        <li
-          key={chip.key}
-          className={cn(
-            'rounded-full px-2.5 py-0.5 text-caption font-semibold',
-            chip.held ? 'bg-success-soft text-success' : 'bg-muted text-foreground',
-          )}
-        >
-          {chip.text}
+        <li key={chip.key} className="flex min-w-0">
+          <StatusBadge tone={chip.held ? 'done' : 'neutral'}>{chip.text}</StatusBadge>
         </li>
       ))}
     </ul>

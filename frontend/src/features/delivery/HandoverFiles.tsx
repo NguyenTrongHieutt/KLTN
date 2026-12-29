@@ -117,7 +117,9 @@ export function FileFields({
         <ul className="flex flex-col gap-1.5">
           {files.map((file) => (
             <li key={file.fileId} className="flex items-center gap-2 text-body-sm">
-              <span className="min-w-0 flex-1 break-all">{file.fileName}</span>
+              <span title={file.fileName} className="line-clamp-2 min-w-0 flex-1 break-all">
+                {file.fileName}
+              </span>
               <span className="shrink-0 text-caption text-muted-foreground">{formatSize(file.size)}</span>
               <Button
                 type="button"
@@ -145,7 +147,9 @@ export function FileFields({
           ))}
           {uploading && (
             <li className="flex items-center gap-2 text-body-sm">
-              <span className="min-w-0 flex-1 break-all">{uploading.name}</span>
+              <span title={uploading.name} className="line-clamp-2 min-w-0 flex-1 break-all">
+                {uploading.name}
+              </span>
               <span className="shrink-0 text-caption text-muted-foreground">{formatSize(uploading.size)}</span>
               <div
                 role="progressbar"

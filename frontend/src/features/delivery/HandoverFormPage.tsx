@@ -1,6 +1,7 @@
 import { TriangleAlert } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { inputClass } from '@/components/formField-props'
 import { RegionState } from '@/components/RegionState'
@@ -26,6 +27,7 @@ import { MAX_SCREENSHOTS, NO_EVIDENCE, evidenceBody, evidenceReady, missingObjec
 import { SensitiveChangeList } from './SensitiveChangeList'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
+import { Alert } from '@/components/ui/alert'
 
 interface Mark {
   met?: boolean
@@ -135,10 +137,11 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
   }
   const uploadingFile = useUploadingHandoverFile(jobId)
   // Story 24.2: every criterion marked with a note is the whole of FR-32's enforcement.
-  const criteriaReady = preflight.criteria.every((criterion) => {
+  const unanswered = preflight.criteria.find((criterion) => {
     const mark = marks[criterion.criterionId]
-    return mark?.met !== undefined && mark.note.trim() !== ''
+    return mark?.met === undefined || mark.note.trim() === ''
   })
+  const criteriaReady = unanswered === undefined
   // A handover without code (an Assessment's, or files and links only) has nothing for N-33 to say.
   const teamCodeReady = !parts.code || teamCode
   const ready =
@@ -165,6 +168,8 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
   const waiting = copying !== undefined && !submission.isError && (copied === undefined || copied.state === 'PENDING')
   const notCopied = copied?.state === 'REFUSED' ? t('screen.handover.form.notCopied', { reason: refusal(copied) }) : undefined
   const unread = copying !== undefined && submission.isError ? t('screen.handover.form.notRead') : undefined
+  // While the handover is being sent or copied, nothing on the form takes a change: it would not reach it.
+  const busy = waiting || handOver.isPending
 
   // Told and opened once per submission, however often the read answers while the route changes.
   const opened = useRef<string>(undefined)
@@ -235,9 +240,9 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-1">
-        <h1 className="text-h1 break-words">
+        <PageHeading>
           {t('screen.handover.form.heading', { n: preflight.milestone.number, title: preflight.milestone.title })}
-        </h1>
+        </PageHeading>
         <p className="text-body-sm text-muted-foreground">{t('screen.handover.form.lead')}</p>
         {objectNames.length > 0 && (
           <p className="text-body-sm">{t('screen.handover.form.objects', { objects: objectNames.join(', ') })}</p>
@@ -253,15 +258,6 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
           ))}
         </ul>
       )}
-      {parts.code && preflight.commitCount > 0 && (
-        <div className="flex flex-col gap-2">
-          <p className="text-body-sm">{t('screen.handover.code.formCommits', { n: preflight.commitCount })}</p>
-          {preflight.sensitiveChanges.length > 0 && (
-            <p className="text-caption text-muted-foreground">{t('screen.handover.code.formSensitiveLead')}</p>
-          )}
-          <SensitiveChangeList changes={preflight.sensitiveChanges} headingId={`${ids}-sensitive`} level={2} />
-        </div>
-      )}
       <section aria-labelledby={`${ids}-criteria`} className="flex flex-col gap-3">
         <h2 id={`${ids}-criteria`} className="text-h2">
           {t('screen.handover.form.criteria')}
@@ -272,11 +268,11 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
             const set = (next: Partial<Mark>) => setMarks({ ...marks, [criterion.criterionId]: { ...mark, ...next } })
             return (
               <Card as="li" key={criterion.criterionId} className="flex flex-col gap-2 text-body-sm">
-                <fieldset className="flex flex-col gap-2">
-                  <legend className="font-semibold break-words">
+                <fieldset disabled={busy} className="flex min-w-0 flex-col gap-2">
+                  <legend className="font-semibold wrap-anywhere">
                     {t('screen.handover.report.criterion', { n: criterion.number, statement: criterion.statement })}
                   </legend>
-                  <p className="rounded-md bg-muted p-2 break-words whitespace-pre-wrap">
+                  <p className="rounded-md bg-muted p-2 wrap-anywhere whitespace-pre-wrap">
                     <span className="text-label">{t('screen.handover.report.checkSteps')}: </span>
                     {criterion.checkSteps}
                   </p>
@@ -319,6 +315,18 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
           })}
         </ol>
       </section>
+      {parts.code && preflight.commitCount > 0 && (
+        <Card as="section" aria-labelledby={`${ids}-code`} className="flex flex-col gap-3">
+          <h2 id={`${ids}-code`} className="text-h3">
+            {t('screen.handover.object.CODE')}
+          </h2>
+          <p className="text-body-sm">{t('screen.handover.code.formCommits', { n: preflight.commitCount })}</p>
+          {preflight.sensitiveChanges.length > 0 && (
+            <p className="text-caption text-muted-foreground">{t('screen.handover.code.formSensitiveLead')}</p>
+          )}
+          <SensitiveChangeList changes={preflight.sensitiveChanges} headingId={`${ids}-sensitive`} />
+        </Card>
+      )}
       <EvidenceFields
         jobId={jobId}
         required={preflight.previewRequired}
@@ -329,7 +337,7 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
         onChange={setEvidence}
         fileError={fileError}
         linkError={linkError}
-        disabled={waiting || handOver.isPending}
+        disabled={busy}
       />
       {parts.code && (
         <section
@@ -343,10 +351,11 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
             <input
               type="checkbox"
               checked={teamCode}
+              disabled={busy}
               onChange={(event) => setTeamCode(event.target.checked)}
               className="mt-0.5 size-5 shrink-0 accent-primary"
             />
-            <span className="text-body-sm break-words">{t('notice.teamCode.checkbox')}</span>
+            <span className="text-body-sm wrap-anywhere">{t('notice.teamCode.checkbox')}</span>
           </label>
           <p className="text-caption text-muted-foreground">
             {t('notice.teamCode.versionLine', { version: TEAM_CODE_NOTICE_VERSION })}
@@ -359,30 +368,41 @@ function Form({ jobId, preflight, onStale }: { jobId: string; preflight: Handove
         </p>
       )}
       {noticeChanged && (
-        <div role="alert" className="flex flex-col gap-2 text-body-sm">
+        <Alert
+          tone="warning"
+          role="alert"
+          action={
+            <Button type="button" variant="secondary" onClick={() => window.location.reload()}>
+              {t('screen.handover.form.reload')}
+            </Button>
+          }
+        >
           <p>{t('screen.handover.form.noticeChanged')}</p>
-          <Button type="button" variant="secondary" className="w-fit" onClick={() => window.location.reload()}>
-            {t('screen.handover.form.reload')}
-          </Button>
-        </div>
+        </Alert>
       )}
       {waiting && copied && <CopyRunBanner submission={copied} />}
       {(notCopied ?? unread) && (
-        <p role="alert" className="flex gap-2 rounded-md border-l-4 border-destructive bg-destructive-soft p-4 text-body-sm">
-          <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-destructive" />
-          {notCopied ?? unread}
-        </p>
+        <Alert tone="danger" role="alert">
+          <p className="wrap-anywhere">{notCopied ?? unread}</p>
+        </Alert>
       )}
       <div className="flex flex-wrap items-center justify-end gap-3">
         {!ready && preflight.problems.length === 0 && (
-          <p className="text-caption text-muted-foreground">{t('screen.handover.form.incomplete')}</p>
+          <p className="text-caption text-muted-foreground">
+            {unanswered
+              ? t('screen.handover.form.incompleteCriterion', { n: unanswered.number })
+              : t('screen.handover.form.incomplete')}
+          </p>
+        )}
+        {uploadingFile && (
+          <p className="text-caption text-muted-foreground">{t('screen.handover.form.uploadingFile')}</p>
         )}
         {waiting && !copied && (
           <p role="status" aria-live="polite" className="text-body-sm text-muted-foreground">
             {t('screen.handover.form.copying', { n: preflight.milestone.number })}
           </p>
         )}
-        <Button type="button" disabled={!ready || waiting || handOver.isPending || uploadingFile} onClick={send}>
+        <Button type="button" disabled={!ready || busy || uploadingFile} onClick={send}>
           {t('screen.handover.form.send')}
         </Button>
       </div>

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/queryClient'
 import { Toaster } from '@/components/Toaster'
 import messages from '@/i18n/vi.json'
-import { fakeBackend, json, signedInUser } from '@/test/fakeBackend'
+import { fakeBackend, json, signedInUser, inEveryJob } from '@/test/fakeBackend'
 import { SetupTracker } from './SetupTracker'
 
 const HEAD = 'e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3'
@@ -73,12 +73,12 @@ const copyBlocked = (reason: string, extra: Record<string, unknown> = {}) =>
 
 const mentor = { viewer: 'MENTOR' }
 
-function renderTracker() {
+function renderTracker(required = false) {
   render(
     <MemoryRouter>
       <QueryClientProvider client={createQueryClient()}>
         <Toaster>
-          <SetupTracker jobId="j1" />
+          <SetupTracker jobId="j1" required={required} />
         </Toaster>
       </QueryClientProvider>
     </MemoryRouter>,
@@ -109,7 +109,7 @@ describe('JOB-H step tracker (UX-DR114, AD-11, Stories 23.6c and 23.11b)', () =>
     expect(await screen.findByRole('heading', { name: 'Chuẩn bị repo' })).toBeInTheDocument()
     const items = within(screen.getByRole('list')).getAllByRole('listitem')
     expect(items.map((item) => item.querySelector('span')?.textContent)).toEqual([
-      'Kiểm tra app vibefix và file workflow',
+      'Kiểm tra ứng dụng GitHub của nền tảng và file workflow',
       'Khách hàng xác nhận repo nguồn đã sạch',
       'Tạo repo trung gian và repo làm việc (riêng tư)',
       'Sao chép trên GitHub Actions của khách hàng',
@@ -132,7 +132,7 @@ describe('JOB-H step tracker (UX-DR114, AD-11, Stories 23.6c and 23.11b)', () =>
     expect(screen.getByText('Bạn không cần làm gì.')).toBeInTheDocument()
   })
 
-  it('shows the Customer the SHA confirmation card, enabled once ticked, and records the head with N-32 1.1', async () => {
+  it('shows the Customer the SHA confirmation card, enabled once ticked, and records the head with N-32 1.2', async () => {
     const user = userEvent.setup()
     const sent: unknown[] = []
     fakeBackend(signedInUser, {
@@ -167,8 +167,8 @@ describe('JOB-H step tracker (UX-DR114, AD-11, Stories 23.6c and 23.11b)', () =>
     await user.click(confirm)
 
     expect(await screen.findByText(/Đã xác nhận commit/)).toHaveTextContent('Đã xác nhận commit e4f5a6b lúc 14:05 13/11')
-    expect(sent).toEqual([{ sha: HEAD, noticeVersion: '1.1' }])
-    expect(messages.notice.selfConfirmation.version).toBe('1.1')
+    expect(sent).toEqual([{ sha: HEAD, noticeVersion: '1.2' }])
+    expect(messages.notice.selfConfirmation.version).toBe('1.2')
     expect(screen.getByText('Sao chép trên GitHub Actions của bạn')).toBeInTheDocument()
     expect(within(copyRow()).getByText('Đang chờ GitHub')).toHaveTextContent('Trạng thái lần chạy: Đang chờ GitHub')
   })
@@ -377,7 +377,7 @@ describe('JOB-H step tracker (UX-DR114, AD-11, Stories 23.6c and 23.11b)', () =>
     [
       'EXCHANGE_REFUSED',
       'actor',
-      'GitHub chưa xác nhận được lần chạy này. vibefix đã báo quản trị viên; bạn chưa cần làm gì.',
+      'GitHub chưa xác nhận được lần chạy này. Nền tảng đã báo quản trị viên; bạn chưa cần làm gì.',
       false,
     ],
     ['EXCHANGE_REFUSED', undefined, messages.screen.job.setup.blockedEXCHANGE_REFUSED, false],
@@ -417,7 +417,7 @@ describe('JOB-H step tracker (UX-DR114, AD-11, Stories 23.6c and 23.11b)', () =>
   })
 
   it.each([
-    ['RUN_FAILED', undefined, 'Lần chạy trên GitHub Actions chưa xong: sao chép repo nguồn. vibefix đã báo quản trị viên.'],
+    ['RUN_FAILED', undefined, 'Lần chạy trên GitHub Actions chưa xong: sao chép repo nguồn. Nền tảng đã báo quản trị viên.'],
     ['EXCHANGE_REFUSED', 'blob', messages.screen.job.setup.teamExchangeBlob],
     ['EXCHANGE_REFUSED', 'run', messages.screen.job.setup.teamEXCHANGE_REFUSED],
     ['ACTIONS_QUOTA', undefined, 'GitHub Actions của repo nguồn đã hết số phút trong tháng, nên việc sao chép chưa chạy được.'],
@@ -502,7 +502,7 @@ describe('JOB-H step tracker (UX-DR114, AD-11, Stories 23.6c and 23.11b)', () =>
     })
     renderTracker()
 
-    expect(await screen.findByText('App vibefix chưa được cài trên repo nguồn. Đang chờ khách hàng cài lại.')).toBeInTheDocument()
+    expect(await screen.findByText('Ứng dụng GitHub của nền tảng chưa được cài trên repo nguồn. Đang chờ khách hàng cài lại.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Mở trang sản phẩm' })).toBeNull()
   })
@@ -589,7 +589,7 @@ describe('JOB-H step tracker (UX-DR114, AD-11, Stories 23.6c and 23.11b)', () =>
     )
     expect(
       within(own).getByText(
-        'Không bắt buộc: công việc vẫn bắt đầu khi bạn chưa chấp nhận, và bạn vẫn xem bàn giao trên vibefix.',
+        'Không bắt buộc: công việc vẫn bắt đầu khi bạn chưa chấp nhận, và bạn vẫn xem bàn giao trên nền tảng.',
       ),
     ).toBeInTheDocument()
     // Only the viewer's own row carries a link: the Crew member's row has none.
@@ -676,7 +676,7 @@ describe('JOB-H step tracker (UX-DR114, AD-11, Stories 23.6c and 23.11b)', () =>
     expect(await screen.findByRole('heading', { name: 'Chuẩn bị repo' })).toBeInTheDocument()
     const items = within(screen.getByRole('list')).getAllByRole('listitem')
     expect(items.map((item) => item.querySelector('span')?.textContent)).toEqual([
-      'Kiểm tra app vibefix và file workflow',
+      'Kiểm tra ứng dụng GitHub của nền tảng và file workflow',
       'Khách hàng xác nhận repo nguồn đã sạch',
       'Tạo repo trung gian (riêng tư, chỉ đọc)',
       'Sao chép trên GitHub Actions của khách hàng',
@@ -819,7 +819,7 @@ describe("the tracker's one line on a Job's other tabs (the layout of 2026-11-24
     expect(screen.getByRole('link', { name: 'Xem các bước' })).toHaveAttribute('href', '/cong-viec/j1')
     expect(screen.queryByRole('list')).toBeNull()
     expect(screen.queryByRole('checkbox')).toBeNull()
-    expect(screen.queryByText('Kiểm tra app vibefix và file workflow')).toBeNull()
+    expect(screen.queryByText('Kiểm tra ứng dụng GitHub của nền tảng và file workflow')).toBeNull()
   })
 
   it('shows nothing once the Job has left Starting', async () => {
@@ -861,10 +861,28 @@ describe('JOB-H step tracker for a start from the platform commit (Story 26.7)',
     expect(screen.getByText(messages.screen.job.setup.seededCustomer)).toBeInTheDocument()
     expect(screen.getByText('Bạn không cần làm gì.')).toBeInTheDocument()
     // No Source to check, nothing to confirm, no run on the Customer's Actions.
-    expect(screen.queryByText('Kiểm tra app vibefix và file workflow')).toBeNull()
+    expect(screen.queryByText('Kiểm tra ứng dụng GitHub của nền tảng và file workflow')).toBeNull()
     expect(screen.queryByText(/xác nhận repo nguồn đã sạch/)).toBeNull()
     expect(screen.queryByText(/Sao chép trên GitHub Actions/)).toBeNull()
     expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+
+  it('sends the Customer of a Self-mentored Job to "Trao đổi nhóm" with existing code (FR-85)', async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER_MENTOR'),
+      'GET /api/v1/jobs/j1/setup': () => json(seeded('RUNNING', ['CURRENT'])),
+    })
+    renderTracker()
+
+    expect(await screen.findByText(/hãy gửi cho nhóm trong Trao đổi nhóm/)).toBeInTheDocument()
+    expect(screen.queryByText(messages.screen.job.setup.seededCustomer)).toBeNull()
+  })
+
+  it('says the first read failed, with a retry, where the tracker is the page', async () => {
+    fakeBackend(signedInUser, { 'GET /api/v1/jobs/j1/setup': () => json({ status: 500, code: 'INTERNAL' }, 500) })
+    renderTracker(true)
+
+    expect(await screen.findByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
   })
 
   it('shows the Mentor the same steps without the Customer\'s notice', async () => {

@@ -1,4 +1,4 @@
-import { Check, CircleAlert, CircleCheck, ExternalLink, TriangleAlert, X, GitFork } from 'lucide-react'
+import { Check, CircleCheck, ExternalLink, TriangleAlert, X, GitFork } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { FormField } from '@/components/FormField'
@@ -415,7 +415,7 @@ export function LinkStep({
           <p className="text-body-sm">{t('screen.job.link.waiting', { org, repo })}</p>
           <div className="flex flex-col gap-2 rounded-md bg-muted p-3">
             <p className="text-caption font-semibold">{t('screen.job.link.messageTitle')}</p>
-            <p className="text-body-sm break-words">{message}</p>
+            <p className="text-body-sm wrap-anywhere">{message}</p>
             <Button
               type="button"
               variant="secondary"
@@ -444,7 +444,7 @@ export function LinkStep({
           <Heading id={`${ids}-install`} className="text-h3">
             {rich('screen.job.link.installHeading', { app: <TermHint term="ungDungVibefix" /> })}
           </Heading>
-          {appRefused && <p className="text-body-sm break-words">{refused.message}</p>}
+          {appRefused && <p className="text-body-sm wrap-anywhere">{refused.message}</p>}
           <p className="text-caption text-muted-foreground">{t('screen.job.link.installHint')}</p>
           {installError && (
             <p role="alert" className="text-body-sm text-destructive">
@@ -510,6 +510,8 @@ export function LinkStep({
           <Button
             ref={submitButton}
             type="button"
+            // Solid only once it can be pressed: until then the step's next action is the one that stands out.
+            variant={ready && all ? 'primary' : 'secondary'}
             disabled={!ready || !all || link.isPending}
             aria-describedby={!(ready && all) ? `${ids}-why` : undefined}
             onClick={submit}
@@ -662,19 +664,15 @@ function WorkflowResult({ outcome, repo }: { outcome: WorkflowOutcome; repo: str
         ? t('screen.product.wizard.workflowMismatch')
         : undefined
   return (
-    <div role="alert" className="flex gap-3 rounded-md border-l-4 border-destructive bg-destructive-soft p-4">
-      <CircleAlert aria-hidden="true" className="size-5 shrink-0 text-destructive" />
-      <div className="flex min-w-0 flex-col gap-1">
-        {title && <p className="text-label font-semibold break-words">{title}</p>}
-        <p className="text-body-sm break-words">{outcome.message}</p>
-        {outcome.lineEndings && (
-          <p className="flex gap-2 text-body-sm">
-            <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            {t('screen.product.wizard.workflowLineEndings')}
-          </p>
-        )}
-      </div>
-    </div>
+    <Alert tone="danger" role="alert" title={title} className="wrap-anywhere">
+      <p className="text-body-sm wrap-anywhere">{outcome.message}</p>
+      {outcome.lineEndings && (
+        <p className="flex gap-2 text-body-sm">
+          <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          {t('screen.product.wizard.workflowLineEndings')}
+        </p>
+      )}
+    </Alert>
   )
 }
 

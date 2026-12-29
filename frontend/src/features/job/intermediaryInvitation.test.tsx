@@ -71,6 +71,28 @@ describe("The Customer's read invitation link (R5, Story 23.7)", () => {
     expect(redirectTo).not.toHaveBeenCalled()
   })
 
+  it('says the read failed, with a retry, and never that there is no invitation', async () => {
+    fakeBackend(signedInUser, {
+      'GET /api/v1/jobs/j1/setup': () => json({ status: 500, code: 'INTERNAL' }, 500),
+    })
+    renderPage()
+
+    expect(await screen.findByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
+    expect(screen.queryByText(/không có lời mời đọc repo trung gian nào đang mở/)).toBeNull()
+  })
+
+  it('says there is no open invitation on a Job with no Setup', async () => {
+    fakeBackend(signedInUser, {
+      'GET /api/v1/jobs/j1/setup': () => json({ status: 404, code: 'NOT_FOUND' }, 404),
+    })
+    renderPage()
+
+    expect(
+      await screen.findByText('Bạn không có lời mời đọc repo trung gian nào đang mở ở công việc này.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull()
+  })
+
   it('says the switch is off, and leads to the Job page where it is turned on (R84)', async () => {
     fakeBackend(signedInUser, {
       'GET /api/v1/jobs/j1/setup': () => json({ ...setup([{ role: 'MENTOR', name: 'Đỗ Mạnh Hùng', state: 'WRITE' }]), intermediaryRead: { on: false, canChange: true } }),

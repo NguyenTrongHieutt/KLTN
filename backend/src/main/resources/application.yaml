@@ -237,13 +237,14 @@ vibefix:
     # read back against what vibefix expects; foreign pull requests are closed on the way.
     platform-sweep: PT10M
     # R4 (Story 23.6b): N-32's current version, which the Customer's J7 self-confirmation names and records; the SPA
-    # shows the same one (Story 23.6c).
-    self-confirmation-notice-version: "1.1"
+    # shows the same one (Story 23.6c). 1.2 (2026-12-29): the text says "nền tảng" where it named the platform.
+    self-confirmation-notice-version: "1.2"
   # FR-25, R28 (Story 23.8b): N-33's current version, the Mentor's duty confirmation that a handover's commits hold
   # no credential and no real data, since vibefix scans no team code. The SPA shows the same one
   # (frontend/src/i18n/vi.json notice.teamCode.version), and each handover records the version it was sent under.
+  # 1.2 (2026-12-29): the text says "nền tảng" where it named the platform.
   delivery:
-    team-code-notice-version: "1.1"
+    team-code-notice-version: "1.2"
   # AD-9: shared.internal.EventPublicationMaintenance resubmits, stalls and purges publications.
   events:
     resubmit-after: 5m
@@ -288,7 +289,7 @@ vibefix:
   # AD-27, AD-34: email over SMTP. The username and password are the secret files smtp-username and
   # smtp-password (AD-22); the provider (Resend or Brevo) is chosen at deployment.
   email:
-    from: "vibefix <no-reply@vibefix.vn>"
+    from: "MentoredDev <no-reply@vibefix.vn>"
     # Emails per UTC day: Resend's free tier, the lower of the two providers'.
     daily-budget: 100
     alert-percent: 80

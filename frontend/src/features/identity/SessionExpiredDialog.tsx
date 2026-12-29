@@ -30,7 +30,7 @@ export function SessionExpiredDialog() {
             </Dialog.Title>
             <Dialog.Close
               aria-label={t('screen.shared.sessionExpired.close')}
-              className={cn(buttonVariants({ variant: 'ghost', size: 'compact' }), 'px-2')}
+              className={cn(buttonVariants({ variant: 'ghost', size: 'compact' }), 'min-w-tap-min px-2 md:min-w-0')}
             >
               <X aria-hidden="true" />
             </Dialog.Close>

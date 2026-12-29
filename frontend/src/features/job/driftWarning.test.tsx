@@ -1,10 +1,12 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/queryClient'
 import { fakeBackend, inEveryJob, json, signedInUser } from '@/test/fakeBackend'
+import { JobRoleLine } from './ByJobRole'
 import { DriftWarning } from './DriftWarning'
 import { JobHeader } from './JobHeader'
 
@@ -16,10 +18,11 @@ const warning = (kind: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 })
 
-function renderWarning() {
+function renderWarning(beside?: ReactNode) {
   render(
     <QueryClientProvider client={createQueryClient()}>
       <DriftWarning jobId="j1" />
+      {beside}
     </QueryClientProvider>,
   )
 }
@@ -32,16 +35,33 @@ describe('The Drift Warning on JOB-H and JOB-1 (FR-20, UX-DR27)', () => {
   it('says what changed, what it means, and how to pause the sync', async () => {
     const user = userEvent.setup()
     fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
       'GET /api/v1/jobs/j1/drift': () => json({ warnings: [warning('COMMITS', { commits: 3 })], reconfirmNeeded: false }),
     })
     renderWarning()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Việc merge cuối có thể thất bại.')
     expect(screen.getByText('Có 3 thay đổi mới trong repo nguồn kể từ khi công việc bắt đầu (ghi nhận ngày 23/10).')).toBeInTheDocument()
-    expect(screen.getByText(/bạn vẫn tự tải mã đã hoàn thiện từ repo trung gian trên GitHub/)).toBeInTheDocument()
+    expect(await screen.findByText(/bạn vẫn tự tải mã đã hoàn thiện từ repo trung gian trên GitHub/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Xác nhận lại repo nguồn' })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Cách tạm dừng đồng bộ' }))
     expect(screen.getByText(/Lovable:/)).toBeInTheDocument()
+  })
+
+  it.each(['MENTOR', 'CREW'] as const)('tells the %s to wait for the Customer, with none of their instructions', async (role) => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob(role),
+      'GET /api/v1/jobs/j1/drift': () => json({ warnings: [warning('COMMITS', { commits: 3 })], reconfirmNeeded: false }),
+    })
+    renderWarning()
+
+    expect(
+      await screen.findByText(
+        'Nếu repo nguồn tiếp tục thay đổi, việc merge cuối có thể thất bại. Đang chờ khách hàng tạm dừng mọi công cụ tự đồng bộ vào repo nguồn.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/bạn vẫn tự tải mã đã hoàn thiện/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Cách tạm dừng đồng bộ' })).toBeNull()
   })
 
   it('lets the Customer re-confirm a renamed repository, and shows a refusal plainly', async () => {
@@ -72,15 +92,15 @@ describe('The Drift Warning on JOB-H and JOB-1 (FR-20, UX-DR27)', () => {
   it.each([
     [
       'GONE',
-      'App vibefix không còn đến được repo nguồn lan/so-dat-ban: dự án đã bị xóa hoặc chuyển đi, hoặc danh sách repo của ứng dụng đã đổi (ghi nhận ngày 23/10). Cần sửa lại trên GitHub để ứng dụng có chọn dự án này.',
+      'Ứng dụng GitHub của nền tảng không còn đến được repo nguồn lan/so-dat-ban: dự án đã bị xóa hoặc chuyển đi, hoặc danh sách repo của ứng dụng đã đổi (ghi nhận ngày 23/10). Cần sửa lại trên GitHub để ứng dụng có chọn dự án này.',
     ],
     [
       'APP_UNINSTALLED',
-      'App vibefix trên repo nguồn đã bị gỡ, bị tạm ngưng hoặc thiếu quyền cần có, nên vibefix không còn đọc được dự án (ghi nhận ngày 23/10). Cần cài lại hoặc bật lại app vibefix trên GitHub và chấp nhận đủ quyền.',
+      'Ứng dụng GitHub của nền tảng trên repo nguồn đã bị gỡ, bị tạm ngưng hoặc thiếu quyền cần có, nên nền tảng không còn đọc được dự án (ghi nhận ngày 23/10). Cần cài lại hoặc bật lại ứng dụng này trên GitHub và chấp nhận đủ quyền.',
     ],
     [
       'WORKFLOW_CHANGED',
-      'File workflow vibefix.yml trong repo nguồn đã bị xóa hoặc sửa khác bản vibefix công bố (ghi nhận ngày 23/10). Cần thêm lại đúng file trên GitHub.',
+      'File workflow vibefix.yml trong repo nguồn đã bị xóa hoặc sửa khác bản nền tảng công bố (ghi nhận ngày 23/10). Cần thêm lại đúng file trên GitHub.',
     ],
   ])('says in plain words what the Source App no longer finds: %s (Story 23.5b)', async (kind, text) => {
     fakeBackend(signedInUser, {
@@ -96,11 +116,15 @@ describe('The Drift Warning on JOB-H and JOB-1 (FR-20, UX-DR27)', () => {
 
   it('gives the sync advice for new commits only, not for an uninstalled Source App (Story 23.5b)', async () => {
     fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
       'GET /api/v1/jobs/j1/drift': () => json({ warnings: [warning('APP_UNINSTALLED')], reconfirmNeeded: false }),
     })
-    renderWarning()
+    // The role line reads the same query as the warning: once it shows, the warning has the role too, so the advice
+    // below is absent because of the drift kind, not because the role is still unread.
+    renderWarning(<JobRoleLine jobId="j1" />)
 
-    expect(await screen.findByText(/^App vibefix trên repo nguồn đã bị gỡ, bị tạm ngưng hoặc thiếu quyền/)).toBeInTheDocument()
+    expect(await screen.findByText('Bạn là: Khách hàng')).toBeInTheDocument()
+    expect(await screen.findByText(/^Ứng dụng GitHub của nền tảng trên repo nguồn đã bị gỡ, bị tạm ngưng hoặc thiếu quyền/)).toBeInTheDocument()
     expect(screen.queryByText(/bạn vẫn tự tải mã đã hoàn thiện từ repo trung gian trên GitHub/)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Cách tạm dừng đồng bộ' })).toBeNull()
   })

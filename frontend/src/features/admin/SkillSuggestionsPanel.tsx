@@ -1,5 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Lightbulb } from 'lucide-react'
 import { useId, useState } from 'react'
 import type { components } from '@/api/schema'
 import { inputClass } from '@/components/formField-props'
@@ -7,6 +8,7 @@ import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
 import { t } from '@/i18n/t'
 import { ApiError, apiClient, unwrap } from '@/lib/apiClient'
 import { formatDayMonth } from '@/lib/dates'
@@ -75,13 +77,13 @@ export function SkillSuggestionsPanel({ categories }: { categories: Category[] }
       <RegionState query={queue} skeleton={<Skeleton className="h-64 w-full" />}>
         {queue.data &&
           (queue.data.length === 0 ? (
-            <p className="text-body-sm text-muted-foreground">{t('screen.admin.catalog.suggestions.empty')}</p>
+            <EmptyState compact bare icon={Lightbulb} title={t('screen.admin.catalog.suggestions.empty')} />
           ) : (
             <ul aria-label={t('screen.admin.catalog.suggestions.heading')} className="flex flex-col divide-y divide-border text-body-sm">
               {queue.data.map((suggestion) => (
                 <li key={suggestion.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
-                  <div className="flex min-w-0 grow flex-col gap-0.5">
-                    <span className="text-label font-semibold break-words">{suggestion.name}</span>
+                  <div className="flex min-w-0 flex-[1_1_15rem] flex-col gap-0.5">
+                    <span className="text-label font-semibold wrap-anywhere">{suggestion.name}</span>
                     <span className="text-caption text-muted-foreground">
                       {t('screen.admin.catalog.suggestions.by', {
                         name: suggestion.suggesterName ?? t('screen.admin.catalog.suggestions.erased'),
@@ -89,7 +91,7 @@ export function SkillSuggestionsPanel({ categories }: { categories: Category[] }
                       })}
                       {suggestion.categoryName ? ` · ${suggestion.categoryName}` : ''}
                     </span>
-                    {suggestion.note && <span className="break-words">{suggestion.note}</span>}
+                    {suggestion.note && <span className="wrap-anywhere">{suggestion.note}</span>}
                     {suggestion.inactiveSkill && suggestion.status === 'OPEN' && (
                       <span className="text-caption text-warning">
                         {t('screen.admin.catalog.suggestions.inactive', { name: suggestion.inactiveSkill.name })}
@@ -107,7 +109,7 @@ export function SkillSuggestionsPanel({ categories }: { categories: Category[] }
                     )}
                   </div>
                   {suggestion.status === 'OPEN' && (
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <Button type="button" size="compact" onClick={() => setApproving(suggestion)}>
                         {t('screen.admin.catalog.suggestions.approve')}
                       </Button>

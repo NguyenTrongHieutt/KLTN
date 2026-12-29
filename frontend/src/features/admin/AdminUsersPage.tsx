@@ -1,4 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
+import { UserSearch } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
@@ -8,6 +9,8 @@ import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
+import { DescriptionList } from '@/components/ui/description-list'
+import { EmptyState } from '@/components/ui/empty-state'
 import { erasureBlockerText } from '@/features/identity/erasureBlockers'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatCalendarDate, formatDate, formatDayMonthTime } from '@/lib/dates'
@@ -23,6 +26,9 @@ import {
   type UserFilter,
   type UserQuery,
 } from './adminUsersApi'
+import { BackToList } from './BackToList'
+import { chipClass, rowClass } from './listStyles'
+import { formatRecordTime } from './recordTime'
 import { StepUpDialog } from './StepUpDialog'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 import { Card } from '@/components/ui/card'
@@ -81,7 +87,8 @@ export function AdminUsersPage() {
   return (
     <div className="flex flex-col gap-6 px-gutter-mobile py-section-gap md:px-gutter-desktop">
       <PageHeading>{t('screen.admin.users.heading')}</PageHeading>
-      <form role="search" onSubmit={submit} className="flex flex-wrap items-end gap-2">
+      {/* Below 1024 px an open account takes the place of the search, the filters and the list. */}
+      <form role="search" onSubmit={submit} className={cn('flex flex-wrap items-end gap-2', accountId && 'hidden lg:flex')}>
         <div className="flex min-w-0 grow flex-col gap-1">
           <label htmlFor={searchId} className="text-label">
             {t('screen.admin.users.search')}
@@ -103,14 +110,13 @@ export function AdminUsersPage() {
         current={query.status}
         text={(status) => t(`screen.admin.users.filter.${status}` as MessageKey)}
         onPick={(status) => update({ status, page: 0 })}
+        className={accountId ? 'hidden lg:flex' : undefined}
       />
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-        <aside className="flex flex-col gap-3 lg:w-[320px] lg:shrink-0">
+        <aside className={cn('flex flex-col gap-3 lg:w-[320px] lg:shrink-0', accountId && 'hidden lg:flex')}>
           <RegionState query={users} skeleton={<Skeleton className="h-40 w-full" />}>
             {rows.length === 0 ? (
-              <Card as="p" className="text-body-sm text-muted-foreground">
-                {t('screen.admin.users.empty')}
-              </Card>
+              <EmptyState compact icon={UserSearch} title={t('screen.admin.users.empty')} />
             ) : (
               <Card as="ul" padding="none"
                 aria-label={t('screen.admin.users.listLabel')}
@@ -121,9 +127,11 @@ export function AdminUsersPage() {
                     <Link
                       to={`/quan-tri/nguoi-dung/${row.id}${search}`}
                       aria-current={row.id === accountId ? 'page' : undefined}
-                      className={cn('flex flex-col gap-0.5 p-3 text-body-sm hover:bg-muted', row.id === accountId && 'bg-primary-soft')}
+                      className={rowClass(row.id === accountId)}
                     >
-                      <span className="text-label font-semibold break-words">{nameOf(row)}</span>
+                      <span className="text-label font-semibold line-clamp-2 wrap-anywhere" title={nameOf(row)}>
+                        {nameOf(row)}
+                      </span>
                       <span className="text-caption text-muted-foreground">
                         {[
                           row.status ? t(`screen.admin.users.status.${row.status}` as MessageKey) : '',
@@ -157,11 +165,16 @@ export function AdminUsersPage() {
         </aside>
         <div className="flex min-w-0 grow flex-col gap-4">
           {accountId ? (
-            <UserPanel key={accountId} accountId={accountId} />
+            <>
+              <BackToList to={`/quan-tri/nguoi-dung${search}`} />
+              <UserPanel key={accountId} accountId={accountId} />
+            </>
           ) : (
-            <Card as="p" dashed className="text-body-sm text-muted-foreground">
-              {t('screen.admin.users.pick')}
-            </Card>
+            rows.length > 0 && (
+              <Card as="p" dashed className="text-body-sm text-muted-foreground">
+                {t('screen.admin.users.pick')}
+              </Card>
+            )
           )}
         </div>
       </div>
@@ -175,25 +188,24 @@ function Chips<T extends string>({
   current,
   text,
   onPick,
+  className,
 }: {
   label: string
   options: T[]
   current?: T
   text: (option: T) => string
   onPick: (option: T | undefined) => void
+  className?: string
 }) {
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+    <div role="group" aria-label={label} className={cn('flex flex-wrap gap-2', className)}>
       {options.map((option) => (
         <button
           key={option}
           type="button"
           aria-pressed={current === option}
           onClick={() => onPick(current === option ? undefined : option)}
-          className={cn(
-            'min-h-control-compact rounded-full border px-3 text-label focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-            current === option ? 'border-primary bg-primary-soft text-foreground' : 'border-border bg-card text-muted-foreground hover:bg-muted',
-          )}
+          className={chipClass(current === option)}
         >
           {text(option)}
         </button>
@@ -220,7 +232,7 @@ function UserDetail({ user }: { user: AdminUser }) {
     <>
       <Card as="section" aria-labelledby="user-heading" className="flex flex-col gap-3 text-body-sm">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <h2 id="user-heading" className="text-h3 break-words">
+          <h2 id="user-heading" className="text-h3 wrap-anywhere">
             {nameOf(user)}
           </h2>
           {user.lockedAt && (
@@ -229,37 +241,23 @@ function UserDetail({ user }: { user: AdminUser }) {
             </StatusBadge>
           )}
         </div>
-        <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-[max-content_1fr]">
-          {user.githubLogin && (
-            <>
-              <dt className="text-muted-foreground">{t('screen.admin.users.github')}</dt>
-              <dd className="break-words">@{user.githubLogin}</dd>
-            </>
-          )}
-          {user.email && (
-            <>
-              <dt className="text-muted-foreground">{t('screen.admin.users.email')}</dt>
-              <dd className="break-words">{user.email}</dd>
-            </>
-          )}
-          <dt className="text-muted-foreground">{t('screen.admin.users.createdAt')}</dt>
-          <dd>{formatDayMonthTime(user.createdAt)}</dd>
-          <dt className="text-muted-foreground">{t('screen.admin.users.verification')}</dt>
-          <dd>
-            {user.verification
-              ? t(verified ? 'screen.admin.users.verifiedUntil' : 'screen.admin.users.verificationExpired', {
-                  method: t(`screen.admin.users.method.${user.verification.method}` as MessageKey),
-                  date: formatCalendarDate(user.verification.validUntil),
-                })
-              : t('screen.admin.users.unverified')}
-          </dd>
-          {user.lockReason && (
-            <>
-              <dt className="text-muted-foreground">{t('screen.admin.users.lockReason')}</dt>
-              <dd className="break-words">{user.lockReason}</dd>
-            </>
-          )}
-        </dl>
+        <DescriptionList
+          items={[
+            ...(user.githubLogin ? [{ term: t('screen.admin.users.github'), value: `@${user.githubLogin}` }] : []),
+            ...(user.email ? [{ term: t('screen.admin.users.email'), value: user.email }] : []),
+            { term: t('screen.admin.users.createdAt'), value: formatDate(user.createdAt) },
+            {
+              term: t('screen.admin.users.verification'),
+              value: user.verification
+                ? t(verified ? 'screen.admin.users.verifiedUntil' : 'screen.admin.users.verificationExpired', {
+                    method: t(`screen.admin.users.method.${user.verification.method}` as MessageKey),
+                    date: formatCalendarDate(user.verification.validUntil),
+                  })
+                : t('screen.admin.users.unverified'),
+            },
+            ...(user.lockReason ? [{ term: t('screen.admin.users.lockReason'), value: user.lockReason }] : []),
+          ]}
+        />
         <div className="flex flex-wrap gap-2">
           {user.lockedAt ? (
             <Button type="button" variant="secondary" onClick={() => setAsking('unlock')}>
@@ -273,6 +271,7 @@ function UserDetail({ user }: { user: AdminUser }) {
         </div>
         <p className="text-caption text-muted-foreground">{t('screen.admin.users.unlockNote')}</p>
       </Card>
+      {user.deletionRequest && <DeletionSection user={user} />}
       <PersonLinks links={user.personLinks} />
       <Card as="section" aria-labelledby="feedback-heading" className="flex flex-col gap-2 text-body-sm">
         <h3 id="feedback-heading" className="text-h3">
@@ -285,9 +284,9 @@ function UserDetail({ user }: { user: AdminUser }) {
               {t('screen.admin.users.feedbackSummary', { average: user.feedback.average.toLocaleString('vi-VN'), n: user.feedback.count })}
             </p>
             {user.feedback.comments.length > 0 && (
-              <ul className="flex flex-col gap-1">
+              <ul aria-labelledby="feedback-heading" tabIndex={0} className="flex max-h-80 flex-col gap-1 overflow-y-auto">
                 {user.feedback.comments.map((comment, index) => (
-                  <li key={index} className="rounded-md bg-muted p-2 break-words whitespace-pre-line">
+                  <li key={index} className="rounded-md bg-muted p-2 wrap-anywhere whitespace-pre-line">
                     {comment}
                   </li>
                 ))}
@@ -312,9 +311,13 @@ function UserDetail({ user }: { user: AdminUser }) {
               })}
             </p>
             {user.customerFeedback.comments.length > 0 && (
-              <ul className="flex flex-col gap-1">
+              <ul
+                aria-labelledby="customer-feedback-heading"
+                tabIndex={0}
+                className="flex max-h-80 flex-col gap-1 overflow-y-auto"
+              >
                 {user.customerFeedback.comments.map((comment, index) => (
-                  <li key={index} className="rounded-md bg-muted p-2 break-words whitespace-pre-line">
+                  <li key={index} className="rounded-md bg-muted p-2 wrap-anywhere whitespace-pre-line">
                     {comment}
                   </li>
                 ))}
@@ -325,7 +328,6 @@ function UserDetail({ user }: { user: AdminUser }) {
           <p className="text-muted-foreground">{t('screen.admin.users.customerFeedbackEmpty')}</p>
         )}
       </Card>
-      {user.deletionRequest && <DeletionSection user={user} />}
       <Card as="section" aria-labelledby="history-heading" className="flex flex-col gap-2 text-body-sm">
         <h3 id="history-heading" className="text-h3">
           {t('screen.admin.users.history')}
@@ -333,20 +335,20 @@ function UserDetail({ user }: { user: AdminUser }) {
         {user.history.length === 0 ? (
           <p className="text-muted-foreground">{t('screen.admin.users.noHistory')}</p>
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul aria-labelledby="history-heading" tabIndex={0} className="flex max-h-80 flex-col gap-2 overflow-y-auto">
             {user.history.map((action, index) => (
               <li key={index} className="flex flex-col gap-0.5">
                 <span className="text-label">
-                  {t(`screen.admin.users.action.${action.action}` as MessageKey)} · {formatDayMonthTime(action.actedAt)}
+                  {t(`screen.admin.users.action.${action.action}` as MessageKey)} · {formatRecordTime(action.actedAt)}
                   {action.actedBy ? ` · ${action.actedBy}` : ''}
                 </span>
-                <span className="break-words text-muted-foreground">{action.reason}</span>
+                <span className="wrap-anywhere text-muted-foreground">{action.reason}</span>
               </li>
             ))}
           </ul>
         )}
       </Card>
-      <ReasonDialog user={user} action={asking} onClose={() => setAsking(undefined)} />
+      {asking && <ReasonDialog user={user} action={asking} onClose={() => setAsking(undefined)} />}
     </>
   )
 }
@@ -371,8 +373,11 @@ function PersonLinks({ links }: { links: PersonLink[] }) {
               {link.erased ? (
                 <span className="text-label text-muted-foreground">{t('screen.admin.users.personLinks.erased')}</span>
               ) : (
-                <Link to={`/quan-tri/nguoi-dung/${link.accountId}`} className="text-label text-primary underline-offset-4 hover:underline">
-                  {link.name}
+                <Link
+                  to={`/quan-tri/nguoi-dung/${link.accountId}`}
+                  className="min-w-0 wrap-anywhere text-label text-primary underline-offset-4 hover:underline"
+                >
+                  {link.name || t('screen.admin.users.unnamed')}
                 </Link>
               )}
               {link.locked && !link.erased && (
@@ -384,9 +389,9 @@ function PersonLinks({ links }: { links: PersonLink[] }) {
                 {t('screen.admin.users.personLinks.createdAt', { date: formatDate(link.createdAt) })}
               </span>
               {link.kinds.map((kind) => (
-                <span key={kind} className="rounded-full bg-muted px-2.5 py-0.5 text-caption text-muted-foreground font-semibold">
+                <StatusBadge key={kind} tone="neutral">
                   {t(`screen.admin.users.personLinks.kind.${kind}` as MessageKey)}
-                </span>
+                </StatusBadge>
               ))}
             </li>
           ))}
@@ -449,6 +454,11 @@ function DeletionSection({ user }: { user: AdminUser }) {
         onOpenChange={setStepUp}
         confirmLabel={t('screen.admin.users.deletion.confirm')}
         pending={erase.isPending}
+        summary={
+          <p className="text-body-sm font-semibold wrap-anywhere">
+            {t('screen.admin.users.deletion.summary', { name: nameOf(user) })}
+          </p>
+        }
         onConfirm={(code, refused) =>
           erase.mutate(code, {
             onSuccess: () => {
@@ -467,7 +477,7 @@ function DeletionSection({ user }: { user: AdminUser }) {
 }
 
 /** Lock or unlock: what follows, and the reason the person reads. */
-function ReasonDialog({ user, action, onClose }: { user: AdminUser; action?: Asking; onClose: () => void }) {
+function ReasonDialog({ user, action, onClose }: { user: AdminUser; action: Asking; onClose: () => void }) {
   const toasts = useToasts()
   const command = useUserCommand(user.id)
   const [reason, setReason] = useState('')
@@ -476,7 +486,7 @@ function ReasonDialog({ user, action, onClose }: { user: AdminUser; action?: Ask
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (!action || reason.trim() === '') {
+    if (reason.trim() === '') {
       return
     }
     command.mutate(
@@ -493,44 +503,45 @@ function ReasonDialog({ user, action, onClose }: { user: AdminUser; action?: Ask
   }
 
   return (
-    <Dialog.Root open={action !== undefined} onOpenChange={(next) => !next && onClose()}>
+    // Not closed while the request runs: its outcome is told by callbacks that an unmounted dialog never gets.
+    <Dialog.Root open onOpenChange={(next) => !next && !command.isPending && onClose()}>
       <Dialog.Portal>
         <DialogBackdrop />
         <DialogPopup>
-          {action && (
-            <form onSubmit={submit} className="flex flex-col gap-4">
-              <Dialog.Title className="text-h2 break-words">
-                {t(`screen.admin.users.ask.${action}` as MessageKey, { name: nameOf(user) })}
-              </Dialog.Title>
-              <p className="text-body-sm">{t(`screen.admin.users.effects.${action}` as MessageKey)}</p>
-              <label htmlFor={reasonId} className="text-label">
-                {t('screen.admin.users.reason')}
-              </label>
-              <textarea
-                id={reasonId}
-                value={reason}
-                maxLength={500}
-                required
-                onChange={(event) => setReason(event.target.value)}
-                className={cn(inputClass, 'min-h-24')}
-              />
-              {error && (
-                <p role="alert" className="text-body-sm text-destructive">
-                  {error}
-                </p>
-              )}
-              <div className="flex flex-wrap justify-end gap-2">
-                <Dialog.Close render={<Button type="button" variant="secondary" />}>{t('screen.admin.users.back')}</Dialog.Close>
-                <Button
-                  type="submit"
-                  variant={action === 'unlock' ? 'primary' : 'destructive'}
-                  disabled={command.isPending || reason.trim() === ''}
-                >
-                  {t(`screen.admin.users.confirm.${action}` as MessageKey)}
-                </Button>
-              </div>
-            </form>
-          )}
+          <form onSubmit={submit} className="flex flex-col gap-4">
+            <Dialog.Title className="text-h2 wrap-anywhere">
+              {t(`screen.admin.users.ask.${action}` as MessageKey, { name: nameOf(user) })}
+            </Dialog.Title>
+            <p className="text-body-sm">{t(`screen.admin.users.effects.${action}` as MessageKey)}</p>
+            <label htmlFor={reasonId} className="text-label">
+              {t('screen.admin.users.reason')}
+            </label>
+            <textarea
+              id={reasonId}
+              value={reason}
+              maxLength={500}
+              required
+              onChange={(event) => setReason(event.target.value)}
+              className={cn(inputClass, 'min-h-24')}
+            />
+            {error && (
+              <p role="alert" className="text-body-sm text-destructive">
+                {error}
+              </p>
+            )}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Dialog.Close disabled={command.isPending} render={<Button type="button" variant="secondary" />}>
+                {t('screen.admin.users.back')}
+              </Dialog.Close>
+              <Button
+                type="submit"
+                variant={action === 'unlock' ? 'primary' : 'destructive'}
+                disabled={command.isPending || reason.trim() === ''}
+              >
+                {t(`screen.admin.users.confirm.${action}` as MessageKey)}
+              </Button>
+            </div>
+          </form>
         </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>

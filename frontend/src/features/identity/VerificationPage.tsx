@@ -1,6 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { headerCard } from '@/components/ui/card-surface'
-import { CircleAlert, CircleCheck, ExternalLink, X } from 'lucide-react'
+import { BadgeCheck, CircleCheck, ExternalLink, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
@@ -12,7 +12,6 @@ import { Button } from '@/components/ui/button'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatMonthYear } from '@/lib/dates'
 import { problemMessage } from '@/lib/problemMessage'
-import { cn } from '@/lib/utils'
 import { GitHubNoticeDialog } from './GitHubNoticeDialog'
 import { useGitHubLink, useUnlinkGitHub, type GitHubLink, type GitHubLinkBlocker } from './githubApi'
 import { ProfileTabs } from './ProfileTabs'
@@ -20,6 +19,8 @@ import { StudentEmailRow } from './StudentEmailRow'
 import { Page } from '@/components/ui/page'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 import { Card } from '@/components/ui/card'
+import { Alert } from '@/components/ui/alert'
+import { StatusBadge } from '@/components/ui/status-badge'
 
 /** What GitHub's return says in ACC-2's address (`?ket-qua=…` or `?loi=…`), as the backend writes it. */
 const RESULTS = ['da-lien-ket']
@@ -50,22 +51,19 @@ export function VerificationPage() {
     <Page width="reading">
       <div className={headerCard}>
         <PageHeading>{t('screen.verification.heading')}</PageHeading>
-        <p className="text-body-sm text-muted-foreground">{t('screen.verification.lead')}</p>
         <ProfileTabs />
       </div>
+      {/* Under the header card, so the tabs sit at the same height as on "Hồ sơ". */}
+      <p className="text-body-sm text-muted-foreground">{t('screen.verification.lead')}</p>
       {result !== null && RESULTS.includes(result) && (
-        <div role="status" className="flex gap-3 rounded-md border-l-4 border-success bg-success-soft p-4">
-          <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-success" />
-          <p className="text-body-sm">{t(`screen.verification.github.result.${result}` as MessageKey)}</p>
-        </div>
+        <Alert tone="info" icon={CircleCheck} role="status">
+          <p>{t(`screen.verification.github.result.${result}` as MessageKey)}</p>
+        </Alert>
       )}
       {error !== null && (
-        <div role="alert" className="flex gap-3 rounded-md border-l-4 border-destructive bg-destructive-soft p-4">
-          <CircleAlert aria-hidden="true" className="size-5 shrink-0 text-destructive" />
-          <p className="text-body-sm">
-            {t(`screen.verification.github.error.${ERRORS.includes(error) ? error : 'that-bai'}` as MessageKey)}
-          </p>
-        </div>
+        <Alert tone="danger" role="alert">
+          <p>{t(`screen.verification.github.error.${ERRORS.includes(error) ? error : 'that-bai'}` as MessageKey)}</p>
+        </Alert>
       )}
       <RegionState query={link} skeleton={<Skeleton className="h-40 w-full" />}>
         {link.data && <GitHubRow link={link.data} />}
@@ -85,15 +83,9 @@ function GitHubRow({ link }: { link: GitHubLink }) {
           {t('screen.verification.github.name')}
         </h2>
         <span className="text-caption text-muted-foreground">{t('screen.verification.github.required')}</span>
-        <span
-          className={cn(
-            'rounded-full px-2.5 py-0.5 text-caption font-semibold',
-            status === 'linked' && 'bg-success-soft text-success',
-            status === 'notLinked' && 'bg-muted text-foreground',
-          )}
-        >
+        <StatusBadge tone={status === 'linked' ? 'done' : 'neutral'}>
           {t(`screen.verification.github.${status}`)}
-        </span>
+        </StatusBadge>
       </div>
       {!link.linked ? (
         <div className="flex flex-col gap-3">
@@ -105,11 +97,14 @@ function GitHubRow({ link }: { link: GitHubLink }) {
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          <p className="text-body-sm font-semibold break-all">
-            {t('screen.verification.github.verifiedLine', {
-              login: link.login ?? '',
-              month: link.linkedAt ? formatMonthYear(link.linkedAt) : '',
-            })}
+          <p className="flex items-start gap-2 text-body-sm font-semibold">
+            <BadgeCheck aria-hidden="true" className="size-4 shrink-0 translate-y-0.5 text-success" />
+            <span className="min-w-0 wrap-anywhere">
+              {t('screen.verification.github.verifiedLine', {
+                login: link.login ?? '',
+                month: link.linkedAt ? formatMonthYear(link.linkedAt) : '',
+              })}
+            </span>
           </p>
           <Unlink blockers={link.blockers} />
         </div>
@@ -154,7 +149,7 @@ function Unlink({ blockers }: { blockers: GitHubLinkBlocker[] }) {
           <p>{t('screen.verification.github.blockersHeading')}</p>
           <ul className="list-disc pl-5">
             {blockers.map((blocker) => (
-              <li key={`${blocker.reason}-${blocker.subjectId}`} className="break-words">
+              <li key={`${blocker.reason}-${blocker.subjectId}`} className="wrap-anywhere">
                 {blockerText(blocker)}
               </li>
             ))}
@@ -169,7 +164,7 @@ function Unlink({ blockers }: { blockers: GitHubLinkBlocker[] }) {
               <Dialog.Title className="text-h2">{t('screen.verification.github.unlinkTitle')}</Dialog.Title>
               <Dialog.Close
                 aria-label={t('notice.github.cancel')}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted"
+                className="-mt-2 -mr-2 flex size-tap-min shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted md:mt-0 md:mr-0 md:size-9"
               >
                 <X aria-hidden="true" className="size-5" />
               </Dialog.Close>

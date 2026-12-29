@@ -16,8 +16,9 @@ import { JobStateBadge } from '@/features/job/JobStateBadge'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { t, type MessageKey } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
-import { formatDayMonth } from '@/lib/dates'
+import { formatDayMonth, formatDayMonthTime } from '@/lib/dates'
 import { isNotFound, problemMessage } from '@/lib/problemMessage'
+import { cn } from '@/lib/utils'
 import { MentorJobTabs } from './MentorJobTabs'
 import { StageStrip } from '@/features/job/StageStrip'
 import { useDeclineSelection, useMentorJob, useSignNda, type MentorJob } from './mentorJobApi'
@@ -27,10 +28,14 @@ import { ProgressOverview } from '@/features/job/progress/ProgressOverview'
 import { DisputeSection } from '@/features/dispute/DisputeSection'
 import { CancellationSection } from '@/features/job/cancellation/CancellationSection'
 import { SetupTracker } from '@/features/job/SetupTracker'
+import { BusyBanner } from '@/features/job/BusyBanner'
+import { DriftWarning } from '@/features/job/DriftWarning'
+import { JobTabBody } from '@/features/job/progress/JobInfoAside'
 import { hasStarted } from '@/features/job/jobState'
 import { Page } from '@/components/ui/page'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
-import { Card } from '@/components/ui/card'
+import { Card, CardHeader } from '@/components/ui/card'
+import { StatusBadge } from '@/components/ui/status-badge'
 
 /**
  * JOB-1 for the Job's Mentor (FR-15, UX-DR52): while Selecting, the NDA panel with N-14, the NDA text
@@ -61,25 +66,27 @@ function Overview({ job }: { job: MentorJob }) {
           <Link to="/cong-viec" className="text-primary underline-offset-4 hover:underline">
             {t('screen.job.detail.breadcrumb')}
           </Link>{' '}
-          / <span className="break-words">{job.title}</span>
+          / <span className="wrap-anywhere">{job.title}</span>
         </nav>
         <div className="flex flex-wrap items-center gap-2">
-          <PageHeading>{job.title}</PageHeading>
+          <PageHeading className="text-h2 md:text-h1">{job.title}</PageHeading>
           <JobStateBadge state={job.state} audience="mentor" />
           <JobPhaseBadge jobId={job.id} />
         </div>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <p className="text-caption text-muted-foreground break-words">
+          <p className="text-caption text-muted-foreground wrap-anywhere">
             {t('screen.nda.meta', { product: job.productName, types, date: formatDayMonth(job.selectedAt) })}
           </p>
           <JobRoleLine jobId={job.id} />
         </div>
         <StageStrip state={job.state} />
-        <NoCrewBanner jobId={job.id} />
         <MentorJobTabs jobId={job.id} state={job.state} current="overview" payment={job.agreementConfirmed} />
       </div>
+      <NoCrewBanner jobId={job.id} />
+      {(job.state === 'ACTIVE' || job.state === 'CLOSING') && <BusyBanner jobId={job.id} />}
+      {job.state === 'STARTING' && <DriftWarning jobId={job.id} />}
       {job.state === 'SELECTING' ? (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
           <NdaPanel job={job} />
           <aside className={jobAside}>
             <Card as="section" aria-labelledby="after-signing" className="flex flex-col gap-2">
@@ -107,17 +114,17 @@ function Overview({ job }: { job: MentorJob }) {
           <ProgressOverview jobId={job.id} audience="mentor" optional={job.state === 'CANCELLED'} />
         </>
       ) : (
-        <>
+        <JobTabBody jobId={job.id} state={job.state}>
           {job.state === 'AGREEMENT' && <AgreementStep job={job} />}
           {/* The Mentor reads the same step tracker the Customer and the Crew do, and with it why a start is blocked. */}
-          <SetupTracker jobId={job.id} />
+          <SetupTracker jobId={job.id} required={job.state === 'STARTING'} />
           {(job.state === 'AGREEMENT' || job.state === 'STARTING') && (
             <>
               <DisputeSection jobId={job.id} />
               <CancellationSection jobId={job.id} />
             </>
           )}
-        </>
+        </JobTabBody>
       )}
     </>
   )
@@ -169,18 +176,26 @@ function NdaPanel({ job }: { job: MentorJob }) {
       },
     )
   return (
-    <section aria-labelledby="nda-heading" className="flex flex-col gap-4 rounded-lg border-2 border-primary bg-card p-5">
-      <h2 id="nda-heading" className="text-h2">
-        {t('screen.nda.title', { version: NDA_VERSION })}
-      </h2>
+    <Card as="section" aria-labelledby="nda-heading" className="flex flex-col gap-4">
+      <CardHeader
+        id="nda-heading"
+        title={t('screen.nda.title', { version: NDA_VERSION })}
+        aside={
+          job.ndaDueAt && (
+            <StatusBadge tone="waiting">
+              {t('screen.commitment.due', { date: formatDayMonthTime(job.ndaDueAt) })}
+            </StatusBadge>
+          )
+        }
+      />
       <NdaText />
       {needsNotice && <CommitEmailNotice understood={understood} onChange={setUnderstood} />}
-      <div className="flex flex-wrap justify-between gap-3">
-        <Button type="button" variant="secondary" onClick={() => setDeclining(true)}>
-          {t('screen.nda.decline')}
-        </Button>
+      <div className="flex flex-wrap items-center gap-3">
         <Button type="button" onClick={submit} disabled={blocked || sign.isPending} aria-describedby="nda-why">
           {t('screen.nda.sign')}
+        </Button>
+        <Button type="button" variant="secondary" onClick={() => setDeclining(true)}>
+          {t('screen.nda.decline')}
         </Button>
       </div>
       <p id="nda-why" className="text-caption text-muted-foreground">
@@ -189,7 +204,7 @@ function NdaPanel({ job }: { job: MentorJob }) {
         })}
       </p>
       {declining && <DeclineDialog job={job} onClose={() => setDeclining(false)} />}
-    </section>
+    </Card>
   )
 }
 
@@ -219,8 +234,11 @@ function DeclineDialog({ job, onClose }: { job: MentorJob; onClose: () => void }
         <DialogPopup>
           <div className="flex items-start justify-between gap-3">
             <Dialog.Title className="text-h2">{t('screen.nda.declineTitle')}</Dialog.Title>
-            <Dialog.Close aria-label={t('screen.shared.close')} className="rounded-md p-1 text-muted-foreground hover:bg-muted">
-              <X aria-hidden="true" className="size-5" />
+            <Dialog.Close
+              aria-label={t('screen.shared.close')}
+              className={cn(buttonVariants({ variant: 'ghost', size: 'compact' }), 'min-w-tap-min px-2 md:min-w-0')}
+            >
+              <X aria-hidden="true" />
             </Dialog.Close>
           </div>
           <Dialog.Description className="text-body-sm">{t('screen.nda.declineBody')}</Dialog.Description>

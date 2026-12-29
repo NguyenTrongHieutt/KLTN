@@ -19,6 +19,15 @@ export function hasChat(state: string): boolean {
   return CHAT_STATES.includes(state)
 }
 
+/**
+ * Whether a Job in this state may have chats to open. A Cancelled Job keeps the ones it had, to read only (UX-DR17,
+ * the tab tables' "Closed, Cancelled"); whether it still has them is asked of the server, since an ended Job's chats
+ * are deleted with its data, twelve months after the Product's last Job ended.
+ */
+export function mayHaveChat(state: string): boolean {
+  return hasChat(state) || state === 'CANCELLED'
+}
+
 const key = (jobId: string) => ['chat', jobId] as const
 const crewKey = (jobId: string) => ['crew-chat', jobId] as const
 const targetKey = (target: ChatTarget) => (target.kind === 'job' ? key(target.jobId) : crewKey(target.jobId))

@@ -14,7 +14,7 @@ import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { t } from '@/i18n/t'
 import { isNotFound } from '@/lib/problemMessage'
 import { ChatPanel } from './ChatPanel'
-import { hasChat, useJobChat } from './chatApi'
+import { mayHaveChat, useJobChat } from './chatApi'
 import { hasStarted } from '@/features/job/jobState'
 import { Page } from '@/components/ui/page'
 import { JobTabBody } from '@/features/job/progress/JobInfoAside'
@@ -37,22 +37,32 @@ export function JobChatPage() {
   )
 }
 
+/**
+ * A Cancelled Job keeps its chat, to read only (UX-DR17), until its data is deleted. Only the chat's own read tells
+ * that: its not-found answer sends the reader back to the overview.
+ */
+function useNoChat(jobId: string, state: string | undefined): boolean {
+  const chat = useJobChat(state === 'CANCELLED' ? jobId : undefined)
+  return chat.isError && isNotFound(chat.error)
+}
+
 function CustomerChat({ jobId }: { jobId: string }) {
   const job = useJob(jobId)
+  const noChat = useNoChat(jobId, job.data?.state)
   usePageTitle(job.data ? t('screen.chat.title', { job: job.data.title }) : t('screen.job.title'))
   if (job.isError && isNotFound(job.error)) {
     return <NotFoundScreen />
   }
-  if (job.data && !hasChat(job.data.state)) {
+  if (job.data && (!mayHaveChat(job.data.state) || noChat)) {
     return <Navigate to={`/cong-viec/${job.data.id}`} replace />
   }
   return (
     <Frame>
-      <RegionState query={job} skeleton={<Skeleton className="h-96 w-full" />}>
+      <RegionState query={job} skeleton={<Skeleton className="h-44 w-full" />}>
         {job.data && <CustomerHeader job={job.data} />}
       </RegionState>
       <JobTabBody jobId={jobId} state={job.data?.state}>
-        <JobChatPanel jobId={jobId} side="customer" />
+        <JobChatPanel jobId={jobId} side="customer" ended={job.data?.state === 'CANCELLED'} />
       </JobTabBody>
     </Frame>
   )
@@ -75,20 +85,21 @@ function CustomerHeader({ job }: { job: Job }) {
 
 function MentorChat({ jobId }: { jobId: string }) {
   const job = useMentorJob(jobId)
+  const noChat = useNoChat(jobId, job.data?.state)
   usePageTitle(job.data ? t('screen.chat.title', { job: job.data.title }) : t('screen.job.title'))
   if (job.isError && isNotFound(job.error)) {
     return <NotFoundScreen />
   }
-  if (job.data && !hasChat(job.data.state)) {
+  if (job.data && (!mayHaveChat(job.data.state) || noChat)) {
     return <Navigate to={`/cong-viec/${job.data.id}`} replace />
   }
   return (
     <Frame>
-      <RegionState query={job} skeleton={<Skeleton className="h-96 w-full" />}>
+      <RegionState query={job} skeleton={<Skeleton className="h-44 w-full" />}>
         {job.data && <MentorHeader job={job.data} />}
       </RegionState>
       <JobTabBody jobId={jobId} state={job.data?.state}>
-        <JobChatPanel jobId={jobId} side="mentor" />
+        <JobChatPanel jobId={jobId} side="mentor" ended={job.data?.state === 'CANCELLED'} />
       </JobTabBody>
     </Frame>
   )
@@ -102,17 +113,22 @@ function MentorHeader({ job }: { job: MentorJob }) {
   )
 }
 
-function JobChatPanel({ jobId, side }: { jobId: string; side: 'customer' | 'mentor' }) {
+function JobChatPanel({ jobId, side, ended }: { jobId: string; side: 'customer' | 'mentor'; ended: boolean }) {
   const chat = useJobChat(jobId)
+  // The panel waits for the Chat, so a closed one never offers a composer first.
   return (
-    <ChatPanel
-      target={{ kind: 'job', jobId }}
-      heading={t(side === 'customer' ? 'screen.chat.withMentor' : 'screen.chat.withCustomer')}
-      audience={t(side === 'customer' ? 'screen.chat.onlyMentor' : 'screen.chat.onlyCustomer')}
-      placeholder={t(side === 'customer' ? 'screen.chat.placeholderMentor' : 'screen.chat.placeholderCustomer')}
-      readOnlyNote={chat.data?.readOnly ? t('screen.chat.readOnly') : undefined}
-      archives={chat.data?.archives}
-    />
+    <RegionState query={chat} skeleton={<Skeleton className="h-96 w-full" />}>
+      <ChatPanel
+        target={{ kind: 'job', jobId }}
+        heading={t(side === 'customer' ? 'screen.chat.withMentor' : 'screen.chat.withCustomer')}
+        audience={t(side === 'customer' ? 'screen.chat.onlyMentor' : 'screen.chat.onlyCustomer')}
+        placeholder={t(side === 'customer' ? 'screen.chat.placeholderMentor' : 'screen.chat.placeholderCustomer')}
+        // The Job's state closes the chat too: a cancellation made on this page refreshes the Job, while the chat's own
+        // read may still say it is open.
+        readOnlyNote={chat.data?.readOnly || ended ? t('screen.chat.readOnly') : undefined}
+        archives={chat.data?.archives}
+      />
+    </RegionState>
   )
 }
 

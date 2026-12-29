@@ -336,6 +336,41 @@ describe('JOB-1 progress (FR-28, AD-33, UX-DR68)', () => {
     expect(within(people).queryByText('Nhóm thực hiện: Hoàng Kim Ngân')).toBeNull()
   })
 
+  it('lists the Crew by name for the Customer of a Self-mentored Job (FR-85)', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER_MENTOR'),
+      'GET /api/v1/jobs/j1': () => json({ ...customerJob, selfMentored: true }),
+      'GET /api/v1/boards/j1/progress': () => json(progress()),
+      'GET /api/v1/mentor/jobs/j1/crew': () =>
+        json({
+          crewVersion: 1,
+          signedMember: true,
+          waiting: 0,
+          members: [{ rowId: 'r1', name: 'Trần Thảo Vy', joinedAt: '2026-10-20T03:00:00Z' }],
+        }),
+      'GET /api/v1/todos': () => json({ items: [], total: 0 }),
+    })
+    renderAt('/cong-viec/j1')
+
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Nhóm thực hiện' })
+    const crew = heading.closest('section')!
+    expect(within(crew).getByText('Trần Thảo Vy')).toBeInTheDocument()
+    expect(within(crew).getByText('Đang tham gia')).toBeInTheDocument()
+  })
+
+  it('says a Job cancelled before it started was, and names no coming due date', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json({ ...customerJob, state: 'CANCELLED' }),
+      'GET /api/v1/boards/j1/progress': () => json(progress({ state: 'CANCELLED', milestones: [] })),
+      'GET /api/v1/todos': () => json({ items: [], total: 0 }),
+    })
+    renderAt('/cong-viec/j1')
+
+    expect(await screen.findByText('Công việc đã hủy trước khi bắt đầu')).toBeInTheDocument()
+    expect(screen.queryByText('Hạn sắp tới')).toBeNull()
+  })
+
   it('gives an active Crew member their overview with N-12, and no work list', { timeout: 20_000 }, async () => {
     fakeBackend(signedInUser, {
       ...inEveryJob('CREW'),

@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { TriangleAlert, X } from 'lucide-react'
+import { Inbox, Users, X } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { usePageTitle } from '@/app/usePageTitle'
@@ -10,6 +10,7 @@ import { Sheet } from '@/components/Sheet'
 import { Skeleton } from '@/components/Skeleton'
 import { SkillPicker } from '@/components/SkillPicker'
 import { useToasts } from '@/components/toasts'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { PersonProfileContent } from '@/features/identity/PersonProfile'
@@ -33,6 +34,7 @@ import {
   type Recruitment,
   type RecruitmentMember,
 } from './crewApplicationApi'
+import { proofSummary } from './proofSummary'
 import { compareApplicantsPath, MAX_COMPARED } from './compare'
 import { PickDialog, WithdrawPickDialog } from './PickDialogs'
 import { SkillChips } from './SkillChips'
@@ -45,17 +47,18 @@ import { Page } from '@/components/ui/page'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 import { Card } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { EmptyState } from '@/components/ui/empty-state'
 
 /**
  * JOB-9 Tuyển thành viên (`/cong-viec/{jobId}/tuyen-thanh-vien`, FR-75, FR-81, UX-DR102, Story 21.4), for the Job's
  * Mentor only: anyone else, the Customer included, gets the not-found screen. The switch "Nhận đơn xin vào nhóm" with
  * "Cần thêm {n} người" (1 up to the free places under the Crew cap), the Skills sought and a note, under N-20; turning
  * it off asks first, since the open applications lapse. In Agreement with no member signed, R7's warning. Then the
- * Crew Applications as Applicant cards, oldest first and never reordered, each with the applicant's Verified facts, the
- * note, Skills and proof, the histories as Mentor and as Crew member, and the Fit metrics against the Skills sought,
- * with "Xem hồ sơ" (PUB-4 in a Sheet), "So sánh" (up to three, the CUS-13 component), "Chọn" (a confirmation with the
- * signing deadline) and "Không chọn" (no reason asked); a pick shows "Đã chọn · chờ ký trước {date}" with "Rút lựa
- * chọn" (R4, Story 21.5); the closed ones under "Đơn đã đóng"; and the Crew list with join and leave dates, the reason
+ * Crew Applications as Applicant cards, oldest first and never reordered, each with the applicant's Verified facts, a
+ * note excerpt, Skills and the proof count, the histories as Mentor and as Crew member, and the Fit metrics against the
+ * Skills sought, with "Chọn" (a confirmation with the signing deadline), "Không chọn" (no reason asked), "Xem hồ sơ"
+ * (the whole note and proof, then PUB-4, in a Sheet) and "So sánh" (up to three, the CUS-13 component); a pick shows
+ * "Đã chọn · chờ ký trước {date}" with "Rút lựa chọn" (R4, Story 21.5); the closed ones under "Đơn đã đóng"; and the Crew list with join and leave dates, the reason
  * a member gave when leaving, which only the Mentor reads (FR-82), and no remove action: nobody who signed is removed
  * (FR-75).
  */
@@ -70,6 +73,7 @@ export function RecruitmentPage() {
   const both = {
     isPending: recruitment.isPending || job.isPending,
     isError: recruitment.isError || job.isError,
+    isLoadingError: recruitment.isLoadingError || job.isLoadingError,
     error: recruitment.error ?? job.error,
     refetch: () => Promise.all([recruitment.refetch(), job.refetch()]),
   }
@@ -89,10 +93,12 @@ function Recruiting({ job, recruitment }: { job: MentorJob; recruitment: Recruit
     <>
       <MentorTabHeader job={job} current="recruitment" />
       {recruitment.state === 'AGREEMENT' && !recruitment.signedMember && (
-        <div role="alert" className="flex gap-3 rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
-          <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
-          <p className="break-words">{t('screen.recruitment.r7')}</p>
-        </div>
+        <Alert tone="warning">
+          {/* In a Self-mentored Job the reader is the Customer, who pays Milestone 1 themselves. */}
+          <p className="wrap-anywhere">
+            {t(role.data?.role === 'CUSTOMER_MENTOR' ? 'screen.recruitment.r7SelfMentored' : 'screen.recruitment.r7')}
+          </p>
+        </Alert>
       )}
       <Settings
         key={recruitment.crewVersion}
@@ -120,6 +126,8 @@ function Settings({ jobId, recruitment, selfMentored }: { jobId: string; recruit
   const [note, setNote] = useState(recruitment.note ?? '')
   const [confirmingOff, setConfirmingOff] = useState(false)
   const [error, setError] = useState<string>()
+  // A wrong number of places is said at its field; anything else under the form.
+  const [slotsError, setSlotsError] = useState<string>()
   const full = recruitment.maxSlots === 0
 
   if (!recruitment.available) {
@@ -137,9 +145,10 @@ function Settings({ jobId, recruitment, selfMentored }: { jobId: string; recruit
 
   const send = (turnOn: boolean) => {
     setError(undefined)
+    setSlotsError(undefined)
     const openSlots = Number.parseInt(slots, 10)
     if (turnOn && (!Number.isInteger(openSlots) || openSlots < 1 || openSlots > recruitment.maxSlots)) {
-      setError(t('screen.recruitment.slotsInvalid', { max: recruitment.maxSlots }))
+      setSlotsError(t('screen.recruitment.slotsInvalid', { max: recruitment.maxSlots }))
       return
     }
     save.mutate(
@@ -158,7 +167,7 @@ function Settings({ jobId, recruitment, selfMentored }: { jobId: string; recruit
         onError: (failed) => {
           setConfirmingOff(false)
           if (failed instanceof ApiError && failed.problem.reason === 'SLOTS_INVALID') {
-            setError(t('screen.recruitment.slotsInvalid', { max: (failed.problem as { max?: number }).max ?? 0 }))
+            setSlotsError(t('screen.recruitment.slotsInvalid', { max: (failed.problem as { max?: number }).max ?? 0 }))
             return
           }
           if (failed instanceof ApiError && failed.problem.code === 'STALE') {
@@ -186,8 +195,8 @@ function Settings({ jobId, recruitment, selfMentored }: { jobId: string; recruit
       <h2 id={`${ids}-heading`} className="text-h3">
         {t('screen.recruitment.settings')}
       </h2>
-      <div role="note" className="rounded-md border-l-4 border-info bg-info-soft p-4 text-body-sm">
-        {t(selfMentored ? 'screen.recruitment.n20SelfMentored' : 'screen.recruitment.n20')}
+      <div role="note">
+        <Alert tone="info">{t(selfMentored ? 'screen.recruitment.n20SelfMentored' : 'screen.recruitment.n20')}</Alert>
       </div>
       {/* A full Crew is why no application is taken: that one sentence says both, where two stood before. */}
       <p role="status" className="text-label font-semibold">
@@ -215,9 +224,10 @@ function Settings({ jobId, recruitment, selfMentored }: { jobId: string; recruit
               id={`${ids}-slots`}
               label={t('screen.recruitment.slots')}
               helper={t('screen.recruitment.slotsHint', { max: recruitment.maxSlots })}
+              error={slotsError}
             >
               <input
-                {...fieldProps(`${ids}-slots`, undefined, t('screen.recruitment.slotsHint', { max: recruitment.maxSlots }))}
+                {...fieldProps(`${ids}-slots`, slotsError, t('screen.recruitment.slotsHint', { max: recruitment.maxSlots }))}
                 type="number"
                 inputMode="numeric"
                 min={1}
@@ -325,23 +335,13 @@ function Applicants({ jobId }: { jobId: string }) {
       </h2>
       <RegionState query={applications} skeleton={<Skeleton className="h-48 w-full" />}>
         {open.length === 0 ? (
-          <p className="text-body-sm text-muted-foreground">{t('screen.recruitment.applicationsEmpty')}</p>
+          <EmptyState
+            compact
+            icon={Inbox}
+            title={t(closed.length > 0 ? 'screen.recruitment.applicationsNoneOpen' : 'screen.recruitment.applicationsEmpty')}
+          />
         ) : (
           <>
-            {comparing.length > 0 && (
-              <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-card px-4 py-2.5">
-                <span className="text-body-sm">
-                  {t('screen.recruitment.compareCount', { n: comparing.length, max: MAX_COMPARED })}
-                </span>
-                {comparing.length >= 2 ? (
-                  <Link to={compareApplicantsPath(jobId, comparing)} className={buttonVariants({ size: 'compact' })}>
-                    {t('screen.recruitment.compareOpen')}
-                  </Link>
-                ) : (
-                  <span className="text-caption text-muted-foreground">{t('screen.recruitment.compareMore')}</span>
-                )}
-              </div>
-            )}
             <ul className="flex flex-col gap-4">
               {open.map((application) => (
                 <ApplicantCardItem
@@ -358,6 +358,29 @@ function Applicants({ jobId }: { jobId: string }) {
                 />
               ))}
             </ul>
+            {/* Under the list, stuck to the window's bottom, so ticking a card moves nothing: above the phone's tab bar. */}
+            {comparing.length > 0 && (
+              <div
+                role="status"
+                className="sticky bottom-[calc(var(--spacing-tab-bar-height)+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card px-4 py-3 shadow-raised md:bottom-0"
+              >
+                <span className="text-body-sm">
+                  {t('screen.recruitment.compareCount', { n: comparing.length, max: MAX_COMPARED })}
+                </span>
+                <span className="flex flex-wrap items-center gap-2">
+                  <Button type="button" variant="ghost" size="compact" onClick={() => setCompared([])}>
+                    {t('screen.matching.compare.clear')}
+                  </Button>
+                  {comparing.length >= 2 ? (
+                    <Link to={compareApplicantsPath(jobId, comparing)} className={buttonVariants({ size: 'compact' })}>
+                      {t('screen.recruitment.compareOpen')}
+                    </Link>
+                  ) : (
+                    <span className="text-caption text-muted-foreground">{t('screen.recruitment.compareMore')}</span>
+                  )}
+                </span>
+              </div>
+            )}
           </>
         )}
         {closed.length > 0 && (
@@ -366,8 +389,8 @@ function Applicants({ jobId }: { jobId: string }) {
             <Card as="ul" padding="none" className="flex flex-col divide-y divide-border">
               {closed.map((application) => (
                 <li key={application.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-body-sm">
-                  <span className="font-semibold break-words">{application.applicant.displayName}</span>
-                  <span className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">{closedLabel(application)}</span>
+                  <span className="min-w-0 font-semibold wrap-anywhere">{application.applicant.displayName}</span>
+                  <StatusBadge tone="neutral">{closedLabel(application)}</StatusBadge>
                 </li>
               ))}
             </Card>
@@ -380,7 +403,32 @@ function Applicants({ jobId }: { jobId: string }) {
         title={profile?.applicant.displayName ?? t('screen.recruitment.sheetTitle')}
         description={t('screen.recruitment.sheetTitle')}
       >
-        {profile?.applicant.githubLogin && <PersonProfileContent username={profile.applicant.githubLogin} level={4} />}
+        {profile && (
+          <>
+            {/* What the card only excerpts: the whole note, the Skills and every proof item. */}
+            <section aria-labelledby={`${ids}-posted`} className="flex flex-col gap-2">
+              <h3 id={`${ids}-posted`} className="text-h3">
+                {t('screen.recruitment.posted')}
+              </h3>
+              <p className="text-body-sm wrap-anywhere whitespace-pre-line">{profile.note}</p>
+              {profile.skills.length > 0 ? (
+                <SkillChips names={profile.skills.map((skill) => skill.name)} />
+              ) : (
+                <p className="text-caption text-muted-foreground">{t('screen.recruitment.noSkills')}</p>
+              )}
+              <p className="text-caption text-muted-foreground">{t('screen.matching.proof.heading')}</p>
+              <ProofList proof={profile.proof} />
+            </section>
+            {profile.applicant.githubLogin && (
+              <section aria-labelledby={`${ids}-person`} className="flex flex-col gap-2 border-t border-border pt-4">
+                <h3 id={`${ids}-person`} className="text-h3">
+                  {t('screen.matching.bid.sheetPerson')}
+                </h3>
+                <PersonProfileContent username={profile.applicant.githubLogin} level={4} />
+              </section>
+            )}
+          </>
+        )}
       </Sheet>
       {declining && <DeclineDialog jobId={jobId} application={declining} onClose={() => setDeclining(undefined)} />}
       {picking && <PickDialog jobId={jobId} application={picking} onClose={() => setPicking(undefined)} />}
@@ -392,9 +440,9 @@ function Applicants({ jobId }: { jobId: string }) {
 }
 
 /**
- * One Applicant card in the Bid card's order (UX-DR101): the Verified facts; the note, Skills and proof; the histories
- * as Mentor and as Crew member; then the Fit metrics against the Skills sought. No score, rank or highlight. A pending
- * one offers "So sánh", "Chọn" and "Không chọn"; a pick waits for its signature with "Rút lựa chọn" (R4).
+ * One Applicant card in the Bid card's order (UX-DR101): the Verified facts; a note excerpt, Skills and the proof count;
+ * the histories as Mentor and as Crew member; then the Fit metrics against the Skills sought. No score, rank or
+ * highlight. A pending one offers "Chọn" and "Không chọn"; a pick waits for its signature with "Rút lựa chọn" (R4).
  */
 function ApplicantCardItem({
   application,
@@ -429,13 +477,17 @@ function ApplicantCardItem({
     </div>
   )
   return (
-    <Card as="li" aria-labelledby={`${ids}-name`} className="flex flex-col gap-4">
+    <Card
+      as="li"
+      aria-labelledby={`${ids}-name`}
+      className={cn('flex flex-col gap-4', compared && 'border-primary dark:border-primary')}
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span id={`${ids}-name`} className="text-label font-semibold break-words">
+        <span id={`${ids}-name`} className="min-w-0 text-label font-semibold wrap-anywhere">
           {applicant.displayName}
         </span>
         {picked && application.signDueAt ? (
-          <StatusBadge tone="progress" role="status">
+          <StatusBadge tone="neutral" role="status">
             {t('screen.recruitment.pickedChip', { date: formatDayMonth(application.signDueAt) })}
           </StatusBadge>
         ) : (
@@ -453,13 +505,13 @@ function ApplicantCardItem({
       </section>
       <section aria-label={t('screen.recruitment.posted')} className="flex flex-col gap-2">
         <p className="text-caption font-semibold text-muted-foreground">{t('screen.recruitment.posted')}</p>
-        <p className="text-body-sm break-words whitespace-pre-line">{application.note}</p>
+        <p className="line-clamp-3 text-body-sm wrap-anywhere whitespace-pre-line">{application.note}</p>
         {application.skills.length > 0 ? (
           <SkillChips names={application.skills.map((skill) => skill.name)} />
         ) : (
           <p className="text-caption text-muted-foreground">{t('screen.recruitment.noSkills')}</p>
         )}
-        <ProofList proof={application.proof} />
+        <p className="text-caption text-muted-foreground">{proofSummary(application.proof)}</p>
       </section>
       <section aria-label={t('screen.matching.bid.history')} className="flex flex-col gap-2">
         <p className="text-caption font-semibold text-muted-foreground">{t('screen.matching.bid.history')}</p>
@@ -475,18 +527,6 @@ function ApplicantCardItem({
         />
       </section>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" variant="secondary" onClick={onProfile} disabled={!login}>
-          {t('screen.recruitment.profile')}
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          aria-pressed={compared}
-          onClick={onCompare}
-          disabled={!compared && compareFull}
-        >
-          {t(compared ? 'screen.recruitment.compareRemove' : 'screen.recruitment.compareToggle')}
-        </Button>
         {picked ? (
           <Button type="button" variant="secondary" onClick={onWithdrawPick}>
             {t('screen.recruitment.withdrawPick')}
@@ -501,6 +541,15 @@ function ApplicantCardItem({
             </Button>
           </>
         )}
+        <Button type="button" variant="secondary" onClick={onProfile}>
+          {t('screen.recruitment.profile')}
+        </Button>
+        <label
+          className={cn('flex min-h-tap-min items-center gap-2 text-body-sm md:min-h-0', compareFull && !compared && 'opacity-60')}
+        >
+          <input type="checkbox" checked={compared} disabled={compareFull && !compared} onChange={onCompare} />
+          {t('screen.recruitment.compareToggle')}
+        </label>
       </div>
     </Card>
   )
@@ -545,17 +594,17 @@ function CrewList({ crew }: { crew: RecruitmentMember[] }) {
         {t('screen.recruitment.crew')}
       </h2>
       {crew.length === 0 ? (
-        <p className="text-body-sm text-muted-foreground">{t('screen.recruitment.crewEmpty')}</p>
+        <EmptyState compact icon={Users} title={t('screen.recruitment.crewEmpty')} />
       ) : (
         <Card as="ul" padding="none" className="flex flex-col divide-y divide-border">
           {crew.map((member) => (
             <li key={member.rowId} className="flex flex-col gap-1 px-4 py-3 text-body-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold break-words">{member.name}</span>
-                <span className="text-muted-foreground">{memberText(member)}</span>
+                <span className="min-w-0 font-semibold wrap-anywhere">{member.name}</span>
+                <StatusBadge tone={member.status === 'ACTIVE' ? 'progress' : 'neutral'}>{memberText(member)}</StatusBadge>
               </div>
               {member.leftNote && (
-                <p className="text-caption text-muted-foreground break-words whitespace-pre-line">
+                <p className="text-caption text-muted-foreground wrap-anywhere whitespace-pre-line">
                   {t('screen.recruitment.memberLeftNote', { note: member.leftNote })}
                 </p>
               )}
@@ -603,8 +652,11 @@ function ConfirmDialog({
         <DialogPopup>
           <div className="flex items-start justify-between gap-3">
             <Dialog.Title className="text-h2">{title}</Dialog.Title>
-            <Dialog.Close aria-label={t('screen.shared.close')} className="rounded-md p-1 text-muted-foreground hover:bg-muted">
-              <X aria-hidden="true" className="size-5" />
+            <Dialog.Close
+              aria-label={t('screen.shared.close')}
+              className={cn(buttonVariants({ variant: 'ghost', size: 'compact' }), 'min-w-tap-min px-2 md:min-w-0')}
+            >
+              <X aria-hidden="true" />
             </Dialog.Close>
           </div>
           <Dialog.Description className="text-body-sm">{body}</Dialog.Description>

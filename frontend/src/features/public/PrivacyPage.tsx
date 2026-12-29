@@ -1,7 +1,7 @@
-import { Info } from 'lucide-react'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { TermHint, TermScope } from '@/components/TermHint'
+import { Alert } from '@/components/ui/alert'
 import { rich } from '@/i18n/rich'
 import { t } from '@/i18n/t'
 
@@ -47,10 +47,9 @@ export function PrivacyPage() {
           <h2 className="text-h2">{t('notice.privacy.rightsHeading')}</h2>
           <p className="text-body-sm">{t('notice.privacy.rights')}</p>
         </section>
-        <div className="flex gap-3 rounded-md border-l-4 border-info bg-info-soft p-4">
-          <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-info" />
-          <p className="text-body-sm">{t('notice.privacy.changes')}</p>
-        </div>
+        <Alert tone="info">
+          <p>{t('notice.privacy.changes')}</p>
+        </Alert>
       </article>
     </TermScope>
   )

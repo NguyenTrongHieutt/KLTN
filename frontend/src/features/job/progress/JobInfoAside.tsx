@@ -44,6 +44,14 @@ export function JobInfoCard({ progress, audience }: { progress: JobProgress; aud
   const nextDue = progress.milestones.find(
     (milestone) => milestone.dueOn && !['ACCEPTED', 'CANCELLED', 'SETTLED'].includes(milestone.state),
   )
+  // An ended Job has no due date ahead of it, so it says nothing about one.
+  const over = progress.state === 'CLOSED' || progress.state === 'CANCELLED'
+  const deadline = {
+    term: t('screen.progress.deadline'),
+    value: nextDue?.dueOn
+      ? t('screen.progress.deadlineLine', { n: nextDue.number, date: formatCalendarDayMonth(nextDue.dueOn) })
+      : t('screen.progress.noDeadline'),
+  }
   return (
     <aside aria-label={t('screen.progress.aside')} className={STICKY}>
       <Card as="section" className="flex flex-col gap-4">
@@ -51,12 +59,7 @@ export function JobInfoCard({ progress, audience }: { progress: JobProgress; aud
         <DescriptionList
           stacked
           items={[
-            {
-              term: t('screen.progress.deadline'),
-              value: nextDue?.dueOn
-                ? t('screen.progress.deadlineLine', { n: nextDue.number, date: formatCalendarDayMonth(nextDue.dueOn) })
-                : t('screen.progress.noDeadline'),
-            },
+            ...(over ? [] : [deadline]),
             {
               term: t('screen.progress.people'),
               value: (

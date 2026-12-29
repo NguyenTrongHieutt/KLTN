@@ -59,14 +59,18 @@ function SummaryStatus({ portfolio, date }: { portfolio: JobPortfolio; date: str
   const alone = portfolio.audience === 'CUSTOMER_MENTOR'
   // In a Self-mentored Job the Customer writes the summary and nobody approves it: a member reads it that way.
   const self = portfolio.selfMentored
-  if (status === 'DRAFT_DUE' && portfolio.audience !== 'MENTOR' && !alone) {
+  // The window ended with the summary not written or not approved. The server records the lapse later, from a
+  // deadline, so until then the status still reads as waiting.
+  const lapsed =
+    status === 'LAPSED' || ((status === 'DRAFT_DUE' || status === 'AWAITING_APPROVAL') && !portfolio.open)
+  if (status === 'DRAFT_DUE' && portfolio.open && portfolio.audience !== 'MENTOR' && !alone) {
     lines.push(t(self ? 'screen.portfolioSection.selfWaitingDraft' : 'screen.portfolioSection.waitingDraft'))
   }
-  // The window ended with no summary written: nobody else was to write it.
-  if (alone && (status === 'LAPSED' || (status === 'DRAFT_DUE' && !portfolio.open))) {
+  // Nobody else was to write it.
+  if (alone && lapsed) {
     lines.push(t('screen.portfolioSection.selfStatusLapsed'))
   }
-  if (status === 'AWAITING_APPROVAL' && portfolio.audience !== 'CUSTOMER') {
+  if (status === 'AWAITING_APPROVAL' && portfolio.open && portfolio.audience !== 'CUSTOMER') {
     lines.push(t('screen.portfolioSection.waitingApproval', { date }))
   }
   if (status === 'APPROVED') {
@@ -90,7 +94,7 @@ function SummaryStatus({ portfolio, date }: { portfolio: JobPortfolio; date: str
   if (status === 'DECLINED') {
     lines.push(t('screen.portfolioSection.statusDeclined'))
   }
-  if (status === 'LAPSED' && !alone) {
+  if (lapsed && !alone) {
     lines.push(t(self ? 'screen.portfolioSection.selfStatusLapsedMember' : 'screen.portfolioSection.statusLapsed'))
   }
   const showText = portfolio.summaryText && !(portfolio.audience === 'CUSTOMER' && status === 'AWAITING_APPROVAL')
@@ -103,7 +107,7 @@ function SummaryStatus({ portfolio, date }: { portfolio: JobPortfolio; date: str
         <p key={line}>{line}</p>
       ))}
       {showText && (
-        <p className="break-words whitespace-pre-line">
+        <p className="wrap-anywhere whitespace-pre-line">
           <span className="text-label">{t('screen.portfolioSection.summary')}: </span>
           {portfolio.summaryText}
         </p>
@@ -194,11 +198,13 @@ function SelfDraftForm({ jobId, portfolio, date }: { jobId: string; portfolio: J
           <input
             id={`${ids}-name`}
             type="checkbox"
-            className="size-4"
+            className="size-4 shrink-0"
             checked={showName}
             onChange={(event) => setShowName(event.target.checked)}
           />
-          {t('screen.portfolioSection.showProductName', { name: portfolio.productName })}
+          <span className="min-w-0 wrap-anywhere">
+            {t('screen.portfolioSection.showProductName', { name: portfolio.productName })}
+          </span>
         </label>
       )}
       {error && (
@@ -247,11 +253,13 @@ function ApprovalForm({ jobId, portfolio, date }: { jobId: string; portfolio: Jo
           <input
             id={`${ids}-name`}
             type="checkbox"
-            className="size-4"
+            className="size-4 shrink-0"
             checked={showName}
             onChange={(event) => setShowName(event.target.checked)}
           />
-          {t('screen.portfolioSection.showProductName', { name: portfolio.productName })}
+          <span className="min-w-0 wrap-anywhere">
+            {t('screen.portfolioSection.showProductName', { name: portfolio.productName })}
+          </span>
         </label>
       )}
       {error && (
@@ -288,7 +296,7 @@ function OwnEntryCard({ entry }: { entry: OwnEntry }) {
         <h3 className="text-h3">{t('screen.portfolioSection.mine')}</h3>
         {entry.selfMentored && <StatusBadge tone="neutral">{t('screen.reputation.selfMentoredTag')}</StatusBadge>}
       </div>
-      <p className="break-words">
+      <p className="wrap-anywhere">
         {[
           entry.jobTypes.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(' · '),
           t('screen.portfolioSection.milestones', { n: entry.milestones }),

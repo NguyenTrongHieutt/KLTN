@@ -1,7 +1,9 @@
+import { PackageCheck } from 'lucide-react'
 import { Link } from 'react-router'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { Card } from '@/components/ui/card'
+import { EmptyState } from '@/components/ui/empty-state'
 import { HandoverFileList } from '@/features/delivery/HandoverFileList'
 import { HandoverLinkList } from '@/features/delivery/HandoverLinkList'
 import { OutsideLink } from '@/features/delivery/OutsideLink'
@@ -54,7 +56,7 @@ export function ProductDelivered({ jobId, jobState }: { jobId: string; jobState:
         {progress.data && (
           <>
             {/* A failed or slow handover read is said once, above the list, which keeps its Milestones. */}
-            <RegionState query={handovers} skeleton={<Skeleton className="h-8 w-full rounded-lg" />}>
+            <RegionState query={handovers} skeleton={null}>
               {null}
             </RegionState>
             <MilestoneList
@@ -85,7 +87,7 @@ function MilestoneList({
   reading: boolean
 }) {
   if (milestones.length === 0) {
-    return <p className="text-body-sm text-muted-foreground">{t('screen.product.detail.deliveredEmpty')}</p>
+    return <EmptyState compact icon={PackageCheck} title={t('screen.product.detail.deliveredEmpty')} />
   }
   const nextToFund = milestones.find((milestone) => milestone.state === 'PLANNED')?.milestoneId
   return (
@@ -132,7 +134,7 @@ function MilestoneEntry({
   return (
     <Card as="li" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="min-w-0 text-label font-semibold break-words">
+        <h3 className="min-w-0 text-label font-semibold wrap-anywhere">
           {t('screen.product.detail.milestone', { n: milestone.number, title: milestone.title })}
         </h3>
         <span
@@ -239,7 +241,7 @@ function CodeLine({ merge }: { merge?: NonNullable<ReturnType<typeof useFinalMer
   if (merge?.outcome === 'MERGED') {
     const branch = merge.merge?.branch
     return (
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm break-words">
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm wrap-anywhere">
         <span>
           {branch
             ? t('screen.product.detail.codeMerged', { branch, repository: merge.repository })

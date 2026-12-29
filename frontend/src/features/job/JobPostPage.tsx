@@ -1,11 +1,12 @@
-import { FileText, Info } from 'lucide-react'
-import { jobAside } from '@/features/job/jobFrame'
-import type { ReactNode } from 'react'
+import { jobAside, jobHeaderCard } from '@/features/job/jobFrame'
+import { Fragment, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
+import { TestTag } from '@/components/TestTag'
+import { Alert } from '@/components/ui/alert'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { ReportAbuseMenu, type ReportTarget } from '@/features/abuse/ReportAbuseMenu'
 import { personPath } from '@/features/identity/personText'
@@ -13,7 +14,6 @@ import { useSession } from '@/features/identity/useSession'
 import { rich } from '@/i18n/rich'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatCalendarDayMonth, formatDayMonth, formatMonthYear } from '@/lib/dates'
-import { formatSize } from '@/lib/fileSize'
 import { isNotFound } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { BidPanel } from '@/features/matching/BidPanel'
@@ -27,9 +27,11 @@ import { roleLabel, useJobRole, useMyJobs, youAreText, type JobRoleView } from '
 import { useCustomerRating, useJobPost, type JobPost } from './jobPostApi'
 import { PhaseBadge } from './PhaseBadge'
 import { PostRepository } from './PostRepository'
+import { PostScreenshots } from './PostScreenshots'
 import { needText } from './phaseText'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
+import { ClampedText } from '@/components/ui/clamped-text'
 
 /**
  * MEN-3 Chi tiết công việc (`/tim-viec/{jobId}`, FR-12, FR-13, UX-DR98) for every user: a listed Job's Post (the
@@ -68,7 +70,11 @@ function JobPostDetail({ postId }: { postId: string | undefined }) {
   usePageTitle(post.data?.title ?? invitation.data?.jobTitle ?? application?.jobTitle ?? t('screen.jobPost.title'))
   if (post.isError && isNotFound(post.error)) {
     if (invitation.isPending || role.isPending || crewApplications.isPending) {
-      return <Skeleton className="m-6 h-48" />
+      return (
+        <Page>
+          <Skeleton className="h-48 w-full" />
+        </Page>
+      )
     }
     if (role.data && postId) {
       return <RoleOnly jobId={postId} role={role.data} />
@@ -98,7 +104,7 @@ function GatePage({ title, children }: { title?: string; children: ReactNode }) 
         {title && (
           <>
             {' '}
-            / <span className="break-words">{title}</span>
+            / <span className="wrap-anywhere">{title}</span>
           </>
         )}
       </nav>
@@ -191,17 +197,29 @@ function Post({ post, invitation }: { post: JobPost; invitation: MentorInvitatio
     { kind: 'JOB_POST', targetId: post.id, item: 'screen.report.post' },
     { kind: 'PRODUCT', targetId: post.productId, item: 'screen.report.product' },
   ]
-  // The Mentor's note, for those ActionArea shows it to: no role in the Job, or a former member (FR-69, Story 21.7).
+  // The recruitment's note, for those ActionArea shows it to: no role in the Job, or a former member (FR-69, Story 21.7).
+  // In a Self-mentored Job the note is the Customer's.
   if (post.recruitment?.note && !role.isPending && (!role.data || role.data.crewKind === 'FORMER')) {
-    reportTargets.push({ kind: 'RECRUITMENT_NOTE', targetId: post.id, item: 'screen.report.recruitmentNote' })
+    reportTargets.push({
+      kind: 'RECRUITMENT_NOTE',
+      targetId: post.id,
+      item: post.selfMentored ? 'screen.report.recruitmentNoteSelfMentored' : 'screen.report.recruitmentNote',
+    })
   }
   const types = post.jobTypes.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(', ')
-  const meta = [
+  const meta: ReactNode[] = [
     t('screen.jobPost.detail.meta', { product: post.productName, types }),
-    post.budget && t(`screen.job.form.budget${post.budget}` as MessageKey),
+    // FR-45, UX-DR20: the test-money tag stands after every amount.
+    post.budget && (
+      <>
+        {t(`screen.job.form.budget${post.budget}` as MessageKey)} <TestTag />
+      </>
+    ),
     post.deadline && t('screen.jobPost.detail.deadline', { date: formatCalendarDayMonth(post.deadline) }),
     t('screen.jobPost.detail.opened', { date: formatDayMonth(post.openedAt) }),
-  ].filter((part): part is string => !!part)
+  ].filter(Boolean)
+  // What the Customer wants to receive, a hint for the Agreement that the Post shows too (FR-9).
+  const wanted = (post.wantedObjects ?? []).map((object) => t(`screen.job.form.wanted${object}` as MessageKey)).join(', ')
   const answers = [
     ['problem', post.problem],
     ['expected', post.expected],
@@ -210,15 +228,15 @@ function Post({ post, invitation }: { post: JobPost; invitation: MentorInvitatio
   ] as const
   return (
     <>
-      <div className="flex flex-col gap-2">
+      <div className={jobHeaderCard}>
         <nav aria-label={t('screen.jobPost.detail.breadcrumb')} className="text-caption text-muted-foreground">
           <Link to="/tim-viec" className="text-primary underline-offset-4 hover:underline">
             {t('screen.jobPost.detail.breadcrumb')}
           </Link>{' '}
-          / <span className="break-words">{post.title}</span>
+          / <span className="wrap-anywhere">{post.title}</span>
         </nav>
         <div className="flex flex-wrap items-center gap-2">
-          <PageHeading>{post.title}</PageHeading>
+          <PageHeading className="text-h2 md:text-h1">{post.title}</PageHeading>
           <PhaseBadge phase={post.phase} />
           <ReportAbuseMenu targets={reportTargets} label={t('screen.report.postMore')} />
         </div>
@@ -226,13 +244,19 @@ function Post({ post, invitation }: { post: JobPost; invitation: MentorInvitatio
         {post.need !== 'MENTOR' && (
           <p className="text-body-sm font-semibold">{needText(post.need, post.recruitment?.openSlots)}</p>
         )}
-        <p className="text-caption text-muted-foreground break-words">{meta.join(' · ')}</p>
+        <p className="text-caption text-muted-foreground wrap-anywhere">
+          {meta.map((part, index) => (
+            <Fragment key={index}>
+              {index > 0 && ' · '}
+              {part}
+            </Fragment>
+          ))}
+        </p>
       </div>
       {invitation?.status === 'OPEN' && (
-        <div role="note" className="flex gap-3 rounded-md border-l-4 border-info bg-info-soft p-4 text-body-sm">
-          <Info aria-hidden="true" className="size-5 shrink-0 text-primary" />
-          <p className="break-words">{t('screen.jobPost.invitation.note')}</p>
-        </div>
+        <Alert tone="info">
+          <p className="wrap-anywhere">{t('screen.jobPost.invitation.note')}</p>
+        </Alert>
       )}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex min-w-0 flex-col gap-6">
@@ -241,14 +265,20 @@ function Post({ post, invitation }: { post: JobPost; invitation: MentorInvitatio
               ([field, answer]) =>
                 answer && (
                   <div key={field} className="flex flex-col gap-1 text-body-sm">
-                    <p className="text-label font-semibold">{t(`screen.jobPost.detail.${field}`)}</p>
-                    <p className="break-words whitespace-pre-line">{answer}</p>
+                    <h2 className="text-label font-semibold">{t(`screen.jobPost.detail.${field}`)}</h2>
+                    <ClampedText>{answer}</ClampedText>
                   </div>
                 ),
             )}
+            {wanted !== '' && (
+              <div className="flex flex-col gap-1 text-body-sm">
+                <h2 className="text-label font-semibold">{t('screen.jobPost.detail.wanted')}</h2>
+                <p>{wanted}</p>
+              </div>
+            )}
             {post.skills.length > 0 && (
               <div className="flex flex-col gap-1.5">
-                <p className="text-label font-semibold">{t('screen.jobPost.detail.skills')}</p>
+                <h2 className="text-label font-semibold">{t('screen.jobPost.detail.skills')}</h2>
                 <ul className="flex flex-col gap-1.5">
                   {post.skills.map((skill) => (
                     <li key={skill.id} className="flex flex-wrap items-baseline gap-2 text-body-sm">
@@ -259,43 +289,25 @@ function Post({ post, invitation }: { post: JobPost; invitation: MentorInvitatio
                 </ul>
               </div>
             )}
-            {post.screenshots.length > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <p className="text-label font-semibold">{t('screen.jobPost.detail.screenshots')}</p>
-                <ul className="flex flex-col gap-2">
-                  {post.screenshots.map((shot) => (
-                    <li key={shot.fileId} className="flex items-center gap-3 rounded-md border border-border px-4 py-2.5">
-                      <FileText aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-                      <a
-                        href={shot.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-body-sm break-all text-primary underline-offset-4 hover:underline"
-                      >
-                        {shot.fileName} · {formatSize(shot.sizeBytes)}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            {post.screenshots.length > 0 && <PostScreenshots screenshots={post.screenshots} labelAs="h2" />}
           </Card>
           <ActionArea post={post} />
         </div>
         <aside className={jobAside}>
           <CustomerCard postId={post.id} />
           <Card as="section" aria-labelledby="post-product" className="flex flex-col gap-1.5 text-body-sm">
-            <h3 id="post-product" className="text-h3">
+            <h2 id="post-product" className="text-h3">
               {t('screen.jobPost.detail.product')}
-            </h3>
-            <p className="break-words">
+            </h2>
+            <p className="wrap-anywhere">
               {t('screen.jobPost.detail.builtWith', {
                 product: post.productName,
                 tools: post.productTools.map((tool) => t(`screen.product.tools.${tool}` as MessageKey)).join(', '),
               })}
             </p>
-            <p className="break-words whitespace-pre-line text-muted-foreground">{post.productDescription}</p>
+            {/* Before the description, so a long one does not hide it at the bottom of the side column. */}
             <PostRepository repository={post.repository} />
+            <ClampedText className="text-muted-foreground">{post.productDescription}</ClampedText>
           </Card>
         </aside>
       </div>
@@ -362,7 +374,7 @@ function CrewAction({
         {t('screen.jobPost.detail.crewHeading')}
       </h2>
       {mentor && (
-        <p className="text-body-sm break-words">
+        <p className="text-body-sm wrap-anywhere">
           {rich(post.selfMentored ? 'screen.jobPost.detail.crewSelfMentor' : 'screen.jobPost.detail.crewMentor', {
             name: mentor.githubLogin ? (
               <Link to={personPath(mentor.githubLogin)} className="text-primary underline-offset-4 hover:underline">
@@ -389,8 +401,10 @@ function CrewAction({
       )}
       {recruitment.note && (
         <div className="flex flex-col gap-1 text-body-sm">
-          <p className="text-label font-semibold">{t('screen.jobPost.detail.crewNote')}</p>
-          <p className="break-words whitespace-pre-line">{recruitment.note}</p>
+          <p className="text-label font-semibold">
+            {t(post.selfMentored ? 'screen.jobPost.detail.crewNoteSelfMentored' : 'screen.jobPost.detail.crewNote')}
+          </p>
+          <p className="wrap-anywhere whitespace-pre-line">{recruitment.note}</p>
         </div>
       )}
       {left ? (
@@ -406,7 +420,7 @@ function CrewAction({
 
 /**
  * The user's place in the recruitment: busy elsewhere, their application, or the way to FND-2. With `selfMentored` the
- * way there says who reads the application: the Customer (UX-DR124).
+ * application's state and the way there say who reads it: the Customer (UX-DR124).
  */
 function CrewApplicationArea({ jobId, selfMentored }: { jobId: string; selfMentored: boolean }) {
   const mine = useMyCrewApplications()
@@ -417,20 +431,20 @@ function CrewApplicationArea({ jobId, selfMentored }: { jobId: string; selfMento
   const busy = runningCrewJob(jobs.data, jobId)
   if (busy) {
     return (
-      <p role="status" className="text-body-sm font-semibold break-words">
+      <p role="status" className="text-body-sm font-semibold wrap-anywhere">
         {t('reason.matching.ON_ANOTHER_CREW', { job: busy.title })}
       </p>
     )
   }
   const latest = mine.data?.find((application) => application.jobId === jobId)
   if (latest?.status === 'PENDING') {
-    return <CrewApplicationState application={latest} />
+    return <CrewApplicationState application={latest} selfMentored={selfMentored} />
   }
   return (
     <div className="flex flex-col gap-2">
       {latest && (
         <p role="status" className="text-label font-semibold">
-          {crewApplicationStateText(latest)}
+          {crewApplicationStateText(latest, selfMentored)}
         </p>
       )}
       <p className="text-body-sm text-muted-foreground">
@@ -451,32 +465,34 @@ function CustomerCard({ postId }: { postId: string }) {
   const rating = useCustomerRating(postId)
   return (
     <Card as="section" aria-labelledby="post-customer" className="flex flex-col gap-1.5 text-body-sm">
-      <h3 id="post-customer" className="text-h3">
+      <h2 id="post-customer" className="text-h3">
         {t('screen.jobPost.detail.customer')}
-      </h3>
-      {rating.data?.customerJoinedAt && (
-        <p>
-          {rating.data.customerKind
-            ? t('screen.jobPost.detail.customerSince', {
-                kind: t(rating.data.customerKind === 'BUSINESS' ? 'screen.jobPost.detail.business' : 'screen.jobPost.detail.individual'),
-                month: formatMonthYear(rating.data.customerJoinedAt),
-              })
-            : t('screen.jobPost.detail.customerJoined', { month: formatMonthYear(rating.data.customerJoinedAt) })}
-        </p>
-      )}
-      {rating.data &&
-        (rating.data.count > 0 && rating.data.average != null ? (
+      </h2>
+      <RegionState query={rating} skeleton={<Skeleton className="h-10 w-full" />}>
+        {rating.data?.customerJoinedAt && (
           <p>
-            <span className="font-semibold">
-              {t('screen.jobPost.detail.rating', {
-                average: rating.data.average.toLocaleString('vi-VN', { maximumFractionDigits: 1 }),
-              })}
-            </span>{' '}
-            <span className="text-muted-foreground">{t('screen.jobPost.detail.ratingCount', { n: rating.data.count })}</span>
+            {rating.data.customerKind
+              ? t('screen.jobPost.detail.customerSince', {
+                  kind: t(rating.data.customerKind === 'BUSINESS' ? 'screen.jobPost.detail.business' : 'screen.jobPost.detail.individual'),
+                  month: formatMonthYear(rating.data.customerJoinedAt),
+                })
+              : t('screen.jobPost.detail.customerJoined', { month: formatMonthYear(rating.data.customerJoinedAt) })}
           </p>
-        ) : (
-          <p className="text-muted-foreground">{t('screen.jobPost.detail.noRating')}</p>
-        ))}
+        )}
+        {rating.data &&
+          (rating.data.count > 0 && rating.data.average != null ? (
+            <p>
+              <span className="font-semibold">
+                {t('screen.jobPost.detail.rating', {
+                  average: rating.data.average.toLocaleString('vi-VN', { maximumFractionDigits: 1 }),
+                })}
+              </span>{' '}
+              <span className="text-muted-foreground">{t('screen.jobPost.detail.ratingCount', { n: rating.data.count })}</span>
+            </p>
+          ) : (
+            <p className="text-muted-foreground">{t('screen.jobPost.detail.noRating')}</p>
+          ))}
+      </RegionState>
     </Card>
   )
 }

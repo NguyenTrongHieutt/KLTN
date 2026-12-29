@@ -1,3 +1,4 @@
+import { ReceiptText } from 'lucide-react'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { RegionState } from '@/components/RegionState'
@@ -11,6 +12,7 @@ import { hasMentorLine } from './partText'
 import { TestModeBanner } from './TestModeBanner'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
+import { EmptyState } from '@/components/ui/empty-state'
 
 /**
  * MEN-7, which STU-7 merged into (`/so-du`, FR-44, FR-45, AD-15, Story 22.5): N-13's banner, the Balance, the sum of
@@ -71,9 +73,7 @@ function Content({ balance }: { balance: Balance }) {
           {t(mentor ? 'screen.payment.balance.mentorLead' : 'screen.payment.balance.studentLead')}
         </p>
         {balance.lines.length === 0 ? (
-          <Card as="p" className="text-body-sm text-muted-foreground">
-            {t('screen.payment.balance.empty')}
-          </Card>
+          <EmptyState compact icon={ReceiptText} title={t('screen.payment.balance.empty')} />
         ) : (
           <PartLines lines={balance.lines} crew />
         )}

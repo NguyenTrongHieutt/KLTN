@@ -37,8 +37,8 @@ function ToastList() {
         toast.type === 'error' ? 'border-l-destructive' : 'border-l-success',
       )}
     >
-      <div className="flex grow flex-col gap-1">
-        <Toast.Title className="text-body-sm" />
+      <div className="flex min-w-0 grow flex-col gap-1">
+        <Toast.Title className="text-body-sm wrap-anywhere" />
         {toast.data?.link && (
           <Link
             to={toast.data.link.href}
@@ -49,7 +49,11 @@ function ToastList() {
           </Link>
         )}
       </div>
-      <Toast.Close aria-label={t('toast.close')} className="rounded-md p-1 text-muted-foreground hover:bg-muted">
+      {/* 44 px to touch on phones; the negative margins keep a one-line toast at its own height. */}
+      <Toast.Close
+        aria-label={t('toast.close')}
+        className="-my-3 -mr-2 flex size-tap-min shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted md:-my-1.5 md:mr-0 md:size-8"
+      >
         <X aria-hidden="true" className="size-4" />
       </Toast.Close>
     </Toast.Root>

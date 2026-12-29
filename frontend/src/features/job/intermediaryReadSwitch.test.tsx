@@ -83,7 +83,7 @@ describe('JOB-1 "Xem mã trên GitHub" (Story 26.6, UX-DR147, R84)', () => {
     expect(switchControl).toBeEnabled()
     // The help text is the glossary's, and the control is described by it.
     expect(switchControl).toHaveAccessibleDescription(/Bật để nhận lời mời đọc repo trung gian trên GitHub; tắt thì quyền đọc bị thu hồi/)
-    expect(screen.getByText(/Không bật, bạn vẫn xem từng bàn giao ngay trên vibefix\./)).toBeInTheDocument()
+    expect(screen.getByText(/Không bật, bạn vẫn xem từng bàn giao ngay trên nền tảng\./)).toBeInTheDocument()
     expect(screen.getAllByText('Đang tắt')).not.toHaveLength(0)
     expect(screen.queryByText(/Lời mời đọc/)).not.toBeInTheDocument()
     expect(screen.queryByRole('link')).not.toBeInTheDocument()

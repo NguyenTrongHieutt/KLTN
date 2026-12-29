@@ -150,6 +150,76 @@ describe('JOB-7 for the Customer: fund a Milestone (FR-41, N-13)', () => {
   })
 })
 
+/** A window below 768 px, where JOB-7 draws each Milestone as a card. */
+const onPhone = () =>
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(max-width: 767px)',
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  }))
+
+describe('JOB-7 on a phone, and in a Self-mentored Job', () => {
+  it('says the refund of a price cut on a card with one test tag, as the table does', { timeout: 20_000 }, async () => {
+    onPhone()
+    backend({
+      'GET /api/v1/jobs/j1/funding': () =>
+        json(funding({ state: 'ACTIVE' }, { state: 'FUNDED', fundable: false, priceVnd: 600000, fundedVnd: 800000, refundAtEndVnd: 200000 })),
+    })
+    renderAt('/cong-viec/j1/thanh-toan')
+
+    // The whole line: the sentence names "THỬ NGHIỆM" itself, so no tag follows it.
+    expect(await screen.findByText(/Sẽ hoàn 200.000 VND/)).toHaveTextContent(
+      /^Sẽ hoàn 200.000 VND THỬ NGHIỆM khi giai đoạn kết thúc$/,
+    )
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('shows each Milestone as a card below 768 px, with one "Thanh toán" for the next one', { timeout: 20_000 }, async () => {
+    onPhone()
+    backend({ 'GET /api/v1/jobs/j1/funding': () => json(funding()) })
+    renderAt('/cong-viec/j1/thanh-toan')
+
+    const first = (await screen.findByRole('heading', { level: 3, name: 'Giai đoạn 1 · Sửa lỗi trùng giờ' })).closest(
+      'article',
+    )!
+    expect(within(first).getByText('Chưa thanh toán')).toBeInTheDocument()
+    expect(within(first).getByRole('button', { name: 'Thanh toán Giai đoạn 1' })).toBeEnabled()
+    const second = screen.getByRole('heading', { level: 3, name: 'Giai đoạn 2 · Email nhắc lịch' }).closest('article')!
+    expect(within(second).getByText('Chưa bắt đầu')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^Thanh toán Giai đoạn/ })).toHaveLength(1)
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('names no Mentor while the Customer who mentors waits for a signed member', { timeout: 20_000 }, async () => {
+    backend({
+      ...inEveryJob('CUSTOMER_MENTOR'),
+      'GET /api/v1/jobs/j1': () => json({ ...job, mentor: undefined, selfMentored: true }),
+      'GET /api/v1/jobs/j1/funding': () => json(funding({}, { fundable: false, blockedReason: 'NO_SIGNED_CREW' })),
+    })
+    renderAt('/cong-viec/j1/thanh-toan')
+
+    expect(
+      await screen.findByText('Công việc bắt đầu khi có ít nhất một thành viên nhóm đã ký.'),
+    ).toBeInTheDocument()
+  })
+
+  it('tells the Customer who mentors that the Crew alone was notified of the payment', { timeout: 20_000 }, async () => {
+    backend({
+      ...inEveryJob('CUSTOMER_MENTOR'),
+      'GET /api/v1/payment-orders/o1': () => json(order('PAID')),
+    })
+    renderAt('/thanh-toan/o1')
+
+    expect(await screen.findByText('Nhóm thực hiện được báo để bắt đầu Giai đoạn 1.')).toBeInTheDocument()
+    expect(screen.queryByText(/Người hướng dẫn và nhóm thực hiện được báo/)).toBeNull()
+  })
+})
+
 describe('CUS-9: the payment result, read from the server only (AD-14)', () => {
   it('waits for VNPay and shows the paid order once the IPN recorded it', { timeout: 20_000 }, async () => {
     let calls = 0
@@ -162,7 +232,7 @@ describe('CUS-9: the payment result, read from the server only (AD-14)', () => {
     renderAt('/thanh-toan/o1')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Đang chờ VNPay xác nhận' })).toBeInTheDocument()
-    expect(screen.getByText('Bạn có thể rời trang; vibefix sẽ báo khi có kết quả.')).toBeInTheDocument()
+    expect(screen.getByText('Bạn có thể rời trang; nền tảng sẽ báo khi có kết quả.')).toBeInTheDocument()
     expect(await screen.findByRole('heading', { level: 1, name: 'Đã thanh toán' }, { timeout: 6000 })).toBeInTheDocument()
     expect(screen.getByText('Thanh toán Giai đoạn 1')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Về trang thanh toán của công việc' })).toHaveAttribute('href', '/cong-viec/j1/thanh-toan')
@@ -182,7 +252,7 @@ describe('CUS-9: the payment result, read from the server only (AD-14)', () => {
     expect(screen.getByText('Hoàn tiền mô phỏng ·')).toBeInTheDocument()
     expect(screen.getByText('Đã hoàn 2.000.000 VND')).toBeInTheDocument()
     expect(screen.getByText(/Nhóm thực hiện thay đổi trước khi bắt đầu/)).toBeInTheDocument()
-    expect(screen.getByText(/chỉ được ghi trên vibefix/)).toBeInTheDocument()
+    expect(screen.getByText(/chỉ được ghi trên nền tảng/)).toBeInTheDocument()
   })
 
   it('shows a VNPay refund as a normal refund, without the simulated label', { timeout: 15_000 }, async () => {
@@ -198,7 +268,7 @@ describe('CUS-9: the payment result, read from the server only (AD-14)', () => {
     expect(await screen.findByText('Đã hoàn 2.000.000 VND')).toBeInTheDocument()
     expect(screen.getByText(/Số tiền đã trả khác số tiền của giai đoạn/)).toBeInTheDocument()
     expect(screen.queryByText(/Hoàn tiền mô phỏng/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/chỉ được ghi trên vibefix/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/chỉ được ghi trên nền tảng/)).not.toBeInTheDocument()
   })
 
   it('says a failed payment moved no money', { timeout: 15_000 }, async () => {

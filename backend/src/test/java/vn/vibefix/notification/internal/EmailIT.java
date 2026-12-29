@@ -61,7 +61,7 @@ class EmailIT extends IntegrationTest {
 			assertThat(sent.to()).isEqualTo("lan@truong.edu.vn");
 			assertThat(sent.subject()).isEqualTo("Chào Lan, mã vibefix của bạn là 482915");
 			assertThat(sent.text()).contains("Mã xác minh vibefix của bạn là 482915")
-				.contains("Mở vibefix: http://localhost:5173/viec-can-lam");
+				.contains("Mở MentoredDev: http://localhost:5173/viec-can-lam");
 			assertThat(sent.html()).contains("<p>Xin chào Lan,</p>").contains("href=\"http://localhost:5173/viec-can-lam\"");
 		});
 		assertThat(this.jdbc.sql("""

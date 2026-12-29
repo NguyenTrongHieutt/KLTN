@@ -1,13 +1,18 @@
-import { Dialog } from '@base-ui/react/dialog'
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useLocation } from 'react-router'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { inputClass } from '@/components/formField-props'
+import { RegionState } from '@/components/RegionState'
+import { TestTag } from '@/components/TestTag'
 import { useToasts } from '@/components/toasts'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { rich } from '@/i18n/rich'
 import { t, type MessageKey } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
 import { formatCalendarDate, formatDayMonthTime, formatDeadlineDay } from '@/lib/dates'
-import { formatVnd } from '@/lib/money'
-import { problemMessage } from '@/lib/problemMessage'
+import { formatVnd, groupDigits } from '@/lib/money'
+import { isNotFound, problemMessage } from '@/lib/problemMessage'
 import { redirectTo } from '@/lib/redirect'
 import { cn } from '@/lib/utils'
 import { sameObjects, startingObjects, type HandoverObject } from './agreementChecks'
@@ -22,7 +27,6 @@ import {
   type ChangeRequest,
   type ChangeRequests,
 } from './changeRequestApi'
-import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 import { Card } from '@/components/ui/card'
 
 /**
@@ -39,8 +43,29 @@ import { Card } from '@/components/ui/card'
  */
 export function ChangeRequestSection({ jobId }: { jobId: string }) {
   const requests = useChangeRequests(jobId)
-  // An auxiliary part of the Agreement page: nothing while loading or when the read fails.
-  return requests.data ? <Content jobId={jobId} data={requests.data} /> : null
+  // An auxiliary part of the Agreement page: nothing while loading, or where the read answers not-found. A read that
+  // failed otherwise says so, or a request waiting for an answer would be missed.
+  if (requests.data) {
+    return <Content jobId={jobId} data={requests.data} />
+  }
+  if (requests.isError && !isNotFound(requests.error)) {
+    return (
+      <RegionState query={requests} skeleton={null}>
+        {null}
+      </RegionState>
+    )
+  }
+  return null
+}
+
+/** Whether a request moves due dates and nothing else: the texts about "hạn mới" are true only then. */
+function datesOnly({ changes }: ChangeRequest): boolean {
+  return !changes.scope && changes.milestones.length === 0 && changes.criteria.length === 0 && changes.addedMilestones.length === 0
+}
+
+function openBy(request: ChangeRequest): string {
+  const prefix = datesOnly(request) ? 'screen.changeRequest.openBy' : 'screen.changeRequest.full.openBy'
+  return t(`${prefix}.${request.proposer}` as MessageKey)
 }
 
 function due(date: string | null | undefined): string {
@@ -63,16 +88,23 @@ function Content({ jobId, data }: { jobId: string; data: ChangeRequests }) {
     : data.selfMentored
       ? 'screen.changeRequest.self.lead'
       : 'screen.changeRequest.lead'
+  // No request now or before, and none can be made: an ended Job, or a member before the first one.
+  const nothing = !data.open && data.history.length === 0 && !data.canPropose
+  const section = useRef<HTMLElement>(null)
+  const { hash } = useLocation()
+  // A link to "#doi-han" lands before the section has loaded, so it scrolls here once it is there.
+  useEffect(() => {
+    if (hash === '#doi-han') {
+      section.current?.scrollIntoView?.()
+    }
+  }, [hash])
   return (
-    <Card as="section"
-      id="doi-han"
-      aria-labelledby={`${ids}-title`}
-      className="flex w-full max-w-reading-max flex-col gap-3"
-    >
+    <Card as="section" ref={section} id="doi-han" aria-labelledby={`${ids}-title`} className="flex flex-col gap-3">
       <h2 id={`${ids}-title`} className="text-h3">
         {t('screen.changeRequest.heading')}
       </h2>
-      <p className="text-body-sm text-muted-foreground">{t(lead)}</p>
+      {(!nothing || member) && <p className="text-body-sm text-muted-foreground">{t(lead)}</p>}
+      {nothing && <p className="text-body-sm text-muted-foreground">{t('screen.changeRequest.none')}</p>}
       {data.open && <OpenRequest jobId={jobId} data={data} request={data.open} />}
       {data.canPropose && !member &&
         (proposing ? (
@@ -90,12 +122,23 @@ function Content({ jobId, data }: { jobId: string; data: ChangeRequests }) {
           <ul className="flex flex-col gap-2">
             {data.history.map((request) => (
               <li key={request.id} className="flex flex-col gap-1 rounded-md bg-muted p-3 text-body-sm">
-                <Changes request={request} />
-                <span className="text-caption text-muted-foreground">
-                  {t(`screen.changeRequest.status.${request.status}` as MessageKey, {
-                    version: request.agreementVersionNo ?? '',
-                  })}
-                </span>
+                <span className="text-label">{openBy(request)}</span>
+                <p className="flex flex-wrap gap-x-3 text-caption text-muted-foreground">
+                  <span>{formatDayMonthTime(request.createdAt)}</span>
+                  <span>
+                    {t(`screen.changeRequest.status.${request.status}` as MessageKey, {
+                      version: request.agreementVersionNo ?? '',
+                    })}
+                  </span>
+                </p>
+                <details>
+                  <summary className="min-h-tap-min cursor-pointer content-center text-label text-primary md:min-h-control-compact">
+                    {t('screen.changeRequest.details')}
+                  </summary>
+                  <div className="flex flex-col gap-1">
+                    <ChangeDetails request={request} />
+                  </div>
+                </details>
               </li>
             ))}
           </ul>
@@ -110,7 +153,15 @@ function Content({ jobId, data }: { jobId: string; data: ChangeRequests }) {
 function Changes({ request }: { request: ChangeRequest }) {
   return (
     <>
-      <span className="text-label">{t(`screen.changeRequest.openBy.${request.proposer}` as MessageKey)}</span>
+      <span className="text-label">{openBy(request)}</span>
+      <ChangeDetails request={request} />
+    </>
+  )
+}
+
+function ChangeDetails({ request }: { request: ChangeRequest }) {
+  return (
+    <>
       <ul className="flex flex-col gap-0.5">
         {request.items.map((item) => (
           <li key={item.milestoneId}>
@@ -119,8 +170,8 @@ function Changes({ request }: { request: ChangeRequest }) {
         ))}
       </ul>
       <FullChanges request={request} />
-      {request.description && <p className="break-words whitespace-pre-line">{request.description}</p>}
-      {request.impact && <p className="break-words">{t('screen.changeRequest.impactLabel', { impact: request.impact })}</p>}
+      {request.description && <p className="wrap-anywhere whitespace-pre-line">{request.description}</p>}
+      {request.impact && <p className="wrap-anywhere">{t('screen.changeRequest.impactLabel', { impact: request.impact })}</p>}
     </>
   )
 }
@@ -128,10 +179,13 @@ function Changes({ request }: { request: ChangeRequest }) {
 /** What a request changes beyond due dates, as both sides read it before they agree. */
 function FullChanges({ request }: { request: ChangeRequest }) {
   const changes = request.changes
-  const lines: string[] = []
-  if (changes.scope) {
-    lines.push(t('screen.changeRequest.full.scopeLine', { scope: changes.scope }))
-  }
+  const lines: ReactNode[] = []
+  // Every amount carries the test-mode tag (FR-45).
+  const amount = (value: number) => (
+    <>
+      {formatVnd(value)} <TestTag />
+    </>
+  )
   for (const change of changes.milestones) {
     const n = change.number ?? 0
     if (change.remove) {
@@ -143,10 +197,10 @@ function FullChanges({ request }: { request: ChangeRequest }) {
     }
     if (change.priceVnd != null) {
       lines.push(
-        t('screen.changeRequest.full.priceLine', {
+        rich('screen.changeRequest.full.priceLine', {
           n,
-          from: change.oldPriceVnd == null ? '' : formatVnd(change.oldPriceVnd),
-          to: formatVnd(change.priceVnd),
+          from: change.oldPriceVnd == null ? '' : amount(change.oldPriceVnd),
+          to: amount(change.priceVnd),
         }),
       )
     }
@@ -173,27 +227,32 @@ function FullChanges({ request }: { request: ChangeRequest }) {
   for (const milestone of changes.addedMilestones) {
     const added = {
       title: milestone.title,
-      price: formatVnd(milestone.priceVnd),
+      price: amount(milestone.priceVnd),
       date: formatCalendarDate(milestone.dueOn),
       n: milestone.criteria.length,
     }
     lines.push(
       milestone.objects && milestone.objects.length > 0
-        ? t('screen.changeRequest.full.addedMilestoneObjectsLine', { ...added, objects: objectNames(milestone.objects, ', ') })
-        : t('screen.changeRequest.full.addedMilestoneLine', added),
+        ? rich('screen.changeRequest.full.addedMilestoneObjectsLine', { ...added, objects: objectNames(milestone.objects, ', ') })
+        : rich('screen.changeRequest.full.addedMilestoneLine', added),
     )
   }
-  if (lines.length === 0) {
-    return null
-  }
   return (
-    <ul className="flex flex-col gap-0.5">
-      {lines.map((line, index) => (
-        <li key={`${index}-${line}`} className="break-words">
-          {line}
-        </li>
-      ))}
-    </ul>
+    <>
+      {/* The new scope is read whole before anyone agrees to it, in its own block with its paragraphs. */}
+      {changes.scope && (
+        <p className="wrap-anywhere whitespace-pre-line">{t('screen.changeRequest.full.scopeLine', { scope: changes.scope })}</p>
+      )}
+      {lines.length > 0 && (
+        <ul className="flex flex-col gap-0.5">
+          {lines.map((line, index) => (
+            <li key={index} className="wrap-anywhere">
+              {line}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   )
 }
 
@@ -226,6 +285,9 @@ function OpenRequest({ jobId, data, request }: { jobId: string; data: ChangeRequ
   }
   const needsImpact = !alone && request.impact == null
   const approved = request.customerApprovedAt != null
+  const dates = datesOnly(request)
+  const approveLabel = t(dates ? 'screen.changeRequest.approve' : 'screen.changeRequest.full.approve')
+  const confirmLabel = t(dates ? 'screen.changeRequest.confirm' : 'screen.changeRequest.full.confirm')
   if (request.status === 'AWAITING_TOP_UP') {
     return <AwaitingTopUp jobId={jobId} data={data} request={request} />
   }
@@ -281,12 +343,12 @@ function OpenRequest({ jobId, data, request }: { jobId: string; data: ChangeRequ
         )}
         {!alone && customer && !approved && !needsImpact && (
           <Button type="button" disabled={command.isPending} onClick={() => setAsking('approve')}>
-            {t('screen.changeRequest.approve')}
+            {approveLabel}
           </Button>
         )}
         {!alone && !customer && approved && (
           <Button type="button" disabled={command.isPending} onClick={() => setAsking('confirm')}>
-            {t('screen.changeRequest.confirm')}
+            {confirmLabel}
           </Button>
         )}
         {alone && member && request.mayAnswer && (
@@ -307,57 +369,28 @@ function OpenRequest({ jobId, data, request }: { jobId: string; data: ChangeRequ
         )}
       </div>
       {!alone && (
-        <Dialog.Root open={asking !== undefined} onOpenChange={(next) => !next && setAsking(undefined)}>
-          <Dialog.Portal>
-            <DialogBackdrop className="z-[60]" />
-            <DialogPopup size="sm" className="z-[70]">
-              <Dialog.Title className="text-h2">{t('screen.changeRequest.confirmTitle')}</Dialog.Title>
-              <Dialog.Description className="text-body-sm">{t('screen.changeRequest.confirmBody')}</Dialog.Description>
-              <div className="flex flex-wrap justify-end gap-3">
-                <Button type="button" variant="secondary" onClick={() => setAsking(undefined)}>
-                  {t('screen.changeRequest.cancel')}
-                </Button>
-                <Button
-                  type="button"
-                  disabled={command.isPending}
-                  onClick={() => asking && run({ action: asking, requestId: request.id, version: data.version })}
-                >
-                  {t(asking === 'confirm' ? 'screen.changeRequest.confirm' : 'screen.changeRequest.approve')}
-                </Button>
-              </div>
-            </DialogPopup>
-          </Dialog.Portal>
-        </Dialog.Root>
+        <ConfirmDialog
+          open={asking !== undefined}
+          title={t(dates ? 'screen.changeRequest.confirmTitle' : 'screen.changeRequest.full.confirmTitle')}
+          body={t(dates ? 'screen.changeRequest.confirmBody' : 'screen.changeRequest.full.confirmBody')}
+          confirmLabel={asking === 'confirm' ? confirmLabel : approveLabel}
+          pending={command.isPending}
+          onConfirm={() => asking && run({ action: asking, requestId: request.id, version: data.version })}
+          onClose={() => setAsking(undefined)}
+        />
       )}
       {alone && member && (
         // One refusal ends the request for everybody, and the answer cannot be changed: the member confirms first.
-        <Dialog.Root open={refusing} onOpenChange={(next) => !next && setRefusing(false)}>
-          <Dialog.Portal>
-            <DialogBackdrop className="z-[60]" />
-            <DialogPopup size="sm" className="z-[70]">
-              <Dialog.Title className="text-h2">{t('screen.changeRequest.self.refuseTitle')}</Dialog.Title>
-              <Dialog.Description className="flex flex-col gap-2 text-body-sm">
-                <span>{t('screen.changeRequest.self.refuseBody')}</span>
-                <span>{t('screen.changeRequest.self.answerFinal')}</span>
-              </Dialog.Description>
-              <div className="flex flex-wrap justify-end gap-3">
-                <Button type="button" variant="secondary" onClick={() => setRefusing(false)}>
-                  {t('screen.changeRequest.cancel')}
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  disabled={command.isPending}
-                  onClick={() =>
-                    run({ action: 'answer', requestId: request.id, agree: false }, 'screen.changeRequest.self.refusedToast')
-                  }
-                >
-                  {t('screen.changeRequest.self.refuse')}
-                </Button>
-              </div>
-            </DialogPopup>
-          </Dialog.Portal>
-        </Dialog.Root>
+        <ConfirmDialog
+          open={refusing}
+          title={t('screen.changeRequest.self.refuseTitle')}
+          body={`${t('screen.changeRequest.self.refuseBody')} ${t('screen.changeRequest.self.answerFinal')}`}
+          confirmLabel={t('screen.changeRequest.self.refuse')}
+          destructive
+          pending={command.isPending}
+          onConfirm={() => run({ action: 'answer', requestId: request.id, agree: false }, 'screen.changeRequest.self.refusedToast')}
+          onClose={() => setRefusing(false)}
+        />
       )}
     </div>
   )
@@ -462,6 +495,60 @@ function objectsMissing(data: ChangeRequests, drafts: Record<string, MilestoneDr
   )
 }
 
+/** A criterion with only its statement or only its steps: it would be left out of the request without a word. */
+const half = (criterion: { statement: string; steps: string }) =>
+  (criterion.statement.trim() !== '') !== (criterion.steps.trim() !== '')
+
+/** The entries started and not finished, which keep the request from being sent; said under the form's buttons. */
+function unfinished(
+  data: ChangeRequests,
+  scope: string,
+  drafts: Record<string, MilestoneDraft>,
+  added: AddedDraft[],
+): string[] {
+  const found: string[] = []
+  // An emptied field is not "no change": the request would leave without it and still say it was sent.
+  if ((data.scope ?? '') !== '' && scope.trim() === '') {
+    found.push(t('screen.changeRequest.missing.scope'))
+  }
+  for (const milestone of data.milestones) {
+    const draft = drafts[milestone.id]
+    if (!draft || !milestone.changeable || draft.remove) {
+      continue
+    }
+    const n = milestone.number
+    if (milestone.title !== '' && draft.title.trim() === '') {
+      found.push(t('screen.changeRequest.missing.title', { n }))
+    }
+    if (milestone.priceVnd != null && whole(draft.price) === undefined) {
+      found.push(t('screen.changeRequest.missing.price', { n }))
+    }
+    const emptied = milestone.criteria.some((criterion) => {
+      const edit = draft.criteria[criterion.id]
+      if (!edit || edit.remove || filled(edit)) {
+        return false
+      }
+      return edit.statement !== criterion.statement || edit.steps !== criterion.checkSteps
+    })
+    if (emptied || draft.added.some(half)) {
+      found.push(t('screen.changeRequest.missing.criterion', { n }))
+    }
+  }
+  added.forEach((milestone, index) => {
+    const complete =
+      milestone.title.trim() !== '' &&
+      whole(milestone.price) !== undefined &&
+      whole(milestone.rounds) !== undefined &&
+      milestone.dueOn !== '' &&
+      milestone.criteria.some(filled) &&
+      !milestone.criteria.some(half)
+    if (!complete) {
+      found.push(t('screen.changeRequest.missing.newMilestone', { n: data.milestones.length + index + 1 }))
+    }
+  })
+  return found
+}
+
 /** The full form's body beyond due dates: only what differs from the confirmed Agreement. */
 function changesOf(data: ChangeRequests, scope: string, drafts: Record<string, MilestoneDraft>, added: AddedDraft[]) {
   const milestones: NonNullable<ChangeProposal['milestones']> = []
@@ -530,7 +617,7 @@ function AwaitingTopUp({ jobId, data, request }: { jobId: string; data: ChangeRe
   const amount = formatVnd(request.topUpVnd ?? 0)
   const customer = data.audience === 'CUSTOMER'
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-warning bg-warning-soft p-3 text-body-sm">
+    <Alert tone="warning">
       <Changes request={request} />
       <p className="font-semibold">
         {t(customer ? 'screen.changeRequest.full.topUpNeeded' : 'screen.changeRequest.full.topUpMentor', { amount })}
@@ -556,7 +643,7 @@ function AwaitingTopUp({ jobId, data, request }: { jobId: string; data: ChangeRe
           </Button>
         </div>
       )}
-    </div>
+    </Alert>
   )
 }
 
@@ -580,8 +667,15 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
     .map(([milestoneId, newDueOn]) => ({ milestoneId, newDueOn }))
   const changes = changesOf(data, scope, drafts, added)
   const changed = Object.keys(changes).length > 0
-  const ready =
-    (items.length > 0 || changed) && !objectsMissing(data, drafts, added) && (customer ? description.trim() !== '' : impact.trim() !== '')
+  const notReady = unfinished(data, scope, drafts, added)
+  const missing = [
+    ...(items.length === 0 && !changed && notReady.length === 0 ? [t('screen.changeRequest.missing.change')] : []),
+    ...notReady,
+    ...(objectsMissing(data, drafts, added) ? [t('screen.changeRequest.missing.objects')] : []),
+    ...((customer ? description : impact).trim() === ''
+      ? [t(customer ? 'screen.changeRequest.missing.description' : 'screen.changeRequest.missing.impact')]
+      : []),
+  ]
   const update = (milestoneId: string, change: (draft: MilestoneDraft) => MilestoneDraft) =>
     setDrafts((current) => {
       const draft = current[milestoneId]
@@ -610,7 +704,7 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
     )
   }
   return (
-    <fieldset className="flex flex-col gap-3 rounded-md border border-border bg-background p-3 text-body-sm">
+    <fieldset className="flex min-w-0 flex-col gap-3 rounded-md border border-border bg-background p-3 text-body-sm">
       <legend className="px-1 text-label">{t('screen.changeRequest.propose')}</legend>
       <label htmlFor={`${ids}-scope`} className="text-label">
         {t('screen.changeRequest.full.scope')}
@@ -628,7 +722,7 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
           return (
             <li key={milestone.id} className="flex flex-col gap-2 rounded-md border border-border p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="flex flex-col">
+                <span className="flex min-w-0 flex-col wrap-anywhere">
                   <span className="text-label">
                     {t('screen.changeRequest.milestone', { n: milestone.number, title: milestone.title })}
                   </span>
@@ -638,7 +732,7 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
                 </span>
                 {milestone.changeable ? (
                   <label htmlFor={`${ids}-${milestone.id}`} className="flex items-center gap-2">
-                    <span className="text-caption">{t('screen.changeRequest.newDue')}</span>
+                    <span className="text-label">{t('screen.changeRequest.newDue')}</span>
                     <input
                       id={`${ids}-${milestone.id}`}
                       type="date"
@@ -657,7 +751,7 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
                   <summary className="cursor-pointer text-label text-primary">{t('screen.changeRequest.full.more')}</summary>
                   <div className="mt-2 flex flex-col gap-2">
                     <label className="flex flex-col gap-1">
-                      <span className="text-caption">{t('screen.changeRequest.full.title', { n: milestone.number })}</span>
+                      <span className="text-label">{t('screen.changeRequest.full.title', { n: milestone.number })}</span>
                       <input
                         value={draft.title}
                         maxLength={120}
@@ -666,10 +760,10 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
                       />
                     </label>
                     <label className="flex flex-col gap-1">
-                      <span className="text-caption">{t('screen.changeRequest.full.price', { n: milestone.number })}</span>
+                      <span className="text-label">{t('screen.changeRequest.full.price', { n: milestone.number })}</span>
                       <input
                         inputMode="numeric"
-                        value={draft.price}
+                        value={groupDigits(draft.price)}
                         onChange={(event) =>
                           update(milestone.id, (current) => ({ ...current, price: event.target.value.replace(/[^0-9]/g, '') }))
                         }
@@ -713,24 +807,27 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
                             edit && (
                               <div key={criterion.id} className="flex flex-col gap-1 rounded-md bg-muted p-2">
                                 <label className="flex flex-col gap-1">
-                                  <span className="text-caption">
+                                  <span className="text-label">
                                     {t('screen.changeRequest.full.criterion', { n: milestone.number, m: index + 1 })}
                                   </span>
-                                  <input
+                                  <textarea
+                                    rows={2}
                                     value={edit.statement}
                                     maxLength={500}
                                     disabled={edit.remove}
-                                    onChange={(event) =>
+                                    onChange={(event) => {
+                                      // One line of text, shown whole: a line break becomes a space.
+                                      const statement = event.target.value.replace(/[\r\n]+/g, ' ')
                                       update(milestone.id, (current) => ({
                                         ...current,
-                                        criteria: { ...current.criteria, [criterion.id]: { ...edit, statement: event.target.value } },
+                                        criteria: { ...current.criteria, [criterion.id]: { ...edit, statement } },
                                       }))
-                                    }
-                                    className={inputClass}
+                                    }}
+                                    className={cn(inputClass, 'field-sizing-content max-h-40')}
                                   />
                                 </label>
                                 <label className="flex flex-col gap-1">
-                                  <span className="text-caption">{t('screen.changeRequest.full.steps')}</span>
+                                  <span className="text-label">{t('screen.changeRequest.full.steps')}</span>
                                   <textarea
                                     value={edit.steps}
                                     maxLength={2000}
@@ -809,11 +906,11 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
               ] as const
             ).map(([field, label, kind]) => (
               <label key={field} className="flex flex-col gap-1">
-                <span className="text-caption">{t(label)}</span>
+                <span className="text-label">{t(label)}</span>
                 <input
                   type={kind === 'date' ? 'date' : 'text'}
                   inputMode={kind === 'numeric' ? 'numeric' : undefined}
-                  value={milestone[field]}
+                  value={field === 'price' ? groupDigits(milestone.price) : milestone[field]}
                   onChange={(event) =>
                     setAdded((current) =>
                       current.map((found) =>
@@ -925,10 +1022,19 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
         <Button type="button" variant="ghost" onClick={onDone}>
           {t('screen.changeRequest.cancel')}
         </Button>
-        <Button type="button" disabled={!ready || command.isPending} onClick={send}>
+        <Button
+          type="button"
+          disabled={missing.length > 0 || command.isPending}
+          aria-describedby={`${ids}-why`}
+          onClick={send}
+        >
           {t('screen.changeRequest.send')}
         </Button>
       </div>
+      {/* The line keeps its height once the request can be sent, so the buttons above it stay put. */}
+      <p id={`${ids}-why`} className="min-h-4.5 text-right text-caption wrap-anywhere text-muted-foreground">
+        {missing.length > 0 && t('screen.changeRequest.missing.lead', { list: missing.join('; ') })}
+      </p>
     </fieldset>
   )
 }
@@ -959,16 +1065,17 @@ function NewCriterionFields({
   return (
     <div className="flex flex-col gap-1 rounded-md bg-primary-soft p-2">
       <label className="flex flex-col gap-1">
-        <span className="text-caption">{label}</span>
-        <input
+        <span className="text-label">{label}</span>
+        <textarea
+          rows={2}
           value={criterion.statement}
           maxLength={500}
-          onChange={(event) => onChange({ ...criterion, statement: event.target.value })}
-          className={inputClass}
+          onChange={(event) => onChange({ ...criterion, statement: event.target.value.replace(/[\r\n]+/g, ' ') })}
+          className={cn(inputClass, 'field-sizing-content max-h-40')}
         />
       </label>
       <label className="flex flex-col gap-1">
-        <span className="text-caption">{t('screen.changeRequest.full.steps')}</span>
+        <span className="text-label">{t('screen.changeRequest.full.steps')}</span>
         <textarea
           value={criterion.steps}
           maxLength={2000}
@@ -985,26 +1092,35 @@ function Versions({ jobId }: { jobId: string }) {
   if (!versions.data || versions.data.versions.length < 2) {
     return null
   }
+  const newest = Math.max(...versions.data.versions.map((version) => version.versionNo))
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-h3">{t('screen.changeRequest.versions')}</h3>
+      <h3 className="text-label font-semibold">{t('screen.changeRequest.versions')}</h3>
       <ul className="flex flex-col gap-2">
         {versions.data.versions.map((version) => (
-          <li key={version.versionNo} className="flex flex-col gap-0.5 rounded-md bg-muted p-3 text-body-sm">
-            <span className="text-label">
-              {t('screen.changeRequest.version', { n: version.versionNo, date: formatDayMonthTime(version.confirmedAt) })}
-            </span>
-            <span className="text-caption break-words">{version.scope}</span>
-            {version.milestones.map((milestone, index) => (
-              <span key={milestone.id} className="text-caption">
-                {t('screen.changeRequest.milestone', { n: index + 1, title: milestone.title })}: {due(milestone.dueOn)}
-                {milestone.priceVnd != null ? ` · ${formatVnd(milestone.priceVnd)}` : ''}
-                {milestone.criteria.length > 0 ? ` · ${t('screen.changeRequest.full.criteriaCount', { n: milestone.criteria.length })}` : ''}
-                {milestone.objects && milestone.objects.length > 0
-                  ? ` · ${t('screen.agreement.delivers', { list: objectNames(milestone.objects, ', ') })}`
-                  : ''}
-              </span>
-            ))}
+          <li key={version.versionNo} className="rounded-md bg-muted px-3 py-1 text-body-sm">
+            <details open={version.versionNo === newest}>
+              <summary className="min-h-tap-min cursor-pointer content-center text-label md:min-h-control-compact">
+                {t('screen.changeRequest.version', { n: version.versionNo, date: formatDayMonthTime(version.confirmedAt) })}
+              </summary>
+              <div className="flex flex-col gap-0.5 pb-2 wrap-anywhere">
+                <span className="text-caption whitespace-pre-line">{version.scope}</span>
+                {version.milestones.map((milestone, index) => (
+                  <span key={milestone.id} className="text-caption">
+                    {t('screen.changeRequest.milestone', { n: index + 1, title: milestone.title })}: {due(milestone.dueOn)}
+                    {milestone.priceVnd != null && (
+                      <>
+                        {` · ${formatVnd(milestone.priceVnd)}`} <TestTag />
+                      </>
+                    )}
+                    {milestone.criteria.length > 0 ? ` · ${t('screen.changeRequest.full.criteriaCount', { n: milestone.criteria.length })}` : ''}
+                    {milestone.objects && milestone.objects.length > 0
+                      ? ` · ${t('screen.agreement.delivers', { list: objectNames(milestone.objects, ', ') })}`
+                      : ''}
+                  </span>
+                ))}
+              </div>
+            </details>
           </li>
         ))}
       </ul>

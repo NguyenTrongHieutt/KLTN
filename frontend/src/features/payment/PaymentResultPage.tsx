@@ -1,10 +1,12 @@
 import { CircleCheck, CircleX, LoaderCircle, TriangleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { buttonVariants } from '@/components/ui/button-variants'
+import { useJobRole } from '@/features/job/jobRoleApi'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatDayMonthTime, formatTime } from '@/lib/dates'
@@ -16,6 +18,7 @@ import { TestTag } from '@/components/TestTag'
 import { TestModeBanner } from './TestModeBanner'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
+import { DescriptionList } from '@/components/ui/description-list'
 
 /**
  * CUS-9 (`/thanh-toan/{paymentOrderId}`, AD-14, UX-DR25): VNPay's return URL. It only displays the
@@ -62,6 +65,9 @@ const OUTCOME: Record<string, { title: MessageKey; body: MessageKey; tone: 'ok' 
 
 function Outcome({ order, slow }: { order: PaymentOrder; slow: boolean }) {
   const outcome = OUTCOME[order.status]
+  // A Self-mentored Job has no Mentor to tell, so the paid line waits for the reader's role.
+  const role = useJobRole(order.status === 'PAID' ? order.jobId : undefined)
+  const body = role.data?.role === 'CUSTOMER_MENTOR' ? 'screen.payment.result.paidBodySelfMentored' : outcome?.body
   return (
     <>
       <Card as="section" padding="none" aria-live="polite" className="flex flex-col items-center gap-3 text-center px-4 py-10">
@@ -74,32 +80,36 @@ function Outcome({ order, slow }: { order: PaymentOrder; slow: boolean }) {
         ) : (
           <TriangleAlert aria-hidden="true" className="size-12 text-warning" />
         )}
-        <h1 className="text-h1">{t(outcome?.title ?? 'screen.payment.result.pending')}</h1>
+        <PageHeading>{t(outcome?.title ?? 'screen.payment.result.pending')}</PageHeading>
         <p className="text-h3">
           {formatVnd(order.amountVnd)} <TestTag />
         </p>
         <p className="text-body-sm text-muted-foreground">
-          {outcome === undefined
+          {body === undefined
             ? slow
               ? t('screen.payment.result.slow', { time: formatTime(order.expiresAt) })
               : t('screen.payment.result.pendingBody')
-            : t(outcome.body, { n: order.number })}
+            : role.isLoading
+              ? null
+              : t(body, { n: order.number })}
         </p>
         {order.refund && (
           <div className="w-full rounded-md bg-muted p-3 text-left">
             <RefundLine refund={order.refund} reason />
           </div>
         )}
-        <dl className="mt-2 grid w-full grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-border pt-4 text-left text-body-sm">
-          <dt className="text-muted-foreground">{t('screen.payment.result.job')}</dt>
-          <dd className="break-words">{order.jobTitle}</dd>
-          <dt className="text-muted-foreground">{t('screen.payment.result.item')}</dt>
-          <dd>{t('screen.payment.result.itemValue', { n: order.number })}</dd>
-          <dt className="text-muted-foreground">{t('screen.payment.result.reference')}</dt>
-          <dd className="font-mono break-all">{order.reference}</dd>
-          <dt className="text-muted-foreground">{t('screen.payment.result.time')}</dt>
-          <dd>{formatDayMonthTime(order.createdAt)}</dd>
-        </dl>
+        <DescriptionList
+          className="mt-2 w-full border-t border-border pt-4 text-left text-body-sm"
+          items={[
+            { term: t('screen.payment.result.job'), value: order.jobTitle },
+            { term: t('screen.payment.result.item'), value: t('screen.payment.result.itemValue', { n: order.number }) },
+            {
+              term: t('screen.payment.result.reference'),
+              value: <span className="font-mono break-all">{order.reference}</span>,
+            },
+            { term: t('screen.payment.result.time'), value: formatDayMonthTime(order.createdAt) },
+          ]}
+        />
       </Card>
       <Link to={`/cong-viec/${order.jobId}/thanh-toan`} className={buttonVariants({ variant: 'secondary', className: 'self-center' })}>
         {t('screen.payment.result.backToJob')}

@@ -3,5 +3,5 @@ subject: {who} đã rời nhóm thực hiện {job}
 Xin chào,
 
 {who} không còn trong nhóm thực hiện công việc {job}.
-Nếu bạn đã cho tài khoản GitHub này vào một hệ thống bên ngoài vibefix, hãy gỡ quyền đó.
+Nếu bạn đã cho tài khoản GitHub này vào một hệ thống bên ngoài nền tảng, hãy gỡ quyền đó.
 Mỗi hệ thống trong thỏa thuận có một việc "Thu hồi quyền" trên trang của công việc.

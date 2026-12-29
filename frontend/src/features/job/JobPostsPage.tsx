@@ -1,5 +1,5 @@
 import { Search, X } from 'lucide-react'
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
@@ -9,7 +9,9 @@ import { Skeleton } from '@/components/Skeleton'
 import { Pager } from '@/components/Pager'
 import { SkillPicker } from '@/components/SkillPicker'
 import { categoryValue, splitSkillPickerValue } from '@/components/skillPickerValue'
+import { TestTag } from '@/components/TestTag'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
 import { personPath } from '@/features/identity/personText'
 import { useSession } from '@/features/identity/useSession'
 import { rich } from '@/i18n/rich'
@@ -20,8 +22,10 @@ import { cardInteractive, cardSurface } from '@/components/ui/card-surface'
 import { useMatchMedia } from '@/lib/useMatchMedia'
 import { cn } from '@/lib/utils'
 import { isLive, useMyApplications } from '@/features/matching/applicationApi'
+import { useMyCrewApplications } from '@/features/matching/crewApplicationApi'
 import { useJobPostRecommendations, type RecommendedPost } from '@/features/matching/recommendationApi'
 import { SignalChips } from '@/features/matching/SignalChips'
+import { DeadlineChip } from '@/features/notification/DeadlineChip'
 import { FindWorkGate } from './FindWorkGate'
 import { KEYWORD_PARAM, MAX_KEYWORD, PAGE_PARAM, TOP_SEARCH_QUERY } from './findWorkUrl'
 import { BUDGETS, JOB_TYPES, type Budget, type JobType } from './jobApi'
@@ -128,25 +132,28 @@ function JobPostList() {
   const filter = readFilter(params)
   const posts = useJobPosts(filter)
   const last = useLastJobPosts()
-  const recommendations = useJobPostRecommendations(
-    { skills: filter.skills, categories: filter.categories },
-    filter.q === undefined,
-  )
+  // "Đề xuất cho bạn" stands over the first page alone, and not beside a keyword or a filter it does not follow.
+  const recommend =
+    filter.q === undefined && filter.page === 0 && !filter.phase && !filter.type && !filter.budget && !filter.within
+  const recommendations = useJobPostRecommendations({ skills: filter.skills, categories: filter.categories }, recommend)
   const update = (next: Partial<JobPostFilter>) => setParams(writeFilter({ ...filter, page: 0, ...next }), { replace: true })
   // Searching too fast keeps the earlier results on screen (UX-DR27).
   const limited = posts.error instanceof ApiError && posts.error.status === 429 ? posts.error : undefined
   const retryAfter = limited ? (limited.retryAfter ?? 60) : undefined
   const topSearch = useMatchMedia(TOP_SEARCH_QUERY)
   const results = (data: NonNullable<typeof posts.data>) => (
-    <Results
-      data={data}
-      filter={filter}
-      clearFilters={() =>
-        update({ phase: undefined, type: undefined, skills: [], categories: [], budget: undefined, within: undefined })
-      }
-      clearAll={() => setParams(new URLSearchParams(), { replace: true })}
-      go={(page) => setParams(writeFilter({ ...filter, page }))}
-    />
+    // A new filter or page keeps the old results until its own arrive: they are faded, so the choice is seen to work.
+    <div aria-busy={posts.isPlaceholderData} className={cn(posts.isPlaceholderData && 'opacity-60')}>
+      <Results
+        data={data}
+        filter={filter}
+        clearFilters={() =>
+          update({ phase: undefined, type: undefined, skills: [], categories: [], budget: undefined, within: undefined })
+        }
+        clearAll={() => setParams(new URLSearchParams(), { replace: true })}
+        go={(page) => setParams(writeFilter({ ...filter, page }))}
+      />
+    </div>
   )
   return (
     <Page>
@@ -172,11 +179,18 @@ function JobPostList() {
         </p>
       )}
       <PhaseChips phase={filter.phase} choose={(phase) => update({ phase })} />
-      {filter.q === undefined && recommendations.data && recommendations.data.length > 0 && (
+      {recommend && recommendations.data && recommendations.data.length > 0 && (
         <Recommended posts={recommendations.data} />
       )}
-      {limited && last.data ? (
-        results(last.data)
+      {limited ? (
+        last.data ? (
+          results(last.data)
+        ) : (
+          // The wait is already said above the chips or in the Search bar: only the way to try again is left.
+          <Button type="button" variant="secondary" className="w-fit" onClick={() => void posts.refetch()}>
+            {t('state.retry')}
+          </Button>
+        )
       ) : (
         <RegionState query={posts} skeleton={<Skeleton className="h-64 w-full" />}>
           {posts.data && results(posts.data)}
@@ -229,13 +243,13 @@ function SearchBar({
             className={cn(inputClass, 'pl-10')}
           />
         </div>
-        <Button type="submit" variant="secondary" disabled={input.trim() === ''}>
+        <Button type="submit" disabled={input.trim() === ''}>
           {t('screen.jobPost.searchButton')}
         </Button>
         {keyword && (
-          <Button type="button" variant="secondary" onClick={() => search(undefined)}>
+          // Icon only, so the field keeps room for the keyword on a phone.
+          <Button type="button" variant="secondary" aria-label={t('screen.jobPost.clearKeyword')} onClick={() => search(undefined)}>
             <X aria-hidden="true" className="size-4" />
-            {t('screen.jobPost.clearKeyword')}
           </Button>
         )}
       </div>
@@ -260,46 +274,71 @@ function Results({
   go: (page: number) => void
 }) {
   const mine = useMyApplications()
-  const applied = new Set((mine.data ?? []).filter(isLive).map((application) => application.jobId))
+  const crew = useMyCrewApplications()
+  // A bid or a Crew Application still open marks the Job as applied to.
+  const applied = new Set([
+    ...(mine.data ?? []).filter(isLive).map((application) => application.jobId),
+    ...(crew.data ?? [])
+      .filter((application) => application.status === 'PENDING' || application.status === 'PICKED')
+      .map((application) => application.jobId),
+  ])
   // One call for the page's Customer Rating summaries (SG-43), never one a row.
   const ratings = useCustomerRatings(data.items.map((post) => post.id))
   const ratingOf = new Map((ratings.data ?? []).map((rating) => [rating.postId, rating]))
   if (data.total === 0) {
     if (filter.q) {
+      // Without a filter there is none to drop: the advice and the button are about the keyword alone.
       return (
-        <Card padding="none" className="flex flex-col items-center gap-3 text-center px-4 py-10">
-          <p aria-live="polite" className="text-label font-semibold break-words">
-            {t('screen.jobPost.noMatchKeyword', { q: filter.q })}
-          </p>
-          <p className="text-body-sm text-muted-foreground">{t('screen.jobPost.noMatchKeywordBody')}</p>
-          {filtered(filter) && (
-            <Button type="button" variant="secondary" onClick={clearFilters}>
-              {t('screen.jobPost.clearFilters')}
+        <EmptyState
+          icon={Search}
+          title={
+            <span aria-live="polite" className="wrap-anywhere">
+              {t('screen.jobPost.noMatchKeyword', { q: filter.q })}
+            </span>
+          }
+          description={t(filtered(filter) ? 'screen.jobPost.noMatchKeywordBody' : 'screen.jobPost.noMatchKeywordOnlyBody')}
+          action={
+            <Button type="button" variant="secondary" onClick={filtered(filter) ? clearFilters : clearAll}>
+              {t(filtered(filter) ? 'screen.jobPost.clearFilters' : 'screen.jobPost.clearKeyword')}
             </Button>
-          )}
-        </Card>
+          }
+        />
       )
     }
     return filtered(filter) ? (
-      <Card padding="none" className="flex flex-col items-center gap-3 text-center px-4 py-10">
-        <p className="text-label font-semibold">{t('screen.jobPost.noMatch')}</p>
-        <p className="text-body-sm text-muted-foreground">{t('screen.jobPost.noMatchBody')}</p>
-        <Button type="button" variant="secondary" onClick={clearAll}>
-          {t('screen.jobPost.clearFilters')}
-        </Button>
-      </Card>
+      <EmptyState
+        icon={Search}
+        title={t('screen.jobPost.noMatch')}
+        description={t('screen.jobPost.noMatchBody')}
+        action={
+          <Button type="button" variant="secondary" onClick={clearAll}>
+            {t('screen.jobPost.clearFilters')}
+          </Button>
+        }
+      />
     ) : (
-      <Card padding="none" className="flex flex-col items-center gap-3 p-12 text-center">
-        <Search aria-hidden="true" className="size-10 text-muted-foreground" />
-        <p className="text-label">{t('screen.jobPost.empty')}</p>
-      </Card>
+      <EmptyState icon={Search} title={t('screen.jobPost.empty')} />
+    )
+  }
+  // A page past the end, from a shared or old address: the count is above zero and this page holds nothing.
+  if (data.items.length === 0 && data.page > 0) {
+    return (
+      <EmptyState
+        icon={Search}
+        title={t('screen.jobPost.pastEndTitle')}
+        action={
+          <Button type="button" variant="secondary" onClick={() => go(0)}>
+            {t('screen.jobPost.firstPage')}
+          </Button>
+        }
+      />
     )
   }
   return (
     <section aria-labelledby="job-posts" className="flex flex-col gap-3">
       {filter.q ? (
         <div className="flex flex-col gap-0.5">
-          <h2 id="job-posts" aria-live="polite" className="text-h2 break-words">
+          <h2 id="job-posts" aria-live="polite" className="text-h2 wrap-anywhere">
             {t('screen.jobPost.resultsHeading', { q: filter.q, n: data.total })}
           </h2>
           <p className="text-caption text-muted-foreground">{t('screen.jobPost.resultsNote')}</p>
@@ -358,8 +397,8 @@ function Filters({ filter, update }: { filter: JobPostFilter; update: (next: Par
   return (
     <div role="group" aria-label={t('screen.jobPost.filters')} className="flex flex-col gap-3 px-4 py-3">
       {/* One compact row from 1024 px, the Skill field twice as wide; two columns from 640 px (2026-11-23). */}
-      <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-1">
+      <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-1 sm:col-span-2 lg:col-span-1">
           <label htmlFor={`${ids}-type`} className="text-caption">
             {t('screen.jobPost.type')}
           </label>
@@ -444,16 +483,16 @@ function Recommended({ posts }: { posts: RecommendedPost[] }) {
       <h2 id="recommended-posts" className="text-h2">
         {t('screen.jobPost.recommend.title')}
       </h2>
-      <ul className="grid gap-3 md:grid-cols-2">
+      <ul className="grid gap-3 lg:grid-cols-2">
         {posts.map((post) => {
           return (
-            <li key={post.id}>
+            <li key={post.id} className="min-w-0">
               <Link
                 to={`/tim-viec/${post.id}`}
                 className={cn('flex h-full flex-col gap-2 p-4 text-inherit no-underline md:p-5', cardSurface, cardInteractive)}
               >
                 <span className="flex flex-wrap items-start justify-between gap-2">
-                  <span className="text-h3 break-words">{post.title}</span>
+                  <span className="min-w-0 text-h3 wrap-anywhere">{post.title}</span>
                   {post.invited && (
                     <StatusBadge tone="waiting">
                       {t('screen.jobPost.recommend.invited')}
@@ -466,7 +505,7 @@ function Recommended({ posts }: { posts: RecommendedPost[] }) {
                     <span className="text-body-sm font-semibold">{needText(post.need, post.openSlots)}</span>
                   )}
                 </span>
-                <span className="text-caption text-muted-foreground break-words">{postMeta(post)}</span>
+                <span className="text-caption text-muted-foreground wrap-anywhere">{postMeta(post)}</span>
                 <SignalChips signals={post.signals} />
               </Link>
             </li>
@@ -487,18 +526,24 @@ function postMeta(post: {
   budget?: string
   openedAt: string
   phase?: JobPostSummary['phase']
-}): string {
+}): ReactNode {
   const product = post.productName
   const types = post.jobTypes.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(', ')
   const budget = post.budget ? t(`screen.job.form.budget${post.budget}` as MessageKey) : undefined
+  // FR-45, UX-DR20: the test-money tag stands after every amount.
+  const amount = budget && (
+    <>
+      {budget} <TestTag />
+    </>
+  )
   if (post.phase !== 'FINDING_MENTOR') {
-    return budget
-      ? t('screen.jobPost.metaUndated', { product, types, budget })
+    return amount
+      ? rich('screen.jobPost.metaUndated', { product, types, budget: amount })
       : t('screen.jobPost.metaUndatedNoBudget', { product, types })
   }
   const date = formatDayMonth(post.openedAt)
-  return budget
-    ? t('screen.jobPost.meta', { product, types, budget, date })
+  return amount
+    ? rich('screen.jobPost.meta', { product, types, budget: amount, date })
     : t('screen.jobPost.metaNoBudget', { product, types, date })
 }
 
@@ -529,6 +574,9 @@ function customerText(post: JobPostSummary, rating: PostCustomerRating | undefin
   return facts.length > 0 ? t('screen.jobPost.customer', { facts: facts.join(' · ') }) : undefined
 }
 
+/** The Skills a list card names before "+{n}". */
+const CARD_SKILLS = 5
+
 /**
  * One card of the list (UX-DR97; a card since the layout of 2026-11-23): the title opens MEN-3, and the whole card with it; the Mentor's name, once there is one, opens
  * their public profile. No action is taken from the list.
@@ -549,7 +597,7 @@ function PostItem({
         <span className="flex flex-wrap items-center gap-2">
           <Link
             to={`/tim-viec/${post.id}`}
-            className="text-h3 break-words text-inherit no-underline after:absolute after:inset-0 after:rounded-lg hover:underline"
+            className="line-clamp-3 min-w-0 text-h3 wrap-anywhere text-inherit no-underline after:absolute after:inset-0 after:rounded-lg hover:underline"
           >
             {post.title}
           </Link>
@@ -559,29 +607,36 @@ function PostItem({
         {post.need !== 'MENTOR' && (
           <span className="text-body-sm font-semibold">{needText(post.need, post.recruitment?.openSlots)}</span>
         )}
-        <span className="text-caption text-muted-foreground break-words">{postMeta(post)}</span>
+        <span className="text-caption text-muted-foreground wrap-anywhere">{postMeta(post)}</span>
         <PostRepository repository={post.repository} compact />
         {post.skills.length > 0 && (
           <span className="flex flex-wrap gap-1.5">
-            {post.skills.map((skill) => (
+            {post.skills.slice(0, CARD_SKILLS).map((skill) => (
               <span key={skill} className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">
                 {skill}
               </span>
             ))}
+            {post.skills.length > CARD_SKILLS && (
+              // The Job Post lists them all.
+              <span className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">
+                <span aria-hidden="true">{t('screen.jobPost.moreSkillsShort', { n: post.skills.length - CARD_SKILLS })}</span>
+                <span className="sr-only">{t('screen.jobPost.moreSkills', { n: post.skills.length - CARD_SKILLS })}</span>
+              </span>
+            )}
           </span>
         )}
         {post.recruitment && post.recruitment.skills.length > 0 && (
-          <span className="text-caption break-words">
+          <span className="line-clamp-2 text-caption wrap-anywhere">
             {t('screen.jobPost.sought', { skills: post.recruitment.skills.join(', ') })}
           </span>
         )}
         {post.recruitment?.note && (
-          <span className="line-clamp-2 text-caption break-words whitespace-pre-line text-muted-foreground">
+          <span className="line-clamp-2 text-caption wrap-anywhere whitespace-pre-line text-muted-foreground">
             {post.recruitment.note}
           </span>
         )}
         {post.mentor && (
-          <span className="text-caption break-words">
+          <span className="text-caption wrap-anywhere">
             {rich(post.selfMentored ? 'screen.jobPost.selfMentor' : 'screen.jobPost.mentor', {
               name: post.mentor.githubLogin ? (
                 <Link
@@ -596,18 +651,19 @@ function PostItem({
             })}
           </span>
         )}
-        {customer && <span className="text-caption text-muted-foreground break-words">{customer}</span>}
+        {customer && <span className="text-caption text-muted-foreground wrap-anywhere">{customer}</span>}
       </div>
-      {applied ? (
-        <StatusBadge tone="done">
-          {t('screen.matching.appliedBadge')}
-        </StatusBadge>
-      ) : (
-        post.deadline && (
-          <span className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">
-            {t('screen.jobPost.due', { date: formatCalendarDayMonth(post.deadline) })}
-          </span>
-        )
+      {(applied || post.deadline) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {applied && <StatusBadge tone="done">{t('screen.matching.appliedBadge')}</StatusBadge>}
+          {post.deadline && (
+            <DeadlineChip
+              deadlineAt={post.deadline}
+              near={false}
+              text={t('screen.jobPost.due', { date: formatCalendarDayMonth(post.deadline) })}
+            />
+          )}
+        </div>
       )}
     </Card>
   )

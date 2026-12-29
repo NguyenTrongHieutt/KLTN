@@ -47,3 +47,11 @@ export function isAdministrator(session: Session | undefined): boolean {
 export function landingPath(session: Session): string {
   return isAdministrator(session) ? '/quan-tri' : '/viec-can-lam'
 }
+
+/**
+ * Where "Vào trang của bạn" leads from a public page: a signed-in user's first page, the welcome step of one still
+ * signing up, and nowhere for a visitor, who is offered the sign-in instead.
+ */
+export function ownPagePath(session: Session | undefined): string | undefined {
+  return session?.status === 'SIGNED_IN' ? landingPath(session) : session?.status === 'SIGNING_UP' ? '/bat-dau' : undefined
+}

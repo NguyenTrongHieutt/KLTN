@@ -196,7 +196,7 @@ describe('CUS-8 "Tìm người hướng dẫn" (FR-14)', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Trần Đức Long' })
     expect(await within(sheet).findByText('Từng làm kỹ sư bảo mật cho một ví điện tử.')).toBeInTheDocument()
     expect(within(sheet).getByRole('heading', { name: 'Khi làm người hướng dẫn' })).toBeInTheDocument()
-    expect(within(sheet).getByText(/vibefix không hiện cách liên lạc/)).toBeInTheDocument()
+    expect(within(sheet).getByText(/Nền tảng không hiện cách liên lạc/)).toBeInTheDocument()
     expect(within(sheet).getByText('Còn 9 lời mời hôm nay cho công việc này')).toBeInTheDocument()
     expect(within(sheet).getByRole('button', { name: 'Mời chào giá' })).toBeEnabled()
 

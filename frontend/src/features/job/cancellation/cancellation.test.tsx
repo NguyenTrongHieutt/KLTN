@@ -169,6 +169,28 @@ describe('JOB-1 cancellation by agreement (FR-40)', () => {
 
     expect(await screen.findByText('Đã hủy · đã hoàn tiền')).toBeInTheDocument()
   })
+
+  it('says on a Cancelled Job what was cancelled, on whose word, and why', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json({ ...customerJob, state: 'CANCELLED' }),
+      'GET /api/v1/boards/j1/progress': () => json(progress({ state: 'CANCELLED' })),
+      'GET /api/v1/boards/j1/cancellation': () =>
+        json(
+          cancellation({
+            state: 'CANCELLED',
+            canPropose: false,
+            proposal: proposal({ scope: 'JOB', mine: false, status: 'CONFIRMED' }),
+          }),
+        ),
+    })
+    renderAt('/cong-viec/j1')
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Công việc đã hủy' })).closest('section')!
+    expect(within(section).getByText('Theo yêu cầu của khách hàng · Hủy công việc')).toBeInTheDocument()
+    expect(within(section).getByText('Không còn cần nữa')).toBeInTheDocument()
+    expect(within(section).queryByRole('button')).toBeNull()
+  })
 })
 
 const crewMe = {

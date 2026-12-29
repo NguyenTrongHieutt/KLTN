@@ -16,13 +16,13 @@ export function ProofList({ proof }: { proof: BidProof[] }) {
   return (
     <ul className="flex flex-col gap-2">
       {proof.map((item) => (
-        <li key={item.position} className="flex flex-col gap-1 rounded-md border border-border px-4 py-2.5 text-body-sm">
-          <span className="break-words">{item.caption}</span>
+        <li key={item.position} className="flex flex-col gap-1 rounded-md border border-border px-4 py-2.5 text-body-sm wrap-anywhere">
+          <span>{item.caption}</span>
           {item.kind === 'FILE' && item.fileUrl ? (
             <a
               href={item.fileUrl}
               download
-              className="flex items-center gap-2 break-all text-primary underline-offset-4 hover:underline"
+              className="flex min-w-0 items-center gap-2 text-primary underline-offset-4 hover:underline"
             >
               <FileText aria-hidden="true" className="size-4 shrink-0" />
               {t('screen.matching.proof.file', { name: item.fileName ?? '', size: formatSize(item.sizeBytes ?? 0) })}

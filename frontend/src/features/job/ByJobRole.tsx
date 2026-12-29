@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
+import { Alert } from '@/components/ui/alert'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { t } from '@/i18n/t'
 import { isNotFound } from '@/lib/problemMessage'
@@ -59,9 +61,10 @@ export function ByJobRole({
 /**
  * JOB-H's read-only line (UX-DR87): "Bạn là: Khách hàng / Người hướng dẫn / Thành viên nhóm", with "· đã rời" for
  * a member who left, also after the Job ends, and on every tab of a former member the banner that they read only their
- * own time on the Crew (AD-41). Nothing while the role loads.
+ * own time on the Crew (AD-41). Nothing while the role loads. `formerNote` false leaves that banner out, for a page
+ * where a former member still acts.
  */
-export function JobRoleLine({ jobId }: { jobId: string | undefined }) {
+export function JobRoleLine({ jobId, formerNote = true }: { jobId: string | undefined; formerNote?: boolean }) {
   const role = useJobRole(jobId)
   if (!role.data) {
     return null
@@ -69,23 +72,32 @@ export function JobRoleLine({ jobId }: { jobId: string | undefined }) {
   return (
     <>
       <p className="text-caption font-semibold text-foreground">{youAreText(role.data)}</p>
-      {role.data.crewKind === 'FORMER' && (
-        <p role="status" className="w-full rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
-          {t('screen.progress.former')}
-        </p>
+      {formerNote && role.data.crewKind === 'FORMER' && (
+        <Alert tone="warning" role="status" className="w-full">
+          <p>{t('screen.progress.former')}</p>
+        </Alert>
       )}
     </>
   )
 }
 
-/** JOB-H's phase badge beside the state's (X6), for the Mentor and the Customer: "Đang tìm nhóm thực hiện", … */
+/**
+ * JOB-H's badges beside the state's: the phase (X6), for the Mentor and the Customer: "Đang tìm nhóm thực hiện", …, and
+ * on a Self-mentored Job, for its Customer, the neutral "Tự hướng dẫn" (DESIGN.md, Job header row).
+ */
 export function JobPhaseBadge({ jobId }: { jobId: string | undefined }) {
-  const phase = useJobRole(jobId).data?.phase
+  const view = useJobRole(jobId).data
+  const phase = view?.phase
   // While a Mentor is still sought the state badge beside it says so already ("Đang tìm người hướng dẫn"), or says
   // more ("Chờ người hướng dẫn ký cam kết bảo mật"): the phase would only repeat or contradict it (seen 2026-11-24).
   // "Đang thống nhất" likewise repeats "Đang thống nhất thỏa thuận" once the Crew is found.
-  if (phase === 'FINDING_MENTOR' || phase === 'AGREEING') {
-    return null
-  }
-  return <PhaseBadge phase={phase} />
+  const repeated = phase === 'FINDING_MENTOR' || phase === 'AGREEING'
+  return (
+    <>
+      {!repeated && <PhaseBadge phase={phase} />}
+      {view?.role === 'CUSTOMER_MENTOR' && (
+        <StatusBadge tone="neutral">{t('screen.reputation.selfMentoredTag')}</StatusBadge>
+      )}
+    </>
+  )
 }

@@ -209,7 +209,7 @@ function OpenLink({
     <Card as="section" aria-labelledby={headingId} className="flex flex-col gap-4">
       <CardHeader
         id={headingId}
-        title={t('screen.job.link.title')}
+        title={t(linked ? 'screen.job.link.linkedHeading' : 'screen.job.link.title')}
         description={linked ? undefined : t('screen.job.link.lead')}
         aside={linked && <StatusBadge tone="done">{t('screen.job.link.linkedBadge')}</StatusBadge>}
       />
@@ -263,6 +263,7 @@ function OpenLink({
             action={t('screen.githubGate.action.linkRepository')}
             returnTo={returnTo}
             keepsInput={false}
+            headingAs="h3"
             onLeave={() => leaving(url)}
           >
             <LinkStep

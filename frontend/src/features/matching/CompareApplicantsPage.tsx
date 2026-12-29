@@ -20,6 +20,7 @@ import { PickDialog } from './PickDialogs'
 import { ProofList } from './ProofList'
 import { SkillChips } from './SkillChips'
 import { Page } from '@/components/ui/page'
+import { StatusBadge } from '@/components/ui/status-badge'
 
 type Row = ComparisonRow<ApplicantCard>
 
@@ -40,7 +41,15 @@ function rows(): Row[] {
       label: t('screen.recruitment.comparison.rowPosted'),
       cell: (application) => (
         <span className="flex flex-col gap-1.5">
-          <span className="break-words whitespace-pre-line">{application.note}</span>
+          {/* Up to 2,000 characters: a box that scrolls, so the rows under it stay in reach. */}
+          <span
+            tabIndex={0}
+            role="region"
+            aria-label={`${t('screen.recruitment.comparison.rowPosted')}: ${application.applicant.displayName}`}
+            className="block max-h-48 overflow-auto wrap-anywhere whitespace-pre-line"
+          >
+            {application.note}
+          </span>
           {application.skills.length > 0 ? (
             <SkillChips names={application.skills.map((skill) => skill.name)} />
           ) : (
@@ -133,7 +142,11 @@ function Applicants({ jobId }: { jobId: string }) {
     const left = chosen.map((application) => application.id).filter((other) => other !== id)
     void navigate(left.length < 2 ? back : compareApplicantsPath(jobId, left), { replace: true })
   }
-  const heading = t('screen.recruitment.comparison.heading', { n: chosen.length })
+  // No count in the heading until the applications are read: "So sánh 0 người" is not a fact.
+  const heading =
+    applications.data === undefined
+      ? t('screen.recruitment.comparison.title')
+      : t('screen.recruitment.comparison.heading', { n: chosen.length })
   return (
     <>
       <div className="flex flex-col gap-2">
@@ -141,9 +154,9 @@ function Applicants({ jobId }: { jobId: string }) {
           {t('screen.recruitment.comparison.back')}
         </Link>
         <PageHeading>{heading}</PageHeading>
-        <p className="text-body-sm text-muted-foreground">{t('screen.matching.compare.order')}</p>
       </div>
       <RegionState query={applications} skeleton={<Skeleton className="h-96 w-full" />}>
+        <p className="text-body-sm text-muted-foreground">{t('screen.matching.compare.order')}</p>
         <ComparisonView
           heading={heading}
           items={chosen}
@@ -152,9 +165,10 @@ function Applicants({ jobId }: { jobId: string }) {
           extra={(application) =>
             application.status === 'PICKED' &&
             application.signDueAt && (
-              <span className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-normal">
+              // The column is narrow: this pill may break onto a second line, under the sticky name beside it.
+              <StatusBadge tone="neutral" className="whitespace-normal">
                 {t('screen.recruitment.pickedChip', { date: formatDayMonth(application.signDueAt) })}
-              </span>
+              </StatusBadge>
             )
           }
           login={(application) => application.applicant.githubLogin}
@@ -164,8 +178,8 @@ function Applicants({ jobId }: { jobId: string }) {
           onChoose={setPicking}
           onRemove={(application) => remove(application.id)}
         />
+        <p className="text-caption text-muted-foreground">{t('screen.matching.fit.note')}</p>
       </RegionState>
-      <p className="text-caption text-muted-foreground">{t('screen.matching.fit.note')}</p>
       {picking && <PickDialog jobId={jobId} application={picking} onClose={() => setPicking(undefined)} />}
     </>
   )

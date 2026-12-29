@@ -1,4 +1,4 @@
-import { BriefcaseBusiness, Info, Package, Users, type LucideIcon } from 'lucide-react'
+import { BriefcaseBusiness, Package, Users, type LucideIcon } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
@@ -9,6 +9,7 @@ import { problemMessage } from '@/lib/problemMessage'
 import { landingPath } from './api'
 import { useSession, useSignOut, useSignUp } from './useSession'
 import { Card } from '@/components/ui/card'
+import { Alert } from '@/components/ui/alert'
 
 const LINES: { icon: LucideIcon; text: MessageKey }[] = [
   { icon: Package, text: 'screen.public.start.linePost' },
@@ -84,10 +85,9 @@ export function StartPage() {
           ))}
         </ul>
       </div>
-      <div className="flex gap-3 rounded-md border-l-4 border-info bg-info-soft p-4">
-        <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-info" />
-        <p className="text-body-sm">{t('screen.public.start.rolePerJob')}</p>
-      </div>
+      <Alert tone="info">
+        <p>{t('screen.public.start.rolePerJob')}</p>
+      </Alert>
       <Card as="section" className="flex flex-col gap-3" aria-labelledby="thong-bao-du-lieu">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="thong-bao-du-lieu" className="text-h3">
@@ -122,9 +122,9 @@ export function StartPage() {
         <span className="text-body-sm">{t('screen.public.start.accept', { version })}</span>
       </label>
       {signUp.isError && (
-        <p role="alert" className="rounded-md border-l-4 border-destructive bg-destructive-soft p-4 text-body-sm">
-          {problemMessage(signUp.error).text}
-        </p>
+        <Alert tone="danger" role="alert">
+          <p className="wrap-anywhere">{problemMessage(signUp.error).text}</p>
+        </Alert>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button

@@ -459,4 +459,17 @@ describe('JOB-1 closure of a Self-mentored Job (Story 25.7, B-06)', () => {
     expect(within(dialog).getByText(/Khi công việc kết thúc, các giai đoạn chưa bắt đầu sẽ bị hủy/)).toBeInTheDocument()
     expect(within(dialog).queryByText(/chỉ cần lời của bạn/)).toBeNull()
   })
+
+  it('says so with Retry when the closure cannot be read', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(customerJob),
+      'GET /api/v1/boards/j1/progress': () => json(progress),
+      'GET /api/v1/boards/j1/closure': () => json({ status: 500, code: 'INTERNAL_ERROR' }, 500),
+    })
+    renderAt('/cong-viec/j1')
+
+    expect(within(await screen.findByRole('alert')).getByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2, name: 'Kết thúc công việc' })).toBeNull()
+  })
 })

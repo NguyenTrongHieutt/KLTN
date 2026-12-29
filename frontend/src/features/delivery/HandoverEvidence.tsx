@@ -52,7 +52,7 @@ import { Card } from '@/components/ui/card'
  * @param parts the objects the Milestone names, as the form shows them
  * @param fileError the refusal of "Gửi bàn giao" beside the file field, when it names files
  * @param linkError the refusal of "Gửi bàn giao" beside the "Sản phẩm bàn giao" rows, or what they still lack
- * @param disabled while the handover is being sent or copied: no file, link or image can be added, changed or removed
+ * @param disabled while the handover is being sent or copied: nothing here can be added, changed or removed
  */
 export function EvidenceFields({
   jobId,
@@ -80,7 +80,9 @@ export function EvidenceFields({
   const ids = useId()
   return (
     <>
-      {parts.code && <PreviewFields jobId={jobId} required={required} value={value} onChange={onChange} />}
+      {parts.code && (
+        <PreviewFields jobId={jobId} required={required} value={value} onChange={onChange} disabled={disabled} />
+      )}
       {parts.file && <FileFields jobId={jobId} value={value} onChange={onChange} error={fileError} disabled={disabled} />}
       {parts.link && (
         <Card as="section" aria-labelledby={`${ids}-deliverables`} className="flex flex-col gap-3">
@@ -349,11 +351,13 @@ function PreviewFields({
   required,
   value,
   onChange,
+  disabled = false,
 }: {
   jobId: string
   required: boolean
   value: Evidence
   onChange: (update: EvidenceUpdate) => void
+  disabled?: boolean
 }) {
   const ids = useId()
   const toasts = useToasts()
@@ -382,6 +386,7 @@ function PreviewFields({
               type="url"
               inputMode="url"
               maxLength={500}
+              disabled={disabled}
               value={value.preview}
               onChange={(event) => set({ preview: event.target.value })}
               className={`${inputClass} min-w-0 flex-1`}
@@ -389,7 +394,7 @@ function PreviewFields({
             <Button
               type="button"
               variant="secondary"
-              disabled={!isHttps(value.preview) || check.isPending}
+              disabled={disabled || !isHttps(value.preview) || check.isPending}
               onClick={() => {
                 const url = value.preview.trim()
                 check.mutate(url, {
@@ -409,7 +414,12 @@ function PreviewFields({
         </FormField>
       )}
       <label className="flex min-h-tap-min md:min-h-control-compact items-center gap-2 text-body-sm">
-        <input type="checkbox" checked={value.noPreview} onChange={(event) => set({ noPreview: event.target.checked })} />
+        <input
+          type="checkbox"
+          checked={value.noPreview}
+          disabled={disabled}
+          onChange={(event) => set({ noPreview: event.target.checked })}
+        />
         {t('screen.handover.preview.impossible')}
       </label>
       {value.noPreview && (
@@ -422,6 +432,7 @@ function PreviewFields({
             {...fieldProps(`${ids}-reason`, undefined, t('screen.handover.preview.noPreviewHelper'))}
             rows={2}
             maxLength={500}
+            disabled={disabled}
             value={value.reason}
             onChange={(event) => set({ reason: event.target.value })}
             className={inputClass}
@@ -532,7 +543,9 @@ function ScreenshotFields({
                   }}
                 />
                 <img src={`/api/v1/files/${upload.fileId}`} alt="" className="size-10 rounded border border-border object-cover" />
-                <span className="min-w-0 flex-1 break-all">{upload.fileName}</span>
+                <span title={upload.fileName} className="line-clamp-2 min-w-0 flex-1 break-all">
+                  {upload.fileName}
+                </span>
                 <span className="shrink-0 text-caption text-muted-foreground">{formatSize(upload.size)}</span>
                 <Button
                   type="button"
@@ -558,7 +571,9 @@ function ScreenshotFields({
           })}
           {uploading && (
             <li className="flex items-center gap-2 text-body-sm">
-              <span className="min-w-0 flex-1 break-all">{uploading.name}</span>
+              <span title={uploading.name} className="line-clamp-2 min-w-0 flex-1 break-all">
+                {uploading.name}
+              </span>
               <span className="shrink-0 text-caption text-muted-foreground">{formatSize(uploading.size)}</span>
               <div
                 role="progressbar"

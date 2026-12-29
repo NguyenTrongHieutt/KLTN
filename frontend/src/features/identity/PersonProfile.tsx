@@ -1,5 +1,9 @@
-import { useId } from 'react'
+import { UserX } from 'lucide-react'
+import { useId, type ReactNode } from 'react'
+import { Card } from '@/components/ui/card'
 import { cardSurface } from '@/components/ui/card-surface'
+import { ClampedText } from '@/components/ui/clamped-text'
+import { EmptyState } from '@/components/ui/empty-state'
 import { cn } from '@/lib/utils'
 import { Link } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
@@ -48,13 +52,55 @@ export function PersonProfileContent({
     <RegionState query={person} skeleton={<Skeleton className="h-96 w-full" />}>
       {person.data &&
         (person.data.locked ? (
-          <p role="status" className="rounded-md bg-muted p-3 text-body-sm">
-            {t('screen.person.locked')}
-          </p>
+          <Locked onPage={onPage} />
         ) : (
           <Person person={person.data} username={username} onPage={onPage} level={level} />
         ))}
     </RegionState>
+  )
+}
+
+/** A locked person: only that they are not active, under the page's heading on PUB-4 and bare inside a Sheet. */
+function Locked({ onPage }: { onPage: boolean }) {
+  const state = (
+    <div role="status">
+      <EmptyState icon={UserX} title={t('screen.person.locked')} bare={!onPage} />
+    </div>
+  )
+  if (!onPage) {
+    return state
+  }
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeading>{t('screen.person.titleFallback')}</PageHeading>
+      {state}
+    </div>
+  )
+}
+
+/** One part of the profile: a card on PUB-4's page, bare inside a Sheet, which is already a surface. */
+function Part({
+  card,
+  labelledBy,
+  className,
+  children,
+}: {
+  card: boolean
+  labelledBy: string
+  className: string
+  children: ReactNode
+}) {
+  if (card) {
+    return (
+      <Card as="section" aria-labelledby={labelledBy} className={className}>
+        {children}
+      </Card>
+    )
+  }
+  return (
+    <section aria-labelledby={labelledBy} className={className}>
+      {children}
+    </section>
   )
 }
 
@@ -99,11 +145,11 @@ function Person({
         <div className="flex min-w-0 grow flex-col gap-1">
           {onPage ? (
             <div className="flex flex-wrap items-center gap-2">
-              <PageHeading className="break-words">{name}</PageHeading>
+              <PageHeading className="wrap-anywhere">{name}</PageHeading>
               {!person.own && <ReportUserMenu login={person.githubLogin ?? username} name={name} />}
             </div>
           ) : (
-            <p className="text-h3 break-words">{name}</p>
+            <p className="text-h3 wrap-anywhere">{name}</p>
           )}
           {person.memberSince && (
             <p className="text-caption text-muted-foreground">
@@ -112,28 +158,33 @@ function Person({
           )}
         </div>
       </section>
-      <section aria-labelledby={`${ids}-verified`} className="flex flex-col gap-2">
+      <Part card={onPage} labelledBy={`${ids}-verified`} className="flex flex-col gap-2">
         <LevelHeading level={level} id={`${ids}-verified`} className="text-h3">
           {t('screen.person.verifiedHeading')}
         </LevelHeading>
         <VerifiedFactLines facts={person.verified} />
-      </section>
-      <section aria-labelledby={`${ids}-typed`} className="flex flex-col gap-2">
+      </Part>
+      <Part card={onPage} labelledBy={`${ids}-typed`} className="flex flex-col gap-2">
         <div className="flex flex-wrap items-baseline gap-2">
           <LevelHeading level={level} id={`${ids}-typed`} className="text-h3">
             {t('screen.person.typedHeading')}
           </LevelHeading>
-          <span className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">{t('screen.person.selfDeclared')}</span>
+          <span className="shrink-0 text-caption text-muted-foreground">{t('screen.person.selfDeclared')}</span>
         </div>
         <p className="text-body-sm">{experienceText(person.yearsOfExperience)}</p>
-        {person.experience && <p className="text-body-sm break-words whitespace-pre-line">{person.experience}</p>}
+        {person.experience && <ClampedText className="text-body-sm">{person.experience}</ClampedText>}
         {person.links.length > 0 && (
           <div className="flex flex-col gap-1">
             <p className="text-caption text-muted-foreground">{t('screen.person.links')}</p>
             <ul className="flex flex-col gap-1.5">
               {person.links.map((link) => (
                 <li key={link} className="text-body-sm break-all">
-                  <OutsideLink url={link} domain={domainOf(link)} label={link} />
+                  {/* A long address is shortened on screen only; the link keeps all of it. */}
+                  <OutsideLink
+                    url={link}
+                    domain={domainOf(link)}
+                    label={link.length > 60 ? `${link.slice(0, 59)}…` : link}
+                  />
                 </li>
               ))}
             </ul>
@@ -151,8 +202,8 @@ function Person({
             </ul>
           </div>
         )}
-      </section>
-      <section aria-labelledby={`${ids}-skills`} className="flex flex-col gap-3">
+      </Part>
+      <Part card={onPage} labelledBy={`${ids}-skills`} className="flex flex-col gap-3">
         <LevelHeading level={level} id={`${ids}-skills`} className="text-h3">
           {t('screen.person.skills')}
         </LevelHeading>
@@ -172,7 +223,7 @@ function Person({
             </div>
           ))
         )}
-      </section>
+      </Part>
       <RegionState query={reputation} skeleton={<Skeleton className="h-40 w-full" />}>
         {reputation.data && <RoleHistories reputation={reputation.data} level={level} />}
       </RegionState>

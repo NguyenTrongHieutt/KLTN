@@ -1,8 +1,10 @@
 import { Bell } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
+import { EmptyState } from '@/components/ui/empty-state'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { t } from '@/i18n/t'
 import { useMatchMedia } from '@/lib/useMatchMedia'
 import { useLatestNotifications, useUnreadCount } from './hooks'
@@ -60,23 +62,28 @@ function BellList({ offline, onOpen }: { offline: boolean; onOpen: () => void })
   const items = latest.data?.items ?? []
   return (
     <div className="flex flex-col gap-1">
-      <p className="px-2 pt-1 text-label">{t('screen.shared.notifications.latest')}</p>
-      {latest.isPending ? (
-        <div className="flex flex-col gap-2 p-2">
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
-        </div>
-      ) : items.length === 0 ? (
-        <p className="px-2 py-4 text-body-sm text-muted-foreground">{t('screen.shared.notifications.empty')}</p>
-      ) : (
-        <ul className="flex max-h-[60vh] flex-col gap-1 overflow-y-auto">
-          {items.map((item) => (
-            <li key={item.id}>
-              <NotificationItemRow item={item} offline={offline} onOpen={onOpen} />
-            </li>
-          ))}
-        </ul>
-      )}
+      <PopoverTitle className="px-2 pt-1 text-label">{t('screen.shared.notifications.latest')}</PopoverTitle>
+      <RegionState
+        query={latest}
+        skeleton={
+          <div className="flex flex-col gap-2 p-2">
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+          </div>
+        }
+      >
+        {items.length === 0 ? (
+          <EmptyState bare compact icon={Bell} title={t('screen.shared.notifications.empty')} />
+        ) : (
+          <ul className="flex max-h-[60vh] flex-col gap-1 overflow-y-auto">
+            {items.map((item) => (
+              <li key={item.id}>
+                <NotificationItemRow item={item} offline={offline} onOpen={onOpen} compact />
+              </li>
+            ))}
+          </ul>
+        )}
+      </RegionState>
       <Link
         to="/thong-bao"
         onClick={onOpen}

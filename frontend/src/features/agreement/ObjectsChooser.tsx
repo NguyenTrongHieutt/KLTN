@@ -18,6 +18,7 @@ export function ObjectsChooser({
   assessment = false,
   codeAllowed = true,
   repositoryLinked,
+  selfMentored = false,
 }: {
   value: HandoverObject[]
   onChange: (next: HandoverObject[]) => void
@@ -27,6 +28,8 @@ export function ObjectsChooser({
   codeAllowed?: boolean
   /** `false` only when the Agreement is known to name no linked repository (R87). */
   repositoryLinked?: boolean
+  /** A Self-mentored Job: its Customer drafts alone and talks to the team in the Crew Chat (AD-47). */
+  selfMentored?: boolean
 }) {
   const ids = useId()
   const noCode = !assessment && !codeAllowed
@@ -45,7 +48,7 @@ export function ObjectsChooser({
   const toggle = (object: HandoverObject, checked: boolean) =>
     onChange(orderedObjects(checked ? [...value, object] : value.filter((other) => other !== object)))
   return (
-    <fieldset className="flex flex-col gap-2" aria-describedby={describedBy || undefined}>
+    <fieldset className="flex min-w-0 flex-col gap-2" aria-describedby={describedBy || undefined}>
       <legend className="mb-1 text-label font-semibold">{legend}</legend>
       <div className="grid gap-2 sm:grid-cols-3">
         {options.map((object) => {
@@ -88,7 +91,7 @@ export function ObjectsChooser({
       )}
       {newRepository && (
         <p id={`${ids}-new-repo`} className="text-caption text-muted-foreground">
-          {t('screen.agreement.objects.newRepository')}
+          {t(selfMentored ? 'screen.agreement.alone.newRepository' : 'screen.agreement.objects.newRepository')}
         </p>
       )}
       {missing && (

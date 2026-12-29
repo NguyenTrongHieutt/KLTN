@@ -1,16 +1,16 @@
 import type { ReactNode } from 'react'
+import { StatusBadge, type StatusTone } from '@/components/ui/status-badge'
 import { OutLink } from '@/features/product/WorkflowSetup'
 import { t, type MessageKey } from '@/i18n/t'
-import { cn } from '@/lib/utils'
 
 /** A GitHub Actions run as its row shows it: waiting for GitHub, running, done, or not run. */
 export type RunState = 'WAITING' | 'RUNNING' | 'DONE' | 'FAILED'
 
-const TONES: Record<RunState, string> = {
-  WAITING: 'bg-muted text-foreground',
-  RUNNING: 'bg-primary-soft text-primary',
-  DONE: 'bg-success-soft text-success',
-  FAILED: 'bg-destructive-soft text-destructive',
+const TONES: Record<RunState, StatusTone> = {
+  WAITING: 'neutral',
+  RUNNING: 'progress',
+  DONE: 'done',
+  FAILED: 'problem',
 }
 
 /**
@@ -43,14 +43,14 @@ export function ActionsRunRow({
       className="flex w-full flex-col gap-2 rounded-md border border-border bg-background p-3"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-body-sm font-semibold break-words">{purpose}</span>
-        <span className={cn('w-fit rounded-full px-2.5 py-0.5 text-caption font-semibold', TONES[state])}>
+        <span className="text-body-sm font-semibold wrap-anywhere">{purpose}</span>
+        <StatusBadge tone={TONES[state]}>
           <span className="sr-only">{t('screen.job.actionsRun.statePrefix')} </span>
           {t(`screen.job.actionsRun.state${state}` as MessageKey)}
-        </span>
+        </StatusBadge>
         {htmlUrl?.startsWith('https://') && <OutLink href={htmlUrl}>{t('screen.job.actionsRun.open')}</OutLink>}
       </div>
-      {reason && <p className="text-body-sm break-words">{reason}</p>}
+      {reason && <p className="text-body-sm wrap-anywhere">{reason}</p>}
       {action}
     </div>
   )

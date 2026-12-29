@@ -69,6 +69,15 @@ export function useCancellationCommand(jobId: string) {
         queryClient.invalidateQueries({ queryKey: JOBS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: MENTOR_JOB_KEY }),
         queryClient.invalidateQueries({ queryKey: NOTIFICATION_QUERY_KEY }),
+        // A cancellation ends the closure and may end the Job: what the closing section holds is out of date.
+        queryClient.invalidateQueries({ queryKey: ['closure', jobId] }),
+        queryClient.invalidateQueries({ queryKey: ['data-deletion', jobId] }),
+        // And what the other tabs hold of a running Job: the chats, the Change Requests, External Access, the Crew.
+        queryClient.invalidateQueries({ queryKey: ['chat', jobId] }),
+        queryClient.invalidateQueries({ queryKey: ['crew-chat', jobId] }),
+        queryClient.invalidateQueries({ queryKey: ['change-requests', jobId] }),
+        queryClient.invalidateQueries({ queryKey: ['external-access', jobId] }),
+        queryClient.invalidateQueries({ queryKey: ['crew', 'mentor', jobId] }),
       ])
     },
     onError: (error) => {

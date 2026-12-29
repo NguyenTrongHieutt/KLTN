@@ -1,14 +1,17 @@
-import { ExternalLink, ShieldAlert } from 'lucide-react'
+import { Ban, ExternalLink, ShieldAlert, Users } from 'lucide-react'
 import { Link } from 'react-router'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { TestTag } from '@/components/TestTag'
+import { useMentorCrew } from '@/features/crew/crewApi'
 import { FollowUpSection } from '@/features/delivery/FollowUpSection'
 import { DisputeSection } from '@/features/dispute/DisputeSection'
 import { DriftWarning } from '@/features/job/DriftWarning'
 import { CancellationSection } from '@/features/job/cancellation/CancellationSection'
 import { ClosureSection } from '@/features/job/closure/ClosureSection'
-import { milestoneStateText, milestoneTone } from '@/features/job/jobStateText'
+import { useClosure } from '@/features/job/closure/closureApi'
+import { useJobRole } from '@/features/job/jobRoleApi'
+import { milestoneStateText, milestoneStatusTone } from '@/features/job/jobStateText'
 import { ownGitHubLink, ownLinkSettled, ownRow, useSetup } from '@/features/job/setupApi'
 import { JobPortfolioSection } from '@/features/reputation/JobPortfolioSection'
 import { RatingSection } from '@/features/reputation/RatingSection'
@@ -17,12 +20,12 @@ import { t, type MessageKey } from '@/i18n/t'
 import { formatCalendarDayMonth, formatDayMonth } from '@/lib/dates'
 import { formatVnd } from '@/lib/money'
 import { isNotFound } from '@/lib/problemMessage'
-import { cn } from '@/lib/utils'
 import { JobInfoCard } from './JobInfoAside'
 import { objectNames } from '@/features/agreement/handoverObjects'
 import { useJobProgress, type JobProgress, type MilestoneProgress } from './progressApi'
 import { Card } from '@/components/ui/card'
-import { StatusBadge } from '@/components/ui/status-badge'
+import { EmptyState } from '@/components/ui/empty-state'
+import { StatusBadge, type StatusTone } from '@/components/ui/status-badge'
 
 export type ProgressAudience = 'customer' | 'mentor' | 'crew'
 
@@ -58,6 +61,11 @@ export function ProgressOverview({
 }
 
 function Content({ jobId, audience, progress }: { jobId: string; audience: ProgressAudience; progress: JobProgress }) {
+  const role = useJobRole(jobId).data?.role
+  // The Customer of a Self-mentored Job runs the Crew too, and this read gives a Customer no member (DESIGN.md, Crew
+  // line). Only while the Job runs: every Crew row is released when it ends.
+  const ownCrew =
+    audience === 'customer' && role === 'CUSTOMER_MENTOR' && (progress.state === 'ACTIVE' || progress.state === 'CLOSING')
   const nextToFund = progress.milestones.find((milestone) => milestone.state === 'PLANNED')?.milestoneId
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
@@ -81,11 +89,15 @@ function Content({ jobId, audience, progress }: { jobId: string; audience: Progr
         <DisputeSection jobId={jobId} />
         {audience === 'mentor' && <JobTeamIssues jobId={jobId} />}
         {/* While Closing the closure is the next decision; otherwise the Milestones lead and the closure follows. */}
-        {progress.state === 'CLOSING' && <ClosureSection jobId={jobId} />}
+        {progress.state === 'CLOSING' && <ClosingSection jobId={jobId} />}
         {/* FR-11: the Customer answers the follow-ups here, and `assessment` is false for them by design, so the
             section decides for itself -- it renders nothing for a Mentor with none to send and a Customer with none
             to answer. */}
         <FollowUpSection jobId={jobId} />
+        {/* A Job cancelled before it started has no Milestone, and nothing else says so in this column. */}
+        {progress.state === 'CANCELLED' && progress.milestones.length === 0 && (
+          <EmptyState compact icon={Ban} title={t('screen.progress.cancelledBeforeStart')} />
+        )}
         {progress.milestones.length > 0 && (
           <section aria-labelledby="progress-milestones" className="flex flex-col gap-3">
             <h2 id="progress-milestones" className="text-h2">
@@ -104,7 +116,7 @@ function Content({ jobId, audience, progress }: { jobId: string; audience: Progr
             </ul>
           </section>
         )}
-        {progress.state !== 'CLOSING' && <ClosureSection jobId={jobId} />}
+        {progress.state !== 'CLOSING' && <ClosureSection jobId={jobId} cancelled={progress.state === 'CANCELLED'} />}
         <CancellationSection jobId={jobId} />
         {progress.state === 'CLOSED' && <RatingSection jobId={jobId} />}
         {progress.state === 'CLOSED' && <JobPortfolioSection jobId={jobId} />}
@@ -114,27 +126,61 @@ function Content({ jobId, audience, progress }: { jobId: string; audience: Progr
               {t('screen.progress.crew')}
             </h2>
             {progress.crew.length === 0 ? (
-              <p className="text-body-sm text-muted-foreground">{t('screen.progress.noCrew')}</p>
+              <EmptyState compact icon={Users} title={t('screen.progress.noCrew')} />
             ) : (
               <ul className="flex flex-col gap-3">
                 {progress.crew.map((member) => (
-                  <Card as="li"
-                    key={member.accountId}
-                    className="flex flex-wrap items-center gap-2"
-                  >
-                    <p className="text-label font-semibold">{member.name}</p>
-                    <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-semibold', crewStateTone(member.state))}>
-                      {t(`screen.progress.crewState.${member.state}` as MessageKey)}
-                    </span>
-                  </Card>
+                  <CrewMemberRow key={member.accountId} name={member.name} state={member.state} />
                 ))}
               </ul>
             )}
           </section>
         )}
+        {ownCrew && <OwnCrewSection jobId={jobId} />}
       </div>
       <JobInfoCard progress={progress} audience={audience} />
     </div>
+  )
+}
+
+/** While Closing the closure leads the page, so its place is held until its read answers. */
+function ClosingSection({ jobId }: { jobId: string }) {
+  const closure = useClosure(jobId)
+  return closure.isPending ? <Skeleton className="h-48 w-full" /> : <ClosureSection jobId={jobId} />
+}
+
+/** A Self-mentored Job's Crew, by name, for its Customer: the active members, as the Mentor's own list reads them. */
+function OwnCrewSection({ jobId }: { jobId: string }) {
+  const crew = useMentorCrew(jobId)
+  if (!crew.data) {
+    return null
+  }
+  return (
+    <section aria-labelledby="progress-crew" className="flex flex-col gap-3">
+      <h2 id="progress-crew" className="text-h2">
+        {t('screen.progress.crew')}
+      </h2>
+      {crew.data.members.length === 0 ? (
+        <EmptyState compact icon={Users} title={t('screen.progress.noCrew')} />
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {crew.data.members.map((member) => (
+            <CrewMemberRow key={member.rowId} name={member.name} state="ACTIVE" />
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function CrewMemberRow({ name, state }: { name: string; state: string }) {
+  return (
+    <Card as="li" className="flex flex-wrap items-center gap-2">
+      <p className="min-w-0 text-label font-semibold wrap-anywhere">{name}</p>
+      <StatusBadge tone={crewStateTone(state)} className="whitespace-normal">
+        {t(`screen.progress.crewState.${state}` as MessageKey)}
+      </StatusBadge>
+    </Card>
   )
 }
 
@@ -160,10 +206,11 @@ function AssessmentCopyLink({ jobId }: { jobId: string }) {
       href={own.url}
       target="_blank"
       rel="noopener noreferrer nofollow"
-      className="flex w-fit items-center gap-2 text-body-sm text-primary underline-offset-4 hover:underline"
+      className="flex w-fit flex-wrap items-center gap-2 text-body-sm text-primary underline-offset-4 hover:underline"
     >
-      <ExternalLink aria-hidden="true" className="size-4" />
       {t(own.accepted ? 'screen.progress.assessmentCopy' : 'screen.progress.assessmentCopyInvitation')}
+      <span className="text-caption text-muted-foreground">{t('screen.job.setup.githubDomain')}</span>
+      <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
       <span className="sr-only"> ({t('screen.progress.externalLink')})</span>
     </a>
   )
@@ -214,16 +261,16 @@ function MilestoneCard({
   return (
     <Card as="li" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 className="text-h3 break-words">{t('screen.progress.milestone', { n: milestone.number, title: milestone.title })}</h3>
+        <h3 className="min-w-0 text-h3 wrap-anywhere">{t('screen.progress.milestone', { n: milestone.number, title: milestone.title })}</h3>
         <span className="flex flex-wrap gap-2">
           {milestone.overdueSince && (
             <StatusBadge tone="problem">
               {t('screen.progress.overdue', { date: formatDayMonth(milestone.overdueSince) })}
             </StatusBadge>
           )}
-          <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-semibold', milestoneTone(milestone.state, textAudience, nextToFund))}>
+          <StatusBadge tone={milestoneStatusTone(milestone.state, textAudience, nextToFund)} className="whitespace-normal">
             {text}
-          </span>
+          </StatusBadge>
         </span>
       </div>
       <p className="flex flex-wrap gap-x-5 gap-y-1 text-body-sm tabular-nums">
@@ -259,6 +306,6 @@ function MilestoneCard({
 }
 
 /** AD-41: an active member reads as success, and the rest muted. */
-function crewStateTone(state: string): string {
-  return state === 'ACTIVE' ? 'bg-success-soft text-success' : 'bg-muted text-muted-foreground'
+function crewStateTone(state: string): StatusTone {
+  return state === 'ACTIVE' ? 'done' : 'neutral'
 }

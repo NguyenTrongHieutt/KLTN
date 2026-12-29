@@ -2315,7 +2315,7 @@ class JobSetupIT extends IntegrationTest {
 		assertThat(blocked.status()).isEqualTo("BLOCKED");
 		assertThat(blocked.block()).isEqualTo(JobSetups.Block.SOURCE_APP_MISSING);
 		assertThat(this.jdbc.sql("SELECT params ->> 'reason' FROM notification.notification WHERE type = 'repo.job_start_blocked'")
-			.query(String.class).list()).containsOnly("ứng dụng vibefix chưa được cài trên dự án gốc");
+			.query(String.class).list()).containsOnly("ứng dụng GitHub của nền tảng chưa được cài trên dự án gốc");
 		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/setup").with(as(this.customer, Role.CUSTOMER)))
 			.andExpect(jsonPath("$.blockedReason").value("SOURCE_APP_MISSING"));
 
@@ -2346,7 +2346,7 @@ class JobSetupIT extends IntegrationTest {
 		assertThat(blocked.status()).isEqualTo("BLOCKED");
 		assertThat(blocked.block()).isEqualTo(JobSetups.Block.SOURCE_APP_WRONG_REPOSITORY);
 		assertThat(this.jdbc.sql("SELECT params ->> 'reason' FROM notification.notification WHERE type = 'repo.job_start_blocked'")
-			.query(String.class).list()).containsOnly("ứng dụng vibefix phải được cài cho dự án gốc");
+			.query(String.class).list()).containsOnly("ứng dụng GitHub của nền tảng phải được cài cho dự án gốc");
 		this.mvc.perform(get("/api/v1/jobs/" + this.job + "/setup").with(as(this.customer, Role.CUSTOMER)))
 			.andExpect(jsonPath("$.blockedReason").value("SOURCE_APP_WRONG_REPOSITORY"));
 		// Story 23.5c: the Setup check records the Product's status, with its to-do.
@@ -3720,7 +3720,7 @@ class JobSetupIT extends IntegrationTest {
 		});
 		assertThat(this.jdbc.sql("""
 				SELECT account_id || ' ' || head_sha || ' ' || notice_version FROM repo.source_confirmation WHERE setup_id = :setup
-				""").param("setup", confirmed.id()).query(String.class).list()).containsExactly(this.customer + " " + head + " 1.1");
+				""").param("setup", confirmed.id()).query(String.class).list()).containsExactly(this.customer + " " + head + " 1.2");
 		assertThat(openConfirmTodos()).as("the to-do closes").isZero();
 
 		run();
@@ -3880,8 +3880,8 @@ class JobSetupIT extends IntegrationTest {
 			.andExpect(jsonPath("$.reason").value("SETUP_NOT_CONFIRMING"));
 		String head = waitForTheCustomer();
 
-		confirm(this.mentor, Role.MENTOR, head, "1.1").andExpect(status().isNotFound());
-		confirm(this.crew, Role.STUDENT, head, "1.1").andExpect(status().isNotFound());
+		confirm(this.mentor, Role.MENTOR, head, "1.2").andExpect(status().isNotFound());
+		confirm(this.crew, Role.STUDENT, head, "1.2").andExpect(status().isNotFound());
 		confirm(this.customer, Role.CUSTOMER, head, "0.9").andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.reason").value("NOTICE_REQUIRED"));
@@ -4964,7 +4964,7 @@ class JobSetupIT extends IntegrationTest {
 		assertThat(section.data()).extractingByKey("sourceSelfConfirmations")
 			.asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST)
 			.singleElement()
-			.isEqualTo(Map.of("jobId", this.job.toString(), "headSha", head, "noticeVersion", "1.1", "at",
+			.isEqualTo(Map.of("jobId", this.job.toString(), "headSha", head, "noticeVersion", "1.2", "at",
 					this.clock.instant().toString()));
 		assertThat(this.personalData.export(this.mentor).map(PersonalDataSection::data).orElse(Map.of()))
 			.doesNotContainKey("sourceSelfConfirmations");
@@ -4975,7 +4975,7 @@ class JobSetupIT extends IntegrationTest {
 		assertThat(this.jdbc.sql("""
 				SELECT coalesce(account_id::text, 'none') || ' ' || head_sha || ' ' || notice_version FROM repo.source_confirmation
 				WHERE job_id = :job
-				""").param("job", this.job).query(String.class).list()).containsExactly("none " + head + " 1.1");
+				""").param("job", this.job).query(String.class).list()).containsExactly("none " + head + " 1.2");
 		assertThat(this.personalData.export(this.customer).map(PersonalDataSection::data).orElse(Map.of()))
 			.doesNotContainKey("sourceSelfConfirmations");
 	}
@@ -5163,7 +5163,7 @@ class JobSetupIT extends IntegrationTest {
 		assertThat(this.busy.job(this.job).orElseThrow().busy()).as("no marker was ever held").isEmpty();
 		assertThat(this.jdbc.sql("SELECT params ->> 'reason' FROM notification.notification WHERE type = 'repo.job_start_blocked'")
 			.query(String.class).list()).as("the Customer and the Mentor, each with the reason").hasSize(2)
-			.containsOnly("file workflow vibefix.yml trong dự án gốc khác bản vibefix công bố");
+			.containsOnly("file workflow vibefix.yml trong dự án gốc khác bản nền tảng công bố");
 		assertThat(notices("repo.self_confirmation_due")).as("nothing to confirm").isZero();
 		assertThat(GITHUB.organizationRepositoryId(JobSetups.intermediaryName(this.job))).as("nothing was created").isNull();
 		assertThat(GITHUB.revokedTokens).as("every Source App token is revoked")
@@ -5380,7 +5380,7 @@ class JobSetupIT extends IntegrationTest {
 
 	/** The Customer's self-confirmation of {@code sha} under N-32's current version. */
 	private ResultActions confirm(String sha) throws Exception {
-		return confirm(this.customer, Role.CUSTOMER, sha, "1.1");
+		return confirm(this.customer, Role.CUSTOMER, sha, "1.2");
 	}
 
 	private ResultActions confirm(UUID account, Role role, String sha, String noticeVersion) throws Exception {

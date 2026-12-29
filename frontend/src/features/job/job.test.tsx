@@ -91,7 +91,8 @@ describe('CUS-7, the Jobs of every role (UX-DR66, UX-DR86)', () => {
 
     const drafts = await screen.findByRole('region', { name: /Bản nháp/ })
     expect(within(drafts).getByRole('link', { name: /Thêm thanh toán online khi đặt bàn/ })).toHaveAttribute('href', '/cong-viec/j1/sua')
-    expect(within(drafts).getByText(/Sổ đặt bàn Quán Mây · Tính năng mới · sửa lần cuối 16\/10/)).toBeInTheDocument()
+    expect(within(drafts).getByText('Sổ đặt bàn Quán Mây · Tính năng mới')).toBeInTheDocument()
+    expect(within(drafts).getByText('Sửa lần cuối 16/10')).toBeInTheDocument()
     // Only the groups that hold a Job show (2026-11-23).
     for (const heading of ['Cần bạn quyết định', 'Đang thực hiện', 'Đang tìm người hướng dẫn', 'Đã kết thúc']) {
       expect(screen.queryByRole('heading', { level: 2, name: new RegExp(heading) })).not.toBeInTheDocument()
@@ -167,6 +168,8 @@ describe('CUS-7, the Jobs of every role (UX-DR66, UX-DR86)', () => {
 
     // The user's only Job: it is theirs under "Việc tôi đăng", so the page is not empty and names no mentored Job.
     expect(await screen.findByRole('link', { name: /Việc tôi tự hướng dẫn/ })).toHaveAttribute('href', '/cong-viec/s')
+    // Its tile says who guides it (DESIGN.md, Job header row).
+    expect(await screen.findByText('Tự hướng dẫn')).toBeInTheDocument()
     expect(screen.queryByText('Bạn chưa có công việc nào.')).toBeNull()
     expect(screen.queryByRole('button', { name: /Việc tôi hướng dẫn/ })).toBeNull()
   })
@@ -260,13 +263,13 @@ describe('CUS-6, drafting a Job and its Product (FR-9, changed 2026-12-02)', () 
     for (const label of ['Tên sản phẩm', 'Mô tả ngắn', 'Đường dẫn bản chạy thử (không bắt buộc)']) {
       expect(screen.getByLabelText(label)).toBeInTheDocument()
     }
-    expect(screen.getByRole('group', { name: 'Công cụ AI bạn đã dùng' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Công cụ bạn đã dùng' })).toBeInTheDocument()
     for (const label of ['Điều gì đang chưa đúng?', 'Bạn muốn nó hoạt động thế nào?', 'Ai dùng ứng dụng này?']) {
       expect(screen.getByLabelText(label)).toBeInTheDocument()
     }
     expect(screen.getByText('Ví dụ: "Khách đặt bánh nhưng đơn không hiện trong danh sách."')).toBeInTheDocument()
     expect(screen.getByText('0/10 kỹ năng. Mỗi kỹ năng có một câu giải thích ngắn.')).toBeInTheDocument()
-    expect(screen.getByText(/Mọi người dùng vibefix đã liên kết GitHub đều đọc được tin này/)).toBeInTheDocument()
+    expect(screen.getByText(/Mọi người dùng nền tảng đã liên kết GitHub đều đọc được tin này/)).toBeInTheDocument()
     expect(screen.getByText('Lưu nháp để thêm ảnh chụp màn hình.')).toBeInTheDocument()
     // No repository and no Product to suggest Skills from: the form reads nothing of either.
     expect(seen.some((request) => new URL(request.url, 'http://localhost').pathname.includes('skill-suggestions'))).toBe(false)
@@ -753,6 +756,24 @@ describe('CUS-6, drafting a Job and its Product (FR-9, changed 2026-12-02)', () 
     expect(screen.getByRole('button', { name: 'Xóa trang-dat-ban.png' })).toBeInTheDocument()
   })
 
+  it('says why a screenshot could not be removed', { timeout: 15_000 }, async () => {
+    const user = userEvent.setup()
+    const shot = { fileId: 'f1', fileName: 'trang-dat-ban.png', sizeBytes: 430_000, addedAt: draft.updatedAt, url: '/api/v1/files/f1' }
+    const seen = fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json({ ...draft, screenshots: [shot] }),
+      'GET /api/v1/products/p1': () => json(product()),
+      'GET /api/v1/catalog': catalog,
+      'DELETE /api/v1/jobs/j1/screenshots/f1': () => json({ status: 403, code: 'FORBIDDEN', reason: 'GITHUB_NOT_LINKED' }, 403),
+    })
+    renderAt('/cong-viec/j1/sua')
+
+    await user.click(await screen.findByRole('button', { name: 'Xóa trang-dat-ban.png' }))
+
+    expect(await screen.findAllByText('Bạn không thể làm việc này. Hãy liên kết GitHub trước.')).not.toHaveLength(0)
+    expect(seen.some((request) => request.method === 'DELETE')).toBe(true)
+  })
+
   it('keeps planted payloads in every Job text field as text (SG-30)', { timeout: 15_000 }, async () => {
     const payload = PAYLOADS[0]
     fakeBackend(signedInUser, {
@@ -766,7 +787,8 @@ describe('CUS-6, drafting a Job and its Product (FR-9, changed 2026-12-02)', () 
     })
     renderAt('/cong-viec')
 
-    expect(await screen.findByText(payload)).toBeInTheDocument()
+    // The title, and the Product's name on its own line under it.
+    expect(await screen.findAllByText(payload)).toHaveLength(2)
     expect(document.querySelector('img[src="x"]')).toBeNull()
   })
 })
@@ -796,6 +818,7 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     let published = false
     const seen = fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/applications': () => json([]),
       'GET /api/v1/jobs/j1': () => json(published ? openJob : complete),
       'GET /api/v1/products/p1': () => json(product()),
       'GET /api/v1/catalog': catalog,
@@ -810,7 +833,7 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     await user.click(await screen.findByRole('button', { name: 'Đăng tin' }))
     const dialog = await screen.findByRole('dialog', { name: 'Đăng tin công việc?' })
     expect(
-      within(dialog).getByText(/Mọi người dùng vibefix đã liên kết GitHub đều đọc được tin này, kể cả những người có thể chào giá/),
+      within(dialog).getByText(/Mọi người dùng nền tảng đã liên kết GitHub đều đọc được tin này, kể cả những người có thể chào giá/),
     ).toBeInTheDocument()
     expect(seen.some((request) => request.method === 'POST')).toBe(false)
     await user.click(within(dialog).getByRole('button', { name: 'Đăng tin' }))
@@ -854,6 +877,13 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     expect(screen.queryByText('Bạn sẽ tự hướng dẫn công việc này')).toBeNull()
     await user.click(within(mode).getByRole('radio', { name: /^Tôi tự hướng dẫn/ }))
     expect(screen.getByText('Bạn sẽ tự hướng dẫn công việc này')).toBeInTheDocument()
+    // The introduction speaks of the Crew, not of bids, once the Customer guides the Job.
+    expect(screen.getByText(/sẽ đọc tin này để xin vào nhóm thực hiện/)).toBeInTheDocument()
+    expect(screen.queryByText(/để chào giá/)).toBeNull()
+    // Nor does the Product step name a Mentor this Job does not have.
+    expect(screen.getByText(/Người xin vào nhóm đọc phần này trong tin công việc/)).toBeInTheDocument()
+    expect(screen.getByText(/Người xin vào nhóm mở đường dẫn này/)).toBeInTheDocument()
+    expect(screen.queryByText(/Người hướng dẫn đọc phần này|Người hướng dẫn mở đường dẫn này/)).toBeNull()
     expect(screen.getByText(/Bạn không có quyền vào kho làm việc/)).toBeInTheDocument()
 
     // N-34 has its own checkbox: without it nothing is asked of the server.
@@ -892,6 +922,7 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     let body: string | undefined
     fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/applications': () => json([]),
       // A Draft that took the mode while it was on: the choice is not shown, and the save clears it.
       'GET /api/v1/jobs/j1': () => json({ ...complete, selfMentored: true }),
       'GET /api/v1/products/p1': () => json(product()),
@@ -927,6 +958,7 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
       { ...signedInUser, selfMentoredJobs: true },
       {
         ...inEveryJob('CUSTOMER'),
+        'GET /api/v1/jobs/j1/applications': () => json([]),
         'GET /api/v1/jobs/j1': () => json({ ...complete, selfMentored: false }),
         'GET /api/v1/products/p1': () => json(product()),
         'GET /api/v1/catalog': catalog,
@@ -970,6 +1002,15 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     ).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(seen.some((request) => request.method !== 'GET')).toBe(false)
+
+    // Each question says so at its own field, the first one has the focus, and an answered one leaves the list.
+    const expected = screen.getByLabelText('Bạn muốn nó hoạt động thế nào?')
+    expect(expected).toHaveAttribute('aria-invalid', 'true')
+    expect(expected).toHaveFocus()
+    expect(screen.getAllByText('Hãy điền mục này.')).toHaveLength(2)
+    await user.type(expected, 'Khách trả tiền cọc.')
+    expect(expected).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByText('Để đăng tin, hãy trả lời: Ai dùng ứng dụng này.')).toBeInTheDocument()
   })
 
   it('publishes a normal Job with a Google-only account, asking nothing of GitHub (2026-12-02)', { timeout: 20_000 }, async () => {
@@ -977,6 +1018,7 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     let published = false
     const seen = fakeBackend(signedInWithGoogle, {
       ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/applications': () => json([]),
       'GET /api/v1/jobs/j1': () => json(published ? openJob : complete),
       // A Draft's Product has no repository (AD-49).
       'GET /api/v1/products/p1': () =>
@@ -1056,6 +1098,7 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     let withdrawn = false
     const seen = fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/applications': () => json([]),
       'GET /api/v1/jobs/j1': () => json(withdrawn ? { ...complete, version: 2 } : openJob),
       // A Product with no repository at all: the Job was posted without a link.
       'GET /api/v1/products/p1': () =>
@@ -1072,7 +1115,8 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     expect(screen.getByText('Đang tìm người hướng dẫn')).toBeInTheDocument()
     expect(screen.getByText('Sổ đặt bàn Quán Mây · Tính năng mới')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Tổng quan' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('heading', { level: 2, name: 'Chưa có đơn chào giá' })).toBeInTheDocument()
+    // The count shows once the bids read answers: until then the card holds its place with no number claimed.
+    expect(await screen.findByRole('heading', { level: 2, name: 'Chưa có đơn chào giá' })).toBeInTheDocument()
     expect(screen.getByText('Tin hết hạn 30/10')).toBeInTheDocument()
     expect(screen.getByText('Người hướng dẫn chào giá')).toBeInTheDocument()
     expect(screen.getByText('Bạn chọn người hướng dẫn')).toBeInTheDocument()
@@ -1102,6 +1146,7 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
   it('reminds the Customer of an Open Job with a linked repository of the confirmation before the start', async () => {
     fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/applications': () => json([]),
       'GET /api/v1/jobs/j1': () => json(openJob),
       'GET /api/v1/products/p1': () => json({ ...product(), defaultBranch: 'main', sourceStatus: 'READY' }),
       'GET /api/v1/catalog': catalog,
@@ -1111,7 +1156,7 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: openJob.title })).toBeInTheDocument()
     expect(
       await screen.findByText(
-        'vibefix không quét mã. Trước khi công việc bắt đầu, bạn sẽ tự xác nhận repo nguồn đã sạch secret và dữ liệu cá nhân.',
+        'Nền tảng không quét mã. Trước khi công việc bắt đầu, bạn sẽ tự xác nhận repo nguồn đã sạch secret và dữ liệu cá nhân.',
       ),
     ).toBeInTheDocument()
     expect(screen.getByText('Họ đọc tin rồi gửi giá, thời gian và cách làm.')).toBeInTheDocument()
@@ -1244,9 +1289,27 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     expect(screen.queryByRole('button', { name: 'Chuyển sang tự hướng dẫn' })).not.toBeInTheDocument()
   })
 
+  it('claims no count of bids when their read fails', { timeout: 15_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(openJob),
+      'GET /api/v1/jobs/j1/applications': () => json({ status: 500, code: 'INTERNAL' }, 500),
+      'GET /api/v1/products/p1': () => json(product()),
+      'GET /api/v1/catalog': catalog,
+    })
+    renderAt('/cong-viec/j1')
+
+    const section = await screen.findByRole('region', { name: 'Đơn chào giá' })
+    expect(await within(section).findByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Chưa có đơn chào giá' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Đơn chào giá' })).toBeInTheDocument()
+    expect(screen.getByText('Bạn chọn người hướng dẫn')).toBeInTheDocument()
+  })
+
   it("shows the Customer's JOB-1 by the role in the Job, never by the account (Stories 20.3, 20.6)", { timeout: 15_000 }, async () => {
     fakeBackend(signedInWithGoogle, {
       ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/applications': () => json([]),
       'GET /api/v1/jobs/j1': () => json(openJob),
       'GET /api/v1/products/p1': () => json(product()),
       'GET /api/v1/catalog': catalog,

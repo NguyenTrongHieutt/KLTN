@@ -113,7 +113,7 @@ function Deletion({ data }: { data: MyData }) {
       <Dialog.Root open={asking} onOpenChange={setAsking}>
         <Dialog.Portal>
           <DialogBackdrop />
-          <DialogPopup size="sm">
+          <DialogPopup size="sm" tone="danger">
             <Dialog.Title className="text-h2">{t('screen.myData.askTitle')}</Dialog.Title>
             <Dialog.Description className="text-body-sm">{t('screen.myData.askBody')}</Dialog.Description>
             <div className="flex flex-wrap justify-between gap-3">

@@ -1,6 +1,6 @@
 import { ReceiptText, UserRound, Wallet, type LucideIcon } from 'lucide-react'
 import { Link, NavLink } from 'react-router'
-import { useMyJobs } from '@/features/job/jobRoleApi'
+import { useMyJobs, type MyJob } from '@/features/job/jobRoleApi'
 import { t, type MessageKey } from '@/i18n/t'
 import { cn } from '@/lib/utils'
 
@@ -82,38 +82,48 @@ export function AppSidebar({
             ))}
           </ul>
         </nav>
-        {full && <RunningJobs />}
-        {full && (
-          <nav aria-label={t('shell.accountNav')} className="border-t border-border pt-3">
-            <p className={group}>{t('shell.accountNav')}</p>
-            <ul className="flex flex-col gap-0.5">
-              {ACCOUNT.map((page) => (
-                <li key={page.to}>
-                  <NavLink
-                    to={page.to}
-                    end
-                    className={({ isActive }) => cn(row, isActive && 'bg-primary-soft font-semibold text-primary hover:bg-primary-soft')}
-                  >
-                    <page.icon aria-hidden="true" className="size-4.5 shrink-0 text-muted-foreground" />
-                    {t(page.label)}
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        )}
+        {full && <Shortcuts />}
       </div>
     </aside>
   )
 }
 
-/** The running Jobs as shortcuts: each a letter tile and the Job's title on one line, the full title on hover. */
-function RunningJobs() {
+/**
+ * The two groups under the destinations of the full column. Both wait for the Jobs to settle, so the account links
+ * show at their final place and do not move down when the running Jobs arrive; the avatar menu lists them meanwhile.
+ */
+function Shortcuts() {
   const jobs = useMyJobs()
-  const running = (jobs.data ?? []).filter((job) => !ENDED.includes(job.state) && !job.left)
-  if (running.length === 0) {
+  if (jobs.isPending) {
     return null
   }
+  const running = (jobs.data ?? []).filter((job) => !ENDED.includes(job.state) && !job.left)
+  return (
+    <>
+      {running.length > 0 && <RunningJobs running={running} />}
+      <nav aria-label={t('shell.accountNav')} className="border-t border-border pt-3">
+        <p className={group}>{t('shell.accountNav')}</p>
+        <ul className="flex flex-col gap-0.5">
+          {ACCOUNT.map((page) => (
+            <li key={page.to}>
+              <NavLink
+                to={page.to}
+                end
+                className={({ isActive }) => cn(row, isActive && 'bg-primary-soft font-semibold text-primary hover:bg-primary-soft')}
+              >
+                <page.icon aria-hidden="true" className="size-4.5 shrink-0 text-muted-foreground" />
+                {t(page.label)}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </>
+  )
+}
+
+/** The running Jobs as shortcuts: each a letter tile and the Job's title on one line, the full title on hover. */
+function RunningJobs({ running }: { running: MyJob[] }) {
   return (
     <nav aria-label={t('shell.runningNav')} className="border-t border-border pt-3">
       <p className={group}>{t('shell.runningNav')}</p>
@@ -129,7 +139,8 @@ function RunningJobs() {
                 aria-hidden="true"
                 className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary-soft text-caption font-bold text-primary uppercase"
               >
-                {job.title.trim().charAt(0)}
+                {/* By code point: `charAt` would cut an emoji in half. */}
+                {[...job.title.trim()][0]}
               </span>
               <span className="truncate">{job.title}</span>
             </NavLink>

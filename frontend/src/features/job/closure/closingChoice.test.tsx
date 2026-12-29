@@ -518,7 +518,7 @@ async function pressLink(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: 'Liên kết kho GitHub' }))
   await user.type(await screen.findByLabelText('Đường dẫn repo trên GitHub'), URL_OF_REPO)
   await user.click(screen.getByRole('button', { name: 'Kiểm tra' }))
-  await screen.findByText('Đúng bản vibefix công bố')
+  await screen.findByText('Đúng bản nền tảng công bố')
   for (const box of within(screen.getByRole('group', { name: 'Xác nhận các lưu ý' })).getAllByRole('checkbox')) {
     await user.click(box)
   }
@@ -644,7 +644,7 @@ describe('A repository linked at the closing choice (R95, R96, Story 26.8 Tier 2
     await user.click(within(dialog).getByRole('button', { name: 'Liên kết' }))
 
     expect(
-      await screen.findByText('Đã liên kết lan-nguyen/ma-nhan. vibefix đang kiểm tra mã trước khi chép.'),
+      await screen.findByText('Đã liên kết lan-nguyen/ma-nhan. Nền tảng đang kiểm tra mã trước khi chép.'),
     ).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: 'Xem bước merge cuối' })).toBeInTheDocument()
     expect(sent).toEqual([
@@ -679,7 +679,7 @@ describe('A repository linked at the closing choice (R95, R96, Story 26.8 Tier 2
 
   it.each([
     ['WORKFLOW_FILES_CHANGED', /^Mã đã nghiệm thu từng có tệp trong thư mục \.github\/workflows\. GitHub không cho bước chép mã ghi các tệp này, nên không liên kết được repo/, 'refused'],
-    ['GITHUB_UNAVAILABLE', /^GitHub chưa trả lời khi vibefix kiểm tra mã đã nghiệm thu\. Hãy thử lại sau ít phút\.$/, 'unread'],
+    ['GITHUB_UNAVAILABLE', /^GitHub chưa trả lời khi nền tảng kiểm tra mã đã nghiệm thu\. Hãy thử lại sau ít phút\.$/, 'unread'],
     ['REPOSITORY_HAS_RUNNING_JOB', /^Repo này đang có một công việc khác của bạn đang chạy hoặc sắp bắt đầu\. Hãy liên kết một repo khác\.$/, 'same'],
     ['REPOSITORY_LINK_FIXED', /^Không còn liên kết được repo ở bước này: bạn đã chọn xong cách nhận mã, hạn chọn đã qua, hoặc công việc đã có repo\.$/, 'linked'],
   ] as const)('words the refusal %s in the step, and keeps the form only while the link is still offered', { timeout: 20_000 }, async (reason, sentence, after) => {
@@ -1033,7 +1033,20 @@ describe('A repository linked at the closing choice (R95, R96, Story 26.8 Tier 2
     await act(async () => {
       answer(json({ status: 422, code: 'GUARD_FAILED', reason: 'GITHUB_UNAVAILABLE' }, 422))
     })
-    expect(await screen.findByText(/^GitHub chưa trả lời khi vibefix kiểm tra mã đã nghiệm thu\./)).toHaveAttribute('role', 'alert')
+    expect(await screen.findByText(/^GitHub chưa trả lời khi nền tảng kiểm tra mã đã nghiệm thu\./)).toHaveAttribute('role', 'alert')
     await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: /để nhận mã\?$/ })).toBeNull())
+  })
+})
+
+describe('A closing choice that could not be read', () => {
+  /** The choice's deadline runs on, so a failed read is said, with Retry; a not-found answer stays silent. */
+  it('says so with Retry instead of dropping the step', async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1/final-merge': () => json({ status: 500, code: 'INTERNAL_ERROR' }, 500),
+    })
+    renderChoice()
+
+    expect(within(await screen.findByRole('alert')).getByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
   })
 })

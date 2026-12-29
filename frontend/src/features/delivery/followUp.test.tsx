@@ -138,12 +138,48 @@ describe('JOB-1 follow-up Jobs (FR-11, UX-DR16)', () => {
         },
       ]),
     )
-    expect(
-      await within(section).findByText('Đề xuất số 2: nhắc lịch trước giờ hẹn · Tính năng mới · Khoảng 5 ngày'),
-    ).toBeInTheDocument()
+    expect(await within(section).findByText('Tính năng mới · Khoảng 5 ngày')).toBeInTheDocument()
+    expect(within(section).getByText('Đề xuất số 2: nhắc lịch trước giờ hẹn')).toBeInTheDocument()
     await user.click(within(section).getByRole('button', { name: 'Gửi khách hàng' }))
     expect(await within(section).findByText(/Đã gửi khách hàng/)).toBeInTheDocument()
     expect(within(section).queryByRole('button', { name: 'Thêm công việc tiếp theo' })).toBeNull()
+  })
+
+  it('says under its field which limit holds "Lưu" off', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    fakeBackend(signedInUser, {
+      ...inEveryJob('MENTOR'),
+      'GET /api/v1/mentor/jobs/j1': () => json(mentorJob),
+      'GET /api/v1/boards/j1/progress': () => json({ ...progress, audience: 'MENTOR', assessment: true }),
+      'GET /api/v1/boards/j1/follow-ups': () => json(followUps({ followUps: [followUp] })),
+    })
+    renderAt('/cong-viec/j1')
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Công việc tiếp theo' })).closest('section')!
+    await user.click(within(section).getByRole('button', { name: 'Sửa' }))
+    const save = within(section).getByRole('button', { name: 'Lưu' })
+    expect(save).toBeEnabled()
+
+    const criteria = within(section).getByLabelText(/Tiêu chí nghiệm thu đề xuất/)
+    await user.clear(criteria)
+    await user.click(criteria)
+    await user.paste('a'.repeat(301))
+    expect(within(section).getByText('Mỗi tiêu chí chỉ được tối đa 300 ký tự.')).toBeInTheDocument()
+    expect(criteria).toHaveAttribute('aria-invalid', 'true')
+    expect(save).toBeDisabled()
+
+    await user.clear(criteria)
+    await user.paste(Array.from({ length: 11 }, (_, index) => `Tiêu chí ${index + 1}`).join('\n'))
+    expect(within(section).getByText('Chỉ được tối đa 10 tiêu chí.')).toBeInTheDocument()
+    expect(save).toBeDisabled()
+
+    await user.clear(criteria)
+    await user.paste('Khách nhận nhắc trước 1 giờ')
+    const effort = within(section).getByLabelText('Ước lượng công sức (ngày)')
+    await user.clear(effort)
+    await user.type(effort, '400')
+    expect(within(section).getByText('Hãy nhập số ngày nguyên từ 1 đến 365.')).toBeInTheDocument()
+    expect(save).toBeDisabled()
   })
 
   it('lets the Customer open a follow-up as a Draft Job Post', { timeout: 20_000 }, async () => {

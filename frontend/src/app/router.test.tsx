@@ -32,18 +32,18 @@ describe('public routes (UX-DR65, UX-DR70, UX-DR26)', () => {
   it('PUB-1 explains vibefix, the 7 Stages, both notices, and the roles in three cards above one Google sign-in', async () => {
     renderAt('/')
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Hoàn thiện ứng dụng bạn đã làm bằng AI' })).toBeInTheDocument()
-    expect(document.title).toBe('Giới thiệu · vibefix')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Phát triển phần mềm theo yêu cầu của bạn' })).toBeInTheDocument()
+    expect(document.title).toBe('Giới thiệu · MentoredDev')
     const stages = screen.getByRole('list', { name: 'Bảy bước của một công việc' })
     expect(stages.querySelectorAll('li')).toHaveLength(7)
     // Job first (EXPERIENCE.md, D2): the first stage posts a Job, not a product.
     expect(stages.querySelector('li')).toHaveTextContent('Đăng công việc')
     expect(stages).toHaveTextContent('Bàn giao và nghiệm thu')
-    expect(screen.getByText('Tiền trên vibefix hiện là tiền thử nghiệm')).toBeInTheDocument()
+    expect(screen.getByText('Tiền trên nền tảng hiện là tiền thử nghiệm')).toBeInTheDocument()
     // Story 23.5: the copies are private, and PUB-1 no longer says "public".
     expect(screen.getByRole('heading', { name: /Mã của bạn nằm trong repo riêng tư trên GitHub/ })).toBeInTheDocument()
     expect(screen.queryByText(/công khai/)).toBeNull()
-    const roles = screen.getByRole('region', { name: 'Bạn đến vibefix để làm gì?' })
+    const roles = screen.getByRole('region', { name: 'Bạn đến với nền tảng để làm gì?' })
     expect(within(roles).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
       'Bạn có sản phẩm cần hoàn thiện',
       'Bạn muốn làm người hướng dẫn',
@@ -70,7 +70,7 @@ describe('public routes (UX-DR65, UX-DR70, UX-DR26)', () => {
   it('PUB-2 does not repeat "Đăng nhập" in the header', async () => {
     renderAt('/dang-nhap')
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Đăng nhập vibefix' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Đăng nhập vào nền tảng' })).toBeInTheDocument()
     expect(within(screen.getByRole('banner')).queryByRole('link', { name: 'Đăng nhập' })).toBeNull()
   })
 
@@ -105,14 +105,14 @@ describe('public routes (UX-DR65, UX-DR70, UX-DR26)', () => {
 
     const heading = await screen.findByRole('heading', { level: 1, name: 'Quyền riêng tư' })
     await waitFor(() => expect(document.activeElement).toBe(heading))
-    expect(document.title).toBe('Quyền riêng tư · vibefix')
+    expect(document.title).toBe('Quyền riêng tư · MentoredDev')
   })
 
   it('PUB-7 shows the current notice with its version number', async () => {
     renderAt('/quyen-rieng-tu')
 
     expect(await screen.findByText('Thông báo quyền riêng tư · phiên bản 3.1')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 2, name: 'vibefix thu thập gì' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Nền tảng thu thập gì' })).toBeInTheDocument()
   })
 
   it('/ai redirects to the privacy notice and replaces the history entry', async () => {
@@ -129,14 +129,14 @@ describe('public routes (UX-DR65, UX-DR70, UX-DR26)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Không tìm thấy nội dung này.' })).toBeInTheDocument()
     expect(screen.getByText('Có thể nó đã bị xóa hoặc bạn không có quyền xem.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Về trang chính' })).toHaveAttribute('href', '/')
-    expect(document.title).toBe('Không tìm thấy · vibefix')
+    expect(document.title).toBe('Không tìm thấy · MentoredDev')
   })
 
   it('/nhom, the retired Team screen, is the not-found screen', async () => {
     renderAt('/nhom')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Không tìm thấy nội dung này.' })).toBeInTheDocument()
-    expect(document.title).toBe('Không tìm thấy · vibefix')
+    expect(document.title).toBe('Không tìm thấy · MentoredDev')
   })
 
   it('injects no style element at run time on any route', { timeout: 15_000 }, async () => {

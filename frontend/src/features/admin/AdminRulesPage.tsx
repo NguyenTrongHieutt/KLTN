@@ -10,8 +10,8 @@ import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
 import { t, type MessageKey } from '@/i18n/t'
 import { apiClient, unwrap } from '@/lib/apiClient'
-import { formatDayMonthTime } from '@/lib/dates'
 import { cn } from '@/lib/utils'
+import { formatRecordTime } from './recordTime'
 import { StepUpDialog } from './StepUpDialog'
 import { Card } from '@/components/ui/card'
 
@@ -37,7 +37,10 @@ export function AdminRulesPage() {
       <PageHeading>{t('screen.admin.rules.heading')}</PageHeading>
       <p className="max-w-prose text-body-sm text-muted-foreground">{t('screen.admin.rules.lead')}</p>
       <RegionState query={rules} skeleton={<Skeleton className="h-96 w-full" />}>
-        {rules.data && <RulesForm key={rules.dataUpdatedAt} rules={rules.data} />}
+        {/* Keyed by what is saved: a refetch that changes nothing (the tab seen again) keeps what is being typed. */}
+        {rules.data && (
+          <RulesForm key={JSON.stringify([rules.data.rules, rules.data.schoolDomains])} rules={rules.data} />
+        )}
       </RegionState>
     </div>
   )
@@ -52,16 +55,35 @@ function RulesForm({ rules }: { rules: Rules }) {
   )
   const [domains, setDomains] = useState(rules.schoolDomains.join('\n'))
   const [stepUp, setStepUp] = useState(false)
+  const typedDomains = domains
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+  // What saving will change, said above the code field.
+  const changes = [
+    ...rules.rules
+      .filter((rule) => Number(values[rule.key]) !== rule.value)
+      .map((rule) =>
+        t('screen.admin.rules.changed', {
+          rule: t(`screen.admin.rules.rule.${rule.key}` as MessageKey),
+          from: rule.value,
+          to: Number(values[rule.key]),
+        }),
+      ),
+    ...typedDomains
+      .filter((domain) => !rules.schoolDomains.includes(domain))
+      .map((domain) => t('screen.admin.rules.added', { domain })),
+    ...rules.schoolDomains
+      .filter((domain) => !typedDomains.includes(domain))
+      .map((domain) => t('screen.admin.rules.removed', { domain })),
+  ]
   const save = useMutation({
     mutationFn: (code: string) =>
       unwrap(
         apiClient.PUT('/api/v1/admin/rules', {
           body: {
             values: Object.fromEntries(rules.rules.map((rule) => [rule.key, Number(values[rule.key])])) as Record<RuleKey, number>,
-            schoolDomains: domains
-              .split('\n')
-              .map((line) => line.trim())
-              .filter((line) => line !== ''),
+            schoolDomains: typedDomains,
             stepUpCode: code,
           },
         }),
@@ -95,7 +117,7 @@ function RulesForm({ rules }: { rules: Rules }) {
           {rules.rules.map((rule) => {
             const wrong = invalid.some((bad) => bad.key === rule.key)
             return (
-              <div key={rule.key} className="flex flex-col gap-1">
+              <div key={rule.key} className="flex flex-col justify-end gap-1">
                 <label htmlFor={`${ids}-${rule.key}`} className="text-label">
                   {t(`screen.admin.rules.rule.${rule.key}` as MessageKey)}
                 </label>
@@ -150,7 +172,7 @@ function RulesForm({ rules }: { rules: Rules }) {
           <ul className="flex flex-col gap-1">
             {rules.history.map((change, index) => (
               <li key={index}>
-                {formatDayMonthTime(change.changedAt)} ·{' '}
+                {formatRecordTime(change.changedAt)} ·{' '}
                 {change.kind === 'RULE' && change.rule
                   ? t('screen.admin.rules.changed', {
                       rule: t(`screen.admin.rules.rule.${change.rule}` as MessageKey),
@@ -171,6 +193,15 @@ function RulesForm({ rules }: { rules: Rules }) {
         onOpenChange={setStepUp}
         confirmLabel={t('screen.admin.rules.save')}
         pending={save.isPending}
+        summary={
+          changes.length > 0 && (
+            <ul className="flex max-h-48 flex-col gap-0.5 overflow-y-auto text-body-sm font-semibold wrap-anywhere">
+              {[...new Set(changes)].map((change) => (
+                <li key={change}>{change}</li>
+              ))}
+            </ul>
+          )
+        }
         onConfirm={(code, refused) => save.mutate(code, { onError: refused })}
       />
     </>

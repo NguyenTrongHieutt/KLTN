@@ -3,4 +3,4 @@ subject: Hai người trong {job} có thể là cùng một người ({first}, {
 Xin chào,
 
 Trong công việc {job}, {first} và {second} có thể là cùng một người.
-Hãy mở trang quản trị của vibefix để xem.
+Hãy mở trang quản trị của nền tảng để xem.

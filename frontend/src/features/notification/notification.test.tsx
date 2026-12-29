@@ -28,10 +28,10 @@ vi.mock('@/i18n/vi.json', async (importOriginal) => {
   }
 })
 
-function renderAt(path: string) {
+function renderAt(path: string, client = createQueryClient()) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
@@ -98,7 +98,7 @@ describe('the next-action strip and the to-do list (FR-28, UX-DR14)', () => {
     expect(screen.queryByRole('region', { name: 'Việc cần làm tiếp theo' })).not.toBeInTheDocument()
     expect(within(list).getAllByRole('link').map((link) => link.textContent)).toEqual([
       expect.stringContaining('Liên kết tài khoản GitHub'),
-      expect.stringContaining('Cài app vibefix trên GitHub cho lan-nguyen/so-dat-ban'),
+      expect.stringContaining('Cài ứng dụng của nền tảng trên GitHub cho lan-nguyen/so-dat-ban'),
     ])
     const tab = within(screen.getByRole('navigation', { name: 'Điều hướng nhanh' })).getByRole('link', {
       name: /Trang chủ/,
@@ -149,13 +149,13 @@ describe('the next-action strip and the to-do list (FR-28, UX-DR14)', () => {
     renderAt('/thong-bao')
 
     const strip = await screen.findByRole('region', { name: 'Việc cần làm tiếp theo' })
-    expect(strip).toHaveTextContent('Thêm file workflow vibefix vào lan-nguyen/shop-gom')
+    expect(strip).toHaveTextContent('Thêm file workflow của nền tảng vào lan-nguyen/shop-gom')
     expect(strip).toHaveTextContent('Hạn 25/01')
     expect(within(strip).getByRole('link', { name: 'Làm ngay' })).toHaveAttribute('href', '/san-pham/p1')
     cleanup()
     renderAt('/viec-can-lam')
     const list = await screen.findByRole('list', { name: 'Việc cần làm của bạn' })
-    expect(within(list).getByRole('link', { name: /Cài app vibefix trên GitHub cho lan-nguyen\/quan-may/ })).toHaveAttribute(
+    expect(within(list).getByRole('link', { name: /Cài ứng dụng của nền tảng trên GitHub cho lan-nguyen\/quan-may/ })).toHaveAttribute(
       'href',
       '/san-pham/p2',
     )
@@ -235,7 +235,7 @@ describe('notifications (FR-48, UX-DR11, UX-DR16)', () => {
     renderAt('/thong-bao')
 
     const item = await screen.findByRole('link', {
-      name: /Cần thêm lại file workflow vibefix cho lan-nguyen\/shop-gom: bản file workflow bạn đang dùng hết hạn ngày 25\/01\/2026/,
+      name: /Cần thêm lại file workflow của nền tảng cho lan-nguyen\/shop-gom: bản file workflow bạn đang dùng hết hạn ngày 25\/01\/2026/,
     })
     expect(item).toHaveTextContent('Mở trang sản phẩm để sửa, rồi bấm “Kiểm tra lại”.')
   })
@@ -244,6 +244,7 @@ describe('notifications (FR-48, UX-DR11, UX-DR16)', () => {
     const user = userEvent.setup()
     let unread = 3
     fakeBackend(signedInUser, {
+      'GET /api/v1/notifications': () => json({ items: [notification('test.info')], page: 0, size: 20, total: 1 }),
       'GET /api/v1/notifications/unread-count': () => json({ count: unread }),
       'POST /api/v1/notifications/read-all': () => {
         unread = 0
@@ -252,12 +253,44 @@ describe('notifications (FR-48, UX-DR11, UX-DR16)', () => {
     })
     renderAt('/thong-bao')
 
-    expect(await screen.findByText('Chưa có thông báo nào.')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: /Thông tin mới/ })).toBeInTheDocument()
     const markAll = await screen.findByRole('button', { name: 'Đánh dấu đã đọc tất cả' })
     await waitFor(() => expect(markAll).toBeEnabled())
     await user.click(markAll)
 
     await waitFor(() => expect(markAll).toBeDisabled())
+  })
+
+  it('offers no "Đánh dấu đã đọc tất cả" over an empty list with nothing unread', async () => {
+    fakeBackend(signedInUser)
+    renderAt('/thong-bao')
+
+    expect(await screen.findByText('Chưa có thông báo nào.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Đánh dấu đã đọc tất cả' })).not.toBeInTheDocument()
+  })
+
+  it('the bell says its list failed to load, never that there is nothing', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(min-width: 768px)',
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    fakeBackend(signedInUser, {
+      'GET /api/v1/notifications': () => json({ status: 500 }, 500),
+      'GET /api/v1/notifications/unread-count': () => json({ count: 5 }),
+    })
+    // No retries, so the failure shows at once.
+    const client = createQueryClient()
+    client.setDefaultOptions({ queries: { retry: false } })
+    renderAt('/viec-can-lam', client)
+
+    await user.click(await screen.findByRole('button', { name: 'Thông báo, 5 chưa đọc' }))
+
+    const popover = await screen.findByRole('dialog', { name: 'Thông báo mới' })
+    expect(await within(popover).findByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
+    expect(within(popover).queryByText('Chưa có thông báo nào.')).not.toBeInTheDocument()
   })
 
   it('the bell opens a popover of the latest on desktop', async () => {

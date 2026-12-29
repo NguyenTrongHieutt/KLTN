@@ -1,6 +1,6 @@
 import { Link, Outlet, ScrollRestoration, useMatch } from 'react-router'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { landingPath } from '@/features/identity/api'
+import { ownPagePath } from '@/features/identity/api'
 import { useSession } from '@/features/identity/useSession'
 import { useEnvironment } from '@/features/shared/useEnvironment'
 import { t } from '@/i18n/t'
@@ -17,13 +17,7 @@ export const MAIN_ID = 'noi-dung-chinh'
 export function PublicLayout() {
   useFocusHeadingOnNavigate(MAIN_ID)
   const environment = useEnvironment()
-  const session = useSession()
-  const signedInPath =
-    session.data?.status === 'SIGNED_IN'
-      ? landingPath(session.data)
-      : session.data?.status === 'SIGNING_UP'
-        ? '/bat-dau'
-        : undefined
+  const signedInPath = ownPagePath(useSession().data)
   const onSignIn = useMatch('/dang-nhap') !== null
 
   return (

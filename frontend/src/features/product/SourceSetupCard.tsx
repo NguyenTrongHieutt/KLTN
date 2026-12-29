@@ -9,6 +9,7 @@ import { useSourceCheck, useWorkflowFile, type LinkedProduct, type SourceCheck }
 import { checkProblem, workflowActionsUrl } from './productText'
 import { GitHubAction, OutLink, SourceStatusBadge, WorkflowFileActions } from './WorkflowSetup'
 import { Card } from '@/components/ui/card'
+import { Alert } from '@/components/ui/alert'
 
 /**
  * CUS-4's compact Workflow setup card (UX-DR113, AD-45, Story 23.5c): the recorded Source App and workflow status as
@@ -82,23 +83,23 @@ function StatusDetail({ product, fresh }: { product: LinkedProduct; fresh?: Sour
       if (!product.sourceCheckedAt) {
         // Registered before the status was recorded: nothing is known yet, so nothing is claimed.
         return (
-          <p className="flex items-center gap-2 text-body-sm text-muted-foreground">
-            <Info aria-hidden="true" className="size-4 shrink-0" />
-            {t('screen.product.setup.notChecked', { repo })}
+          <p className="flex items-start gap-2 text-body-sm text-muted-foreground">
+            <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <span className="min-w-0 wrap-anywhere">{t('screen.product.setup.notChecked', { repo })}</span>
           </p>
         )
       }
       return (
-        <p role="status" className="flex items-center gap-2 text-body-sm text-success">
-          <CircleCheck aria-hidden="true" className="size-4 shrink-0" />
-          {t('screen.product.setup.ready', { repo })}
+        <p role="status" className="flex items-start gap-2 text-body-sm text-success">
+          <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span className="min-w-0 wrap-anywhere">{t('screen.product.setup.ready', { repo })}</span>
         </p>
       )
     case 'SOURCE_APP_MISSING': {
       const install = fresh?.installUrl ?? product.installUrl
       return (
         <Problem>
-          <p className="text-body-sm break-words">{t('screen.product.wizard.appMissing', { repo })}</p>
+          <p className="text-body-sm wrap-anywhere">{t('screen.product.wizard.appMissing', { repo })}</p>
           {install && (
             <>
               <GitHubAction href={install}>{t('screen.product.wizard.install')}</GitHubAction>
@@ -112,7 +113,7 @@ function StatusDetail({ product, fresh }: { product: LinkedProduct; fresh?: Sour
       const settings = fresh?.settingsUrl ?? product.sourceApp?.settingsUrl
       return (
         <Problem>
-          <p className="text-body-sm break-words">{t('screen.product.setup.wrongRepository', { repo })}</p>
+          <p className="text-body-sm wrap-anywhere">{t('screen.product.setup.wrongRepository', { repo })}</p>
           {settings && (
             <>
               <GitHubAction href={settings}>{t('screen.product.wizard.reselect')}</GitHubAction>
@@ -126,7 +127,7 @@ function StatusDetail({ product, fresh }: { product: LinkedProduct; fresh?: Sour
     case 'WORKFLOW_MISMATCH':
       return (
         <Problem>
-          <p className="text-label font-semibold break-words">
+          <p className="text-label font-semibold wrap-anywhere">
             {product.sourceStatus === 'WORKFLOW_MISSING'
               ? t('screen.product.wizard.workflowMissing', { repo })
               : t('screen.product.wizard.workflowMismatch')}
@@ -168,9 +169,8 @@ function WorkflowActions({ product, existing }: { product: LinkedProduct; existi
  */
 function Problem({ children }: { children: ReactNode }) {
   return (
-    <div role="alert" className="flex gap-3 rounded-md border-l-4 border-warning bg-warning-soft p-4">
-      <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
-      <div className="flex min-w-0 grow flex-col gap-2">{children}</div>
-    </div>
+    <Alert tone="warning" role="alert">
+      <div className="flex flex-col gap-2">{children}</div>
+    </Alert>
   )
 }

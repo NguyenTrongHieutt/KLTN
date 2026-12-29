@@ -18,13 +18,22 @@ import {
 } from './productText'
 
 /** An outside link: a new tab without the opener, with its domain beside it (AD-35). */
-export function OutLink({ href, children }: { href: string; children: ReactNode }) {
+export function OutLink({
+  href,
+  rel = 'noopener noreferrer',
+  children,
+}: {
+  href: string
+  /** More than the default for an address a person typed, such as `nofollow`. */
+  rel?: string
+  children: ReactNode
+}) {
   return (
     <a
       href={href}
       target="_blank"
-      rel="noopener noreferrer"
-      className="inline-flex w-fit flex-wrap items-center gap-1 text-body-sm text-primary underline-offset-4 hover:underline"
+      rel={rel}
+      className="inline-flex w-fit max-w-full flex-wrap items-center gap-1 text-body-sm text-primary underline-offset-4 wrap-anywhere hover:underline"
     >
       {children}
       <ExternalLink aria-hidden="true" className="size-3.5" />
@@ -117,7 +126,7 @@ export function WorkflowFallback({ file, branch, repo }: { file: WorkflowFile; b
   return (
     <div className="flex flex-col gap-2 rounded-md bg-muted p-3">
       <p className="text-caption font-semibold">{t('screen.product.wizard.fallbackHeading')}</p>
-      <p className="text-body-sm break-words">{t('screen.product.wizard.fallbackBody', { path: file.path, branch, repo })}</p>
+      <p className="text-body-sm wrap-anywhere">{t('screen.product.wizard.fallbackBody', { path: file.path, branch, repo })}</p>
       <div className="flex flex-wrap gap-2">
         <a
           href={`data:text/yaml;charset=utf-8,${encodeURIComponent(file.content)}`}

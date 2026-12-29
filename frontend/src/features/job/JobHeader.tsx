@@ -49,17 +49,18 @@ export function JobHeader({
           <Link to="/cong-viec" className="text-primary underline-offset-4 hover:underline">
             {t('screen.job.detail.breadcrumb')}
           </Link>{' '}
-          / <span className="break-words">{title}</span>
+          / <span className="wrap-anywhere">{title}</span>
         </nav>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
+          {/* A basis, so a long title wraps beside the actions and they drop below only on a narrow screen. */}
+          <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
-              <PageHeading className="break-words">{title}</PageHeading>
+              <PageHeading className="text-h2 md:text-h1">{title}</PageHeading>
               <JobStateBadge state={state as Job['state']} audience={role ? audienceOf(role) : undefined} />
               <JobPhaseBadge jobId={jobId} />
             </div>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <p className="text-caption text-muted-foreground break-words">{meta}</p>
+              <p className="text-caption text-muted-foreground wrap-anywhere">{meta}</p>
               <JobRoleLine jobId={jobId} />
             </div>
             {status}

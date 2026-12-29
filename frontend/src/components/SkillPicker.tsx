@@ -1,6 +1,7 @@
 import { Combobox } from '@base-ui/react/combobox'
 import { Check, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { useCatalog } from '@/features/catalog/catalogApi'
 import { SuggestSkillDialog } from '@/features/catalog/SuggestSkillDialog'
 import { useSession } from '@/features/identity/useSession'
@@ -129,7 +130,7 @@ export function SkillPicker({
       >
         <Combobox.InputGroup
           className={cn(
-            'flex min-h-tap-min md:min-h-control-compact w-full cursor-text flex-wrap items-center gap-1.5 rounded-md border border-input bg-card px-2 py-1.5 md:py-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring',
+            'flex min-h-tap-min md:min-h-control-compact w-full cursor-text flex-wrap items-center gap-1.5 rounded-lg border border-input bg-card px-2 py-1.5 md:py-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring',
             invalid && 'border-destructive',
           )}
         >
@@ -141,9 +142,9 @@ export function SkillPicker({
               <Combobox.Chip
                 key={skill.id}
                 aria-description={t('screen.shared.skillPicker.chipHint')}
-                className="flex items-center gap-1 rounded-md bg-muted py-0.5 pr-0.5 pl-2 text-body-sm outline-none focus-within:bg-primary-soft data-highlighted:bg-primary-soft"
+                className="flex max-w-full min-w-0 items-center gap-1 rounded-md bg-muted py-0.5 pr-0.5 pl-2 text-body-sm outline-none focus-within:bg-primary-soft data-highlighted:bg-primary-soft"
               >
-                <span>{skill.name}</span>
+                <span className="min-w-0 wrap-anywhere">{skill.name}</span>
                 {skill.retired && <span className="text-caption text-muted-foreground">{t('screen.shared.skillPicker.retired')}</span>}
                 <Combobox.ChipRemove
                   aria-label={t('screen.shared.skillPicker.remove', { skill: skill.name })}
@@ -182,9 +183,14 @@ export function SkillPicker({
                 <p className="px-3 py-2 text-body-sm text-muted-foreground">{t('screen.shared.skillPicker.loading')}</p>
               )}
               {catalog.isError && (
-                <p role="alert" className="px-3 py-2 text-body-sm text-destructive">
-                  {t('error.unexpected')}
-                </p>
+                <div className="flex flex-col items-start gap-2 px-3 py-2">
+                  <p role="alert" className="text-body-sm text-destructive">
+                    {t('error.unexpected')}
+                  </p>
+                  <Button type="button" variant="secondary" size="compact" onClick={() => catalog.refetch()}>
+                    {t('state.retry')}
+                  </Button>
+                </div>
               )}
               <Combobox.Empty>
                 {catalog.isSuccess && (
@@ -221,7 +227,7 @@ export function SkillPicker({
                             <Combobox.ItemIndicator className="col-start-1 pt-0.5">
                               <Check aria-hidden="true" className="size-4 text-primary" />
                             </Combobox.ItemIndicator>
-                            <span className="col-start-2 flex flex-col">
+                            <span className="col-start-2 flex min-w-0 flex-col wrap-anywhere">
                               <span>{skill.name}</span>
                               {showHints && <span className="text-caption text-muted-foreground">{skill.hint}</span>}
                             </span>

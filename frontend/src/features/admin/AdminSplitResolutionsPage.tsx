@@ -1,14 +1,16 @@
+import { ChartPie } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { inputClass } from '@/components/formField-props'
-import { MessageText } from '@/components/MessageText'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { TestTag } from '@/components/TestTag'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
+import { ClampedText } from '@/components/ui/clamped-text'
+import { EmptyState } from '@/components/ui/empty-state'
 import { t, type MessageKey } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
 import { formatDayMonth, formatDayMonthTime } from '@/lib/dates'
@@ -27,12 +29,17 @@ import {
   useSplitResolutionCommand,
   type AdminSplitParty,
   type AdminSplitResolution,
+  type AdminSplitResolutionRow,
   type AdminSplitShare,
 } from './adminSplitResolutionsApi'
+import { BackToList } from './BackToList'
 import { CaseTabs } from './CaseTabs'
+import { EvidenceMessage } from './EvidenceChat'
 import { EvidenceReportItem } from './EvidenceReportItem'
+import { chipClass, rowClass } from './listStyles'
+import { PanelTabs } from './PanelTabs'
 import { StepUpDialog } from './StepUpDialog'
-import { Card } from '@/components/ui/card'
+import { Card, CardHeader } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
 
 /**
@@ -46,93 +53,95 @@ import { StatusBadge } from '@/components/ui/status-badge'
  */
 export function AdminSplitResolutionsPage() {
   const { resolutionId } = useParams()
+  const [onlyLong, setOnlyLong] = useState(false)
+  const resolutions = useAdminSplitResolutions(onlyLong)
   usePageTitle(t('screen.admin.splitResolutions.title'))
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6 px-gutter-mobile py-section-gap md:px-gutter-desktop">
       <PageHeading>{t('screen.admin.disputes.title')}</PageHeading>
       <CaseTabs current="splits" />
       <div className="grid gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-        <ResolutionList current={resolutionId} />
+        <div className={cn('flex min-w-0 flex-col gap-2', resolutionId && 'hidden lg:flex')}>
+          <div role="group" aria-label={t('screen.admin.splitResolutions.filterLong')} className="flex flex-wrap gap-2">
+            {[false, true].map((option) => (
+              <button
+                key={String(option)}
+                type="button"
+                aria-pressed={onlyLong === option}
+                onClick={() => setOnlyLong(option)}
+                className={chipClass(onlyLong === option)}
+              >
+                {t(option ? 'screen.admin.splitResolutions.filterLong' : 'screen.admin.splitResolutions.filterAll')}
+              </button>
+            ))}
+          </div>
+          <RegionState query={resolutions} skeleton={<Skeleton className="h-64 w-full" />}>
+            {resolutions.data &&
+              (resolutions.data.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={ChartPie}
+                  title={t(onlyLong ? 'screen.admin.splitResolutions.emptyFiltered' : 'screen.admin.splitResolutions.empty')}
+                />
+              ) : (
+                <ResolutionRows rows={resolutions.data} current={resolutionId} />
+              ))}
+          </RegionState>
+        </div>
         {resolutionId ? (
-          <ResolutionDetail key={resolutionId} resolutionId={resolutionId} />
+          <div className="flex min-w-0 flex-col gap-3">
+            <BackToList to="/quan-tri/tranh-chap/phan-chia" />
+            <ResolutionDetail key={resolutionId} resolutionId={resolutionId} />
+          </div>
         ) : (
-          <p className="text-body-sm text-muted-foreground">{t('screen.admin.splitResolutions.pick')}</p>
+          !!resolutions.data?.length && (
+            <Card as="p" dashed className="text-body-sm text-muted-foreground">
+              {t('screen.admin.splitResolutions.pick')}
+            </Card>
+          )
         )}
       </div>
     </div>
   )
 }
 
-function ResolutionList({ current }: { current?: string }) {
-  const [onlyLong, setOnlyLong] = useState(false)
-  const resolutions = useAdminSplitResolutions(onlyLong)
+function ResolutionRows({ rows, current }: { rows: AdminSplitResolutionRow[]; current?: string }) {
   return (
-    <div className="flex flex-col gap-2">
-      <div role="group" aria-label={t('screen.admin.splitResolutions.filterLong')} className="flex flex-wrap gap-2">
-        {[false, true].map((option) => (
-          <button
-            key={String(option)}
-            type="button"
-            aria-pressed={onlyLong === option}
-            onClick={() => setOnlyLong(option)}
-            className={cn(
-              'min-h-control-compact rounded-full border px-3 text-label focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-              onlyLong === option
-                ? 'border-primary bg-primary-soft text-foreground'
-                : 'border-border bg-card text-muted-foreground hover:bg-muted',
-            )}
-          >
-            {t(option ? 'screen.admin.splitResolutions.filterLong' : 'screen.admin.splitResolutions.filterAll')}
-          </button>
-        ))}
-      </div>
-      <RegionState query={resolutions} skeleton={<Skeleton className="h-64 w-full" />}>
-        {resolutions.data &&
-          (resolutions.data.length === 0 ? (
-            <p className="text-body-sm text-muted-foreground">
-              {t(onlyLong ? 'screen.admin.splitResolutions.emptyFiltered' : 'screen.admin.splitResolutions.empty')}
-            </p>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {resolutions.data.map((row) => (
-                <li key={row.id}>
-                  <Link
-                    to={`/quan-tri/tranh-chap/phan-chia/${row.id}`}
-                    aria-current={row.id === current ? 'page' : undefined}
-                    className={cn(
-                      'flex flex-col gap-0.5 rounded-md border border-border bg-card p-3 text-body-sm',
-                      row.id === current && 'border-primary',
-                    )}
-                  >
-                    <span className="text-label font-semibold break-words">
-                      {row.jobTitle ?? t('screen.admin.splitResolutions.noTitle')}
-                    </span>
-                    <span className="text-caption text-muted-foreground">
-                      {[
-                        t('screen.admin.splitResolutions.milestone', { n: row.milestoneNumber }),
-                        formatDayMonthTime(row.raisedAt),
-                        t(`screen.admin.splitResolutions.status.${row.status}` as MessageKey),
-                        row.assignedToMe
-                          ? t('screen.admin.splitResolutions.assignedToMe')
-                          : row.assigned
-                            ? t('screen.admin.splitResolutions.assigned')
-                            : '',
-                      ]
-                        .filter((part) => part !== '')
-                        .join(' · ')}
-                    </span>
-                    {row.undecidedLong && (
-                      <StatusBadge tone="waiting">
-                        {t('screen.admin.splitResolutions.undecidedLong')}
-                      </StatusBadge>
-                    )}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ))}
-      </RegionState>
-    </div>
+    <Card as="ul" padding="none" className="flex flex-col divide-y divide-border overflow-hidden">
+      {rows.map((row) => {
+        const title = row.jobTitle ?? t('screen.admin.splitResolutions.noTitle')
+        return (
+          <li key={row.id}>
+            <Link
+              to={`/quan-tri/tranh-chap/phan-chia/${row.id}`}
+              aria-current={row.id === current ? 'page' : undefined}
+              className={rowClass(row.id === current)}
+            >
+              <span className="text-label font-semibold line-clamp-2 wrap-anywhere" title={title}>
+                {title}
+              </span>
+              <span className="text-caption text-muted-foreground">
+                {[
+                  t('screen.admin.splitResolutions.milestone', { n: row.milestoneNumber }),
+                  formatDayMonthTime(row.raisedAt),
+                  t(`screen.admin.splitResolutions.status.${row.status}` as MessageKey),
+                  row.assignedToMe
+                    ? t('screen.admin.splitResolutions.assignedToMe')
+                    : row.assigned
+                      ? t('screen.admin.splitResolutions.assigned')
+                      : '',
+                ]
+                  .filter((part) => part !== '')
+                  .join(' · ')}
+              </span>
+              {row.undecidedLong && (
+                <StatusBadge tone="waiting">{t('screen.admin.splitResolutions.undecidedLong')}</StatusBadge>
+              )}
+            </Link>
+          </li>
+        )
+      })}
+    </Card>
   )
 }
 
@@ -175,7 +184,10 @@ function Detail({ data }: { data: AdminSplitResolution }) {
   const open = data.status === 'OPEN'
   return (
     <Card as="section" className="flex flex-col gap-4 text-body-sm">
-      <h2 className="text-h3 break-words">{data.jobTitle ?? t('screen.admin.splitResolutions.noTitle')}</h2>
+      <CardHeader
+        title={data.jobTitle ?? t('screen.admin.splitResolutions.noTitle')}
+        aside={data.selfMentored && <StatusBadge tone="neutral">{t('screen.reputation.selfMentoredTag')}</StatusBadge>}
+      />
       <p className="text-caption text-muted-foreground">
         {[
           t('screen.admin.splitResolutions.milestone', { n: data.milestoneNumber }),
@@ -195,11 +207,11 @@ function Detail({ data }: { data: AdminSplitResolution }) {
         <>
           <div className="flex flex-col gap-1">
             <span className="text-label">{t('screen.admin.splitResolutions.raiser')}</span>
-            <p className="break-words">{data.raiserName ?? t('screen.admin.splitResolutions.unnamed')}</p>
+            <p className="wrap-anywhere">{data.raiserName ?? t('screen.admin.splitResolutions.unnamed')}</p>
           </div>
           <div className="flex flex-col gap-1">
             <span className="text-label">{t('screen.admin.splitResolutions.reason')}</span>
-            <p className="break-words whitespace-pre-line">{data.reason}</p>
+            <ClampedText lines={6}>{data.reason ?? ''}</ClampedText>
           </div>
           <div className="flex flex-col gap-1">
             <span className="text-label">{t('screen.admin.splitResolutions.statements')}</span>
@@ -209,16 +221,21 @@ function Detail({ data }: { data: AdminSplitResolution }) {
               <ul className="flex flex-col gap-2">
                 {data.statements.map((statement, index) => (
                   <li key={statement.partyId ?? `drafter-${index}`} className="flex flex-col gap-0.5 rounded-md bg-muted p-3">
-                    <p className="text-caption text-muted-foreground break-words">
+                    <p className="text-caption text-muted-foreground wrap-anywhere">
                       {statementAuthor(data, statement)} · {formatDayMonthTime(statement.submittedAt)}
                     </p>
-                    <p className="break-words whitespace-pre-line">{statement.text}</p>
+                    <ClampedText lines={6}>{statement.text}</ClampedText>
                   </li>
                 ))}
               </ul>
             )}
           </div>
         </>
+      )}
+      {data.evidenceReadable && <Evidence resolutionId={data.id} selfMentored={data.selfMentored} />}
+      {/* Only a decided case is closed to reading; deleted content has its own line. */}
+      {data.status === 'DECIDED' && !data.evidenceReadable && !data.jobContentGone && (
+        <p className="text-caption text-muted-foreground">{t('screen.admin.disputes.evidence.closed')}</p>
       )}
       {error && (
         <p role="alert" className="text-destructive">
@@ -270,7 +287,6 @@ function Detail({ data }: { data: AdminSplitResolution }) {
           }}
         />
       )}
-      {data.evidenceReadable && <Evidence resolutionId={data.id} selfMentored={data.selfMentored} />}
     </Card>
   )
 }
@@ -305,7 +321,7 @@ function Outcome({ data }: { data: AdminSplitResolution }) {
           </li>
         ))}
       </ul>
-      <p className="break-words whitespace-pre-line">{decision.reasoning}</p>
+      <p className="wrap-anywhere whitespace-pre-line">{decision.reasoning}</p>
       <p className="text-caption text-muted-foreground">
         {t('screen.admin.splitResolutions.decision.at', {
           n: decision.versionNo,
@@ -385,7 +401,7 @@ function DecisionForm({
           const hint = `${ids}-${party.partyId}-hint`
           return (
             <div key={party.partyId} className="flex flex-wrap items-center gap-3 border-b border-border py-2">
-              <label htmlFor={`${ids}-${party.partyId}`} className="min-w-48 flex-1 break-words">
+              <label htmlFor={`${ids}-${party.partyId}`} className="min-w-48 flex-1 wrap-anywhere">
                 {party.name ?? t('screen.admin.splitResolutions.unnamed')}
               </label>
               <span className="flex items-center gap-1">
@@ -472,7 +488,7 @@ function DecisionForm({
             lines && (
               <ul className="flex flex-col gap-0.5 text-body-sm">
                 {lines.map((line) => (
-                  <li key={line.partyId} className="font-semibold break-words">
+                  <li key={line.partyId} className="font-semibold wrap-anywhere">
                     {line.text} <TestTag />
                   </li>
                 ))}
@@ -521,36 +537,22 @@ function Evidence({ resolutionId, selfMentored }: { resolutionId: string; selfMe
       <h3 id="split-evidence" className="text-h3">
         {t('screen.admin.splitResolutions.evidence.title')}
       </h3>
-      <div
-        role="tablist"
-        aria-label={t('screen.admin.splitResolutions.evidence.title')}
-        className="flex flex-wrap gap-2"
+      <PanelTabs
+        label={t('screen.admin.splitResolutions.evidence.title')}
+        items={TABS.map((option) => ({
+          value: option,
+          label: t(`screen.admin.splitResolutions.evidence.${option}` as MessageKey),
+        }))}
+        value={tab}
+        onChange={setTab}
+        panelClassName="max-h-[min(65dvh,40rem)] overflow-y-auto overscroll-contain"
       >
-        {TABS.map((option) => (
-          <button
-            key={option}
-            type="button"
-            role="tab"
-            aria-selected={tab === option}
-            onClick={() => setTab(option)}
-            className={cn(
-              'min-h-control-compact rounded-full border px-3 text-label focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-              tab === option
-                ? 'border-primary bg-primary-soft text-foreground'
-                : 'border-border bg-card text-muted-foreground hover:bg-muted',
-            )}
-          >
-            {t(`screen.admin.splitResolutions.evidence.${option}` as MessageKey)}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel">
         {tab === 'versions' && <VersionsTab resolutionId={resolutionId} selfMentored={selfMentored} />}
         {tab === 'handovers' && <HandoversTab resolutionId={resolutionId} />}
         {tab === 'commits' && <CommitsTab resolutionId={resolutionId} />}
         {tab === 'crewChat' && <CrewChatTab resolutionId={resolutionId} />}
         {tab === 'personLinks' && <PersonLinksTab resolutionId={resolutionId} />}
-      </div>
+      </PanelTabs>
     </section>
   )
 }
@@ -564,7 +566,7 @@ function VersionsTab({ resolutionId, selfMentored }: { resolutionId: string; sel
         <div className="flex flex-col gap-3">
           <ul className="flex flex-col gap-1">
             {versions.data.parties.map((party) => (
-              <li key={party.partyId} className="break-words">
+              <li key={party.partyId} className="wrap-anywhere">
                 <span className="font-semibold">{party.name ?? unnamed}</span>{' '}
                 <span className="text-caption text-muted-foreground">
                   {[
@@ -665,7 +667,7 @@ function CommitsTab({ resolutionId }: { resolutionId: string }) {
           <ul className="flex flex-col gap-2">
             {commits.data.map((commit) => (
               <li key={`${commit.handoverId}-${commit.sha}`} className="flex flex-col gap-0.5 rounded-md bg-muted p-3">
-                <p className="break-words">
+                <p className="wrap-anywhere">
                   <span className="font-mono text-caption">{commit.sha.slice(0, 7)}</span> {commit.message}
                 </p>
                 <p className="text-caption text-muted-foreground">
@@ -716,16 +718,13 @@ function CrewChatTab({ resolutionId }: { resolutionId: string }) {
           ) : (
             <ul className="flex flex-col gap-2">
               {chat.data.messages.map((message) => (
-                <li key={message.messageId} className="flex flex-col gap-0.5 rounded-md bg-muted p-3">
-                  <p className="text-caption text-muted-foreground break-words">
-                    {message.author ?? t('screen.admin.splitResolutions.unnamed')} ·{' '}
-                    {formatDayMonthTime(message.sentAt)}
-                  </p>
-                  <p className="break-words whitespace-pre-line">
-                    <MessageText text={message.body} />
-                  </p>
-                  {message.attachmentName && <p className="text-caption break-words">{message.attachmentName}</p>}
-                </li>
+                <EvidenceMessage
+                  key={message.messageId}
+                  author={message.author ?? t('screen.admin.splitResolutions.unnamed')}
+                  sentAt={message.sentAt}
+                  body={message.body}
+                  attachmentName={message.attachmentName}
+                />
               ))}
             </ul>
           )}
@@ -749,7 +748,7 @@ function PersonLinksTab({ resolutionId }: { resolutionId: string }) {
           <ul className="flex flex-col gap-2">
             {links.data.map((pair, index) => (
               <li key={index} className="flex flex-col gap-0.5 rounded-md bg-muted p-3">
-                <p className="font-semibold break-words">
+                <p className="font-semibold wrap-anywhere">
                   {t('screen.admin.splitResolutions.evidence.pair', {
                     first: shown(pair.firstName, pair.firstCustomer),
                     second: shown(pair.secondName, pair.secondCustomer),

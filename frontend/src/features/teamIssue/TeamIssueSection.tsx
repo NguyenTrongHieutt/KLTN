@@ -1,6 +1,8 @@
 import { useId, useState, type ReactNode } from 'react'
+import { inputClass } from '@/components/formField-props'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
+import { ClampedText } from '@/components/ui/clamped-text'
 import { t } from '@/i18n/t'
 import { formatDayMonth } from '@/lib/dates'
 import { problemMessage } from '@/lib/problemMessage'
@@ -70,7 +72,7 @@ function JobCard({ job }: { job: TeamIssuePanel }) {
   return (
     <Card as="article" aria-labelledby={`${ids}-title`} className="flex flex-col gap-3">
       <div className="flex flex-col gap-0.5">
-        <h3 id={`${ids}-title`} className="text-h3 break-words">
+        <h3 id={`${ids}-title`} className="text-h3 wrap-anywhere">
           {job.title}
         </h3>
         <p className="text-caption text-muted-foreground">
@@ -91,17 +93,20 @@ function JobCard({ job }: { job: TeamIssuePanel }) {
         <fieldset className="flex flex-col gap-2">
           <legend className="text-label font-semibold">{t('screen.teamIssue.choose')}</legend>
           {job.ratings.map((option) => (
-            <label key={option.ratingId} className="flex items-start gap-2 text-body-sm">
+            <label
+              key={option.ratingId}
+              className="flex min-h-tap-min items-center gap-2 text-body-sm md:min-h-control-compact"
+            >
               <input
                 type="radio"
                 name={`${ids}-rating`}
-                className="mt-1"
+                className="shrink-0"
                 value={option.ratingId}
                 checked={chosen === option.ratingId}
                 disabled={option.refusal != null || raise.isPending}
                 onChange={() => setChosen(option.ratingId)}
               />
-              <span className="flex flex-col gap-0.5">
+              <span className="flex min-w-0 flex-col gap-0.5">
                 <span>{t('screen.teamIssue.rating')}</span>
                 {option.refusal == null ? (
                   <span className="text-caption text-muted-foreground">
@@ -119,7 +124,8 @@ function JobCard({ job }: { job: TeamIssuePanel }) {
             </label>
             <textarea
               id={`${ids}-reason`}
-              className="min-h-24 rounded-md border border-border bg-background p-2"
+              rows={4}
+              className={inputClass}
               value={reason}
               maxLength={2000}
               disabled={raise.isPending}
@@ -197,10 +203,10 @@ export function IssueLine({
   const outcome = outcomeText(issue)
   return (
     <li className="flex flex-col gap-1 rounded-md bg-muted p-3 text-body-sm">
-      <p className="font-semibold break-words">
+      <p className="font-semibold wrap-anywhere">
         {audience === 'mentor' ? t('screen.teamIssue.from', { name: issue.raiserName ?? '', subject }) : subject}
       </p>
-      <p className="break-words whitespace-pre-line">{issue.reason}</p>
+      <ClampedText lines={4}>{issue.reason}</ClampedText>
       {answer && <p>{answer}</p>}
       <p className="text-caption text-muted-foreground">{phaseText(issue, audience)}</p>
       {outcome && <p className="text-caption text-muted-foreground">{outcome}</p>}
@@ -239,7 +245,14 @@ function phaseText(issue: TeamIssue, audience: 'crew' | 'mentor') {
         date: formatDayMonth(issue.answerDueAt),
       })
     case 'ESCALATION':
-      return t('screen.teamIssue.phase.escalation', { date: issue.escalationDueAt ? formatDayMonth(issue.escalationDueAt) : '' })
+      // An answered issue enters this period at once. Only the Mentor's line says that no answer came: the raiser of a
+      // silent issue reads it from their choice below.
+      return t(
+        issue.answerKind == null && audience === 'mentor'
+          ? 'screen.teamIssue.phase.escalation'
+          : 'screen.teamIssue.phase.escalationNext',
+        { date: issue.escalationDueAt ? formatDayMonth(issue.escalationDueAt) : '' },
+      )
     case 'ESCALATED':
       return t('screen.teamIssue.phase.escalated')
     default:

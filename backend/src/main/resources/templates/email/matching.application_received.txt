@@ -3,4 +3,4 @@ subject: Có đơn chào giá mới cho {job}
 Xin chào,
 
 Một người đã chào giá tin {job} của bạn, kèm giá, thời gian, cách làm và bằng chứng năng lực.
-Hãy mở vibefix để xem đơn chào giá. Bạn có thể chờ thêm đơn rồi so sánh trước khi chọn.
+Hãy mở nền tảng để xem đơn chào giá. Bạn có thể chờ thêm đơn rồi so sánh trước khi chọn.

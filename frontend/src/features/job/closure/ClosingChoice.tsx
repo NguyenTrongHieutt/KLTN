@@ -1,9 +1,14 @@
-import { CircleCheck } from 'lucide-react'
+import { CircleCheck, Download, GitMerge } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { RegionState } from '@/components/RegionState'
+import { Skeleton } from '@/components/Skeleton'
+import { useRetrying } from '@/components/useRetrying'
 import { TermHint } from '@/components/TermHint'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button-variants'
 import { GitHubGate } from '@/features/identity/GitHubGate'
 import { GITHUB_LINK_QUERY_KEY, useGitHubLink } from '@/features/identity/githubApi'
 import { useLinkCommandOut } from '@/features/job/link/linkApi'
@@ -14,7 +19,8 @@ import { DeadlineChip } from '@/features/notification/DeadlineChip'
 import { OutLink } from '@/features/product/WorkflowSetup'
 import { t } from '@/i18n/t'
 import { formatDayMonth, formatDayMonthTime } from '@/lib/dates'
-import { problemMessage } from '@/lib/problemMessage'
+import { isNotFound, problemMessage } from '@/lib/problemMessage'
+import { cn } from '@/lib/utils'
 import { DownloadCode } from './DownloadCode'
 import { readsOutcomeOnly, useConfirmCodeReceipt, useFinalMerge, type FinalMerge } from './finalMergeApi'
 
@@ -52,6 +58,17 @@ export const FINAL_MERGE_ANCHOR = 'hop-nhat-cuoi'
  */
 export function ClosingChoice({ jobId, version }: { jobId: string; version: number }) {
   const view = useFinalMerge(jobId)
+  // Not found is a normal answer (a Job with no closing choice). Any other failed first read says so, with Retry, since
+  // the choice's deadline runs on. No skeleton on a first load: it would flash on every Job that answers not-found.
+  // While that Retry runs the region holds its place, or the block would vanish under the button just pressed.
+  const retrying = useRetrying(view)
+  if ((view.isLoadingError && !isNotFound(view.error)) || retrying) {
+    return (
+      <RegionState query={view} skeleton={<Skeleton className="h-10 w-full" />}>
+        {null}
+      </RegionState>
+    )
+  }
   if (!view.data) {
     return null
   }
@@ -154,22 +171,27 @@ function Cards({ jobId, version, view }: { jobId: string; version: number; view:
         </div>
       )}
       {choice.linkRefusal === 'WORKFLOW_FILES_CHANGED' && (
-        <div className="flex flex-col gap-1 rounded-md bg-muted p-4">
-          <h4 className="text-label">{linkTitle}</h4>
-          <p className="text-body-sm">{t('screen.closure.choice.link.workflowFiles')}</p>
-        </div>
+        <Alert tone="warning">
+          <h4 className="text-label font-semibold">{linkTitle}</h4>
+          <p>{t('screen.closure.choice.link.workflowFiles')}</p>
+        </Alert>
       )}
       {/* One card alone takes the row: a Job that takes no repository, or one that ended, has no repository card. */}
-      <div className={repositoryAction && choice.selfDownload ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}>
+      <div
+        className={
+          repositoryAction && choice.selfDownload ? 'grid grid-cols-1 gap-3 md:grid-cols-2' : 'grid grid-cols-1 gap-3'
+        }
+      >
         {choice.link && (
-          <div className="flex flex-col gap-2 rounded-md border border-border p-4">
-            <h4 className="text-label">{linkTitle}</h4>
+          <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-4">
+            <GitMerge aria-hidden="true" className="size-6 shrink-0 text-primary" />
+            <h4 className="text-label font-semibold">{linkTitle}</h4>
             <p className="text-body-sm">{t('screen.closure.choice.link.lead')}</p>
             <Button
               ref={linkButton}
               type="button"
               variant="secondary"
-              className="w-fit"
+              className="mt-auto w-fit"
               aria-expanded={link.open}
               aria-controls={link.open ? `${ids}-link` : undefined}
               disabled={sending}
@@ -180,11 +202,12 @@ function Cards({ jobId, version, view }: { jobId: string; version: number; view:
           </div>
         )}
         {choice.finalMerge && (
-          <div className="flex flex-col gap-2 rounded-md border border-border p-4">
-            <h4 className="text-label">
+          <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-4">
+            <GitMerge aria-hidden="true" className="size-6 shrink-0 text-primary" />
+            <h4 className="text-label font-semibold">
               <TermHint term="finalMerge" />
             </h4>
-            <p className="text-body-sm">
+            <p className="text-body-sm wrap-anywhere">
               {t(
                 view.linkedAtClosing
                   ? 'screen.closure.choice.finalMerge.leadAtClosing'
@@ -194,7 +217,7 @@ function Cards({ jobId, version, view }: { jobId: string; version: number; view:
             </p>
             <a
               href={`#${FINAL_MERGE_ANCHOR}`}
-              className="w-fit text-body-sm text-primary underline-offset-4 hover:underline"
+              className={cn(buttonVariants({ variant: 'secondary' }), 'mt-auto w-fit no-underline')}
             >
               {t('screen.closure.choice.finalMerge.action')}
             </a>
@@ -375,10 +398,11 @@ function SelfDownload({
   const [error, setError] = useState<string>()
   const steps = ['step1', 'step2', 'step3', 'step4'] as const
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-border p-4">
+    <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-4">
+      <Download aria-hidden="true" className="size-6 shrink-0 text-primary" />
       {/* The Plain-Term List's own label, as plain text: the action below carries the same words, and two buttons
           of one name would read alike to a screen reader. */}
-      <h4 className="text-label">{t('term.selfDownload.label')}</h4>
+      <h4 className="text-label font-semibold">{t('term.selfDownload.label')}</h4>
       {/* A choice the earlier rule opened for a Job with no accepted code has nothing to download. */}
       <p className="text-body-sm">
         {t(choice.download ? 'screen.closure.choice.selfDownload.lead' : 'screen.closure.choice.selfDownload.leadNoCode')}
@@ -396,14 +420,17 @@ function SelfDownload({
         </>
       )}
       <p className="text-caption text-muted-foreground">{t('screen.closure.choice.selfDownload.noRun')}</p>
-      {error && (
-        <p role="alert" className="text-body-sm text-destructive">
-          {error}
-        </p>
-      )}
-      <Button type="button" variant="secondary" className="w-fit" onClick={() => setAsking(true)}>
-        {t('screen.closure.choice.selfDownload.action')}
-      </Button>
+      {/* Pinned to the card's foot, level with the action of the card beside it. */}
+      <div className="mt-auto flex flex-col items-start gap-2">
+        {error && (
+          <p role="alert" className="text-body-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <Button type="button" variant="secondary" className="w-fit" onClick={() => setAsking(true)}>
+          {t('screen.closure.choice.selfDownload.action')}
+        </Button>
+      </div>
       <ConfirmDialog
         open={asking}
         title={t('screen.closure.choice.dialogTitle')}

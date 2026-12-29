@@ -4,11 +4,13 @@ import { useNavigate } from 'react-router'
 import { useToasts } from '@/components/toasts'
 import { TestTag } from '@/components/TestTag'
 import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button-variants'
 import { useJob, type Job } from '@/features/job/jobApi'
 import { t } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
 import { formatVnd } from '@/lib/money'
 import { problemMessage } from '@/lib/problemMessage'
+import { cn } from '@/lib/utils'
 import { useJobApplications, useSelectApplication, type JobApplication } from './applicationApi'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 
@@ -54,9 +56,12 @@ export function ChooseDialog({
         <DialogBackdrop />
         <DialogPopup size="lg">
           <div className="flex items-start justify-between gap-3">
-            <Dialog.Title className="text-h2 break-words">{t('screen.matching.choose.title', { mentor })}</Dialog.Title>
-            <Dialog.Close aria-label={t('screen.shared.close')} className="rounded-md p-1 text-muted-foreground hover:bg-muted">
-              <X aria-hidden="true" className="size-5" />
+            <Dialog.Title className="text-h2 wrap-anywhere">{t('screen.matching.choose.title', { mentor })}</Dialog.Title>
+            <Dialog.Close
+              aria-label={t('screen.shared.close')}
+              className={cn(buttonVariants({ variant: 'ghost', size: 'compact' }), 'min-w-tap-min px-2 md:min-w-0')}
+            >
+              <X aria-hidden="true" />
             </Dialog.Close>
           </div>
           <div className="flex flex-col gap-1.5">
@@ -77,7 +82,8 @@ export function ChooseDialog({
           </div>
           <div className="flex flex-wrap justify-between gap-3">
             <Dialog.Close render={<Button variant="secondary" />}>{t('screen.matching.choose.back')}</Dialog.Close>
-            <Button type="button" onClick={confirm} disabled={select.isPending}>
+            {/* The name may be 100 characters with no space: the button wraps it rather than run out of the dialog. */}
+            <Button type="button" className="max-w-full min-w-0 wrap-anywhere" onClick={confirm} disabled={select.isPending}>
               {t('screen.matching.choose.confirm', { mentor })}
             </Button>
           </div>

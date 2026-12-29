@@ -3,4 +3,4 @@ subject: Nhóm thực hiện {job} có thêm thành viên {who}
 Xin chào,
 
 {who} đã vào nhóm thực hiện công việc {job}.
-Nếu công việc cần quyền vào một hệ thống bên ngoài vibefix, hãy mở thỏa thuận trên vibefix để xem cần cấp quyền gì cho tài khoản GitHub này.
+Nếu công việc cần quyền vào một hệ thống bên ngoài nền tảng, hãy mở thỏa thuận trên nền tảng để xem cần cấp quyền gì cho tài khoản GitHub này.

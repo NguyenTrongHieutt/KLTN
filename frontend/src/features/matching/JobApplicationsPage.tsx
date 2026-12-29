@@ -1,15 +1,14 @@
 import { useState } from 'react'
-import { jobHeaderCard } from '@/features/job/jobFrame'
+import { Inbox } from 'lucide-react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
-import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Button } from '@/components/ui/button'
 import { useJob, type Job } from '@/features/job/jobApi'
-import { JobRoleLine } from '@/features/job/ByJobRole'
-import { JobStateBadge } from '@/features/job/JobStateBadge'
+import { JobHeader } from '@/features/job/JobHeader'
+import { customerMeta } from '@/features/job/jobMeta'
 import { JobTabs } from '@/features/job/JobTabs'
 import { SelfMentorSwitch } from '@/features/job/SelfMentorSwitch'
 import { useReputationHistories } from '@/features/reputation/historyApi'
@@ -21,8 +20,9 @@ import { useJobApplications, type JobApplication } from './applicationApi'
 import { BidCard, BidderSheet } from './BidCard'
 import { ChooseDialog, StaleDialog } from './ChooseBid'
 import { comparePath, MAX_COMPARED } from './compare'
+import { Alert } from '@/components/ui/alert'
+import { EmptyState } from '@/components/ui/empty-state'
 import { Page } from '@/components/ui/page'
-import { Card } from '@/components/ui/card'
 
 /** CUS-12's place in the URL (UX-DR100): `?ho-so={bidId}`. */
 const PROFILE = 'ho-so'
@@ -85,35 +85,26 @@ function BidList({ job }: { job: Job }) {
   const full = compared.length >= MAX_COMPARED
   return (
     <>
-      <div className={jobHeaderCard}>
-        <nav aria-label={t('screen.job.detail.breadcrumb')} className="text-caption text-muted-foreground">
-          <Link to="/cong-viec" className="text-primary underline-offset-4 hover:underline">
-            {t('screen.job.detail.breadcrumb')}
-          </Link>{' '}
-          / <span className="break-words">{job.title}</span>
-        </nav>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <PageHeading>{job.title}</PageHeading>
-              <JobStateBadge state={job.state} />
-            </div>
-            <JobRoleLine jobId={job.id} />
-          </div>
-          <SelfMentorSwitch job={job} openBids={applications.data?.length} />
-        </div>
-        <JobTabs jobId={job.id} current="applications" applications={items.length} />
-      </div>
+      <JobHeader
+        title={job.title}
+        state={job.state}
+        meta={customerMeta(job)}
+        actions={<SelfMentorSwitch job={job} openBids={applications.data?.length} />}
+      >
+        <JobTabs jobId={job.id} current="applications" applications={applications.data?.length ?? null} />
+      </JobHeader>
       <RegionState query={applications} skeleton={<Skeleton className="h-48 w-full" />}>
         {items.length === 0 ? (
-          <Card padding="none" className="flex flex-col gap-1 text-center px-4 py-10">
-            <p className="text-label font-semibold">{t('screen.job.detail.applicationsTitle')}</p>
-            {job.lapsesAt && (
-              <p className="text-body-sm text-muted-foreground">
-                {t('screen.job.detail.lapseNote', { date: formatDayMonth(job.lapsesAt) })}
-              </p>
-            )}
-          </Card>
+          <EmptyState
+            icon={Inbox}
+            title={t('screen.job.detail.applicationsTitle')}
+            description={job.lapsesAt && t('screen.job.detail.lapseNote', { date: formatDayMonth(job.lapsesAt) })}
+            action={
+              <Link to={`/cong-viec/${job.id}/tim-nguoi`} className={buttonVariants({ variant: 'secondary' })}>
+                {t('screen.matching.find.tab')}
+              </Link>
+            }
+          />
         ) : (
           <>
             <p className="text-body-sm text-muted-foreground">{t('screen.matching.compare.lead')}</p>
@@ -131,13 +122,13 @@ function BidList({ job }: { job: Job }) {
                 />
               ))}
             </ul>
+            <div role="note">
+              <Alert tone="info">{t('screen.matching.compare.note')}</Alert>
+            </div>
           </>
         )}
       </RegionState>
       {compared.length > 0 && <CompareBar job={job} ids={compared} onClear={() => setTicked([])} />}
-      <div role="note" className="rounded-md border-l-4 border-info bg-info-soft p-4 text-body-sm">
-        {t('screen.matching.compare.note')}
-      </div>
       <BidderSheet
         application={profile}
         histories={histories}
@@ -176,7 +167,8 @@ function CompareBar({ job, ids, onClear }: { job: Job; ids: string[]; onClear: (
     <div
       role="region"
       aria-label={t('screen.matching.compare.toggle')}
-      className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card px-4 py-3 shadow-raised"
+      // Above the phone's fixed tab bar, at the window's bottom from 768 px.
+      className="sticky bottom-[calc(var(--spacing-tab-bar-height)+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card px-4 py-3 shadow-raised md:bottom-0"
     >
       <span className="text-body-sm text-muted-foreground">
         {ids.length >= MAX_COMPARED ? t('screen.matching.compare.full') : t('screen.matching.compare.barHint')}

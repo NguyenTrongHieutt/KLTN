@@ -124,7 +124,7 @@ describe('CUS-10 "Lịch sử thanh toán": two sections (FR-44, UX-DR85)', () =
     expect(await screen.findByRole('heading', { level: 1, name: 'Lịch sử thanh toán' })).toBeInTheDocument()
     expect(screen.getByText('Giao dịch thử nghiệm — không dùng tiền thật')).toBeInTheDocument()
     expect(screen.getByText(/được hoàn với vai trò khách hàng, theo từng công việc/)).toBeInTheDocument()
-    expect((await screen.findByText('vibefix đang giữ')).parentElement).toHaveTextContent('2.000.000 VND')
+    expect((await screen.findByText('Nền tảng đang giữ')).parentElement).toHaveTextContent('2.000.000 VND')
     expect(screen.getByText('Đã chuyển cho người hướng dẫn và nhóm thực hiện').parentElement).toHaveTextContent(
       '1.200.000 VND',
     )
@@ -177,7 +177,7 @@ describe('CUS-10 "Lịch sử thanh toán": two sections (FR-44, UX-DR85)', () =
     renderAt('/lich-su-thanh-toan')
 
     expect(await screen.findByText('Bạn chưa có khoản thanh toán nào.')).toBeInTheDocument()
-    expect(screen.queryByText('vibefix đang giữ')).toBeNull()
+    expect(screen.queryByText('Nền tảng đang giữ')).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Phần của bạn' })).toBeNull()
     expect(screen.getByRole('link', { name: /nằm ở Số dư thử nghiệm/ })).toHaveAttribute('href', '/so-du')
   })

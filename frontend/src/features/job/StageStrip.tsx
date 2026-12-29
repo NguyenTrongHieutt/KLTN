@@ -7,7 +7,8 @@ import { currentStage, STAGES } from './stages'
 /**
  * The 7-stage strip under a Job's title: done stages checked, the current one marked, later ones hollow. From 768 px
  * every stage shows its name; on phones, and everywhere when `compact` (the Tổng quan list), the strip is seven
- * segments under one line naming the current stage.
+ * segments under one line naming the current stage. A compact strip often sits inside a link (a Job tile), so there the
+ * line alone is read and the seven stages stay out of the link's name.
  */
 export function StageStrip({ state, compact = false }: { state: Job['state']; compact?: boolean }) {
   const current = currentStage(state)
@@ -20,9 +21,13 @@ export function StageStrip({ state, compact = false }: { state: Job['state']; co
       ? t('screen.job.stages.done')
       : t('screen.job.stages.current', { n: current, total: STAGES.length, name: name(current) })
   return (
-    <nav aria-label={t('screen.job.stages.label')} className="flex flex-col gap-2">
+    <div
+      role={compact ? undefined : 'group'}
+      aria-label={compact ? undefined : t('screen.job.stages.label')}
+      className="flex flex-col gap-2"
+    >
       <p className={cn('text-caption text-muted-foreground', !compact && 'md:hidden')}>{summary}</p>
-      <ol className="flex gap-1 md:gap-0">
+      <ol aria-hidden={compact || undefined} className="flex gap-1 md:gap-0">
         {STAGES.map((stage) => {
           const done = stage < current
           const now = stage === current
@@ -67,6 +72,6 @@ export function StageStrip({ state, compact = false }: { state: Job['state']; co
           )
         })}
       </ol>
-    </nav>
+    </div>
   )
 }

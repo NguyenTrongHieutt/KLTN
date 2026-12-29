@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { Briefcase } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import type { components } from '@/api/schema'
 import { PageHeading } from '@/app/PageHeading'
@@ -7,10 +8,13 @@ import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
+import { EmptyState } from '@/components/ui/empty-state'
 import { t, type MessageKey } from '@/i18n/t'
 import { apiClient, unwrap } from '@/lib/apiClient'
 import { formatCalendarDayMonth, formatDayMonth, formatDayMonthTime } from '@/lib/dates'
 import { cn } from '@/lib/utils'
+import { BackToList } from './BackToList'
+import { chipClass, rowClass } from './listStyles'
 import { Card } from '@/components/ui/card'
 
 type OversightJob = components['schemas']['OversightJobView']
@@ -34,6 +38,8 @@ export function AdminJobsPage() {
     queryKey: ['admin', 'jobs', state, flag, page],
     queryFn: () => unwrap(apiClient.GET('/api/v1/admin/jobs', { params: { query: { state, flag, page } } })),
     retry: false,
+    // The rows and the pager stay while the next page loads.
+    placeholderData: keepPreviousData,
   })
 
   function update(next: { state?: string; flag?: string; page?: number }) {
@@ -47,49 +53,43 @@ export function AdminJobsPage() {
 
   const pages = Math.max(1, Math.ceil((jobs.data?.total ?? 0) / (jobs.data?.size ?? 20)))
   const search = params.toString() ? `?${params.toString()}` : ''
-  const chip = (active: boolean) =>
-    cn(
-      'min-h-control-compact rounded-full border px-3 text-label focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-      active ? 'border-primary bg-primary-soft text-foreground' : 'border-border bg-card text-muted-foreground hover:bg-muted',
-    )
 
   return (
     <div className="flex flex-col gap-6 px-gutter-mobile py-section-gap md:px-gutter-desktop">
       <PageHeading>{t('screen.admin.jobs.heading')}</PageHeading>
-      <div role="group" aria-label={t('screen.admin.jobs.stateFilter')} className="flex flex-wrap gap-2">
+      {/* Below 1024 px an open Job takes the place of the filters and the list. */}
+      <div role="group" aria-label={t('screen.admin.jobs.stateFilter')} className={cn('flex flex-wrap gap-2', jobId && 'hidden lg:flex')}>
         {STATES.map((option) => (
           <button
             key={option}
             type="button"
             aria-pressed={state === option}
             onClick={() => update({ state: state === option ? undefined : option })}
-            className={chip(state === option)}
+            className={chipClass(state === option)}
           >
             {t(`screen.admin.jobs.state.${option}` as MessageKey)}
           </button>
         ))}
       </div>
-      <div role="group" aria-label={t('screen.admin.jobs.flagFilter')} className="flex flex-wrap gap-2">
+      <div role="group" aria-label={t('screen.admin.jobs.flagFilter')} className={cn('flex flex-wrap gap-2', jobId && 'hidden lg:flex')}>
         {FLAGS.map((option) => (
           <button
             key={option}
             type="button"
             aria-pressed={flag === option}
             onClick={() => update({ flag: flag === option ? undefined : option })}
-            className={chip(flag === option)}
+            className={chipClass(flag === option)}
           >
             {t(`screen.admin.jobs.flag.${option}` as MessageKey)}
           </button>
         ))}
       </div>
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-        <aside className="flex flex-col gap-3 lg:w-[340px] lg:shrink-0">
+        <aside className={cn('flex flex-col gap-3 lg:w-[340px] lg:shrink-0', jobId && 'hidden lg:flex')}>
           <RegionState query={jobs} skeleton={<Skeleton className="h-40 w-full" />}>
             {jobs.data &&
               (jobs.data.items.length === 0 ? (
-                <Card as="p" className="text-body-sm text-muted-foreground">
-                  {t('screen.admin.jobs.empty')}
-                </Card>
+                <EmptyState compact icon={Briefcase} title={t('screen.admin.jobs.empty')} />
               ) : (
                 <Card as="ul" padding="none"
                   aria-label={t('screen.admin.jobs.listLabel')}
@@ -100,9 +100,11 @@ export function AdminJobsPage() {
                       <Link
                         to={`/quan-tri/cong-viec/${job.id}${search}`}
                         aria-current={job.id === jobId ? 'page' : undefined}
-                        className={cn('flex flex-col gap-0.5 p-3 text-body-sm hover:bg-muted', job.id === jobId && 'bg-primary-soft')}
+                        className={rowClass(job.id === jobId)}
                       >
-                        <span className="text-label font-semibold break-words">{job.title}</span>
+                        <span className="text-label font-semibold line-clamp-2 wrap-anywhere" title={job.title}>
+                          {job.title}
+                        </span>
                         <span className="text-caption text-muted-foreground">
                           {[
                             t(`screen.admin.jobs.state.${job.state}` as MessageKey),
@@ -132,11 +134,16 @@ export function AdminJobsPage() {
         </aside>
         <div className="flex min-w-0 grow flex-col gap-4">
           {jobId ? (
-            <JobPanel key={jobId} jobId={jobId} />
+            <>
+              <BackToList to={`/quan-tri/cong-viec${search}`} />
+              <JobPanel key={jobId} jobId={jobId} />
+            </>
           ) : (
-            <Card as="p" dashed className="text-body-sm text-muted-foreground">
-              {t('screen.admin.jobs.pick')}
-            </Card>
+            !!jobs.data?.items.length && (
+              <Card as="p" dashed className="text-body-sm text-muted-foreground">
+                {t('screen.admin.jobs.pick')}
+              </Card>
+            )
           )}
         </div>
       </div>
@@ -160,7 +167,7 @@ function JobPanel({ jobId }: { jobId: string }) {
 function JobDetail({ job }: { job: OversightJob }) {
   return (
     <Card as="section" aria-labelledby="job-heading" className="flex flex-col gap-3 text-body-sm">
-      <h2 id="job-heading" className="text-h3 break-words">
+      <h2 id="job-heading" className="text-h3 wrap-anywhere">
         {job.title}
       </h2>
       <p className="text-muted-foreground">

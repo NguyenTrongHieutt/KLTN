@@ -44,6 +44,7 @@ const post = {
   skills: [],
   openedAt: '2026-10-15T03:00:00Z',
   lapsesAt: '2026-10-29T03:00:00Z',
+  wantedObjects: [],
   screenshots: [],
 }
 

@@ -1,3 +1,4 @@
+import { ReceiptText } from 'lucide-react'
 import { Link } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
@@ -8,9 +9,12 @@ import { t, type MessageKey } from '@/i18n/t'
 import { formatDayMonthTime } from '@/lib/dates'
 import { formatVnd } from '@/lib/money'
 import { usePaymentHistory, type CustomerHistory } from './paymentApi'
+import { paymentTone } from './partText'
 import { TestModeBanner } from './TestModeBanner'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
+import { EmptyState } from '@/components/ui/empty-state'
+import { StatusBadge } from '@/components/ui/status-badge'
 
 /**
  * "Lịch sử thanh toán" (`/lich-su-thanh-toan`, FR-44, FR-45, UX-DR85, Story 22.5): CUS-10's, every funding and refund
@@ -39,9 +43,7 @@ export function PaymentHistoryPage() {
           (history.data.jobs.length > 0 ? (
             <History history={history.data} />
           ) : (
-            <Card as="p" className="text-body-sm text-muted-foreground">
-              {t('screen.payment.history.empty')}
-            </Card>
+            <EmptyState icon={ReceiptText} title={t('screen.payment.history.empty')} />
           ))}
       </RegionState>
     </Page>
@@ -72,6 +74,28 @@ function rowStatus(row: CustomerHistory['jobs'][number]['rows'][number]): string
     : t(`screen.payment.orderStatus.${row.status}` as MessageKey)
 }
 
+/** What each Milestone of a Job has released, one line per Milestone; nothing at all before any release. */
+function Released({ milestones }: { milestones: CustomerHistory['jobs'][number]['milestones'] }) {
+  const released = milestones.filter((milestone) => milestone.releasedTotalVnd > 0)
+  if (released.length === 0) {
+    return null
+  }
+  return (
+    <ul className="flex flex-col gap-0.5 text-caption text-muted-foreground">
+      {released.map((milestone) => (
+        <li key={milestone.milestoneId} className="wrap-anywhere">
+          {t('screen.payment.history.releasedLine', {
+            n: milestone.number,
+            title: milestone.title,
+            amount: formatVnd(milestone.releasedTotalVnd),
+          })}{' '}
+          <TestTag />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** The user's fundings and refunds as the Customer of each Job (CUS-10). */
 function History({ history }: { history: CustomerHistory }) {
   return (
@@ -86,7 +110,7 @@ function History({ history }: { history: CustomerHistory }) {
       </div>
       {history.jobs.map((job) => (
         <section key={job.jobId} aria-labelledby={`history-${job.jobId}`} className="flex flex-col gap-3">
-          <h3 id={`history-${job.jobId}`} className="text-h3 break-words">
+          <h3 id={`history-${job.jobId}`} className="text-h3 wrap-anywhere">
             <Link to={`/cong-viec/${job.jobId}/thanh-toan`} className="text-foreground underline-offset-4 hover:underline">
               {job.title}
             </Link>
@@ -115,25 +139,15 @@ function History({ history }: { history: CustomerHistory }) {
                     <td className="px-4 py-2.5">{formatDayMonthTime(row.at)}</td>
                     <td className="px-4 py-2.5">{rowItem(row)}</td>
                     <td className="px-4 py-2.5 tabular-nums">{formatVnd(row.amountVnd)}</td>
-                    <td className="px-4 py-2.5">{rowStatus(row)}</td>
+                    <td className="px-4 py-2.5">
+                      <StatusBadge tone={paymentTone(row.status)}>{rowStatus(row)}</StatusBadge>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </Card>
-          <ul className="flex flex-col gap-0.5 text-caption text-muted-foreground">
-            {job.milestones
-              .filter((milestone) => milestone.releasedTotalVnd > 0)
-              .map((milestone) => (
-                <li key={milestone.milestoneId}>
-                  {t('screen.payment.history.releasedLine', {
-                    n: milestone.number,
-                    title: milestone.title,
-                    amount: formatVnd(milestone.releasedTotalVnd),
-                  })}
-                </li>
-              ))}
-          </ul>
+          <Released milestones={job.milestones} />
         </section>
       ))}
     </section>

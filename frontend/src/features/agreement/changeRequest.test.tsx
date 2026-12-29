@@ -169,7 +169,7 @@ describe('JOB-6 full Change Requests (FR-36, Story 14.1)', () => {
     renderAt('/cong-viec/j1/thoa-thuan')
 
     const section = (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
-    await user.click(await within(section).findByRole('button', { name: 'Đề nghị hạn mới' }))
+    await user.click(await within(section).findByRole('button', { name: 'Đề nghị thay đổi' }))
     const more = within(section).getAllByText('Đổi tên, giá, tiêu chí hoặc bỏ giai đoạn')
     await user.click(more[more.length - 1])
     expect(within(section).getByText(/tăng giá cần thanh toán thêm/)).toBeInTheDocument()
@@ -193,7 +193,10 @@ describe('JOB-6 full Change Requests (FR-36, Story 14.1)', () => {
       addedCriteria: [{ milestoneId: 'm3', statement: 'Có biểu đồ', checkSteps: '1. Xem biểu đồ.' }],
       description: 'Thêm biểu đồ vào báo cáo',
     })
-    expect(await within(section).findByText('Giai đoạn 3: giá từ 500.000 VND thành 600.000 VND')).toBeInTheDocument()
+    // FR-45: each amount of the line carries the test-mode tag.
+    expect(await within(section).findByText('Giai đoạn 3: giá từ 500.000 VND thành 600.000 VND')).toHaveTextContent(
+      /500\.000\sVND THỬ NGHIỆM.*600\.000\sVND THỬ NGHIỆM/,
+    )
     expect(within(section).getByText('Giai đoạn 3: thêm tiêu chí Có biểu đồ')).toBeInTheDocument()
   })
 
@@ -213,7 +216,7 @@ describe('JOB-6 full Change Requests (FR-36, Story 14.1)', () => {
       </QueryClientProvider>,
     )
 
-    await user.click(await screen.findByRole('button', { name: 'Đề nghị hạn mới' }))
+    await user.click(await screen.findByRole('button', { name: 'Đề nghị thay đổi' }))
     expect(
       screen.getByText(
         'Phần chia của từng thành viên được đặt theo từng giai đoạn sau khi nghiệm thu, không nằm trong yêu cầu thay đổi.',
@@ -237,7 +240,7 @@ describe('JOB-6 Change Requests of what a Milestone hands over (R90)', () => {
   }
   const openForm = async (user: ReturnType<typeof userEvent.setup>) => {
     const section = (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
-    await user.click(await within(section).findByRole('button', { name: 'Đề nghị hạn mới' }))
+    await user.click(await within(section).findByRole('button', { name: 'Đề nghị thay đổi' }))
     return section
   }
 
@@ -413,7 +416,7 @@ describe('JOB-6 Change Requests of what a Milestone hands over (R90)', () => {
     })
     expect(
       await within(section).findByText('Thêm giai đoạn Kiểm thử · 300.000 VND · hạn 25/12/2026 · 1 tiêu chí · bàn giao Mã nguồn, Liên kết'),
-    ).toBeInTheDocument()
+    ).toHaveTextContent(/300\.000\sVND THỬ NGHIỆM/)
   })
 
   it('lists what each Milestone of an earlier version handed over', { timeout: 20_000 }, async () => {
@@ -486,7 +489,7 @@ describe('JOB-6 due-date Change Requests (FR-36, UX-DR57)', () => {
 
     const section = (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
     expect(await within(section).findByText(/^Phiên bản 2 · /)).toBeInTheDocument()
-    await user.click(within(section).getByRole('button', { name: 'Đề nghị hạn mới' }))
+    await user.click(within(section).getByRole('button', { name: 'Đề nghị thay đổi' }))
     expect(within(section).getByText('Không đổi được')).toBeInTheDocument()
     fireEvent.change(within(section).getByLabelText('Hạn mới 1'), { target: { value: '2027-01-20' } })
     await user.type(within(section).getByLabelText(/Bạn muốn thay đổi gì/), 'Khách cần thêm thời gian kiểm tra')
@@ -580,7 +583,7 @@ describe('JOB-6 Change Requests of a Self-mentored Job (FR-36, R14, R56, R57, St
     expect(within(section).queryByText(/Đang chờ khách hàng duyệt/)).toBeNull()
     expect(within(section).queryByLabelText('Ảnh hưởng về thời gian')).toBeNull()
     // The proposal form asks for the Customer's own words only, with no impact field.
-    await user.click(within(section).getByRole('button', { name: 'Đề nghị hạn mới' }))
+    await user.click(within(section).getByRole('button', { name: 'Đề nghị thay đổi' }))
     expect(within(section).getByLabelText(/Bạn muốn thay đổi gì/)).toBeInTheDocument()
     expect(within(section).queryByLabelText('Ảnh hưởng về thời gian')).toBeNull()
   })
@@ -613,7 +616,7 @@ describe('JOB-6 Change Requests of a Self-mentored Job (FR-36, R14, R56, R57, St
     })
 
     const section = await sectionOf()
-    await user.click(await within(section).findByRole('button', { name: 'Đề nghị hạn mới' }))
+    await user.click(await within(section).findByRole('button', { name: 'Đề nghị thay đổi' }))
     fireEvent.change(within(section).getByLabelText('Hạn mới 1'), { target: { value: '2027-01-20' } })
     await user.type(within(section).getByLabelText(/Bạn muốn thay đổi gì/), 'Khách cần thêm thời gian kiểm tra')
     await user.click(within(section).getByRole('button', { name: 'Gửi đề nghị' }))
@@ -643,7 +646,7 @@ describe('JOB-6 Change Requests of a Self-mentored Job (FR-36, R14, R56, R57, St
     expect(within(section).getByText('Giai đoạn 1: 20/11/2026 → 20/01/2027')).toBeInTheDocument()
     expect(within(section).getByText('Chờ thành viên đồng ý: 1/3')).toBeInTheDocument()
     expect(within(section).getByText('Hạn trả lời: 05/12')).toBeInTheDocument()
-    expect(within(section).queryByRole('button', { name: 'Đề nghị hạn mới' })).toBeNull()
+    expect(within(section).queryByRole('button', { name: 'Đề nghị thay đổi' })).toBeNull()
     expect(within(section).queryByRole('button', { name: 'Rút đề nghị' })).toBeNull()
     await user.click(within(section).getByRole('button', { name: 'Đồng ý' }))
 
@@ -724,8 +727,106 @@ describe('JOB-6 Change Requests of a Self-mentored Job (FR-36, R14, R56, R57, St
     })
 
     const section = await sectionOf()
-    expect(within(section).getByText(/Đề nghị hạn mới cho các giai đoạn\. Hạn chỉ đổi khi cả hai bên đồng ý/)).toBeInTheDocument()
+    expect(within(section).getByText(/Đề nghị hạn mới, hoặc đổi phạm vi, giá và các giai đoạn\. Thỏa thuận chỉ đổi khi cả hai bên đồng ý/)).toBeInTheDocument()
     expect(within(section).getByRole('button', { name: 'Duyệt hạn mới' })).toBeInTheDocument()
     expect(within(section).queryByText(/Chờ thành viên đồng ý/)).toBeNull()
+  })
+})
+
+describe('JOB-6 Change Requests, what the section says', () => {
+  const sectionOf = async () =>
+    (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
+
+  it('keeps an unfinished new Milestone from being sent, and says which', { timeout: 25_000 }, async () => {
+    const user = userEvent.setup()
+    backend({ 'GET /api/v1/boards/j1/change-requests': () => json(view()) })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = await sectionOf()
+    await user.click(await within(section).findByRole('button', { name: 'Đề nghị thay đổi' }))
+    fireEvent.change(within(section).getByLabelText('Hạn mới 1'), { target: { value: '2027-01-20' } })
+    await user.type(within(section).getByLabelText(/Bạn muốn thay đổi gì/), 'Thêm kiểm thử')
+    const send = within(section).getByRole('button', { name: 'Gửi đề nghị' })
+    expect(send).toBeEnabled()
+
+    await user.click(within(section).getByRole('button', { name: 'Thêm giai đoạn' }))
+
+    expect(send).toBeDisabled()
+    expect(send).toHaveAccessibleDescription('Chưa gửi được: Giai đoạn mới 3 chưa đủ tên, giá, hạn, lượt yêu cầu sửa và tiêu chí.')
+  })
+
+  it('keeps a request with an emptied scope, price or revision rounds from being sent, and says which', { timeout: 45_000 }, async () => {
+    const user = userEvent.setup()
+    backend({ 'GET /api/v1/boards/j1/change-requests': () => json(view()) })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = await sectionOf()
+    await user.click(await within(section).findByRole('button', { name: 'Đề nghị thay đổi' }))
+    fireEvent.change(within(section).getByLabelText('Hạn mới 1'), { target: { value: '2027-01-20' } })
+    await user.type(within(section).getByLabelText(/Bạn muốn thay đổi gì/), 'Thêm kiểm thử')
+    const send = within(section).getByRole('button', { name: 'Gửi đề nghị' })
+    expect(send).toBeEnabled()
+
+    // An emptied field is not "no change": each is named, and filling it again frees the button.
+    const scope = within(section).getByLabelText('Phạm vi công việc') as HTMLTextAreaElement
+    const scopeWas = scope.value
+    fireEvent.change(scope, { target: { value: '' } })
+    expect(send).toBeDisabled()
+    expect(send).toHaveAccessibleDescription('Chưa gửi được: chưa có phạm vi công việc.')
+    fireEvent.change(scope, { target: { value: scopeWas } })
+    expect(send).toBeEnabled()
+
+    await user.click(within(section).getAllByText('Đổi tên, giá, tiêu chí hoặc bỏ giai đoạn')[0])
+    // The label of a Held Milestone's price also holds its note, so it is matched by its start.
+    const price = within(section).getByLabelText(/^Giá giai đoạn 1 \(đồng\)/) as HTMLInputElement
+    const priceWas = price.value
+    fireEvent.change(price, { target: { value: '' } })
+    expect(send).toBeDisabled()
+    expect(send).toHaveAccessibleDescription('Chưa gửi được: Giai đoạn 1 chưa có giá.')
+    fireEvent.change(price, { target: { value: priceWas } })
+    expect(send).toBeEnabled()
+
+    await user.click(within(section).getByRole('button', { name: 'Thêm giai đoạn' }))
+    await user.type(within(section).getByLabelText('Tên giai đoạn'), 'Kiểm thử')
+    await user.type(within(section).getByLabelText('Giá (đồng)'), '300000')
+    fireEvent.change(within(section).getByLabelText('Hạn'), { target: { value: '2027-02-25' } })
+    await user.type(within(section).getByLabelText('Tiêu chí mới của giai đoạn 3'), 'Có báo cáo kiểm thử')
+    await user.type(within(section).getAllByLabelText('Cách kiểm tra').at(-1)!, '1. Mở.')
+    expect(send).toBeEnabled()
+    fireEvent.change(within(section).getByLabelText('Lượt yêu cầu sửa'), { target: { value: '' } })
+    expect(send).toBeDisabled()
+    expect(send).toHaveAccessibleDescription('Chưa gửi được: Giai đoạn mới 3 chưa đủ tên, giá, hạn, lượt yêu cầu sửa và tiêu chí.')
+  })
+
+  it('speaks of a change, not of new due dates, when a request changes a price', { timeout: 25_000 }, async () => {
+    const user = userEvent.setup()
+    const price = { milestoneId: 'm1', number: 1, oldTitle: 'Sửa lỗi trùng giờ', oldPriceVnd: 800000, priceVnd: 900000, remove: false }
+    const request = open({ items: [], impact: 'Thêm một ngày', changes: { milestones: [price], addedMilestones: [], criteria: [] } })
+    backend({ 'GET /api/v1/boards/j1/change-requests': () => json(view({ canPropose: false, open: request })) })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = await sectionOf()
+    expect(within(section).getByText('Khách hàng đề nghị thay đổi')).toBeInTheDocument()
+    await user.click(within(section).getByRole('button', { name: 'Duyệt thay đổi' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Áp dụng thay đổi này?' })
+    expect(within(dialog).getByRole('button', { name: 'Quay lại' })).toBeInTheDocument()
+  })
+
+  it('says there is no request where none can be made', { timeout: 20_000 }, async () => {
+    backend({ 'GET /api/v1/boards/j1/change-requests': () => json(view({ canPropose: false })) })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = await sectionOf()
+    expect(within(section).getByText('Chưa có đề nghị nào.')).toBeInTheDocument()
+    expect(within(section).queryByText(/chỉ đổi khi cả hai bên đồng ý/)).toBeNull()
+  })
+
+  it('says when the requests could not be read', { timeout: 20_000 }, async () => {
+    backend({ 'GET /api/v1/boards/j1/change-requests': () => json({ status: 500, code: 'INTERNAL' }, 500) })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
   })
 })

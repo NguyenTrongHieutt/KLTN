@@ -1,4 +1,5 @@
 import { TermHint } from '@/components/TermHint'
+import { DescriptionList } from '@/components/ui/description-list'
 import type { Histories } from '@/features/reputation/historyApi'
 import { HistoryRegion } from '@/features/reputation/RoleHistories'
 import { t } from '@/i18n/t'
@@ -22,28 +23,27 @@ export function FitMetricsList({
   username: string | undefined
   memberSince: string | undefined
 }) {
+  // A failed read of the histories: the Rating's line says it was not read, since "Chưa có lượt chấm sao" would be a
+  // claim nothing was read for. On a card the error and "Thử lại" stand under "Lịch sử" (UX-DR26); CUS-12's Sheet has
+  // no such part. One failed page fails the whole read, so a person whose history did arrive is shown it.
+  const history = username ? histories.byUsername.get(username) : undefined
+  const unread = username !== undefined && histories.isError && history === undefined
+  const read = profileFacts(history, memberSince)
   const facts = (
-    <ul className="flex flex-wrap gap-1.5">
-      {profileFacts(username ? histories.byUsername.get(username) : undefined, memberSince).map((fact) => (
-        <li key={fact} className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">
-          {fact}
-        </li>
+    <ul className="flex flex-col gap-0.5 text-caption text-muted-foreground">
+      {/* The Rating's line is the first fact. */}
+      {(unread ? [t('screen.matching.fit.ratingUnread'), ...read.slice(1)] : read).map((fact) => (
+        <li key={fact}>{fact}</li>
       ))}
     </ul>
   )
   return (
     <div className="flex flex-col gap-2">
-      <dl className="grid gap-x-4 gap-y-1.5 text-body-sm sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
-        {fitRows(metrics).map((row) => (
-          <div key={row.term} className="contents">
-            <dt className="text-muted-foreground">
-              <TermHint term={row.term} />
-            </dt>
-            <dd className="break-words">{row.value}</dd>
-          </div>
-        ))}
-      </dl>
-      {username ? <HistoryRegion histories={histories}>{facts}</HistoryRegion> : facts}
+      <DescriptionList
+        className="text-body-sm"
+        items={fitRows(metrics).map((row) => ({ term: <TermHint term={row.term} />, value: row.value }))}
+      />
+      {username && !unread && history === undefined ? <HistoryRegion histories={histories}>{facts}</HistoryRegion> : facts}
       <p className="text-caption text-muted-foreground">{t('screen.matching.fit.note')}</p>
     </div>
   )

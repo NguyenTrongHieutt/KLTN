@@ -16,7 +16,7 @@ import { personPath } from '@/features/identity/personText'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatCalendarDate, formatDayMonth } from '@/lib/dates'
 import { isNotFound, problemMessage } from '@/lib/problemMessage'
-import { hasChat, useJobChat } from '@/features/chat/chatApi'
+import { hasChat, mayHaveChat, useJobChat } from '@/features/chat/chatApi'
 import { useJobApplications } from '@/features/matching/applicationApi'
 import { isLinked, useProduct } from '@/features/product/productApi'
 import { MentorJobPage } from '@/features/matching/MentorJobPage'
@@ -41,6 +41,11 @@ import { ProgressOverview } from './progress/ProgressOverview'
 import { Page } from '@/components/ui/page'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 import { Card } from '@/components/ui/card'
+import { ClampedText } from '@/components/ui/clamped-text'
+import { BusyBanner } from './BusyBanner'
+import { DriftWarning } from './DriftWarning'
+import { PostScreenshots } from './PostScreenshots'
+import { JobTabBody } from './progress/JobInfoAside'
 import { StatusBadge } from '@/components/ui/status-badge'
 
 /**
@@ -90,10 +95,9 @@ function Overview({ job }: { job: Job }) {
   const bids = useJobApplications(job.state === 'OPEN' || job.state === 'SELECTING' ? job.id : undefined)
   const applications = bids.data ?? []
   // A Self-mentored Job has no Job Chat to ask for (FR-85).
-  const chat = useJobChat(hasChat(job.state) && !job.selfMentored ? job.id : undefined)
+  const chat = useJobChat(mayHaveChat(job.state) && !job.selfMentored ? job.id : undefined)
   const types = job.jobTypes.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(', ')
   const open = job.state === 'OPEN' && job.lapsesAt != null
-  const selecting = job.state === 'SELECTING' && job.mentor !== undefined && job.ndaDueAt !== undefined
   // The optional repository link (R81 to R83): offered while the window is open, fixed and read-only after it.
   const link = <RepositoryLinkPanel job={job} returnTo={`/cong-viec/${job.id}`} />
   return (
@@ -103,17 +107,18 @@ function Overview({ job }: { job: Job }) {
           <Link to="/cong-viec" className="text-primary underline-offset-4 hover:underline">
             {t('screen.job.detail.breadcrumb')}
           </Link>{' '}
-          / <span className="break-words">{job.title}</span>
+          / <span className="wrap-anywhere">{job.title}</span>
         </nav>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
+          {/* A basis, so a long title wraps beside the actions and they drop below only on a narrow screen. */}
+          <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
-              <PageHeading>{job.title}</PageHeading>
+              <PageHeading className="text-h2 md:text-h1">{job.title}</PageHeading>
               <JobStateBadge state={job.state} />
               <JobPhaseBadge jobId={job.id} />
             </div>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <p className="text-caption text-muted-foreground break-words">
+              <p className="text-caption text-muted-foreground wrap-anywhere">
                 {job.productName} · {types}
               </p>
               <JobRoleLine jobId={job.id} />
@@ -131,8 +136,8 @@ function Overview({ job }: { job: Job }) {
           jobId={job.id}
           state={job.state}
           current="overview"
-          applications={job.state === 'OPEN' ? applications.length : undefined}
-          chat={hasChat(job.state) ? { unread: chat.data?.unread ?? false } : undefined}
+          applications={job.state === 'OPEN' ? (bids.data?.length ?? null) : undefined}
+          chat={hasChat(job.state) || chat.data ? { unread: chat.data?.unread ?? false } : undefined}
           agreement={job.agreementShared}
           payment={job.agreementConfirmed}
           handover={hasStarted(job.state)}
@@ -141,44 +146,51 @@ function Overview({ job }: { job: Job }) {
       {job.mentor && <NoCrewAlert jobId={job.id} mentor={job.mentor.displayName} />}
       {job.selfMentored && <NoCrewBanner jobId={job.id} />}
       <LeaverRevocations jobId={job.id} />
+      {(job.state === 'ACTIVE' || job.state === 'CLOSING') && <BusyBanner jobId={job.id} />}
+      {job.state === 'STARTING' && <DriftWarning jobId={job.id} />}
       {job.state === 'SELECTING' && job.mentor && job.ndaDueAt ? (
-        <Card as="section" aria-labelledby="job-selecting" className="flex flex-col gap-2">
-          <h2 id="job-selecting" className="text-h3">
-            {t('screen.matching.selecting.title', { mentor: job.mentor.displayName })}
-          </h2>
-          <p className="text-body-sm">
-            {t('screen.matching.selecting.body', { mentor: job.mentor.displayName, date: formatDayMonth(job.ndaDueAt) })}
-          </p>
-          {job.mentor.githubLogin && (
-            <Link to={personPath(job.mentor.githubLogin)} className="w-fit text-body-sm text-primary underline-offset-4 hover:underline">
-              {t('screen.matching.selecting.profile')}
-            </Link>
-          )}
-          <p className="text-body-sm text-muted-foreground">{t('screen.matching.selecting.ifNot')}</p>
-          {applications.some((application) => application.status === 'ON_HOLD') && (
-            <div className="flex flex-col gap-1.5">
-              <h3 className="text-label font-semibold">{t('screen.matching.selecting.held')}</h3>
-              <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-                {applications
-                  .filter((application) => application.status === 'ON_HOLD')
-                  .map((application) => (
-                    <li key={application.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-body-sm">
-                      <span className="break-words">{application.mentor.displayName}</span>
-                      <span className="text-caption text-muted-foreground">
-                        {formatVnd(application.priceVnd)} <TestTag /> ·{' '}
-                        {t('screen.matching.days', { n: application.timelineDays })}
-                      </span>
-                    </li>
-                  ))}
-              </ul>
-            </div>
-          )}
-          {job.canCancelSelection && <CancelSelection job={job} />}
-        </Card>
+        <JobTabBody jobId={job.id} state={job.state}>
+          <Card as="section" aria-labelledby="job-selecting" className="flex flex-col gap-2">
+            <h2 id="job-selecting" className="text-h3">
+              {t('screen.matching.selecting.title', { mentor: job.mentor.displayName })}
+            </h2>
+            <p className="text-body-sm">
+              {t('screen.matching.selecting.body', { mentor: job.mentor.displayName, date: formatDayMonth(job.ndaDueAt) })}
+            </p>
+            {job.mentor.githubLogin && (
+              <Link to={personPath(job.mentor.githubLogin)} className="w-fit text-body-sm text-primary underline-offset-4 hover:underline">
+                {t('screen.matching.selecting.profile')}
+              </Link>
+            )}
+            <p className="text-body-sm text-muted-foreground">{t('screen.matching.selecting.ifNot')}</p>
+            {applications.some((application) => application.status === 'ON_HOLD') && (
+              <div className="flex flex-col gap-1.5">
+                <h3 className="text-label font-semibold">{t('screen.matching.selecting.held')}</h3>
+                <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+                  {applications
+                    .filter((application) => application.status === 'ON_HOLD')
+                    .map((application) => (
+                      <li key={application.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-body-sm">
+                        <span className="min-w-0 wrap-anywhere">{application.mentor.displayName}</span>
+                        <span className="text-caption text-muted-foreground">
+                          {formatVnd(application.priceVnd)} <TestTag /> ·{' '}
+                          {t('screen.matching.days', { n: application.timelineDays })}
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            )}
+            {job.canCancelSelection && <CancelSelection job={job} />}
+          </Card>
+          {/* The Job Post stays readable while the chosen Mentor signs (EXPERIENCE.md). */}
+          <JobPost job={job} />
+          {link}
+        </JobTabBody>
       ) : open && job.lapsesAt ? (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
           <div className="flex min-w-0 flex-col gap-6">
-            <NextSteps lapsesAt={job.lapsesAt} jobId={job.id} applications={applications.length} />
+            <NextSteps lapsesAt={job.lapsesAt} jobId={job.id} bids={bids} />
             <JobPost job={job} />
             {link}
             <CleanBeforeStart productId={job.productId} />
@@ -193,17 +205,25 @@ function Overview({ job }: { job: Job }) {
           {link}
         </>
       ) : (
-        <>
-          {job.state === 'AGREEMENT' && <AgreementStep job={job} />}
-          {link}
+        <JobTabBody jobId={job.id} state={job.state}>
+          {job.state === 'AGREEMENT' && (
+            <>
+              <AgreementStep job={job} />
+              {link}
+            </>
+          )}
           {/* While Starting, the step tracker below is the page: it says what is being prepared and who acts next. */}
           {job.state !== 'AGREEMENT' && job.state !== 'STARTING' && (
-            <p className="text-body-sm text-muted-foreground">{t('screen.job.detail.notYet')}</p>
+            <>
+              {link}
+              <p className="text-body-sm text-muted-foreground">{t('screen.job.detail.notYet')}</p>
+            </>
           )}
           {job.state === 'STARTING' && (
             <>
-              <SetupTracker jobId={job.id} />
+              <SetupTracker jobId={job.id} required />
               <IntermediaryReadSwitch jobId={job.id} />
+              {link}
             </>
           )}
           {(job.state === 'AGREEMENT' || job.state === 'STARTING') && (
@@ -212,9 +232,8 @@ function Overview({ job }: { job: Job }) {
               <CancellationSection jobId={job.id} />
             </>
           )}
-        </>
+        </JobTabBody>
       )}
-      {selecting ? link : null}
     </>
   )
 }
@@ -283,7 +302,7 @@ function AgreementStep({ job }: { job: Job }) {
 
 function LapseChip({ lapsesAt }: { lapsesAt: string }) {
   return (
-    <StatusBadge tone="waiting">
+    <StatusBadge tone="neutral">
       <Clock aria-hidden="true" className="size-4" />
       {t('screen.job.detail.lapsesChip', { date: formatDayMonth(lapsesAt) })}
     </StatusBadge>
@@ -308,29 +327,62 @@ function CleanBeforeStart({ productId }: { productId: string }) {
   )
 }
 
-/** "Chưa có đơn ứng tuyển" and the three steps of "Điều gì xảy ra tiếp theo" (UX-DR68). */
-function NextSteps({ lapsesAt, jobId, applications }: { lapsesAt: string; jobId: string; applications: number }) {
+/**
+ * "Chưa có đơn ứng tuyển" and the three steps of "Điều gì xảy ra tiếp theo" (UX-DR68). No count is claimed until the
+ * Applications are read.
+ */
+function NextSteps({
+  lapsesAt,
+  jobId,
+  bids,
+}: {
+  lapsesAt: string
+  jobId: string
+  bids: ReturnType<typeof useJobApplications>
+}) {
+  const applications = bids.data?.length
   const steps = [
     ['nextApply', 'nextApplyBody'],
     ['nextChoose', 'nextChooseBody'],
     ['nextSign', 'nextSignBody'],
   ] as const
   return (
-    <Card as="section" aria-labelledby="job-applications" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="job-applications" className="text-h3">
-          {applications > 0
-            ? t('screen.matching.overviewCount', { n: applications })
-            : t('screen.job.detail.applicationsTitle')}
-        </h2>
-        <LapseChip lapsesAt={lapsesAt} />
-      </div>
-      {applications > 0 ? (
-        <Link to={`/cong-viec/${jobId}/ung-tuyen`} className="w-fit text-body-sm text-primary underline-offset-4 hover:underline">
-          {t('screen.matching.overviewOpen')}
-        </Link>
+    <Card
+      as="section"
+      aria-labelledby={applications === undefined ? undefined : 'job-applications'}
+      aria-label={applications === undefined ? t('screen.matching.tabUnknown') : undefined}
+      className="flex flex-col gap-3"
+    >
+      {applications === undefined ? (
+        <>
+          <div className="flex justify-end">
+            <LapseChip lapsesAt={lapsesAt} />
+          </div>
+          <RegionState query={bids} skeleton={<Skeleton className="h-10 w-full" />}>
+            {null}
+          </RegionState>
+        </>
       ) : (
-        <p className="text-body-sm text-muted-foreground">{t('screen.job.detail.applicationsBody')}</p>
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="job-applications" className="text-h3">
+              {applications > 0
+                ? t('screen.matching.overviewCount', { n: applications })
+                : t('screen.job.detail.applicationsTitle')}
+            </h2>
+            <LapseChip lapsesAt={lapsesAt} />
+          </div>
+          {applications > 0 ? (
+            <Link
+              to={`/cong-viec/${jobId}/ung-tuyen`}
+              className="w-fit text-body-sm text-primary underline-offset-4 hover:underline"
+            >
+              {t('screen.matching.overviewOpen')}
+            </Link>
+          ) : (
+            <p className="text-body-sm text-muted-foreground">{t('screen.job.detail.applicationsBody')}</p>
+          )}
+        </>
       )}
       <h3 className="text-label font-semibold">{t('screen.job.detail.nextTitle')}</h3>
       <ol className="flex flex-col gap-3">
@@ -364,6 +416,8 @@ function JobPost({ job }: { job: Job }) {
     ['appUsers', job.appUsers],
     ['doneCheck', job.doneCheck],
   ] as const
+  // What the Customer asked to receive, under the names the Post shows the Mentors (FR-9).
+  const wanted = (job.wantedObjects ?? []).map((object) => t(`screen.job.form.wanted${object}` as MessageKey)).join(', ')
   return (
     <Card as="section" aria-labelledby="job-post" className="flex flex-col gap-3">
       <h2 id="job-post" className="text-h3">
@@ -374,9 +428,15 @@ function JobPost({ job }: { job: Job }) {
           answer && (
             <div key={field} className="flex flex-col gap-1 text-body-sm">
               <p className="text-label font-semibold">{t(`screen.job.detail.${field}`)}</p>
-              <p className="break-words whitespace-pre-line">{answer}</p>
+              <ClampedText lines={6}>{answer}</ClampedText>
             </div>
           ),
+      )}
+      {wanted !== '' && (
+        <div className="flex flex-col gap-1 text-body-sm">
+          <p className="text-label font-semibold">{t('screen.job.form.wantedTitle')}</p>
+          <p>{wanted}</p>
+        </div>
       )}
       {job.skills.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -392,9 +452,7 @@ function JobPost({ job }: { job: Job }) {
         {job.budget && (
           <>
             {t('screen.job.detail.budget', { budget: t(`screen.job.form.budget${job.budget}` as MessageKey) })}{' '}
-            <span className="rounded bg-warning-soft px-1 text-caption font-semibold text-warning">
-              {t('screen.job.detail.test')}
-            </span>
+            <TestTag />
           </>
         )}
         {job.openedAt && <> · {t('screen.job.detail.openedOn', { date: formatDayMonth(job.openedAt) })}</>}
@@ -402,6 +460,7 @@ function JobPost({ job }: { job: Job }) {
       {job.deadline && (
         <p className="text-body-sm">{t('screen.job.detail.deadline', { date: formatCalendarDate(job.deadline) })}</p>
       )}
+      {job.screenshots.length > 0 && <PostScreenshots screenshots={job.screenshots} labelAs="h3" />}
     </Card>
   )
 }
@@ -415,7 +474,7 @@ function Aside({ job, lapsesAt }: { job: Job; lapsesAt: string }) {
         </h3>
         <div className="flex items-center justify-between gap-2 text-body-sm">
           <span>{t('screen.job.detail.lapses')}</span>
-          <StatusBadge tone="waiting">
+          <StatusBadge tone="neutral">
             {formatDayMonth(lapsesAt)}
           </StatusBadge>
         </div>
@@ -424,7 +483,7 @@ function Aside({ job, lapsesAt }: { job: Job; lapsesAt: string }) {
         <h3 id="job-product" className="text-h3">
           {t('screen.job.detail.product')}
         </h3>
-        <Link to={`/san-pham/${job.productId}`} className="break-words text-primary underline-offset-4 hover:underline">
+        <Link to={`/san-pham/${job.productId}`} className="wrap-anywhere text-primary underline-offset-4 hover:underline">
           {job.productName}
         </Link>
       </Card>
@@ -463,7 +522,7 @@ function Withdraw({ job }: { job: Job }) {
               <Dialog.Title className="text-h2">{t('screen.job.detail.withdrawTitle')}</Dialog.Title>
               <Dialog.Close
                 aria-label={t('screen.shared.close')}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted"
+                className="-mt-2 -mr-2 flex size-tap-min shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted md:mt-0 md:mr-0 md:size-9"
               >
                 <X aria-hidden="true" className="size-5" />
               </Dialog.Close>
@@ -511,7 +570,7 @@ function CancelSelection({ job }: { job: Job }) {
               <Dialog.Title className="text-h2">{t('screen.matching.selecting.cancelTitle')}</Dialog.Title>
               <Dialog.Close
                 aria-label={t('screen.shared.close')}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted"
+                className="-mt-2 -mr-2 flex size-tap-min shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted md:mt-0 md:mr-0 md:size-9"
               >
                 <X aria-hidden="true" className="size-5" />
               </Dialog.Close>
@@ -519,7 +578,7 @@ function CancelSelection({ job }: { job: Job }) {
             <Dialog.Description className="text-body-sm">{t('screen.matching.selecting.cancelBody')}</Dialog.Description>
             <div className="flex flex-wrap justify-between gap-3">
               <Dialog.Close render={<Button variant="secondary" />}>{t('screen.matching.selecting.cancelBack')}</Dialog.Close>
-              <Button type="button" onClick={confirm} disabled={cancel.isPending}>
+              <Button type="button" variant="destructive" onClick={confirm} disabled={cancel.isPending}>
                 {t('screen.matching.selecting.cancel')}
               </Button>
             </div>

@@ -17,9 +17,11 @@ import { isNotFound } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { isLinked, useProduct, type Product } from './productApi'
 import { DeleteProduct } from './DeleteProduct'
-import { domainOf } from './productText'
 import { ProductDelivered } from './ProductDelivered'
 import { SourceSetupCard } from './SourceSetupCard'
+import { OutLink } from './WorkflowSetup'
+import { ClampedText } from '@/components/ui/clamped-text'
+import { DescriptionList, type DescriptionItem } from '@/components/ui/description-list'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
 
@@ -70,7 +72,7 @@ function ProductJob({ product }: { product: Product }) {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <Link
                   to={`/cong-viec/${job.id}`}
-                  className="min-w-0 text-label font-semibold break-words text-primary underline-offset-4 hover:underline"
+                  className="min-w-0 text-label font-semibold wrap-anywhere text-primary underline-offset-4 hover:underline"
                 >
                   {job.title}
                 </Link>
@@ -123,35 +125,28 @@ function JobRelations({ job }: { job: Job }) {
   if (mentor === undefined && !job.continuesFrom && job.continuedBy.length === 0) {
     return null
   }
+  const links: DescriptionItem[] = []
+  if (job.continuesFrom) {
+    links.push({ term: t('screen.product.detail.continuesFrom'), value: <Continuation job={job.continuesFrom} /> })
+  }
+  if (job.continuedBy.length > 0) {
+    links.push({
+      term: t('screen.product.detail.continuedBy'),
+      value: (
+        <ul className="flex flex-col gap-1">
+          {job.continuedBy.map((next) => (
+            <li key={next.jobId}>
+              <Continuation job={next} />
+            </li>
+          ))}
+        </ul>
+      ),
+    })
+  }
   return (
     <div className="flex flex-col gap-2 text-body-sm">
-      {mentor !== undefined && <p className="break-words">{mentor}</p>}
-      {(job.continuesFrom || job.continuedBy.length > 0) && (
-        <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-[max-content_1fr]">
-          {job.continuesFrom && (
-            <>
-              <dt className="text-muted-foreground">{t('screen.product.detail.continuesFrom')}</dt>
-              <dd>
-                <Continuation job={job.continuesFrom} />
-              </dd>
-            </>
-          )}
-          {job.continuedBy.length > 0 && (
-            <>
-              <dt className="text-muted-foreground">{t('screen.product.detail.continuedBy')}</dt>
-              <dd>
-                <ul className="flex flex-col gap-1">
-                  {job.continuedBy.map((next) => (
-                    <li key={next.jobId}>
-                      <Continuation job={next} />
-                    </li>
-                  ))}
-                </ul>
-              </dd>
-            </>
-          )}
-        </dl>
-      )}
+      {mentor !== undefined && <p className="wrap-anywhere">{mentor}</p>}
+      {links.length > 0 && <DescriptionList items={links} />}
     </div>
   )
 }
@@ -159,11 +154,14 @@ function JobRelations({ job }: { job: Job }) {
 /** A Job on the other side of a continuation: its Product's name as the link to that Product, and the Job's title. */
 function Continuation({ job }: { job: NonNullable<Job['continuesFrom']> }) {
   return (
-    <span className="flex flex-wrap items-baseline gap-x-2 break-words">
-      <Link to={`/san-pham/${job.productId}`} className="font-semibold text-primary underline-offset-4 hover:underline">
+    <span className="flex flex-wrap items-baseline gap-x-2 wrap-anywhere">
+      <Link
+        to={`/san-pham/${job.productId}`}
+        className="min-w-0 font-semibold text-primary underline-offset-4 hover:underline"
+      >
         {job.productName}
       </Link>
-      <span className="text-muted-foreground">{job.title}</span>
+      <span className="min-w-0 text-muted-foreground">{job.title}</span>
     </span>
   )
 }
@@ -175,11 +173,11 @@ function ProductDetail({ product }: { product: Product }) {
         <Link to="/san-pham" className="text-primary underline-offset-4 hover:underline">
           {t('screen.product.detail.breadcrumb')}
         </Link>{' '}
-        / <span className="break-words">{product.name}</span>
+        / <span className="wrap-anywhere">{product.name}</span>
       </nav>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <PageHeading className="break-words">{product.name}</PageHeading>
+          <PageHeading className="wrap-anywhere">{product.name}</PageHeading>
         </div>
         {isLinked(product) && (
           <div className="flex flex-wrap items-start gap-3">
@@ -197,7 +195,9 @@ function ProductDetail({ product }: { product: Product }) {
           </div>
         )}
       </div>
-      <p className="text-body-sm break-words">{product.description}</p>
+      <ClampedText lines={4} className="max-w-reading-max text-body-sm">
+        {product.description}
+      </ClampedText>
       {/* From 1024 px: the Job and the setup in the main column, the information and the deletion beside them. */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-6">
@@ -213,12 +213,11 @@ function ProductDetail({ product }: { product: Product }) {
               <dt className="text-muted-foreground">{t('screen.product.detail.madeWith')}</dt>
               <dd>{product.tools.map((tool) => t(`screen.product.tools.${tool}` as MessageKey)).join(', ')}</dd>
               <dt className="text-muted-foreground">{t('screen.product.detail.demo')}</dt>
-              <dd className="break-all">
+              <dd className="min-w-0 wrap-anywhere">
                 {product.demoUrl ? (
-                  <a href={product.demoUrl} target="_blank" rel="noopener noreferrer nofollow" className="text-primary underline-offset-4 hover:underline">
-                    {domainOf(product.demoUrl)}
-                    <span className="sr-only">{t('screen.product.newTab')}</span>
-                  </a>
+                  <OutLink href={product.demoUrl} rel="noopener noreferrer nofollow">
+                    {t('screen.product.detail.openDemo')}
+                  </OutLink>
                 ) : (
                   t('screen.product.detail.noDemo')
                 )}

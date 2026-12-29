@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { landingPath, signInUrl } from './api'
 import { useSession } from './useSession'
 import { Card } from '@/components/ui/card'
+import { Alert } from '@/components/ui/alert'
 
 const ERRORS: Record<string, MessageKey> = {
   'that-bai': 'screen.public.signIn.failed',
@@ -50,19 +51,19 @@ export function SignInPage() {
             </p>
           </div>
           {locked && (
-            <div role="alert" className="flex gap-3 rounded-md border-l-4 border-destructive bg-destructive-soft p-4">
-              <Lock aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-destructive" />
-              <div className="flex flex-col gap-1">
-                <p className="text-label font-semibold">{t('screen.public.signIn.lockedTitle')}</p>
-                <p className="text-body-sm">{t('screen.public.signIn.lockedReason', { reason: locked.lockReason ?? '' })}</p>
-                <p className="text-body-sm">{t('screen.public.signIn.lockedContact', { email: locked.supportEmail ?? '' })}</p>
-              </div>
-            </div>
+            <Alert tone="danger" icon={Lock} role="alert" title={t('screen.public.signIn.lockedTitle')}>
+              <p className="wrap-anywhere">
+                {t('screen.public.signIn.lockedReason', { reason: locked.lockReason ?? '' })}
+              </p>
+              <p className="wrap-anywhere">
+                {t('screen.public.signIn.lockedContact', { email: locked.supportEmail ?? '' })}
+              </p>
+            </Alert>
           )}
           {error && (
-            <p role="alert" className="rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
-              {t(error)}
-            </p>
+            <Alert tone="warning" role="alert">
+              <p>{t(error)}</p>
+            </Alert>
           )}
           <a href={signInUrl(returnTo)} className={cn(buttonVariants(), 'w-full')}>
             {t('screen.public.signIn.button')}

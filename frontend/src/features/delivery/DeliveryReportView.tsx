@@ -4,7 +4,6 @@ import { buttonVariants } from '@/components/ui/button-variants'
 import { t, type MessageKey } from '@/i18n/t'
 import { customerReadAccepted, readSettled, useSetup } from '@/features/job/setupApi'
 import { formatDate, formatDayMonth, formatDayMonthTime } from '@/lib/dates'
-import { cardSurface } from '@/components/ui/card-surface'
 import { cn } from '@/lib/utils'
 import type { DeliveryReport } from './deliveryApi'
 import { HandoverFileList } from './HandoverFileList'
@@ -15,6 +14,7 @@ import { handoverTone } from './handoverTone'
 import { SensitiveChangeList } from './SensitiveChangeList'
 import { Card } from '@/components/ui/card'
 import { Alert } from '@/components/ui/alert'
+import { ClampedText } from '@/components/ui/clamped-text'
 
 /**
  * The Delivery Report (FR-10, FR-32, AD-33, UX-DR53): per criterion the Mentor's own statement
@@ -43,7 +43,7 @@ export function DeliveryReportView({ report }: { report: DeliveryReport }) {
   return (
     <article aria-labelledby="delivery-report" className="flex flex-col gap-5">
       <header className="flex flex-col gap-1">
-        <h2 id="delivery-report" className="text-h2 break-words">
+        <h2 id="delivery-report" className="text-h2 wrap-anywhere">
           {t('screen.handover.report.title', { n: report.number, title: report.milestoneTitle })}
         </h2>
         <p className="text-body-sm text-muted-foreground">
@@ -73,37 +73,39 @@ export function DeliveryReportView({ report }: { report: DeliveryReport }) {
       </header>
       {/* R93: only a handover with code merges; a Milestone without it is accepted at once. */}
       {report.acceptance === 'MERGING' && report.objects.includes('CODE') && (
-        <p role="status" className="rounded-md border-l-4 border-info bg-info-soft p-4 text-body-sm">
-          {t('screen.handover.acceptance.merging', { n: report.number })}
-        </p>
+        <Alert tone="info" role="status">
+          <p>{t('screen.handover.acceptance.merging', { n: report.number })}</p>
+        </Alert>
       )}
       {report.acceptance === 'FAILED' && (
-        <p role="note" className="rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
-          {t('screen.handover.acceptance.failed')}
-        </p>
+        <Alert tone="warning">
+          <p>{t('screen.handover.acceptance.failed')}</p>
+        </Alert>
       )}
       {/*
         FR-86, UX-DR127: a handover the Customer of a Self-mentored Job returned says so, with the reason as written,
         to every reader. It is void too, but not because GitHub moved, so the other note is not shown for it.
       */}
       {report.returned && (
-        <div role="note" className="flex flex-col gap-2 rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
+        <Alert tone="warning">
           {/* Nothing here speaks of the money: a later handover of the Milestone may have released it since. */}
           <p>{t('screen.handover.voided.returned', { date: formatDate(report.returned.at) })}</p>
           {/* The reason goes with the handover's other texts once the Job's data is retired (NFR-10). */}
           {report.returned.reason && (
-            <figure className="flex flex-col gap-0.5">
+            <figure className="mt-1 flex flex-col gap-0.5">
               <figcaption className="text-label">{t('screen.handover.voided.returnReason')}</figcaption>
-              <blockquote className="break-words whitespace-pre-wrap">{report.returned.reason}</blockquote>
+              <blockquote className="wrap-anywhere whitespace-pre-wrap">{report.returned.reason}</blockquote>
             </figure>
           )}
-        </div>
+        </Alert>
       )}
       {!report.returned && (report.status === 'VOIDED' || report.acceptance === 'VOIDED') && (
-        <p role="note" className="rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
-          <span>{t('reason.delivery.HANDOVER_VOIDED')}</span>
-          {customer && <span> {t('screen.handover.voided.moneyHeld')}</span>}
-        </p>
+        <Alert tone="warning">
+          <p>
+            <span>{t('reason.delivery.HANDOVER_VOIDED')}</span>
+            {customer && <span> {t('screen.handover.voided.moneyHeld')}</span>}
+          </p>
+        </Alert>
       )}
       {/*
         N-33 (FR-33, R28, Story 23.8b): a statement of fact above the decision, shown and never acknowledged, and
@@ -112,7 +114,7 @@ export function DeliveryReportView({ report }: { report: DeliveryReport }) {
       */}
       {customer && report.decision && report.code?.teamCodeConfirmedAt && (
         <Alert tone="info">
-          <p className="break-words">
+          <p className="wrap-anywhere">
             {t(report.byMember ? 'notice.teamCode.customerSelfMentored' : 'notice.teamCode.customer', {
               mentor: report.mentorName || t('screen.split.erased'),
             })}
@@ -120,27 +122,28 @@ export function DeliveryReportView({ report }: { report: DeliveryReport }) {
         </Alert>
       )}
       {report.decision && (
-        <section
-          aria-label={t('screen.handover.check.nextAction')}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-md border-l-4 border-info bg-info-soft p-4 text-body-sm"
-        >
-          <span className="flex min-w-60 flex-1 flex-col gap-1">
-            <span>
+        <section aria-label={t('screen.handover.check.nextAction')}>
+          <Alert
+            tone="info"
+            action={
+              <Link
+                to={`/cong-viec/${report.jobId}/ban-giao/${report.id}/kiem-tra`}
+                className={cn(buttonVariants({ size: 'compact' }), 'no-underline')}
+              >
+                {t('screen.handover.check.start')}
+              </Link>
+            }
+          >
+            <p>
               {report.decision.revisionAllowed
                 ? t('screen.handover.check.lead', { r: report.roundsLeft })
                 : t('screen.handover.check.leadNoRounds')}
-            </span>
+            </p>
             {/* FR-86: the third decision of a Self-mentored Job's Customer, while a return is left. */}
             {report.decision.returnsLeft != null && report.decision.returnsLeft > 0 && (
-              <span>{t('screen.handover.check.leadReturns', { n: report.decision.returnsLeft })}</span>
+              <p>{t('screen.handover.check.leadReturns', { n: report.decision.returnsLeft })}</p>
             )}
-          </span>
-          <Link
-            to={`/cong-viec/${report.jobId}/ban-giao/${report.id}/kiem-tra`}
-            className={cn(buttonVariants({ size: 'compact' }), 'no-underline')}
-          >
-            {t('screen.handover.check.start')}
-          </Link>
+          </Alert>
         </section>
       )}
       <ObjectSections report={report} />
@@ -152,7 +155,7 @@ export function DeliveryReportView({ report }: { report: DeliveryReport }) {
         <ol className="flex flex-col gap-3">
           {report.criteria.map((criterion) => (
             <Card as="li" key={criterion.criterionId} className="flex flex-col gap-2 text-body-sm">
-              <p className="font-semibold break-words">
+              <p className="font-semibold wrap-anywhere">
                 {t('screen.handover.report.criterion', { n: criterion.number, statement: criterion.statement })}
               </p>
               <p className="flex items-center gap-1.5">
@@ -171,20 +174,22 @@ export function DeliveryReportView({ report }: { report: DeliveryReport }) {
                       : 'screen.handover.report.selfNotMet',
                 )}
               </p>
-              <p className="break-words whitespace-pre-wrap">{criterion.note}</p>
-              <div className="rounded-md bg-muted p-3">
-                <p className="text-label">{t('screen.handover.report.checkSteps')}</p>
-                <p className="break-words whitespace-pre-wrap">{criterion.checkSteps}</p>
-              </div>
+              <ClampedText>{criterion.note}</ClampedText>
+              <details className="rounded-md bg-muted px-3">
+                <summary className="min-h-tap-min cursor-pointer text-label md:min-h-control-compact">
+                  {t('screen.handover.report.checkSteps')}
+                </summary>
+                <p className="pb-3 wrap-anywhere whitespace-pre-wrap">{criterion.checkSteps}</p>
+              </details>
               {checks.get(criterion.criterionId) && (
-                <p className="flex flex-col gap-0.5 border-l-2 border-border pl-2">
-                  <span className="font-semibold">
+                <div className="flex flex-col gap-0.5 border-l-2 border-border pl-2">
+                  <p className="font-semibold">
                     {t(checks.get(criterion.criterionId)?.met ? 'screen.handover.report.customerMet' : 'screen.handover.report.customerNotMet')}
-                  </span>
+                  </p>
                   {checks.get(criterion.criterionId)?.comment && (
-                    <span className="break-words whitespace-pre-wrap">{checks.get(criterion.criterionId)?.comment}</span>
+                    <ClampedText>{checks.get(criterion.criterionId)?.comment ?? ''}</ClampedText>
                   )}
-                </p>
+                </div>
               )}
             </Card>
           ))}
@@ -267,7 +272,7 @@ function EvidenceSection({ report }: { report: DeliveryReport }) {
           {noPreviewReason && (
             <p className="flex flex-col gap-0.5">
               <span className="text-label">{t('screen.handover.preview.reasonLabel')}</span>
-              <span className="break-words whitespace-pre-wrap">{noPreviewReason}</span>
+              <span className="wrap-anywhere whitespace-pre-wrap">{noPreviewReason}</span>
             </p>
           )}
         </div>
@@ -309,17 +314,22 @@ function EvidenceSection({ report }: { report: DeliveryReport }) {
 function CodeSections({ report, code }: { report: DeliveryReport; code: Code }) {
   const customer = report.audience === 'CUSTOMER'
   return (
-    <>
-      <SensitiveChangeList changes={code.sensitiveChanges} headingId="delivery-sensitive" />
-      <details className={cn('p-4 text-body-sm md:p-5', cardSurface)}>
-        <summary className="cursor-pointer font-semibold">{t('screen.handover.code.technical')}</summary>
+    <Card as="section" aria-labelledby="delivery-code" className="flex flex-col gap-3 text-body-sm">
+      <h3 id="delivery-code" className="text-h3">
+        {t('screen.handover.object.CODE')}
+      </h3>
+      <SensitiveChangeList changes={code.sensitiveChanges} headingId="delivery-sensitive" level={4} />
+      <details className="border-t border-border pt-3">
+        <summary className="min-h-tap-min cursor-pointer font-semibold md:min-h-control-compact">
+          {t('screen.handover.code.technical')}
+        </summary>
         <div className="mt-2 flex flex-col gap-2">
           <p className="text-caption text-muted-foreground">{t('screen.handover.code.technicalLead')}</p>
           <ul className="flex flex-col gap-1">
             {code.commits.map((commit) => (
               <li key={commit.sha} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <code className="font-mono text-caption">{commit.sha.slice(0, 7)}</code>
-                <span className="min-w-0 break-words">{commit.message}</span>
+                <span className="min-w-0 wrap-anywhere">{commit.message}</span>
               </li>
             ))}
           </ul>
@@ -351,7 +361,7 @@ function CodeSections({ report, code }: { report: DeliveryReport; code: Code }) 
           {code.truncated && <p className="text-caption text-muted-foreground">{t('screen.handover.code.truncated')}</p>}
         </div>
       </details>
-    </>
+    </Card>
   )
 }
 

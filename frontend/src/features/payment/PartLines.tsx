@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import type { BalanceLine } from './paymentApi'
 import { finalText, hasMentorLine, partyName, pendingText, pendingTone } from './partText'
 import { Card } from '@/components/ui/card'
+import { StatusBadge } from '@/components/ui/status-badge'
 
 /**
  * The reader's own lines (FR-44, AD-15, AD-20, UX-DR106): MEN-7's and a Crew member's JOB-7. Each line is a Job and Milestone with the role held there: the reader's part with its
@@ -59,17 +60,18 @@ export function PartLines({
           {lines.map((line, index) => (
             <tr key={`${line.milestoneId}-${index}`} className="border-b border-border align-top last:border-b-0">
               <td className="px-4 py-2.5">
-                {job && (
-                  <p className="font-semibold break-words">{line.jobTitle || t('screen.payment.balance.deletedJob')}</p>
-                )}
-                <p className={cn(job ? 'text-caption text-muted-foreground' : 'font-semibold')}>
-                  {line.milestoneTitle
-                    ? t('screen.payment.balance.milestoneLine', { n: line.number, title: line.milestoneTitle })
-                    : t('screen.payment.balance.milestoneNumber', { n: line.number })}
-                </p>
-                {line.role && (
-                  <p className="text-caption text-muted-foreground">{youAreText({ role: line.role, left })}</p>
-                )}
+                {/* A cap with wrapping anywhere, so a long title never pushes the amounts out of view. */}
+                <div className="max-w-80 min-w-48 wrap-anywhere">
+                  {job && <p className="font-semibold">{line.jobTitle || t('screen.payment.balance.deletedJob')}</p>}
+                  <p className={cn(job ? 'text-caption text-muted-foreground' : 'font-semibold')}>
+                    {line.milestoneTitle
+                      ? t('screen.payment.balance.milestoneLine', { n: line.number, title: line.milestoneTitle })
+                      : t('screen.payment.balance.milestoneNumber', { n: line.number })}
+                  </p>
+                  {line.role && (
+                    <p className="text-caption text-muted-foreground">{youAreText({ role: line.role, left })}</p>
+                  )}
+                </div>
               </td>
               <td className="px-4 py-2.5">{formatDayMonth(line.releasedAt)}</td>
               <td className="px-4 py-2.5 tabular-nums">
@@ -80,10 +82,10 @@ export function PartLines({
               </td>
               {crewColumn && (
                 <td className="px-4 py-2.5">
-                  {line.role === 'MENTOR' &&
+                  {line.role === 'MENTOR' && line.crew.length > 0 ? (
                     line.crew.map((part, partIndex) => (
                       <p key={`${part.name}-${partIndex}`} className="tabular-nums">
-                        <span className="break-words">{partyName(part)}</span> {formatVnd(part.amountVnd)} <TestTag />
+                        <span className="wrap-anywhere">{partyName(part)}</span> {formatVnd(part.amountVnd)} <TestTag />
                         {part.percent != null && (
                           <span className="text-caption text-muted-foreground">
                             {' '}
@@ -91,22 +93,40 @@ export function PartLines({
                           </span>
                         )}
                       </p>
-                    ))}
+                    ))
+                  ) : (
+                    <NoValue />
+                  )}
                 </td>
               )}
               <td className="px-4 py-2.5">
-                {line.splitVersionNo != null && (
-                  <p>{t('screen.payment.balance.version', { n: line.splitVersionNo })}</p>
-                )}
-                {!line.pending && line.status === 'FINAL' && (
-                  <p className="text-caption text-muted-foreground">{finalText(line.finality, line.finalAt, line.role === 'CREW')}</p>
-                )}
+                <Terms line={line} />
               </td>
             </tr>
           ))}
         </tbody>
       </table>
     </Card>
+  )
+}
+
+/** A cell with nothing to hold says so, so it does not read as data that failed to load. */
+function NoValue() {
+  return <span className="text-muted-foreground">—</span>
+}
+
+/** The split's version and how it became final. */
+function Terms({ line }: { line: BalanceLine }) {
+  const final =
+    !line.pending && line.status === 'FINAL' ? finalText(line.finality, line.finalAt, line.role === 'CREW') : undefined
+  if (line.splitVersionNo == null && !final) {
+    return <NoValue />
+  }
+  return (
+    <>
+      {line.splitVersionNo != null && <p>{t('screen.payment.balance.version', { n: line.splitVersionNo })}</p>}
+      {final && <p className="text-caption text-muted-foreground">{final}</p>}
+    </>
   )
 }
 
@@ -127,9 +147,7 @@ function Part({ line }: { line: BalanceLine }) {
 function Pending({ line }: { line: BalanceLine }) {
   return (
     <div className="flex flex-col items-start gap-1">
-      <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-semibold', pendingTone(line.status))}>
-        {pendingText(line.status)}
-      </span>
+      <StatusBadge tone={pendingTone(line.status)}>{pendingText(line.status)}</StatusBadge>
       <p className="text-caption text-muted-foreground">
         {formatVnd(line.baseAmountVnd)} <TestTag /> {t('screen.split.ofMilestonePending', { n: line.number })}
       </p>

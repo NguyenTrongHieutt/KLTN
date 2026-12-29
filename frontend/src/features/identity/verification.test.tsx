@@ -93,7 +93,7 @@ describe('ACC-2 student email row (FR-5, FR-80, AD-42, UX-DR93, UX-DR94)', () =>
 
     await user.click(within(section).getByRole('button', { name: 'Xác minh email trường' }))
     const notice = await screen.findByRole('dialog', { name: 'Trước khi xác minh email trường' })
-    expect(within(notice).getByText(/vibefix không lưu địa chỉ email này/)).toBeInTheDocument()
+    expect(within(notice).getByText(/Nền tảng không lưu địa chỉ email này/)).toBeInTheDocument()
     expect(within(notice).getByText(/một email chỉ xác minh cho một tài khoản tại một thời điểm/)).toBeInTheDocument()
     expect(within(notice).getByText(/“Trường” hiện trên hồ sơ là tên miền của email này/)).toBeInTheDocument()
     expect(within(notice).getByText('Lưu ý khi xác minh email trường · phiên bản 1.0')).toBeInTheDocument()
@@ -151,7 +151,7 @@ describe('ACC-2 student email row (FR-5, FR-80, AD-42, UX-DR93, UX-DR94)', () =>
   })
 
   it.each([
-    ['EMAIL_DOMAIN_NOT_ALLOWED', 'Email này không thuộc trường nào trong danh sách của vibefix. Hãy dùng email do trường cấp.'],
+    ['EMAIL_DOMAIN_NOT_ALLOWED', 'Email này không thuộc trường nào trong danh sách của nền tảng. Hãy dùng email do trường cấp.'],
     ['STUDENT_EMAIL_IN_USE', 'Email này đã xác minh cho một tài khoản khác.'],
   ])('shows %s inline on the email field', async (reason, text) => {
     const user = userEvent.setup()

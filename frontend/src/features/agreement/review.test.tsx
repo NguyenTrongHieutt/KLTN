@@ -210,6 +210,33 @@ describe('JOB-6 for the Customer: review and approve the draft (FR-16, FR-17)', 
     expect(screen.queryByRole('button', { name: /Góp ý về/ })).toBeNull()
     expect(screen.queryByText('Chờ nhóm thực hiện xác nhận')).toBeNull()
   })
+
+  /** An applied Change Request rewrites the confirmed content only: the compare card reads it, as the page does. */
+  it('compares the confirmed content, not the draft it came from, with the quote', { timeout: 15_000 }, async () => {
+    customerBackend(() =>
+      json(
+        shared({
+          approvedAt: '2026-10-20T11:00:00Z',
+          crewConfirmed: true,
+          confirmed: {
+            versionNo: 2,
+            draftVersionNo: 1,
+            crew: ['minhtq'],
+            liveAccessIds: [],
+            freezeCommitted: true,
+            approvedAt: '2026-10-20T11:00:00Z',
+            confirmedAt: '2026-10-20T12:00:00Z',
+            content: { ...content, priceVnd: 900000 },
+          },
+        }),
+      ),
+    )
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const compare = await screen.findByRole('heading', { name: 'So với báo giá' })
+    const rows = within(compare.closest('section') as HTMLElement).getAllByRole('listitem')
+    expect(rows[0]).toHaveTextContent(/900\.000 VND.*Báo giá: 800\.000 VND.*Khác báo giá/)
+  })
 })
 
 const mentorJob = {

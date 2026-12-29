@@ -4,4 +4,4 @@ Xin chào,
 
 Thỏa thuận của công việc {job} đã có hiệu lực.
 Nhóm thực hiện: {crew}.
-Hãy mở vibefix để xem thỏa thuận và bước tiếp theo.
+Hãy mở nền tảng để xem thỏa thuận và bước tiếp theo.

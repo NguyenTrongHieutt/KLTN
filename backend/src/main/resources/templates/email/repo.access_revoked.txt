@@ -2,5 +2,5 @@ subject: Quyền của bạn trên repo làm việc của {job} đã được th
 ---
 Xin chào,
 
-vibefix đã gỡ quyền của bạn trên kho làm việc của {job} ở GitHub, vì công việc đã kết thúc hoặc bạn không còn tham gia công việc này.
+Nền tảng đã gỡ quyền của bạn trên kho làm việc của {job} ở GitHub, vì công việc đã kết thúc hoặc bạn không còn tham gia công việc này.
 Lời mời chưa chấp nhận, nếu có, cũng đã bị hủy.
