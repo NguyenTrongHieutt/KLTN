@@ -9,7 +9,8 @@ import type { ToastData } from './toasts'
 /**
  * The toasts of the signed-in shell (UX-DR43): Base UI's Toast, at most 3 visible, bottom-center
  * above the tab bar on phones and bottom-right on desktop; F6 moves focus to them. A toast is never
- * the only place an outcome shows.
+ * the only place an outcome shows. A toast lies over the page's bottom corner, where a form keeps its buttons: while
+ * one shows, the page's main region is that much longer (index.css), so its last row scrolls clear of the toast.
  */
 export function Toaster({ children }: { children: ReactNode }) {
   return (
@@ -30,6 +31,8 @@ function ToastList() {
     <Toast.Root
       key={toast.id}
       toast={toast}
+      // The page leaves room under its last row while a toast shows (index.css), so nothing stays covered.
+      data-toast-item=""
       className={cn(
         'flex items-start gap-3 rounded-lg border border-border border-l-4 bg-card p-4 text-card-foreground shadow-float',
         // Slides up and fades in; leaves faster (the motion tokens of index.css).
