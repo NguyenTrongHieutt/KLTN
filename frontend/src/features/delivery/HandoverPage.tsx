@@ -7,7 +7,7 @@ import { usePageTitle } from '@/app/usePageTitle'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { hasChat, useJobChat } from '@/features/chat/chatApi'
+import { hasChat, mayHaveChat, useJobChat } from '@/features/chat/chatApi'
 import { ByJobRole, JobRoleLine } from '@/features/job/ByJobRole'
 import { useJob } from '@/features/job/jobApi'
 import { jobHeaderCard } from '@/features/job/jobFrame'
@@ -54,7 +54,7 @@ export function HandoverPage() {
 function CustomerHandovers({ jobId, handoverId }: { jobId: string; handoverId: string | undefined }) {
   const job = useJob(jobId)
   // The unread dot of the other Job tabs; a Self-mentored Job has no Job Chat to ask.
-  const chat = useJobChat(job.data && hasChat(job.data.state) && !job.data.selfMentored ? jobId : undefined)
+  const chat = useJobChat(job.data && mayHaveChat(job.data.state) && !job.data.selfMentored ? jobId : undefined)
   if (job.isError && isNotFound(job.error)) {
     return <NotFoundScreen />
   }
@@ -73,7 +73,7 @@ function CustomerHandovers({ jobId, handoverId }: { jobId: string; handoverId: s
                 jobId={job.data.id}
                 state={job.data.state}
                 current="handover"
-                chat={hasChat(job.data.state) ? { unread: chat.data?.unread ?? false } : undefined}
+                chat={hasChat(job.data.state) || chat.data ? { unread: chat.data?.unread ?? false } : undefined}
                 agreement={job.data.agreementShared}
                 payment={job.data.agreementConfirmed}
                 handover

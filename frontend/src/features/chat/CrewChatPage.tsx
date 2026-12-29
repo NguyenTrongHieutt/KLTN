@@ -16,7 +16,7 @@ import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { t } from '@/i18n/t'
 import { isNotFound } from '@/lib/problemMessage'
 import { ChatPanel } from './ChatPanel'
-import { hasChat, useCrewChat, type CrewChat } from './chatApi'
+import { mayHaveChat, useCrewChat, type CrewChat } from './chatApi'
 import { Page } from '@/components/ui/page'
 import { JobTabBody } from '@/features/job/progress/JobInfoAside'
 
@@ -40,7 +40,7 @@ export function CrewChatPage() {
 
 function MentorCrewChat({ jobId }: { jobId: string }) {
   const job = useMentorJob(jobId)
-  const chat = useCrewChat(job.data && hasChat(job.data.state) ? jobId : undefined)
+  const chat = useCrewChat(job.data && mayHaveChat(job.data.state) ? jobId : undefined)
   // In a Self-mentored Job the reader is the Customer, and nobody else is outside the team.
   const alone = useJobRole(jobId).data?.role === 'CUSTOMER_MENTOR'
   const audience = t(alone ? 'screen.crewChat.audienceSelfMentor' : 'screen.crewChat.audience')
@@ -48,7 +48,9 @@ function MentorCrewChat({ jobId }: { jobId: string }) {
   if (job.isError && isNotFound(job.error)) {
     return <NotFoundScreen />
   }
-  if (job.data && !hasChat(job.data.state)) {
+  // A Cancelled Job keeps its Crew Chat, to read only (UX-DR17); one cancelled before its Agreement never had one.
+  const noChat = job.data?.state === 'CANCELLED' && chat.isError && isNotFound(chat.error)
+  if (job.data && (!mayHaveChat(job.data.state) || noChat)) {
     return <Navigate to={`/cong-viec/${job.data.id}`} replace />
   }
   return (

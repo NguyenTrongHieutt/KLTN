@@ -6,7 +6,7 @@ import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
-import { hasChat, useJobChat } from '@/features/chat/chatApi'
+import { hasChat, mayHaveChat, useJobChat } from '@/features/chat/chatApi'
 import { useCrewMe } from '@/features/crew/crewApi'
 import { ByJobRole, JobRoleLine } from '@/features/job/ByJobRole'
 import { useJob, type Job } from '@/features/job/jobApi'
@@ -407,14 +407,14 @@ function MemberSplits({ jobId }: { jobId: string }) {
 }
 
 function Header({ job }: { job: Job }) {
-  const chat = useJobChat(hasChat(job.state) && !job.selfMentored ? job.id : undefined)
+  const chat = useJobChat(mayHaveChat(job.state) && !job.selfMentored ? job.id : undefined)
   return (
     <JobHeader title={job.title} state={job.state} meta={customerMeta(job)}>
       <JobTabs
         jobId={job.id}
         state={job.state}
         current="payment"
-        chat={hasChat(job.state) ? { unread: chat.data?.unread ?? false } : undefined}
+        chat={hasChat(job.state) || chat.data ? { unread: chat.data?.unread ?? false } : undefined}
         agreement={job.agreementShared}
         payment={job.agreementConfirmed}
         handover={hasStarted(job.state)}

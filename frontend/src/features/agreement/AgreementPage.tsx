@@ -104,7 +104,10 @@ function MentorAgreement({ jobId }: { jobId: string }) {
   if (job.isError && isNotFound(job.error)) {
     return <NotFoundScreen />
   }
-  if (job.data && !hasChat(job.data.state)) {
+  // A Cancelled Job keeps its confirmed Agreement, to read only (UX-DR17). A draft never confirmed has nothing to show,
+  // and is never opened for editing or confirming.
+  const cancelled = job.data?.state === 'CANCELLED'
+  if (job.data && (cancelled ? !job.data.agreementConfirmed : !hasChat(job.data.state))) {
     return <Navigate to={`/cong-viec/${job.data.id}`} replace />
   }
   return (
@@ -133,7 +136,7 @@ function MentorAgreement({ jobId }: { jobId: string }) {
             {draft.data &&
               (draft.data.confirmed ? (
                 <ConfirmedView confirmed={draft.data.confirmed} reworkDays={draft.data.reworkDays} alone={alone} />
-              ) : (
+              ) : cancelled ? null : (
                 <Editor
                   key={draft.data.revision}
                   jobId={jobId}
@@ -162,7 +165,7 @@ function MentorAgreement({ jobId }: { jobId: string }) {
           <RegionState query={crew} skeleton={<Skeleton className="h-64 w-full" />}>
             {crew.data && <MentorCrewSection jobId={jobId} crew={crew.data} />}
           </RegionState>
-          {job.data && draft.data && crew.data && !draft.data.confirmed && !alone && (
+          {job.data && draft.data && crew.data && !draft.data.confirmed && !alone && !cancelled && (
             <ConfirmCard job={job.data} draft={draft.data} crewVersion={crew.data.crewVersion} />
           )}
         </div>

@@ -10,7 +10,7 @@ import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { hasChat, useJobChat } from '@/features/chat/chatApi'
+import { hasChat, mayHaveChat, useJobChat } from '@/features/chat/chatApi'
 import { useJob, type Job } from '@/features/job/jobApi'
 import { JobHeader } from '@/features/job/JobHeader'
 import { customerMeta } from '@/features/job/jobMeta'
@@ -491,13 +491,13 @@ function ChoiceDialog({
 }
 
 function CustomerHeader({ job }: { job: Job }) {
-  const chat = useJobChat(hasChat(job.state) ? job.id : undefined)
+  const chat = useJobChat(mayHaveChat(job.state) ? job.id : undefined)
   return (
     <JobHeader title={job.title} state={job.state} meta={customerMeta(job)}>
       <JobTabs
         jobId={job.id}
         current="agreement"
-        chat={hasChat(job.state) ? { unread: chat.data?.unread ?? false } : undefined}
+        chat={hasChat(job.state) || chat.data ? { unread: chat.data?.unread ?? false } : undefined}
         agreement
         payment={job.agreementConfirmed}
         handover={hasStarted(job.state)}

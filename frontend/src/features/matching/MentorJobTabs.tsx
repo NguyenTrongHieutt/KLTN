@@ -1,4 +1,4 @@
-import { hasChat, useCrewChat, useJobChat } from '@/features/chat/chatApi'
+import { hasChat, mayHaveChat, useCrewChat, useJobChat } from '@/features/chat/chatApi'
 import { JobTabRow, SelfMentoredJobTabs } from '@/features/job/JobTabs'
 import { useJobRole } from '@/features/job/jobRoleApi'
 import { useJobSplits } from '@/features/split/splitApi'
@@ -43,8 +43,12 @@ function MentorOnlyJobTabs({
   /** Whether the Agreement is confirmed (FR-17). */
   payment?: boolean
 }) {
-  const chat = useJobChat(hasChat(state) ? jobId : undefined)
-  const crewChat = useCrewChat(hasChat(state) ? jobId : undefined)
+  // A Cancelled Job keeps what it had, to read only (UX-DR17): a tab shows when its page opens, so the chats are asked
+  // for, and the Agreement shows once it was confirmed.
+  const live = hasChat(state)
+  const ask = mayHaveChat(state)
+  const chat = useJobChat(ask ? jobId : undefined)
+  const crewChat = useCrewChat(ask ? jobId : undefined)
   const splits = useJobSplits(jobId)
   return (
     <JobTabRow
@@ -54,17 +58,21 @@ function MentorOnlyJobTabs({
         ...(hasStarted(state)
           ? [{ key: 'handover', to: `/cong-viec/${jobId}/ban-giao`, label: t('screen.handover.tab') }]
           : []),
-        ...(hasChat(state)
+        ...(live || chat.data
+          ? [{ key: 'chat', to: `/cong-viec/${jobId}/tro-chuyen`, label: t('screen.chat.tab'), dot: chat.data?.unread }]
+          : []),
+        ...(live || crewChat.data
           ? [
-              { key: 'chat', to: `/cong-viec/${jobId}/tro-chuyen`, label: t('screen.chat.tab'), dot: chat.data?.unread },
               {
                 key: 'crewChat',
                 to: `/cong-viec/${jobId}/trao-doi-nhom`,
                 label: t('screen.crewChat.tab'),
                 dot: crewChat.data?.unread,
               },
-              { key: 'agreement', to: `/cong-viec/${jobId}/thoa-thuan`, label: t('screen.agreement.tab') },
             ]
+          : []),
+        ...(live || (ask && payment)
+          ? [{ key: 'agreement', to: `/cong-viec/${jobId}/thoa-thuan`, label: t('screen.agreement.tab') }]
           : []),
         ...(RECRUITS.includes(state)
           ? [{ key: 'recruitment', to: `/cong-viec/${jobId}/tuyen-thanh-vien`, label: t('screen.recruitment.tab') }]

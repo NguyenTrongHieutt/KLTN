@@ -58,13 +58,20 @@ export function SelfMentoredJobTabs({
         ...(state !== undefined && hasStarted(state)
           ? [{ key: 'handover', to: `/cong-viec/${jobId}/ban-giao`, label: t('screen.handover.tab') }]
           : []),
-        {
-          key: 'crewChat',
-          to: `/cong-viec/${jobId}/trao-doi-nhom`,
-          label: t('screen.crewChat.tab'),
-          dot: crewChat.data?.unread,
-        },
-        { key: 'agreement', to: `/cong-viec/${jobId}/thoa-thuan`, label: t('screen.agreement.tab') },
+        // A Cancelled Job keeps what it had, to read only: the Crew Chat when it had one, the Agreement once confirmed.
+        ...(state !== 'CANCELLED' || crewChat.data
+          ? [
+              {
+                key: 'crewChat',
+                to: `/cong-viec/${jobId}/trao-doi-nhom`,
+                label: t('screen.crewChat.tab'),
+                dot: crewChat.data?.unread,
+              },
+            ]
+          : []),
+        ...(state !== 'CANCELLED' || payment
+          ? [{ key: 'agreement', to: `/cong-viec/${jobId}/thoa-thuan`, label: t('screen.agreement.tab') }]
+          : []),
         ...(state !== undefined && RECRUITS.includes(state)
           ? [{ key: 'recruitment', to: `/cong-viec/${jobId}/tuyen-thanh-vien`, label: t('screen.recruitment.tab') }]
           : []),

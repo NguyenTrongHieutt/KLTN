@@ -286,3 +286,73 @@ describe('JOB-4 "Trò chuyện" (FR-46, UX-DR25, UX-DR40)', () => {
     expect(await screen.findByRole('heading', { name: /Không tìm thấy/ })).toBeInTheDocument()
   })
 })
+
+describe('The chats and the Agreement of a Cancelled Job, to read only (UX-DR17)', () => {
+  const mentorJob = (overrides: object = {}) => ({
+    id: 'j1',
+    title: 'Sửa lỗi đặt bàn và thêm nhắc lịch',
+    productName: 'Sổ đặt bàn Quán Mây',
+    state: 'CANCELLED',
+    version: 3,
+    jobTypes: ['BUG_FIX'],
+    selectedAt: '2026-10-18T03:00:00Z',
+    codeJob: true,
+    commitEmailNoticeAcknowledged: true,
+    ...overrides,
+  })
+
+  it('keeps the chat for the Mentor too, with the tabs that still open', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('MENTOR'),
+      'GET /api/v1/mentor/jobs/j1': () => json(mentorJob({ agreementConfirmed: true })),
+      'GET /api/v1/jobs/j1/chat': () => json({ chatId: 'c1', unread: false, readOnly: true }),
+      'GET /api/v1/jobs/j1/chat/messages': () => json({ items: [message()], hasOlder: false }),
+      'POST /api/v1/jobs/j1/chat/read': () => new Response(null, { status: 204 }),
+    })
+    renderAt('/cong-viec/j1/tro-chuyen')
+
+    expect(await screen.findByText('Chị cần tài khoản thử của Supabase không?')).toBeInTheDocument()
+    expect(screen.getByText('Công việc đã kết thúc. Cuộc trò chuyện chỉ còn để xem.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Trò chuyện/, current: 'page' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Thỏa thuận' })).toHaveAttribute('href', '/cong-viec/j1/thoa-thuan')
+  })
+
+  it('leads the chat address of a Job cancelled before its Agreement back to the overview, with no chat tab', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('MENTOR'),
+      'GET /api/v1/mentor/jobs/j1': () => json(mentorJob()),
+    })
+    renderAt('/cong-viec/j1/tro-chuyen')
+
+    expect(await screen.findByRole('link', { name: 'Tổng quan', current: 'page' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Trò chuyện/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Thỏa thuận' })).toBeNull()
+  })
+
+  it('shows the Customer of a Self-mentored Job no tab that would not open', { timeout: 20_000 }, async () => {
+    const seen = fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER_MENTOR'),
+      'GET /api/v1/jobs/j1': () => json({ ...agreementJob, state: 'CANCELLED', selfMentored: true, agreementConfirmed: false }),
+    })
+    renderAt('/cong-viec/j1')
+
+    expect(await screen.findByRole('link', { name: 'Tổng quan', current: 'page' })).toBeInTheDocument()
+    // The Crew Chat was asked for and is not there.
+    await waitFor(() => expect(seen.some((request) => request.url.includes('/crew-chat'))).toBe(true))
+    expect(screen.queryByRole('link', { name: /Trao đổi nhóm/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Thỏa thuận' })).toBeNull()
+  })
+
+  it('shows the Customer of a Self-mentored Job the Crew Chat it had and the Agreement it confirmed', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER_MENTOR'),
+      'GET /api/v1/jobs/j1': () => json({ ...agreementJob, state: 'CANCELLED', selfMentored: true, agreementConfirmed: true }),
+      'GET /api/v1/jobs/j1/crew-chat': () =>
+        json({ chatId: 'cc1', title: agreementJob.title, unread: false, closed: true, readOnly: true }),
+    })
+    renderAt('/cong-viec/j1')
+
+    expect(await screen.findByRole('link', { name: /Trao đổi nhóm/ })).toHaveAttribute('href', '/cong-viec/j1/trao-doi-nhom')
+    expect(screen.getByRole('link', { name: 'Thỏa thuận' })).toHaveAttribute('href', '/cong-viec/j1/thoa-thuan')
+  })
+})

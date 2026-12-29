@@ -14,7 +14,7 @@ import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { t } from '@/i18n/t'
 import { isNotFound } from '@/lib/problemMessage'
 import { ChatPanel } from './ChatPanel'
-import { hasChat, useJobChat } from './chatApi'
+import { mayHaveChat, useJobChat } from './chatApi'
 import { hasStarted } from '@/features/job/jobState'
 import { Page } from '@/components/ui/page'
 import { JobTabBody } from '@/features/job/progress/JobInfoAside'
@@ -37,13 +37,23 @@ export function JobChatPage() {
   )
 }
 
+/**
+ * A Cancelled Job keeps its chat, to read only (UX-DR17); one cancelled before its Agreement never had one, which only
+ * the chat's own read tells: its not-found answer sends the reader back to the overview.
+ */
+function useNoChat(jobId: string, state: string | undefined): boolean {
+  const chat = useJobChat(state === 'CANCELLED' ? jobId : undefined)
+  return chat.isError && isNotFound(chat.error)
+}
+
 function CustomerChat({ jobId }: { jobId: string }) {
   const job = useJob(jobId)
+  const noChat = useNoChat(jobId, job.data?.state)
   usePageTitle(job.data ? t('screen.chat.title', { job: job.data.title }) : t('screen.job.title'))
   if (job.isError && isNotFound(job.error)) {
     return <NotFoundScreen />
   }
-  if (job.data && !hasChat(job.data.state)) {
+  if (job.data && (!mayHaveChat(job.data.state) || noChat)) {
     return <Navigate to={`/cong-viec/${job.data.id}`} replace />
   }
   return (
@@ -75,11 +85,12 @@ function CustomerHeader({ job }: { job: Job }) {
 
 function MentorChat({ jobId }: { jobId: string }) {
   const job = useMentorJob(jobId)
+  const noChat = useNoChat(jobId, job.data?.state)
   usePageTitle(job.data ? t('screen.chat.title', { job: job.data.title }) : t('screen.job.title'))
   if (job.isError && isNotFound(job.error)) {
     return <NotFoundScreen />
   }
-  if (job.data && !hasChat(job.data.state)) {
+  if (job.data && (!mayHaveChat(job.data.state) || noChat)) {
     return <Navigate to={`/cong-viec/${job.data.id}`} replace />
   }
   return (

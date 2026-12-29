@@ -16,7 +16,7 @@ import { personPath } from '@/features/identity/personText'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatCalendarDate, formatDayMonth } from '@/lib/dates'
 import { isNotFound, problemMessage } from '@/lib/problemMessage'
-import { hasChat, useJobChat } from '@/features/chat/chatApi'
+import { hasChat, mayHaveChat, useJobChat } from '@/features/chat/chatApi'
 import { useJobApplications } from '@/features/matching/applicationApi'
 import { isLinked, useProduct } from '@/features/product/productApi'
 import { MentorJobPage } from '@/features/matching/MentorJobPage'
@@ -95,7 +95,7 @@ function Overview({ job }: { job: Job }) {
   const bids = useJobApplications(job.state === 'OPEN' || job.state === 'SELECTING' ? job.id : undefined)
   const applications = bids.data ?? []
   // A Self-mentored Job has no Job Chat to ask for (FR-85).
-  const chat = useJobChat(hasChat(job.state) && !job.selfMentored ? job.id : undefined)
+  const chat = useJobChat(mayHaveChat(job.state) && !job.selfMentored ? job.id : undefined)
   const types = job.jobTypes.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(', ')
   const open = job.state === 'OPEN' && job.lapsesAt != null
   // The optional repository link (R81 to R83): offered while the window is open, fixed and read-only after it.
@@ -137,7 +137,7 @@ function Overview({ job }: { job: Job }) {
           state={job.state}
           current="overview"
           applications={job.state === 'OPEN' ? (bids.data?.length ?? null) : undefined}
-          chat={hasChat(job.state) ? { unread: chat.data?.unread ?? false } : undefined}
+          chat={hasChat(job.state) || chat.data ? { unread: chat.data?.unread ?? false } : undefined}
           agreement={job.agreementShared}
           payment={job.agreementConfirmed}
           handover={hasStarted(job.state)}
