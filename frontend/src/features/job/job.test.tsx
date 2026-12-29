@@ -260,13 +260,13 @@ describe('CUS-6, drafting a Job and its Product (FR-9, changed 2026-12-02)', () 
     for (const label of ['Tên sản phẩm', 'Mô tả ngắn', 'Đường dẫn bản chạy thử (không bắt buộc)']) {
       expect(screen.getByLabelText(label)).toBeInTheDocument()
     }
-    expect(screen.getByRole('group', { name: 'Công cụ AI bạn đã dùng' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Công cụ bạn đã dùng' })).toBeInTheDocument()
     for (const label of ['Điều gì đang chưa đúng?', 'Bạn muốn nó hoạt động thế nào?', 'Ai dùng ứng dụng này?']) {
       expect(screen.getByLabelText(label)).toBeInTheDocument()
     }
     expect(screen.getByText('Ví dụ: "Khách đặt bánh nhưng đơn không hiện trong danh sách."')).toBeInTheDocument()
     expect(screen.getByText('0/10 kỹ năng. Mỗi kỹ năng có một câu giải thích ngắn.')).toBeInTheDocument()
-    expect(screen.getByText(/Mọi người dùng vibefix đã liên kết GitHub đều đọc được tin này/)).toBeInTheDocument()
+    expect(screen.getByText(/Mọi người dùng nền tảng đã liên kết GitHub đều đọc được tin này/)).toBeInTheDocument()
     expect(screen.getByText('Lưu nháp để thêm ảnh chụp màn hình.')).toBeInTheDocument()
     // No repository and no Product to suggest Skills from: the form reads nothing of either.
     expect(seen.some((request) => new URL(request.url, 'http://localhost').pathname.includes('skill-suggestions'))).toBe(false)
@@ -810,7 +810,7 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     await user.click(await screen.findByRole('button', { name: 'Đăng tin' }))
     const dialog = await screen.findByRole('dialog', { name: 'Đăng tin công việc?' })
     expect(
-      within(dialog).getByText(/Mọi người dùng vibefix đã liên kết GitHub đều đọc được tin này, kể cả những người có thể chào giá/),
+      within(dialog).getByText(/Mọi người dùng nền tảng đã liên kết GitHub đều đọc được tin này, kể cả những người có thể chào giá/),
     ).toBeInTheDocument()
     expect(seen.some((request) => request.method === 'POST')).toBe(false)
     await user.click(within(dialog).getByRole('button', { name: 'Đăng tin' }))
@@ -1111,7 +1111,7 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: openJob.title })).toBeInTheDocument()
     expect(
       await screen.findByText(
-        'vibefix không quét mã. Trước khi công việc bắt đầu, bạn sẽ tự xác nhận repo nguồn đã sạch secret và dữ liệu cá nhân.',
+        'Nền tảng không quét mã. Trước khi công việc bắt đầu, bạn sẽ tự xác nhận repo nguồn đã sạch secret và dữ liệu cá nhân.',
       ),
     ).toBeInTheDocument()
     expect(screen.getByText('Họ đọc tin rồi gửi giá, thời gian và cách làm.')).toBeInTheDocument()

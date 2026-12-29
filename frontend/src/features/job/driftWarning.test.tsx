@@ -72,15 +72,15 @@ describe('The Drift Warning on JOB-H and JOB-1 (FR-20, UX-DR27)', () => {
   it.each([
     [
       'GONE',
-      'App vibefix không còn đến được repo nguồn lan/so-dat-ban: dự án đã bị xóa hoặc chuyển đi, hoặc danh sách repo của ứng dụng đã đổi (ghi nhận ngày 23/10). Cần sửa lại trên GitHub để ứng dụng có chọn dự án này.',
+      'Ứng dụng GitHub của nền tảng không còn đến được repo nguồn lan/so-dat-ban: dự án đã bị xóa hoặc chuyển đi, hoặc danh sách repo của ứng dụng đã đổi (ghi nhận ngày 23/10). Cần sửa lại trên GitHub để ứng dụng có chọn dự án này.',
     ],
     [
       'APP_UNINSTALLED',
-      'App vibefix trên repo nguồn đã bị gỡ, bị tạm ngưng hoặc thiếu quyền cần có, nên vibefix không còn đọc được dự án (ghi nhận ngày 23/10). Cần cài lại hoặc bật lại app vibefix trên GitHub và chấp nhận đủ quyền.',
+      'Ứng dụng GitHub của nền tảng trên repo nguồn đã bị gỡ, bị tạm ngưng hoặc thiếu quyền cần có, nên nền tảng không còn đọc được dự án (ghi nhận ngày 23/10). Cần cài lại hoặc bật lại ứng dụng này trên GitHub và chấp nhận đủ quyền.',
     ],
     [
       'WORKFLOW_CHANGED',
-      'File workflow vibefix.yml trong repo nguồn đã bị xóa hoặc sửa khác bản vibefix công bố (ghi nhận ngày 23/10). Cần thêm lại đúng file trên GitHub.',
+      'File workflow vibefix.yml trong repo nguồn đã bị xóa hoặc sửa khác bản nền tảng công bố (ghi nhận ngày 23/10). Cần thêm lại đúng file trên GitHub.',
     ],
   ])('says in plain words what the Source App no longer finds: %s (Story 23.5b)', async (kind, text) => {
     fakeBackend(signedInUser, {
@@ -100,7 +100,7 @@ describe('The Drift Warning on JOB-H and JOB-1 (FR-20, UX-DR27)', () => {
     })
     renderWarning()
 
-    expect(await screen.findByText(/^App vibefix trên repo nguồn đã bị gỡ, bị tạm ngưng hoặc thiếu quyền/)).toBeInTheDocument()
+    expect(await screen.findByText(/^Ứng dụng GitHub của nền tảng trên repo nguồn đã bị gỡ, bị tạm ngưng hoặc thiếu quyền/)).toBeInTheDocument()
     expect(screen.queryByText(/bạn vẫn tự tải mã đã hoàn thiện từ repo trung gian trên GitHub/)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Cách tạm dừng đồng bộ' })).toBeNull()
   })

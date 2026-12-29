@@ -42,7 +42,7 @@ describe('the signed-in shell from 768 px (the layout of 2026-11-23)', () => {
     fakeBackend(signedInUser, { 'GET /api/v1/products': () => json([]) })
     const router = renderAt('/viec-can-lam')
 
-    const input = await screen.findByRole('searchbox', { name: 'Tìm công việc trên vibefix' })
+    const input = await screen.findByRole('searchbox', { name: 'Tìm công việc trên nền tảng' })
     expect(input).toHaveAttribute('maxLength', '100')
     await user.type(input, '  ban hang {Enter}')
 
@@ -51,7 +51,7 @@ describe('the signed-in shell from 768 px (the layout of 2026-11-23)', () => {
     // The layout of 2026-11-24: Tìm việc has no Search bar of its own from 768 px; the top bar's holds its keyword.
     expect(await screen.findByRole('heading', { level: 1, name: 'Tìm việc' })).toBeInTheDocument()
     await waitFor(() => expect(screen.getAllByRole('searchbox')).toHaveLength(1))
-    expect(screen.getByRole('searchbox', { name: 'Tìm công việc trên vibefix' })).toHaveValue('ban hang')
+    expect(screen.getByRole('searchbox', { name: 'Tìm công việc trên nền tảng' })).toHaveValue('ban hang')
   })
 
   it('on Tìm việc keeps the filters for a new keyword, starts at the first page, and clears the keyword', { timeout: 15_000 }, async () => {
@@ -60,7 +60,7 @@ describe('the signed-in shell from 768 px (the layout of 2026-11-23)', () => {
     fakeBackend(signedInUser, { 'GET /api/v1/products': () => json([]) })
     const router = renderAt('/tim-viec?q=ban+hang&loai=BUG_FIX&trang=3')
 
-    const input = await screen.findByRole('searchbox', { name: 'Tìm công việc trên vibefix' })
+    const input = await screen.findByRole('searchbox', { name: 'Tìm công việc trên nền tảng' })
     expect(input).toHaveValue('ban hang')
     await user.clear(input)
     await user.type(input, 'supabase{Enter}')
@@ -72,7 +72,7 @@ describe('the signed-in shell from 768 px (the layout of 2026-11-23)', () => {
     await user.click(await screen.findByRole('button', { name: 'Xóa từ khóa' }))
     await waitFor(() => expect(new URLSearchParams(router.state.location.search).get('q')).toBeNull())
     expect(new URLSearchParams(router.state.location.search).get('loai')).toBe('BUG_FIX')
-    expect(screen.getByRole('searchbox', { name: 'Tìm công việc trên vibefix' })).toHaveValue('')
+    expect(screen.getByRole('searchbox', { name: 'Tìm công việc trên nền tảng' })).toHaveValue('')
     expect(screen.queryByRole('button', { name: 'Xóa từ khóa' })).toBeNull()
   })
 
@@ -83,7 +83,7 @@ describe('the signed-in shell from 768 px (the layout of 2026-11-23)', () => {
 
     // The h1 stays for a screen reader and for the focus after a route change.
     expect(await screen.findByRole('heading', { level: 1, name: 'Sản phẩm' })).toHaveClass('sr-only')
-    expect(screen.queryByText(/Ứng dụng bạn đã làm bằng công cụ AI/)).toBeNull()
+    expect(screen.queryByText(/Phần mềm của bạn đã đăng ký trên nền tảng/)).toBeNull()
   })
 
   it('does not search an empty keyword', { timeout: 15_000 }, async () => {
@@ -92,7 +92,7 @@ describe('the signed-in shell from 768 px (the layout of 2026-11-23)', () => {
     fakeBackend(signedInUser, { 'GET /api/v1/products': () => json([]) })
     const router = renderAt('/viec-can-lam')
 
-    await user.type(await screen.findByRole('searchbox', { name: 'Tìm công việc trên vibefix' }), '   {Enter}')
+    await user.type(await screen.findByRole('searchbox', { name: 'Tìm công việc trên nền tảng' }), '   {Enter}')
     expect(router.state.location.pathname).toBe('/viec-can-lam')
   })
 

@@ -128,7 +128,7 @@ describe('CUS-2, the Products (FR-7)', () => {
     expect(await within(list).findByText('Thêm thanh toán online')).toBeInTheDocument()
     expect(within(list).getByText('Bản nháp')).toBeInTheDocument()
     expect(within(list).queryByText(/Repo nguồn/)).toBeNull()
-    expect(within(list).queryByText(/App vibefix và file workflow/)).toBeNull()
+    expect(within(list).queryByText(/Ứng dụng GitHub của nền tảng và file workflow/)).toBeNull()
   })
 
   it('shows each Product\'s recorded Workflow status badge, with no other read (Story 23.5c)', async () => {
@@ -142,13 +142,13 @@ describe('CUS-2, the Products (FR-7)', () => {
     const list = await screen.findByRole('list', { name: 'Sản phẩm của bạn' })
     const badges = within(list)
       .getAllByRole('listitem')
-      .map((item) => within(item).getByText(/^(Sẵn sàng|Chưa cài app vibefix|Thiếu file workflow|File workflow khác bản mẫu)$/).textContent)
+      .map((item) => within(item).getByText(/^(Sẵn sàng|Chưa cài ứng dụng GitHub của nền tảng|Thiếu file workflow|File workflow khác bản mẫu)$/).textContent)
     expect(badges).toEqual([
-      'App vibefix và file workflow: Sẵn sàng',
-      'App vibefix và file workflow: Chưa cài app vibefix',
-      'App vibefix và file workflow: Chưa cài app vibefix',
-      'App vibefix và file workflow: Thiếu file workflow',
-      'App vibefix và file workflow: File workflow khác bản mẫu',
+      'Ứng dụng GitHub của nền tảng và file workflow: Sẵn sàng',
+      'Ứng dụng GitHub của nền tảng và file workflow: Chưa cài ứng dụng GitHub của nền tảng',
+      'Ứng dụng GitHub của nền tảng và file workflow: Chưa cài ứng dụng GitHub của nền tảng',
+      'Ứng dụng GitHub của nền tảng và file workflow: Thiếu file workflow',
+      'Ứng dụng GitHub của nền tảng và file workflow: File workflow khác bản mẫu',
     ])
     const reads = seen
       .map((request) => new URL(request.url, 'http://localhost').pathname)
@@ -200,7 +200,7 @@ describe('CUS-4, a Product (FR-7)', () => {
     expect(await screen.findByRole('link', { name: 'Thêm thanh toán online' })).toHaveAttribute('href', '/cong-viec/j3')
     expect(screen.getByText('Lovable, Cursor')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Mở repo nguồn/ })).toBeNull()
-    expect(screen.queryByRole('heading', { name: 'App vibefix và file workflow' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Ứng dụng GitHub của nền tảng và file workflow' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Kiểm tra lại' })).toBeNull()
   })
 
@@ -215,8 +215,8 @@ describe('CUS-4, a Product (FR-7)', () => {
     await user.click(await screen.findByRole('button', { name: 'Xóa sản phẩm' }))
     const dialog = await screen.findByRole('dialog', { name: 'Xóa Sổ đặt bàn Quán Mây?' })
     expect(within(dialog).getByText('Thông tin sản phẩm, công việc của nó và các lưu ý bạn đã xác nhận (nếu có)')).toBeInTheDocument()
-    expect(within(dialog).queryByText('Liên kết giữa sản phẩm và app vibefix trên repo nguồn')).toBeNull()
-    expect(within(dialog).queryByText('App vibefix trên GitHub')).toBeNull()
+    expect(within(dialog).queryByText('Liên kết giữa sản phẩm và ứng dụng GitHub của nền tảng trên repo nguồn')).toBeNull()
+    expect(within(dialog).queryByText('Ứng dụng của nền tảng trên GitHub')).toBeNull()
     expect(within(dialog).queryByText('Repo nguồn trên GitHub không bị ảnh hưởng.')).toBeNull()
   })
 
@@ -233,7 +233,7 @@ describe('CUS-4, a Product (FR-7)', () => {
     expect(screen.getByText('Sẵn sàng')).toBeInTheDocument()
     expect(screen.getByText('Kiểm tra lần cuối lúc 10:00 16/10')).toBeInTheDocument()
     expect(
-      screen.getByText('App vibefix được cài cho đúng repo lan-nguyen/shop-gom, và file workflow đúng bản vibefix công bố.'),
+      screen.getByText('Ứng dụng GitHub của nền tảng được cài cho đúng repo lan-nguyen/shop-gom, và file workflow đúng bản nền tảng công bố.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Kiểm tra lại' })).toBeEnabled()
     expect(screen.getByRole('link', { name: /Tự kiểm tra secret trên GitHub/ })).toHaveAttribute(
@@ -268,13 +268,13 @@ describe('CUS-4, a Product (FR-7)', () => {
     })
     renderAt('/san-pham/p1')
 
-    expect(await screen.findByText('Chưa cài app vibefix')).toBeInTheDocument()
+    expect(await screen.findByText('Chưa cài ứng dụng GitHub của nền tảng')).toBeInTheDocument()
     expect(
       screen.getByText(
-        'App vibefix chưa được cài trên lan-nguyen/shop-gom. vibefix cần ứng dụng này để đọc dự án và chạy việc sao chép.',
+        'Ứng dụng GitHub của nền tảng chưa được cài trên lan-nguyen/shop-gom. Nền tảng cần ứng dụng này để đọc dự án và chạy việc sao chép.',
       ),
     ).toBeInTheDocument()
-    const install = screen.getByRole('link', { name: /Cài app vibefix trên GitHub/ })
+    const install = screen.getByRole('link', { name: /Cài ứng dụng của nền tảng trên GitHub/ })
     expect(install).toHaveAttribute('href', 'https://github.com/apps/vibefix-dev-source/installations/new')
     expect(install).toHaveAttribute('target', '_blank')
     expect(screen.getByText(/GitHub đưa bạn về trang Sản phẩm/)).toBeInTheDocument()
@@ -283,7 +283,7 @@ describe('CUS-4, a Product (FR-7)', () => {
 
     expect(await screen.findByText('Sẵn sàng')).toBeInTheDocument()
     expect(checks).toBe(1)
-    expect(screen.queryByRole('link', { name: /Cài app vibefix trên GitHub/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: /Cài ứng dụng của nền tảng trên GitHub/ })).toBeNull()
   })
 
   it('shows the selection link of a Source App on the wrong repositories (Story 23.5c)', async () => {
@@ -292,7 +292,7 @@ describe('CUS-4, a Product (FR-7)', () => {
     })
     renderAt('/san-pham/p1')
 
-    expect(await screen.findByText(/App vibefix phải được cài cho lan-nguyen\/shop-gom/)).toBeInTheDocument()
+    expect(await screen.findByText(/Ứng dụng GitHub của nền tảng phải được cài cho lan-nguyen\/shop-gom/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Chọn lại trên GitHub/ })).toHaveAttribute(
       'href',
       'https://github.com/settings/installations/21',
@@ -332,7 +332,7 @@ describe('CUS-4, a Product (FR-7)', () => {
     renderAt('/san-pham/p1')
 
     expect(await screen.findByText('File workflow khác bản mẫu')).toBeInTheDocument()
-    expect(screen.getByText('File workflow khác bản vibefix công bố')).toBeInTheDocument()
+    expect(screen.getByText('File workflow khác bản nền tảng công bố')).toBeInTheDocument()
     const edit = await screen.findByRole('link', { name: /Sửa file workflow/ })
     expect(edit).toHaveAttribute(
       'href',
@@ -347,7 +347,7 @@ describe('CUS-4, a Product (FR-7)', () => {
     expect(screen.queryByText(/kiểu xuống dòng của Windows/)).toBeNull()
     // One tone per status: CUS-2's badge and CUS-4's alert alike.
     expect(screen.getByText('File workflow khác bản mẫu')).toHaveClass('bg-warning-soft')
-    expect(screen.getByText('File workflow khác bản vibefix công bố').closest('[role="alert"]')).toHaveClass('bg-warning-soft')
+    expect(screen.getByText('File workflow khác bản nền tảng công bố').closest('[role="alert"]')).toHaveClass('bg-warning-soft')
 
     await user.click(screen.getByRole('button', { name: 'Kiểm tra lại' }))
 
@@ -390,11 +390,11 @@ describe('CUS-4, a Product (FR-7)', () => {
 
     expect(
       await screen.findByText(
-        'vibefix chưa kiểm tra app vibefix và file workflow của lan-nguyen/shop-gom. Bấm “Kiểm tra lại” để kiểm tra ngay.',
+        'Nền tảng chưa kiểm tra ứng dụng GitHub và file workflow của lan-nguyen/shop-gom. Bấm “Kiểm tra lại” để kiểm tra ngay.',
       ),
     ).toBeInTheDocument()
     expect(screen.getByText('Chưa kiểm tra')).toBeInTheDocument()
-    expect(screen.queryByText(/đúng bản vibefix công bố/)).toBeNull()
+    expect(screen.queryByText(/đúng bản nền tảng công bố/)).toBeNull()
     expect(screen.queryByText(/từ khi đăng ký/)).toBeNull()
     expect(screen.getByRole('button', { name: 'Kiểm tra lại' })).toBeEnabled()
   })
@@ -407,7 +407,7 @@ describe('CUS-4, a Product (FR-7)', () => {
 
     expect(
       await screen.findByText(
-        'vibefix đã cập nhật file workflow. Hãy thêm lại bản mới trước 25/01/2026, nếu không các công việc của sản phẩm này sẽ không bắt đầu hay kết thúc được.',
+        'Nền tảng đã cập nhật file workflow. Hãy thêm lại bản mới trước 25/01/2026, nếu không các công việc của sản phẩm này sẽ không bắt đầu hay kết thúc được.',
       ),
     ).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: /Sửa file workflow/ })).toHaveAttribute(
@@ -489,7 +489,7 @@ describe('CUS-4, a Product (FR-7)', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Xóa sản phẩm' }))
     const dialog = await screen.findByRole('dialog', { name: 'Xóa Shop Gốm Bát Tràng?' })
-    expect(within(dialog).getByText('Liên kết giữa sản phẩm và app vibefix trên repo nguồn')).toBeInTheDocument()
+    expect(within(dialog).getByText('Liên kết giữa sản phẩm và ứng dụng GitHub của nền tảng trên repo nguồn')).toBeInTheDocument()
     expect(within(dialog).getByText(/hãy gỡ ứng dụng trên GitHub/)).toBeInTheDocument()
     expect(within(dialog).getByRole('link', { name: /Mở cài đặt ứng dụng trên GitHub/ })).toHaveAttribute(
       'href',
@@ -786,7 +786,7 @@ describe('CUS-4, the Product as the record of its Job (Story 26.9)', () => {
     expect(within(first).getByText('(so-dat-ban.lovable.app)')).toBeInTheDocument()
     // N-11 under a link the team wrote (AD-35), as on the Delivery Report.
     expect(
-      within(first).getByText('Trang này nằm ngoài vibefix (so-dat-ban.lovable.app). Đừng nhập mật khẩu GitHub hoặc vibefix ở đó.'),
+      within(first).getByText('Trang này nằm ngoài nền tảng (so-dat-ban.lovable.app). Đừng nhập mật khẩu GitHub hoặc mật khẩu của nền tảng ở đó.'),
     ).toBeInTheDocument()
     // A link that supports the check is not something delivered: it stays on the report.
     expect(within(first).queryByRole('link', { name: /Video quay màn hình/ })).toBeNull()
@@ -874,7 +874,7 @@ describe('CUS-4, the Product as the record of its Job (Story 26.9)', () => {
     expect(branch).toHaveAttribute('target', '_blank')
     // Like every outside link, it shows its domain (and no N-11 line: vibefix built this link).
     expect(within(branch.closest('p') as HTMLElement).getByText('(github.com)')).toBeInTheDocument()
-    expect(screen.queryByText(/Trang này nằm ngoài vibefix/)).toBeNull()
+    expect(screen.queryByText(/Trang này nằm ngoài nền tảng/)).toBeNull()
     // The repository and its setup stay on the page.
     expect(screen.getByRole('link', { name: /Mở repo nguồn/ })).toBeInTheDocument()
   })

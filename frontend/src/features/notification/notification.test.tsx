@@ -98,7 +98,7 @@ describe('the next-action strip and the to-do list (FR-28, UX-DR14)', () => {
     expect(screen.queryByRole('region', { name: 'Việc cần làm tiếp theo' })).not.toBeInTheDocument()
     expect(within(list).getAllByRole('link').map((link) => link.textContent)).toEqual([
       expect.stringContaining('Liên kết tài khoản GitHub'),
-      expect.stringContaining('Cài app vibefix trên GitHub cho lan-nguyen/so-dat-ban'),
+      expect.stringContaining('Cài ứng dụng của nền tảng trên GitHub cho lan-nguyen/so-dat-ban'),
     ])
     const tab = within(screen.getByRole('navigation', { name: 'Điều hướng nhanh' })).getByRole('link', {
       name: /Trang chủ/,
@@ -149,13 +149,13 @@ describe('the next-action strip and the to-do list (FR-28, UX-DR14)', () => {
     renderAt('/thong-bao')
 
     const strip = await screen.findByRole('region', { name: 'Việc cần làm tiếp theo' })
-    expect(strip).toHaveTextContent('Thêm file workflow vibefix vào lan-nguyen/shop-gom')
+    expect(strip).toHaveTextContent('Thêm file workflow của nền tảng vào lan-nguyen/shop-gom')
     expect(strip).toHaveTextContent('Hạn 25/01')
     expect(within(strip).getByRole('link', { name: 'Làm ngay' })).toHaveAttribute('href', '/san-pham/p1')
     cleanup()
     renderAt('/viec-can-lam')
     const list = await screen.findByRole('list', { name: 'Việc cần làm của bạn' })
-    expect(within(list).getByRole('link', { name: /Cài app vibefix trên GitHub cho lan-nguyen\/quan-may/ })).toHaveAttribute(
+    expect(within(list).getByRole('link', { name: /Cài ứng dụng của nền tảng trên GitHub cho lan-nguyen\/quan-may/ })).toHaveAttribute(
       'href',
       '/san-pham/p2',
     )
@@ -235,7 +235,7 @@ describe('notifications (FR-48, UX-DR11, UX-DR16)', () => {
     renderAt('/thong-bao')
 
     const item = await screen.findByRole('link', {
-      name: /Cần thêm lại file workflow vibefix cho lan-nguyen\/shop-gom: bản file workflow bạn đang dùng hết hạn ngày 25\/01\/2026/,
+      name: /Cần thêm lại file workflow của nền tảng cho lan-nguyen\/shop-gom: bản file workflow bạn đang dùng hết hạn ngày 25\/01\/2026/,
     })
     expect(item).toHaveTextContent('Mở trang sản phẩm để sửa, rồi bấm “Kiểm tra lại”.')
   })

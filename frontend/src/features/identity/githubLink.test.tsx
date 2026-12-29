@@ -43,7 +43,7 @@ describe('ACC-2, the GitHub row (FR-80, UX-DR91)', () => {
     renderAt('/ho-so/xac-minh')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Hồ sơ và xác minh' })).toBeInTheDocument()
-    expect(document.title).toBe('Xác minh · vibefix')
+    expect(document.title).toBe('Xác minh · MentoredDev')
     const row = await screen.findByRole('region', { name: 'GitHub' })
     expect(within(row).getByText('Cần cho một số việc')).toBeInTheDocument()
     expect(within(row).getByText('Chưa liên kết')).toBeInTheDocument()
@@ -51,11 +51,11 @@ describe('ACC-2, the GitHub row (FR-80, UX-DR91)', () => {
     await user.click(within(row).getByRole('button', { name: /Liên kết GitHub/ }))
 
     const notice = await screen.findByRole('dialog', { name: 'Trước khi liên kết GitHub' })
-    expect(within(notice).getByText(/vibefix sẽ nhận từ GitHub tên tài khoản và mã số tài khoản của bạn/)).toBeInTheDocument()
+    expect(within(notice).getByText(/Nền tảng sẽ nhận từ GitHub tên tài khoản và mã số tài khoản của bạn/)).toBeInTheDocument()
     // R31: from now on the link keeps identity only, and an earlier link is removed on GitHub; the notice says so.
-    expect(within(notice).getByText(/Từ nay, vibefix không giữ quyền GitHub nào của bạn/)).toBeInTheDocument()
+    expect(within(notice).getByText(/Từ nay, nền tảng không giữ quyền GitHub nào của bạn/)).toBeInTheDocument()
     expect(within(notice).getByText(/rồi thu hồi quyền đó ngay/)).toBeInTheDocument()
-    expect(within(notice).getByText(/Nếu bạn đã liên kết GitHub với vibefix trước đây/)).toHaveTextContent(
+    expect(within(notice).getByText(/Nếu bạn đã liên kết GitHub với nền tảng trước đây/)).toHaveTextContent(
       'Settings › Applications',
     )
     expect(within(notice).getByText('Lưu ý khi liên kết GitHub · phiên bản 1.1')).toBeInTheDocument()
@@ -101,7 +101,7 @@ describe('ACC-2, the GitHub row (FR-80, UX-DR91)', () => {
     const confirm = await screen.findByRole('dialog', { name: 'Bỏ liên kết GitHub?' })
     expect(within(confirm).getByText(/Dấu mã hóa dùng để chống gian lận vẫn được giữ/)).toBeInTheDocument()
     expect(within(confirm).getByText(/lần bỏ liên kết này không phải thu hồi gì/)).toHaveTextContent(
-      'Nếu bạn đã liên kết trước đây, bạn có thể gỡ vibefix trong GitHub, ở mục Settings › Applications.',
+      'Nếu bạn đã liên kết trước đây, bạn có thể gỡ ứng dụng của nền tảng trong GitHub, ở mục Settings › Applications.',
     )
     expect(unlinked).toBe(false)
     await user.click(within(confirm).getByRole('button', { name: 'Bỏ liên kết' }))
@@ -183,7 +183,7 @@ describe('ACC-2, the GitHub row (FR-80, UX-DR91)', () => {
 
   it.each([
     ['ket-qua=da-lien-ket', 'status', 'Đã liên kết GitHub.'],
-    ['loi=da-lien-ket-tai-khoan-khac', 'alert', 'Tài khoản GitHub này đã liên kết với một tài khoản vibefix khác.'],
+    ['loi=da-lien-ket-tai-khoan-khac', 'alert', 'Tài khoản GitHub này đã liên kết với một tài khoản khác trên nền tảng.'],
     ['loi=sai-tai-khoan', 'alert', 'Đây không phải tài khoản GitHub bạn đã liên kết.'],
     ['loi=that-bai', 'alert', 'Chưa liên kết được GitHub. Hãy thử lại.'],
     ['loi=khac', 'alert', 'Chưa liên kết được GitHub. Hãy thử lại.'],

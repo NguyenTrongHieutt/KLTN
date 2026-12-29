@@ -75,8 +75,8 @@ describe('ALL-2 my data (NFR-11)', () => {
       screen.getByRole('link', { name: 'Tiền của một cột mốc bạn tham gia chưa chia xong · Báo cáo đặt bàn' }),
     ).toHaveAttribute('href', '/cong-viec/j3')
     // R31: no GitHub token is kept from now on, and whoever linked earlier still learns where to remove vibefix.
-    expect(screen.getByText(/Từ nay vibefix không giữ quyền GitHub nào/)).toHaveTextContent(
-      'Nếu bạn đã liên kết GitHub trước đây, sau khi tài khoản bị xóa bạn có thể gỡ vibefix trong GitHub, ở mục Settings › Applications.',
+    expect(screen.getByText(/Từ nay nền tảng không giữ quyền GitHub nào/)).toHaveTextContent(
+      'Nếu bạn đã liên kết GitHub trước đây, sau khi tài khoản bị xóa bạn có thể gỡ ứng dụng của nền tảng trong GitHub, ở mục Settings › Applications.',
     )
   })
 })

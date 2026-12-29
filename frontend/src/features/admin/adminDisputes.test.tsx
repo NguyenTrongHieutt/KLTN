@@ -313,7 +313,7 @@ describe('ADM-4 Dispute decisions (FR-54, UX-DR58)', () => {
     expect(within(first).getByText('Bản ghi / video')).toBeInTheDocument()
     expect(within(first).getByText('(docs.google.com)')).toBeInTheDocument()
     expect(within(first).getByText('(www.loom.com)')).toBeInTheDocument()
-    expect(within(first).getAllByText(/Trang này nằm ngoài vibefix/)).toHaveLength(4)
+    expect(within(first).getAllByText(/Trang này nằm ngoài nền tảng/)).toHaveLength(4)
     const image = within(first).getByRole('img', { name: 'man-hinh-dat-ban.png' })
     expect(image).toHaveAttribute('src', '/api/v1/files/f1')
     expect(image.closest('a')).toHaveAttribute('href', '/api/v1/files/f1')
@@ -327,7 +327,7 @@ describe('ADM-4 Dispute decisions (FR-54, UX-DR58)', () => {
     expect(zip).toHaveAttribute('download', 'ban-giao.zip')
     expect(zip).not.toHaveAttribute('target')
     expect(within(first).getByRole('link', { name: 'anh-sản-phẩm.png' })).toHaveAttribute('href', '/api/v1/files/d2')
-    expect(within(first).getByText('vibefix không quét các tệp bàn giao.')).toBeInTheDocument()
+    expect(within(first).getByText('Nền tảng không quét các tệp bàn giao.')).toBeInTheDocument()
     expect(within(second).queryByText('Tệp bàn giao')).toBeNull()
 
     expect(within(second).getByText('Ứng dụng chỉ chạy trên máy của quán')).toBeInTheDocument()
@@ -375,10 +375,10 @@ describe('ADM-4 Dispute decisions (FR-54, UX-DR58)', () => {
     await user.click(await screen.findByRole('tab', { name: 'Cảnh báo thay đổi' }))
     expect(
       await screen.findByText(
-        'App vibefix không còn đến được repo nguồn lan/so-dat-ban: repo bị xóa hoặc chuyển đi, hoặc danh sách repo của ứng dụng đã đổi',
+        'Ứng dụng GitHub của nền tảng không còn đến được repo nguồn lan/so-dat-ban: repo bị xóa hoặc chuyển đi, hoặc danh sách repo của ứng dụng đã đổi',
       ),
     ).toBeInTheDocument()
-    expect(screen.getByText('App vibefix trên repo nguồn bị gỡ, bị tạm ngưng hoặc thiếu quyền')).toBeInTheDocument()
+    expect(screen.getByText('Ứng dụng GitHub của nền tảng trên repo nguồn bị gỡ, bị tạm ngưng hoặc thiếu quyền')).toBeInTheDocument()
     expect(screen.getByText('File workflow vibefix.yml trong repo nguồn bị xóa hoặc sửa')).toBeInTheDocument()
     expect(screen.queryByText(/screen\.admin\.disputes\.evidence\.drift/)).toBeNull()
   })

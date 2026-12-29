@@ -69,7 +69,7 @@ const submission = (overrides: object = {}) => ({
 })
 
 /** N-33's Mentor checkbox, which a Code Job's "Gửi bàn giao" waits for (FR-25, R28, Story 23.8b). */
-const teamCode = () => screen.getByRole('checkbox', { name: /vibefix không quét mã của nhóm/ })
+const teamCode = () => screen.getByRole('checkbox', { name: /Nền tảng không quét mã của nhóm/ })
 
 const list = (overrides: object = {}) => ({
   jobId: 'j1',
@@ -419,7 +419,7 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
     expect(within(sensitive).getByText(/Danh sách dependency mà ứng dụng dùng/)).toBeInTheDocument()
     // N-33 (FR-33, R28, Story 23.8b): the Customer reads it above their decision, and never ticks it.
     expect(
-      screen.getByText(/vibefix không quét mã của nhóm\. Người hướng dẫn Đỗ Mạnh Hùng đã xác nhận/),
+      screen.getByText(/Nền tảng không quét mã của nhóm\. Người hướng dẫn Đỗ Mạnh Hùng đã xác nhận/),
     ).toBeInTheDocument()
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     await user.click(screen.getByText('Chi tiết kỹ thuật'))
@@ -502,7 +502,7 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
 
       expect(
         await screen.findByText(
-          'Hai liên kết trên chỉ mở được khi “Xem mã trên GitHub” đang bật. Báo cáo này đã đủ để bạn kiểm tra và nghiệm thu ngay trên vibefix.',
+          'Hai liên kết trên chỉ mở được khi “Xem mã trên GitHub” đang bật. Báo cáo này đã đủ để bạn kiểm tra và nghiệm thu ngay trên nền tảng.',
         ),
       ).toBeInTheDocument()
       expect(screen.getByRole('link', { name: 'Mở công việc để bật “Xem mã trên GitHub”' })).toHaveAttribute('href', '/cong-viec/j1')
@@ -576,7 +576,7 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
     expect(screen.getByText('(youtu.be)')).toBeInTheDocument()
     expect(screen.getByText('(docs.google.com)')).toBeInTheDocument()
     expect(
-      screen.getByText('Trang này nằm ngoài vibefix (docs.google.com). Đừng nhập mật khẩu GitHub hoặc vibefix ở đó.'),
+      screen.getByText('Trang này nằm ngoài nền tảng (docs.google.com). Đừng nhập mật khẩu GitHub hoặc mật khẩu của nền tảng ở đó.'),
     ).toBeInTheDocument()
 
     const link = screen.getByRole('link', { name: /Mở preview/ })
@@ -585,7 +585,7 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
     expect(screen.getByText('(so-dat-ban-gd1.vercel.app)')).toBeInTheDocument()
     expect(
-      screen.getByText('Trang này nằm ngoài vibefix (so-dat-ban-gd1.vercel.app). Đừng nhập mật khẩu GitHub hoặc vibefix ở đó.'),
+      screen.getByText('Trang này nằm ngoài nền tảng (so-dat-ban-gd1.vercel.app). Đừng nhập mật khẩu GitHub hoặc mật khẩu của nền tảng ở đó.'),
     ).toBeInTheDocument()
     expect(screen.getByText(/^phản hồi lúc /)).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'dat-ban.png' })).toHaveAttribute('src', '/api/v1/files/f1')
@@ -1202,7 +1202,7 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
     renderAt('/cong-viec/j1/ban-giao/h1')
 
     expect(await screen.findByText('Chi tiết kỹ thuật')).toBeInTheDocument()
-    expect(screen.queryByText(/vibefix không quét mã của nhóm/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Nền tảng không quét mã của nhóm/)).not.toBeInTheDocument()
   })
 
   it('tells the Customer a handover voided at acceptance changed on GitHub (FR-33, M3)', { timeout: 20_000 }, async () => {
@@ -1303,7 +1303,7 @@ describe('JOB-5 handover objects (AD-50, R90 to R93, Story 26.4)', () => {
     ).toBeInTheDocument()
     // A handover of files asks no preview, no N-33 and no code part.
     expect(screen.queryByRole('textbox', { name: 'Đường dẫn preview (https)' })).toBeNull()
-    expect(screen.queryByRole('checkbox', { name: /vibefix không quét mã của nhóm/ })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: /Nền tảng không quét mã của nhóm/ })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Liên kết' })).toBeNull()
     // The images stay on every handover.
     expect(screen.getByRole('button', { name: 'Thêm hình ảnh' })).toBeInTheDocument()
@@ -1447,7 +1447,7 @@ describe('JOB-5 handover objects (AD-50, R90 to R93, Story 26.4)', () => {
     // Even where the Job's Type asks a preview, a handover of links alone asks none.
     expect(screen.queryByRole('textbox', { name: 'Đường dẫn preview (https)' })).toBeNull()
     expect(screen.queryByText('Không thể làm bản xem thử')).toBeNull()
-    expect(screen.queryByRole('checkbox', { name: /vibefix không quét mã của nhóm/ })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: /Nền tảng không quét mã của nhóm/ })).toBeNull()
     expect(screen.getByText('Giai đoạn này cần ít nhất 1 liên kết loại "Sản phẩm bàn giao".')).toBeInTheDocument()
     const send = screen.getByRole('button', { name: 'Gửi bàn giao' })
     // A "Tài liệu" link is not the object: a supporting row, which never fills "Liên kết".
@@ -1501,7 +1501,7 @@ describe('JOB-5 handover objects (AD-50, R90 to R93, Story 26.4)', () => {
     expect(screen.getByText('Sẽ bàn giao 3 commit mới.')).toBeInTheDocument()
     const send = screen.getByRole('button', { name: 'Gửi bàn giao' })
     await user.type(screen.getByRole('textbox', { name: 'Đường dẫn preview (https)' }), 'https://so-dat-ban.vercel.app')
-    await user.click(screen.getByRole('checkbox', { name: /vibefix không quét mã của nhóm/ }))
+    await user.click(screen.getByRole('checkbox', { name: /Nền tảng không quét mã của nhóm/ }))
     expect(send).toBeDisabled()
     await user.upload(fileInput(), new File(['pdf'], 'ban-do.pdf', { type: 'application/pdf' }))
     await screen.findByRole('button', { name: 'Xóa tệp ban-do.pdf' })
@@ -1581,7 +1581,7 @@ describe('JOB-5 handover objects (AD-50, R90 to R93, Story 26.4)', () => {
     expect(download).toHaveAttribute('download', 'anh-chup.png')
     expect(download).not.toHaveAttribute('target')
     expect(within(files).getByText('2 KB')).toBeInTheDocument()
-    expect(within(files).getByText('vibefix không quét các tệp bàn giao.')).toBeInTheDocument()
+    expect(within(files).getByText('Nền tảng không quét các tệp bàn giao.')).toBeInTheDocument()
     // Never an image, even for a picture; a file that is gone is named and not linked.
     expect(within(files).queryByRole('img')).toBeNull()
     expect(within(files).queryByRole('link', { name: 'cu.zip' })).toBeNull()

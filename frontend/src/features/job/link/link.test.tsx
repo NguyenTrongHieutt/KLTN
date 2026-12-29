@@ -112,7 +112,7 @@ async function readyToLink(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: 'Liên kết kho GitHub' }))
   await user.type(await screen.findByLabelText('Đường dẫn repo trên GitHub'), URL_OF_REPO)
   await user.click(screen.getByRole('button', { name: 'Kiểm tra' }))
-  await screen.findByText('Đúng bản vibefix công bố')
+  await screen.findByText('Đúng bản nền tảng công bố')
   const statements = screen.getByRole('group', { name: 'Xác nhận các lưu ý' })
   for (const box of within(statements).getAllByRole('checkbox')) {
     await user.click(box)
@@ -248,7 +248,7 @@ describe('"Liên kết kho GitHub (không bắt buộc)" on the Job page (Story 
 
     await user.click(await screen.findByRole('button', { name: 'Liên kết kho GitHub' }))
     await user.type(await screen.findByLabelText('Đường dẫn repo trên GitHub'), URL_OF_REPO)
-    await user.click(screen.getByRole('button', { name: /Cài app vibefix trên GitHub/ }))
+    await user.click(screen.getByRole('button', { name: /Cài ứng dụng của nền tảng trên GitHub/ }))
 
     expect(await screen.findByRole('heading', { name: 'Liên kết GitHub để gắn kho GitHub vào công việc' })).toBeInTheDocument()
     expect(redirectTo).not.toHaveBeenCalled()
@@ -280,19 +280,19 @@ describe('"Liên kết kho GitHub (không bắt buộc)" on the Job page (Story 
     const field = await screen.findByLabelText('Đường dẫn repo trên GitHub')
     await user.type(field, URL_OF_REPO)
     // The install is offered before the first check, as the Source App is the first thing the check needs.
-    expect(screen.getByRole('button', { name: /Cài app vibefix trên GitHub/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Cài ứng dụng của nền tảng trên GitHub/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Liên kết' })).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'Kiểm tra' }))
 
-    expect(await screen.findByText('Đúng bản vibefix công bố')).toBeInTheDocument()
+    expect(await screen.findByText('Đúng bản nền tảng công bố')).toBeInTheDocument()
     expect(checkedWorkflow).toEqual({ url: URL_OF_REPO })
     expect(screen.getByText('Dung lượng 38 MB, dưới giới hạn 250 MB')).toBeInTheDocument()
     expect(screen.getByText('Repo này được sao từ lovable-templates/starter')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Cài app vibefix trên GitHub/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Cài ứng dụng của nền tảng trên GitHub/ })).toBeNull()
     const add = screen.getByRole('link', { name: /Thêm file workflow/ })
     expect(add).toHaveAttribute('href', 'https://github.com/lan-nguyen/so-dat-ban/new/main?filename=.github%2Fworkflows%2Fvibefix.yml')
     expect(screen.getByRole('button', { name: 'Sao chép nội dung' })).toBeInTheDocument()
-    expect(screen.getByText(/vibefix không quét mã của bạn\. Trước khi người khác đọc mã/)).toBeInTheDocument()
+    expect(screen.getByText(/Nền tảng không quét mã của bạn\. Trước khi người khác đọc mã/)).toBeInTheDocument()
 
     // The three statements are asked only once every check passed, each as its own checkbox.
     expect(screen.getByText(/Lưu ý khi liên kết repo GitHub · phiên bản 2\.1/)).toBeInTheDocument()
@@ -353,7 +353,7 @@ describe('"Liên kết kho GitHub (không bắt buộc)" on the Job page (Story 
     await user.click(screen.getByRole('button', { name: 'Kiểm tra' }))
 
     expect(
-      await screen.findAllByText('App vibefix chưa được cài trên lan-nguyen/so-dat-ban. Hãy cài ứng dụng trên GitHub rồi quay lại.'),
+      await screen.findAllByText('Ứng dụng GitHub của nền tảng chưa được cài trên lan-nguyen/so-dat-ban. Hãy cài ứng dụng trên GitHub rồi quay lại.'),
     ).not.toHaveLength(0)
     expect(field).toHaveValue(URL_OF_REPO)
     // The Source App is not the address's fault: the install section says it and the address stays valid.
@@ -361,7 +361,7 @@ describe('"Liên kết kho GitHub (không bắt buộc)" on the Job page (Story 
     expect(screen.getAllByText(/Hãy cài ứng dụng trên GitHub rồi quay lại/).length).toBeGreaterThan(0)
     expect(screen.getByRole('button', { name: 'Liên kết' })).toBeDisabled()
 
-    await user.click(screen.getByRole('button', { name: /Cài app vibefix trên GitHub/ }))
+    await user.click(screen.getByRole('button', { name: /Cài ứng dụng của nền tảng trên GitHub/ }))
     await waitFor(() =>
       expect(redirectTo).toHaveBeenCalledWith('https://github.com/apps/vibefix-dev-source/installations/new?state=s1'),
     )
@@ -389,7 +389,7 @@ describe('"Liên kết kho GitHub (không bắt buộc)" on the Job page (Story 
     await user.click(await screen.findByRole('button', { name: 'Liên kết kho GitHub' }))
     await user.type(await screen.findByLabelText('Đường dẫn repo trên GitHub'), URL_OF_REPO)
     await user.click(screen.getByRole('button', { name: 'Kiểm tra' }))
-    expect((await screen.findAllByText(/App vibefix phải được cài cho lan-nguyen\/so-dat-ban/)).length).toBeGreaterThan(0)
+    expect((await screen.findAllByText(/Ứng dụng GitHub của nền tảng phải được cài cho lan-nguyen\/so-dat-ban/)).length).toBeGreaterThan(0)
     expect(screen.getByRole('button', { name: /Chọn lại trên GitHub/ })).toBeInTheDocument()
 
     repositoryAnswer = () => guard('REPO_ALREADY_LINKED', 'lan-nguyen/so-dat-ban')
@@ -409,7 +409,7 @@ describe('"Liên kết kho GitHub (không bắt buộc)" on the Job page (Story 
     workflowAnswer = () =>
       refusal(422, { code: 'GUARD_FAILED', reason: 'WORKFLOW_MISMATCH', repository: 'lan-nguyen/so-dat-ban', lineEndings: true })
     await user.click(screen.getByRole('button', { name: 'Kiểm tra lại' }))
-    expect(await screen.findByText('File workflow khác bản vibefix công bố')).toBeInTheDocument()
+    expect(await screen.findByText('File workflow khác bản nền tảng công bố')).toBeInTheDocument()
     expect(screen.getByText(/kiểu xuống dòng của Windows \(CRLF\)/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Sửa file workflow/ })).toBeInTheDocument()
   })
@@ -483,7 +483,7 @@ describe('"Liên kết kho GitHub (không bắt buộc)" on the Job page (Story 
 
     const list = (await screen.findByRole('region', { name: 'Kết quả kiểm tra' })).querySelector('ul') as HTMLElement
     const items = within(list).getAllByRole('listitem').map((item) => item.textContent)
-    expect(items[0]).toMatch(/^Đạt: App vibefix được cài cho đúng repo này/)
+    expect(items[0]).toMatch(/^Đạt: Ứng dụng GitHub của nền tảng được cài cho đúng repo này/)
     expect(items[1]).toMatch(/^Đạt: Tìm thấy repo/)
     expect(items[2]).toMatch(/^Không đạt: Bạn có quyền admin repo này/)
     expect(items[3]).toMatch(/chưa kiểm tra$/)
@@ -548,7 +548,7 @@ describe('opening and closing the step', () => {
     await user.click(screen.getByRole('button', { name: 'Kiểm tra' }))
 
     expect(await screen.findByRole('button', { name: 'Đang kiểm tra…' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /Cài app vibefix trên GitHub/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Cài ứng dụng của nền tảng trên GitHub/ })).toBeDisabled()
     release(guard('REPO_NOT_FOUND', 'lan-nguyen/so-dat-ban'))
     expect(await screen.findByRole('button', { name: 'Kiểm tra' })).toBeEnabled()
   })
@@ -580,7 +580,7 @@ describe('changing and removing the link', () => {
     expect(field).toHaveValue('')
     await user.type(field, 'https://github.com/lan-nguyen/ban-moi')
     await user.click(screen.getByRole('button', { name: 'Kiểm tra' }))
-    await screen.findByText('Đúng bản vibefix công bố')
+    await screen.findByText('Đúng bản nền tảng công bố')
     for (const box of within(screen.getByRole('group', { name: 'Xác nhận các lưu ý' })).getAllByRole('checkbox')) {
       await user.click(box)
     }
@@ -876,7 +876,7 @@ describe('"Liên kết kho GitHub (không bắt buộc)" on the posting form (CU
     await user.type(title, 'Tên mới chưa lưu')
     await user.click(screen.getByRole('button', { name: 'Liên kết kho GitHub' }))
     await user.type(await screen.findByLabelText('Đường dẫn repo trên GitHub'), URL_OF_REPO)
-    await user.click(screen.getByRole('button', { name: /Cài app vibefix trên GitHub/ }))
+    await user.click(screen.getByRole('button', { name: /Cài ứng dụng của nền tảng trên GitHub/ }))
 
     await waitFor(() => expect(redirectTo).toHaveBeenCalled())
     expect(saved).toMatchObject({ title: 'Tên mới chưa lưu' })
@@ -945,7 +945,7 @@ describe('/lien-ket-repo, where the Source App returns (AD-49, Story 26.5)', () 
     const router = renderAt('/lien-ket-repo?ung-dung=da-cai')
 
     expect(await screen.findByLabelText('Đường dẫn repo trên GitHub')).toHaveValue(URL_OF_REPO)
-    expect(await screen.findByText('Đúng bản vibefix công bố')).toBeInTheDocument()
+    expect(await screen.findByText('Đúng bản nền tảng công bố')).toBeInTheDocument()
     expect(repositoryChecks).toBe(1)
     // The marker is read once and taken off the address, and the kept start is forgotten.
     await waitFor(() => expect(router.state.location.search).toBe(''))
@@ -966,7 +966,7 @@ describe('/lien-ket-repo, where the Source App returns (AD-49, Story 26.5)', () 
 
     expect(await screen.findByLabelText('Đường dẫn repo trên GitHub')).toHaveValue(URL_OF_REPO)
     expect(router.state.location.pathname).toBe('/cong-viec/j1/sua')
-    expect(await screen.findByText(/Chưa thấy app vibefix được cài cho repo lan-nguyen\/so-dat-ban/)).toBeInTheDocument()
+    expect(await screen.findByText(/Chưa thấy ứng dụng GitHub của nền tảng được cài cho repo lan-nguyen\/so-dat-ban/)).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: /Cài lại trên GitHub/ })).toBeInTheDocument()
   })
 
@@ -983,11 +983,11 @@ describe('/lien-ket-repo, where the Source App returns (AD-49, Story 26.5)', () 
     expect(await screen.findByText('Chờ chủ tổ chức duyệt')).toBeInTheDocument()
     expect(
       screen.getByText(
-        'Nhờ duyệt giúp yêu cầu cài app vibefix cho đúng repo cong-ty/app trên GitHub. Yêu cầu đang chờ trong phần GitHub Apps của tổ chức cong-ty.',
+        'Nhờ duyệt giúp yêu cầu cài ứng dụng GitHub của nền tảng cho đúng repo cong-ty/app trên GitHub. Yêu cầu đang chờ trong phần GitHub Apps của tổ chức cong-ty.',
       ),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sao chép lời nhắn' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Cài app vibefix trên GitHub/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Cài ứng dụng của nền tảng trên GitHub/ })).toBeNull()
   })
 
   it('opens the Customer’s Jobs when there is no remembered start', { timeout: 20_000 }, async () => {
@@ -1065,7 +1065,7 @@ describe('/lien-ket-repo, where the Source App returns (AD-49, Story 26.5)', () 
 
     const step = await screen.findByRole('region', { name: 'Liên kết kho GitHub để nhận mã' })
     expect(await within(step).findByLabelText('Đường dẫn repo trên GitHub')).toHaveValue(URL_OF_REPO)
-    expect(await within(step).findByText('Đúng bản vibefix công bố')).toBeInTheDocument()
+    expect(await within(step).findByText('Đúng bản nền tảng công bố')).toBeInTheDocument()
     expect(step).toContainElement(document.activeElement as HTMLElement)
     expect(calls(seen).filter((call) => call === 'POST /api/v1/products/repository-check')).toHaveLength(1)
     await waitFor(() => expect(router.state.location.search).toBe(''))
@@ -1090,7 +1090,7 @@ describe('/lien-ket-repo, where the Source App returns (AD-49, Story 26.5)', () 
 
     const step = await screen.findByRole('region', { name: 'Liên kết kho GitHub để nhận mã' })
     expect(await within(step).findByText('Chờ chủ tổ chức duyệt')).toBeInTheDocument()
-    expect(within(step).queryByRole('button', { name: /Cài app vibefix trên GitHub/ })).toBeNull()
+    expect(within(step).queryByRole('button', { name: /Cài ứng dụng của nền tảng trên GitHub/ })).toBeNull()
   })
 
   it('reads the closure step again after a link at the closing choice, since the link moves the Job’s version', { timeout: 30_000 }, async () => {
@@ -1109,7 +1109,7 @@ describe('/lien-ket-repo, where the Source App returns (AD-49, Story 26.5)', () 
     renderAt('/lien-ket-repo?ung-dung=da-cai')
 
     const step = await screen.findByRole('region', { name: 'Liên kết kho GitHub để nhận mã' })
-    await within(step).findByText('Đúng bản vibefix công bố')
+    await within(step).findByText('Đúng bản nền tảng công bố')
     for (const box of within(within(step).getByRole('group', { name: 'Xác nhận các lưu ý' })).getAllByRole('checkbox')) {
       await user.click(box)
     }
@@ -1188,7 +1188,7 @@ describe('the earlier Job\'s repository, offered to a Draft that continues it (S
     expect(field).toHaveAccessibleDescription(expect.stringContaining('Repo của công việc trước: lan-nguyen/so-dat-ban.'))
     expect(screen.getByRole('button', { name: 'Kiểm tra' })).toBeEnabled()
     // Offered only: nothing is checked, and nothing is linked, until the Customer says so.
-    expect(screen.queryByText('Đúng bản vibefix công bố')).toBeNull()
+    expect(screen.queryByText('Đúng bản nền tảng công bố')).toBeNull()
     expect(screen.getByRole('button', { name: 'Liên kết' })).toBeDisabled()
     expect(calls(seen).filter((call) => call.startsWith('POST'))).toEqual([])
   })
@@ -1253,7 +1253,7 @@ describe('the link refused for the Job\'s team (FR-13, FR-81, the author\'s deci
     )
     const unknown = new ApiError(422, { code: 'GUARD_FAILED', reason: 'REPOSITORY_CONTRIBUTORS_UNKNOWN' })
     expect(linkProblem(unknown)).toBe(
-      'Vibefix chưa đọc được danh sách người đóng góp của repo trên GitHub. Hãy kiểm tra app vibefix vẫn được cài cho repo đó rồi thử lại.',
+      'Nền tảng chưa đọc được danh sách người đóng góp của repo trên GitHub. Hãy kiểm tra ứng dụng GitHub của nền tảng vẫn được cài cho repo đó rồi thử lại.',
     )
   })
 })

@@ -243,7 +243,7 @@ describe('JOB-5 guided check (FR-33, FR-34, UX-DR33)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Nghiệm thu Giai đoạn 1?' })
     // N-33 (FR-33, R28, Story 23.8b): the dialog states it with the Mentor's name, and asks nothing.
     expect(
-      within(dialog).getByText(/vibefix không quét mã của nhóm\. Người hướng dẫn Đỗ Mạnh Hùng đã xác nhận/),
+      within(dialog).getByText(/Nền tảng không quét mã của nhóm\. Người hướng dẫn Đỗ Mạnh Hùng đã xác nhận/),
     ).toBeInTheDocument()
     expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument()
     // R93: only a Milestone with code says the code goes into the Intermediary's main branch.
@@ -283,7 +283,7 @@ describe('JOB-5 guided check (FR-33, FR-34, UX-DR33)', () => {
     const download = screen.getByRole('link', { name: 'bao-cao.pdf' })
     expect(download).toHaveAttribute('href', '/api/v1/files/f1')
     expect(download).toHaveAttribute('download', 'bao-cao.pdf')
-    expect(screen.getByText('vibefix không quét các tệp bàn giao.')).toBeInTheDocument()
+    expect(screen.getByText('Nền tảng không quét các tệp bàn giao.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Tài liệu hướng dẫn' })).toHaveAttribute('href', 'https://docs.google.com/document/d/hd')
     expect(screen.getByText('Sản phẩm bàn giao')).toBeInTheDocument()
     await user.click(screen.getByRole('radio', { name: 'Đạt' }))
@@ -291,7 +291,7 @@ describe('JOB-5 guided check (FR-33, FR-34, UX-DR33)', () => {
     await user.click(await screen.findByRole('button', { name: 'Nghiệm thu giai đoạn' }))
     const dialog = await screen.findByRole('dialog', { name: 'Nghiệm thu Giai đoạn 1?' })
     expect(within(dialog).getByText(/được chuyển cho người hướng dẫn và nhóm thực hiện/)).toBeInTheDocument()
-    expect(dialog).not.toHaveTextContent(/merge|nhánh chính|vibefix không quét mã/i)
+    expect(dialog).not.toHaveTextContent(/merge|nhánh chính|nền tảng không quét mã/i)
     await user.click(within(dialog).getByRole('button', { name: 'Xác nhận' }))
 
     // Accepted at once: the report opens with its status, and nothing waits for a merge.
@@ -325,7 +325,7 @@ describe('JOB-5 guided check (FR-33, FR-34, UX-DR33)', () => {
 
     expect(await screen.findByRole('link', { name: /Mở preview/ })).toHaveAttribute('href', 'https://vht-preview.vercel.app')
     expect(screen.getByText('(vht-preview.vercel.app)')).toBeInTheDocument()
-    expect(screen.getByText(/Trang này nằm ngoài vibefix \(vht-preview\.vercel\.app\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Trang này nằm ngoài nền tảng \(vht-preview\.vercel\.app\)/)).toBeInTheDocument()
     // Story 24.3: beside "Cách kiểm tra", every link with its kind, label and domain -- the report among them.
     const reportLink = screen.getByRole('link', { name: /Báo cáo đánh giá/ })
     expect(reportLink).toHaveAttribute('href', 'https://docs.google.com/document/d/bao-cao')

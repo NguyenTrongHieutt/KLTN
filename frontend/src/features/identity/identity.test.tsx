@@ -28,7 +28,7 @@ describe('route guards (AD-19)', () => {
     fakeBackend(anonymous)
     const router = renderAt('/viec-can-lam')
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Đăng nhập vibefix' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Đăng nhập vào nền tảng' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/dang-nhap')
     expect(screen.getByRole('link', { name: 'Đăng nhập bằng Google' })).toHaveAttribute(
       'href',
@@ -250,7 +250,7 @@ describe('PUB-3 "Chào mừng" (FR-1, NFR-9, UX-DR89)', () => {
 
     const submit = await screen.findByRole('button', { name: 'Đồng ý và bắt đầu' })
     expect(screen.getByRole('heading', { level: 1, name: 'Chào mừng Nguyễn Thị Lan' })).toBeInTheDocument()
-    expect(document.title).toBe('Chào mừng · vibefix')
+    expect(document.title).toBe('Chào mừng · MentoredDev')
     for (const line of [
       'Đăng công việc để nhận hỗ trợ.',
       'Chào giá để làm người hướng dẫn cho công việc của người khác.',
@@ -297,7 +297,7 @@ describe('PUB-3 "Chào mừng" (FR-1, NFR-9, UX-DR89)', () => {
     fakeBackend(anonymous)
     const router = renderAt('/bat-dau')
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Đăng nhập vibefix' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Đăng nhập vào nền tảng' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/dang-nhap')
   })
 })

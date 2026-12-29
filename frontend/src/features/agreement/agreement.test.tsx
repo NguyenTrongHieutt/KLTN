@@ -295,7 +295,7 @@ describe('JOB-6 and JOB-4 for the Customer of a Self-mentored Job (AD-47, Story 
         .filter((box) => (box as HTMLInputElement).checked)
         .map((box) => box.parentElement?.textContent)
     const NEW_REPOSITORY =
-      'Công việc này chưa liên kết repo GitHub: khi công việc bắt đầu, vibefix tạo repo mới cho nhóm thực hiện. Mã nguồn đang có thì khách hàng gửi cho nhóm trong phần trò chuyện.'
+      'Công việc này chưa liên kết repo GitHub: khi công việc bắt đầu, nền tảng tạo repo mới cho nhóm thực hiện. Mã nguồn đang có thì khách hàng gửi cho nhóm trong phần trò chuyện.'
 
     it('starts with what the posting asked for', { timeout: 20_000 }, async () => {
       const user = userEvent.setup()

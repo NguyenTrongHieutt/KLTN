@@ -162,7 +162,7 @@ describe('CUS-9: the payment result, read from the server only (AD-14)', () => {
     renderAt('/thanh-toan/o1')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Đang chờ VNPay xác nhận' })).toBeInTheDocument()
-    expect(screen.getByText('Bạn có thể rời trang; vibefix sẽ báo khi có kết quả.')).toBeInTheDocument()
+    expect(screen.getByText('Bạn có thể rời trang; nền tảng sẽ báo khi có kết quả.')).toBeInTheDocument()
     expect(await screen.findByRole('heading', { level: 1, name: 'Đã thanh toán' }, { timeout: 6000 })).toBeInTheDocument()
     expect(screen.getByText('Thanh toán Giai đoạn 1')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Về trang thanh toán của công việc' })).toHaveAttribute('href', '/cong-viec/j1/thanh-toan')
@@ -182,7 +182,7 @@ describe('CUS-9: the payment result, read from the server only (AD-14)', () => {
     expect(screen.getByText('Hoàn tiền mô phỏng ·')).toBeInTheDocument()
     expect(screen.getByText('Đã hoàn 2.000.000 VND')).toBeInTheDocument()
     expect(screen.getByText(/Nhóm thực hiện thay đổi trước khi bắt đầu/)).toBeInTheDocument()
-    expect(screen.getByText(/chỉ được ghi trên vibefix/)).toBeInTheDocument()
+    expect(screen.getByText(/chỉ được ghi trên nền tảng/)).toBeInTheDocument()
   })
 
   it('shows a VNPay refund as a normal refund, without the simulated label', { timeout: 15_000 }, async () => {
@@ -198,7 +198,7 @@ describe('CUS-9: the payment result, read from the server only (AD-14)', () => {
     expect(await screen.findByText('Đã hoàn 2.000.000 VND')).toBeInTheDocument()
     expect(screen.getByText(/Số tiền đã trả khác số tiền của giai đoạn/)).toBeInTheDocument()
     expect(screen.queryByText(/Hoàn tiền mô phỏng/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/chỉ được ghi trên vibefix/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/chỉ được ghi trên nền tảng/)).not.toBeInTheDocument()
   })
 
   it('says a failed payment moved no money', { timeout: 15_000 }, async () => {

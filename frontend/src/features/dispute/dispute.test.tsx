@@ -446,6 +446,6 @@ describe('JOB-1 Disputes (FR-52, UX-DR22, UX-DR56)', () => {
     })
     renderAt('/cong-viec/j1')
 
-    expect(await screen.findByText(/vibefix mở tranh chấp lúc .* vì một bên tham gia bị khóa tài khoản/)).toBeInTheDocument()
+    expect(await screen.findByText(/Nền tảng mở tranh chấp lúc .* vì một bên tham gia bị khóa tài khoản/)).toBeInTheDocument()
   })
 })

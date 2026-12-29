@@ -84,7 +84,7 @@ describe('PUB-4, one public profile (UX-DR96, Story 21.3)', () => {
     expect(within(typed).getByRole('link', { name: 'https://hung.dev/gioi-thieu' })).toHaveAttribute('target', '_blank')
     expect(within(typed).getByRole('link', { name: 'hungdm/dat-ban' })).toHaveAttribute('href', 'https://github.com/hungdm/dat-ban')
     expect(screen.getByText('Giao diện web')).toBeInTheDocument()
-    expect(screen.getByText('Tham gia vibefix từ 06/2026')).toBeInTheDocument()
+    expect(screen.getByText('Tham gia nền tảng từ 06/2026')).toBeInTheDocument()
 
     const asMentor = await screen.findByRole('region', { name: 'Khi làm người hướng dẫn' })
     expect(within(asMentor).getByText('3 công việc hoàn thành')).toBeInTheDocument()
@@ -235,7 +235,7 @@ describe('PUB-4, one public profile (UX-DR96, Story 21.3)', () => {
     })
     renderAt('/nguoi-dung/khoa')
 
-    expect(await screen.findByText('Người dùng này hiện không hoạt động trên vibefix')).toBeInTheDocument()
+    expect(await screen.findByText('Người dùng này hiện không hoạt động trên nền tảng')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Đã xác minh' })).toBeNull()
     expect(seen.some((request) => request.url.includes('/reputation'))).toBe(false)
   })

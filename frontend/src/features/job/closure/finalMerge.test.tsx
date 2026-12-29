@@ -239,7 +239,7 @@ describe('The Final Merge on the Customer’s own Actions (FR-37, UX-DR116, Stor
     renderStep()
 
     expect(await screen.findByRole('status')).toHaveTextContent(
-      'Đang chờ thu hồi quyền truy cập của nhóm trên GitHub. vibefix kiểm tra mã ngay khi thu hồi xong.',
+      'Đang chờ thu hồi quyền truy cập của nhóm trên GitHub. Nền tảng kiểm tra mã ngay khi thu hồi xong.',
     )
     expect(screen.queryByText('Đang kiểm tra mã đã nghiệm thu…')).toBeNull()
     expect(screen.queryByRole('link', { name: 'Mở trang sản phẩm' })).toBeNull()
@@ -263,7 +263,7 @@ describe('The Final Merge on the Customer’s own Actions (FR-37, UX-DR116, Stor
 
     const status = await screen.findByRole('status')
     expect(status).toHaveTextContent(
-      'Đang chờ thu hồi quyền truy cập của nhóm trên GitHub. vibefix kiểm tra lại lúc 10:10 28/10.',
+      'Đang chờ thu hồi quyền truy cập của nhóm trên GitHub. Nền tảng kiểm tra lại lúc 10:10 28/10.',
     )
     expect(status).not.toHaveTextContent('ngay khi thu hồi xong')
   })
@@ -285,7 +285,7 @@ describe('The Final Merge on the Customer’s own Actions (FR-37, UX-DR116, Stor
     renderStep()
 
     expect(await screen.findByRole('status')).toHaveTextContent(
-      'Đang chờ bạn sửa repo nguồn: vibefix chưa đọc được repo nguồn trên GitHub. vibefix kiểm tra lại lúc 10:30 28/10.',
+      'Đang chờ bạn sửa repo nguồn: nền tảng chưa đọc được repo nguồn trên GitHub. Nền tảng kiểm tra lại lúc 10:30 28/10.',
     )
     expect(screen.getByRole('link', { name: 'Mở trang sản phẩm' })).toHaveAttribute('href', '/san-pham/pr1')
   })
@@ -303,7 +303,7 @@ describe('The Final Merge on the Customer’s own Actions (FR-37, UX-DR116, Stor
     renderStep()
 
     expect(await screen.findByRole('status')).toHaveTextContent(
-      'Công việc đang tạm dừng vì có tranh chấp. vibefix kiểm tra lại lúc 10:10 28/10.',
+      'Công việc đang tạm dừng vì có tranh chấp. Nền tảng kiểm tra lại lúc 10:10 28/10.',
     )
     expect(screen.queryByRole('link', { name: 'Mở trang sản phẩm' })).toBeNull()
   })
@@ -494,7 +494,7 @@ describe('A Final Merge into a repository linked at the closing choice (R96, Sto
     })
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Chưa chép được mã vào dự án của bạn: vibefix không hoàn tất được bước này trong repo của bạn trước khi hết hạn, vì ứng dụng vibefix hoặc tệp vibefix.yml không còn ở đó',
+      'Chưa chép được mã vào dự án của bạn: nền tảng không hoàn tất được bước này trong repo của bạn trước khi hết hạn, vì ứng dụng GitHub của nền tảng hoặc tệp vibefix.yml không còn ở đó',
     )
     // Nothing is left to copy, so the note does not ask to read the code before copying.
     expect(screen.getByRole('note')).toHaveTextContent('Danh sách này có thể chưa đầy đủ')
@@ -512,11 +512,11 @@ describe('A Final Merge into a repository linked at the closing choice (R96, Sto
       },
     })
 
-    const wait = await screen.findByText(/Đang chờ bạn sửa repo: ứng dụng vibefix hoặc tệp vibefix\.yml không còn dùng được trong repo/)
+    const wait = await screen.findByText(/Đang chờ bạn sửa repo: ứng dụng GitHub của nền tảng hoặc tệp vibefix\.yml không còn dùng được trong repo/)
     expect(wait).toHaveTextContent('Nếu đến hạn chọn cách nhận mã mà repo chưa được sửa, công việc kết thúc mà chưa chép mã.')
-    expect(wait).toHaveTextContent('vibefix kiểm tra lại lúc 10:30 28/10.')
+    expect(wait).toHaveTextContent('Nền tảng kiểm tra lại lúc 10:30 28/10.')
     // The check's own sentence is not the run's.
-    expect(screen.queryByText(/vibefix chưa đọc được repo nguồn trên GitHub/)).toBeNull()
+    expect(screen.queryByText(/nền tảng chưa đọc được repo nguồn trên GitHub/)).toBeNull()
     expect(screen.getByRole('link', { name: 'Mở trang sản phẩm' })).toHaveAttribute('href', '/san-pham/pr1')
     expect(screen.getByRole('group', { name: 'Merge cuối' })).toBeInTheDocument()
   })

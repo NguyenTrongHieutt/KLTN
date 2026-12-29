@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "vibefix"
+    "name": "MentoredDev"
   },
   "environment": {
     "label": "Môi trường",
@@ -28,13 +28,13 @@
     "githubLink": "Liên kết GitHub"
   },
   "shell": {
-    "title": "{screen} · vibefix",
+    "title": "{screen} · MentoredDev",
     "skipToContent": "Bỏ qua đến nội dung chính",
-    "home": "Trang chính vibefix",
+    "home": "Trang chính MentoredDev",
     "signIn": "Đăng nhập",
     "footerNav": "Liên kết cuối trang",
     "privacy": "Quyền riêng tư",
-    "copyright": "© 2026 vibefix · đồ án tốt nghiệp",
+    "copyright": "© 2026 MentoredDev",
     "goToApp": "Vào trang của bạn",
     "mainNav": "Điều hướng chính",
     "tabNav": "Điều hướng nhanh",
@@ -48,7 +48,7 @@
     "signOut": "Đăng xuất",
     "testMoney": "tiền thử nghiệm, không phải tiền thật",
     "testColumn": "thử nghiệm",
-    "search": "Tìm công việc trên vibefix",
+    "search": "Tìm công việc trên nền tảng",
     "searchPlaceholder": "Tìm công việc",
     "create": "Tạo",
     "createJob": "Đăng công việc",
@@ -95,7 +95,7 @@
           "INTERMEDIARY_READ": "“Xem mã trên GitHub” đang bật ở một công việc"
         },
         "unlinkTitle": "Bỏ liên kết GitHub?",
-        "unlinkBody": "GitHub username được gỡ khỏi hồ sơ của bạn ngay. Từ nay vibefix không giữ quyền GitHub nào và thu hồi quyền ngay sau khi liên kết, nên lần bỏ liên kết này không phải thu hồi gì. Nếu bạn đã liên kết trước đây, bạn có thể gỡ vibefix trong GitHub, ở mục Settings › Applications. Những việc cần GitHub, như chào giá, xin vào nhóm hay liên kết repo với công việc, sẽ đóng lại cho đến khi bạn liên kết lại. Dấu mã hóa dùng để chống gian lận vẫn được giữ, như thông báo khi liên kết đã nói.",
+        "unlinkBody": "GitHub username được gỡ khỏi hồ sơ của bạn ngay. Từ nay nền tảng không giữ quyền GitHub nào và thu hồi quyền ngay sau khi liên kết, nên lần bỏ liên kết này không phải thu hồi gì. Nếu bạn đã liên kết trước đây, bạn có thể gỡ ứng dụng của nền tảng trong GitHub, ở mục Settings › Applications. Những việc cần GitHub, như chào giá, xin vào nhóm hay liên kết repo với công việc, sẽ đóng lại cho đến khi bạn liên kết lại. Dấu mã hóa dùng để chống gian lận vẫn được giữ, như thông báo khi liên kết đã nói.",
         "unlinkConfirm": "Bỏ liên kết",
         "unlinking": "Đang bỏ liên kết…",
         "unlinked": "Đã bỏ liên kết GitHub.",
@@ -104,7 +104,7 @@
           "da-lien-ket": "Đã liên kết GitHub."
         },
         "error": {
-          "da-lien-ket-tai-khoan-khac": "Tài khoản GitHub này đã liên kết với một tài khoản vibefix khác. Mỗi tài khoản GitHub chỉ liên kết với một tài khoản vibefix.",
+          "da-lien-ket-tai-khoan-khac": "Tài khoản GitHub này đã liên kết với một tài khoản khác trên nền tảng. Mỗi tài khoản GitHub chỉ liên kết với một tài khoản trên nền tảng.",
           "sai-tai-khoan": "Đây không phải tài khoản GitHub bạn đã liên kết. Hãy đăng nhập GitHub đúng tài khoản đó rồi liên kết lại. Muốn dùng tài khoản GitHub khác, hãy bỏ liên kết trước.",
           "that-bai": "Chưa liên kết được GitHub. Hãy thử lại."
         }
@@ -115,14 +115,14 @@
         "unverified": "Chưa xác minh",
         "verified": "Sinh viên đã xác minh",
         "renewalDue": "Sắp hết hạn",
-        "why": "Xác minh bằng email do trường cấp để hồ sơ hiện huy hiệu “Sinh viên đã xác minh”. Không xác minh, bạn vẫn dùng vibefix như bình thường.",
+        "why": "Xác minh bằng email do trường cấp để hồ sơ hiện huy hiệu “Sinh viên đã xác minh”. Không xác minh, bạn vẫn dùng nền tảng như bình thường.",
         "start": "Xác minh email trường",
         "email": "Email trường",
-        "emailHelper": "vibefix gửi mã 6 số đến email này và không lưu địa chỉ.",
+        "emailHelper": "Nền tảng gửi mã 6 số đến email này và không lưu địa chỉ.",
         "fullName": "Họ và tên",
         "major": "Ngành học",
         "lockedHelper": "Sẽ được khóa sau khi xác minh",
-        "renewHelper": "Nhập lại email trường: vibefix không lưu địa chỉ. Họ tên và ngành giữ nguyên.",
+        "renewHelper": "Nhập lại email trường: nền tảng không lưu địa chỉ. Họ tên và ngành giữ nguyên.",
         "send": "Gửi mã",
         "sending": "Đang gửi…",
         "codeSent": "Đã gửi mã đến email của {school}.",
@@ -144,7 +144,7 @@
         "renewal": "Huy hiệu Sinh viên đã xác minh hết hạn ngày {date}. Gia hạn để giữ huy hiệu trên hồ sơ.",
         "renew": "Gia hạn",
         "expiredTitle": "Huy hiệu Sinh viên đã xác minh hết hạn từ ngày {date}",
-        "expiredBody": "Bạn vẫn dùng vibefix như bình thường. Hãy xác minh lại bằng email trường của năm học mới.",
+        "expiredBody": "Bạn vẫn dùng nền tảng như bình thường. Hãy xác minh lại bằng email trường của năm học mới.",
         "verifyAgain": "Xác minh lại",
         "unlink": "Bỏ xác minh",
         "unlinkTitle": "Bỏ huy hiệu Sinh viên đã xác minh?",
@@ -171,14 +171,14 @@
         "business": "Doanh nghiệp",
         "displayName": "Tên hiển thị *",
         "contactEmail": "Email liên hệ (không bắt buộc)",
-        "contactHelper": "Khi có, vibefix gửi thông báo đến địa chỉ này thay cho email Google. Chỉ bạn, quản trị viên và người hướng dẫn của mỗi công việc đang chạy mà bạn đăng thấy email liên hệ và số điện thoại; thành viên nhóm không bao giờ thấy.",
+        "contactHelper": "Khi có, nền tảng gửi thông báo đến địa chỉ này thay cho email Google. Chỉ bạn, quản trị viên và người hướng dẫn của mỗi công việc đang chạy mà bạn đăng thấy email liên hệ và số điện thoại; thành viên nhóm không bao giờ thấy.",
         "phone": "Số điện thoại (không bắt buộc)",
         "phoneHelper": "Ví dụ: +84 912 345 678",
         "experience": "Mô tả kinh nghiệm (không bắt buộc)",
         "experienceHelper": "Bạn đã làm gì, giỏi việc gì. Tối đa 2.000 ký tự.",
         "years": "Số năm kinh nghiệm (không bắt buộc)",
         "skills": "Kỹ năng",
-        "skillsHelper": "Chọn từ danh sách của vibefix, tối đa 20. Gõ có dấu hay không dấu đều được. Kỹ năng đã ngừng dùng vẫn được giữ, nhưng không thêm lại được.",
+        "skillsHelper": "Chọn từ danh sách của nền tảng, tối đa 20. Gõ có dấu hay không dấu đều được. Kỹ năng đã ngừng dùng vẫn được giữ, nhưng không thêm lại được.",
         "links": "Liên kết",
         "linksHelper": "Tối đa 5 liên kết bắt đầu bằng https://, ví dụ trang cá nhân hoặc sản phẩm bạn đã làm. Mỗi liên kết hiện kèm nhãn “Tự khai”.",
         "linkN": "Liên kết {n}",
@@ -186,7 +186,7 @@
         "addLink": "Thêm liên kết",
         "selfDeclared": "Tự khai",
         "repositories": "Repo muốn giới thiệu",
-        "repositoriesHelper": "Tối đa 5 repo công khai trên GitHub, dạng chủ-sở-hữu/tên-repo. vibefix chỉ hiện đường dẫn, không đọc mã.",
+        "repositoriesHelper": "Tối đa 5 repo công khai trên GitHub, dạng chủ-sở-hữu/tên-repo. Nền tảng chỉ hiện đường dẫn, không đọc mã.",
         "repositoryN": "Repo {n}",
         "removeRepository": "Bỏ repo {n}",
         "addRepository": "Thêm repo",
@@ -199,7 +199,7 @@
       },
       "verified": {
         "heading": "Đã xác minh",
-        "lead": "vibefix nhận từ GitHub, LinkedIn hoặc trường của bạn. Bạn không sửa được.",
+        "lead": "Nền tảng nhận từ GitHub, LinkedIn hoặc trường của bạn. Bạn không sửa được.",
         "unverified": "Chưa xác minh",
         "github": "GitHub",
         "githubLine": "@{login} · Xác minh qua GitHub · {month}",
@@ -216,12 +216,12 @@
         "title": "Hồ sơ công khai",
         "heading": "Hồ sơ công khai",
         "empty": "Bạn chưa có hồ sơ công khai.",
-        "emptyBody": "Hồ sơ công khai có địa chỉ theo GitHub username của bạn. Liên kết GitHub để mọi người xem được những gì bạn đã làm trên vibefix."
+        "emptyBody": "Hồ sơ công khai có địa chỉ theo GitHub username của bạn. Liên kết GitHub để mọi người xem được những gì bạn đã làm trên nền tảng."
       }
     },
     "githubGate": {
       "heading": "Liên kết GitHub để {action}",
-      "why": "vibefix dùng tài khoản GitHub để cấp quyền vào repo và nhận ra các thao tác của bạn trên GitHub.",
+      "why": "Nền tảng dùng tài khoản GitHub để cấp quyền vào repo và nhận ra các thao tác của bạn trên GitHub.",
       "kept": "Những gì bạn đã nhập được giữ lại. Sau khi liên kết, bạn quay về đúng bước này.",
       "returnsHere": "Sau khi liên kết, bạn quay về đúng trang này.",
       "action": {
@@ -236,10 +236,10 @@
     "public": {
       "landing": {
         "title": "Giới thiệu",
-        "heading": "Hoàn thiện ứng dụng bạn đã làm bằng AI",
-        "lead": "vibefix kết nối bạn với {mentor} có kinh nghiệm. Họ chào giá kèm bằng chứng năng lực để bạn tự chọn. Người hướng dẫn cùng nhóm thực hiện của họ sửa lỗi, thêm tính năng và bàn giao từng phần để bạn tự kiểm tra.",
+        "heading": "Phát triển phần mềm theo yêu cầu của bạn",
+        "lead": "Nền tảng kết nối bạn với {mentor} có kinh nghiệm. Họ chào giá kèm bằng chứng năng lực để bạn tự chọn. Người hướng dẫn cùng nhóm thực hiện của họ sửa lỗi, thêm tính năng và bàn giao từng phần để bạn tự kiểm tra.",
         "promisesHeading": "Bạn luôn nắm được việc gì đang diễn ra",
-        "promisePay": "Bạn thanh toán trước từng {milestone}. vibefix giữ tiền cho đến khi bạn {accept}.",
+        "promisePay": "Bạn thanh toán trước từng {milestone}. Nền tảng giữ tiền cho đến khi bạn {accept}.",
         "promiseDecide": "Không thay đổi nào vào dự án của bạn khi chưa có quyết định của bạn.",
         "promiseNext": "Mỗi bước đều nói rõ việc tiếp theo là gì và ai đang cần làm.",
         "stagesHeading": "Bảy bước của một công việc",
@@ -255,11 +255,11 @@
         "stageNumber": "Bước {n}",
         "seeStages": "Xem bảy bước",
         "noticesHeading": "Trước khi bắt đầu",
-        "testMoneyTitle": "Tiền trên vibefix hiện là tiền thử nghiệm",
+        "testMoneyTitle": "Tiền trên nền tảng hiện là tiền thử nghiệm",
         "testMoneyBody": "Mọi thanh toán dùng {vnpayTest}, không trừ tiền thật.",
         "privateCodeTitle": "Mã của bạn nằm trong repo riêng tư trên {github}",
-        "privateCodeBody": "Máy chủ của vibefix không tải mã về. Chỉ bạn, người hướng dẫn bạn chọn và nhóm thực hiện của họ được cấp quyền vào các bản sao.",
-        "rolesHeading": "Bạn đến vibefix để làm gì?",
+        "privateCodeBody": "Máy chủ của nền tảng không tải mã về. Chỉ bạn, người hướng dẫn bạn chọn và nhóm thực hiện của họ được cấp quyền vào các bản sao.",
+        "rolesHeading": "Bạn đến với nền tảng để làm gì?",
         "rolesLead": "Một tài khoản cho mọi vai: đăng công việc, làm người hướng dẫn, hoặc tham gia nhóm thực hiện.",
         "roleCustomer": "Bạn có sản phẩm cần hoàn thiện",
         "roleCustomerBody": "Đăng công việc và nhận hỗ trợ từ một người hướng dẫn.",
@@ -272,14 +272,14 @@
       "privacy": {
         "title": "Quyền riêng tư",
         "heading": "Quyền riêng tư",
-        "lead": "Bản hiện hành của thông báo bạn đồng ý khi dùng vibefix."
+        "lead": "Bản hiện hành của thông báo bạn đồng ý khi dùng nền tảng."
       },
       "signIn": {
         "title": "Đăng nhập",
-        "heading": "Đăng nhập vibefix",
-        "lead": "Dùng tài khoản Google của bạn. vibefix chỉ giữ tên, địa chỉ email Google và mã định danh của tài khoản Google, không đọc mật khẩu Google. Bạn liên kết {github} sau, khi cần đến.",
+        "heading": "Đăng nhập vào nền tảng",
+        "lead": "Dùng tài khoản Google của bạn. Nền tảng chỉ giữ tên, địa chỉ email Google và mã định danh của tài khoản Google, không đọc mật khẩu Google. Bạn liên kết {github} sau, khi cần đến.",
         "button": "Đăng nhập bằng Google",
-        "firstTime": "Lần đầu dùng vibefix?",
+        "firstTime": "Lần đầu dùng nền tảng?",
         "firstTimeBody": "Bạn không cần chọn vai trò. Một tài khoản dùng được cho mọi vai: ở mỗi công việc, bạn giữ một vai.",
         "privacy": "Bằng việc tiếp tục, bạn đồng ý với {link}.",
         "privacyLink": "thông báo quyền riêng tư",
@@ -293,15 +293,15 @@
       "start": {
         "title": "Chào mừng",
         "heading": "Chào mừng {name}",
-        "lead": "Với một tài khoản vibefix, bạn có thể:",
+        "lead": "Với một tài khoản trên nền tảng, bạn có thể:",
         "linePost": "Đăng công việc để nhận hỗ trợ.",
         "lineMentor": "Chào giá để làm người hướng dẫn cho công việc của người khác.",
         "lineCrew": "Xin vào nhóm thực hiện của một người hướng dẫn.",
         "rolePerJob": "Mỗi công việc bạn giữ một vai. Ở các công việc khác nhau, bạn có thể giữ các vai khác nhau.",
         "noticeHeading": "Thông báo về dữ liệu cá nhân",
         "noticeVersion": "Phiên bản {version} · 27/10/2026",
-        "noticeCollectedTitle": "vibefix thu thập gì",
-        "noticeCollected": "Từ tài khoản Google: tên, địa chỉ email Google và mã định danh của tài khoản, dùng làm khóa của tài khoản vibefix. Khi bạn liên kết GitHub: tên tài khoản, mã số tài khoản GitHub, liên kết ảnh đại diện và các email đã xác minh. Thông tin hồ sơ bạn tự nhập, và email trường chỉ khi bạn xác minh email trường.",
+        "noticeCollectedTitle": "Nền tảng thu thập gì",
+        "noticeCollected": "Từ tài khoản Google: tên, địa chỉ email Google và mã định danh của tài khoản, dùng làm khóa của tài khoản trên nền tảng. Khi bạn liên kết GitHub: tên tài khoản, mã số tài khoản GitHub, liên kết ảnh đại diện và các email đã xác minh. Thông tin hồ sơ bạn tự nhập, và email trường chỉ khi bạn xác minh email trường.",
         "noticePurposeTitle": "Để làm gì",
         "noticePurpose": "Đăng nhập, liên lạc về công việc, xác minh khi bạn yêu cầu và giải quyết tranh chấp. Vai trò thuộc về từng công việc: người cùng công việc chỉ thấy những gì vai đó cần.",
         "noticeRetentionTitle": "Giữ trong bao lâu",
@@ -410,8 +410,8 @@
       "new": "Mới",
       "none": "Chưa có lượt chấm sao",
       "portfolio": "Hồ sơ năng lực",
-      "portfolioNote": "Do hệ thống tạo từ công việc thật trên vibefix.",
-      "portfolioEmpty": "Chưa có công việc nào hoàn thành trên vibefix.",
+      "portfolioNote": "Do hệ thống tạo từ công việc thật trên nền tảng.",
+      "portfolioEmpty": "Chưa có công việc nào hoàn thành trên nền tảng.",
       "selfMentoredTag": "Tự hướng dẫn",
       "milestones": "{n} giai đoạn",
       "portfolioFacts": {
@@ -427,7 +427,7 @@
       "signIn": {
         "title": "Đăng nhập quản trị",
         "heading": "Đăng nhập quản trị",
-        "lead": "Chỉ dành cho nhân viên vibefix. Mỗi lần đăng nhập đều được ghi vào nhật ký hệ thống.",
+        "lead": "Chỉ dành cho nhân viên vận hành nền tảng. Mỗi lần đăng nhập đều được ghi vào nhật ký hệ thống.",
         "email": "Email",
         "password": "Mật khẩu",
         "code": "Mã xác thực 6 số",
@@ -536,7 +536,7 @@
       "enrolment": {
         "title": "Thiết lập tài khoản quản trị",
         "heading": "Thiết lập tài khoản quản trị",
-        "lead": "Tài khoản quản trị của {name} ({email}). Đặt mật khẩu và thêm vibefix vào ứng dụng xác thực trên điện thoại.",
+        "lead": "Tài khoản quản trị của {name} ({email}). Đặt mật khẩu và thêm tài khoản này vào ứng dụng xác thực trên điện thoại.",
         "step1": "1. Thêm vào ứng dụng xác thực",
         "step1Body": "Trong Google Authenticator, Microsoft Authenticator hoặc 1Password, chọn thêm tài khoản bằng khóa thiết lập và nhập khóa dưới đây. Trên điện thoại, bạn có thể mở thẳng đường dẫn.",
         "secret": "Khóa thiết lập",
@@ -660,7 +660,7 @@
           "links": "Liên kết kèm bàn giao",
           "files": "Tệp bàn giao",
           "images": "Hình ảnh",
-          "system": "vibefix",
+          "system": "Nền tảng",
           "decision": {
             "AGREEMENT_APPROVED": "Khách hàng duyệt thỏa thuận phiên bản {n}",
             "AGREEMENT_CONFIRMED": "Người hướng dẫn xác nhận thỏa thuận phiên bản {n}",
@@ -693,11 +693,11 @@
           "drift": {
             "COMMITS": "Có commit mới trên repo nguồn",
             "DELETED_OR_PRIVATE": "Repo nguồn bị xóa hoặc chuyển sang riêng tư",
-            "GONE": "App vibefix không còn đến được repo nguồn {name}: repo bị xóa hoặc chuyển đi, hoặc danh sách repo của ứng dụng đã đổi",
+            "GONE": "Ứng dụng GitHub của nền tảng không còn đến được repo nguồn {name}: repo bị xóa hoặc chuyển đi, hoặc danh sách repo của ứng dụng đã đổi",
             "ARCHIVED": "Repo nguồn đã được lưu trữ",
             "RENAMED": "Repo nguồn đổi tên thành {name}",
             "TRANSFERRED": "Repo nguồn được chuyển sang {name}",
-            "APP_UNINSTALLED": "App vibefix trên repo nguồn bị gỡ, bị tạm ngưng hoặc thiếu quyền",
+            "APP_UNINSTALLED": "Ứng dụng GitHub của nền tảng trên repo nguồn bị gỡ, bị tạm ngưng hoặc thiếu quyền",
             "WORKFLOW_CHANGED": "File workflow vibefix.yml trong repo nguồn bị xóa hoặc sửa"
           },
           "newer": "Mới hơn",
@@ -1130,7 +1130,7 @@
         "category": "Nhóm",
         "hint": "Gợi ý (hiện trong bộ chọn)",
         "languages": "Ngôn ngữ GitHub khớp (cách nhau bằng dấu phẩy)",
-        "tools": "Công cụ AI khớp (cách nhau bằng dấu phẩy, ví dụ LOVABLE)",
+        "tools": "Công cụ khớp (cách nhau bằng dấu phẩy, ví dụ LOVABLE)",
         "back": "Quay lại",
         "save": "Lưu",
         "skillSaved": "Đã lưu kỹ năng.",
@@ -1339,7 +1339,7 @@
       "heading": "Sản phẩm",
       "post": "Đăng công việc",
       "empty": "Chưa có sản phẩm nào.",
-      "emptyHint": "Sản phẩm được tạo cùng công việc đầu tiên bạn đăng, để tìm người hướng dẫn cho ứng dụng bạn đã làm bằng công cụ AI.",
+      "emptyHint": "Sản phẩm được tạo cùng công việc đầu tiên bạn đăng, để tìm người hướng dẫn cho phần mềm của bạn.",
       "listLabel": "Sản phẩm của bạn",
       "source": "Repo nguồn: {name}",
       "createdOn": "Tạo {date}",
@@ -1352,16 +1352,16 @@
       "wizard": {
         "close": "Đóng",
         "back": "Quay lại",
-        "install": "Cài app vibefix trên GitHub",
+        "install": "Cài ứng dụng của nền tảng trên GitHub",
         "reselect": "Chọn lại trên GitHub",
-        "appMissing": "App vibefix chưa được cài trên {repo}. vibefix cần ứng dụng này để đọc dự án và chạy việc sao chép.",
+        "appMissing": "Ứng dụng GitHub của nền tảng chưa được cài trên {repo}. Nền tảng cần ứng dụng này để đọc dự án và chạy việc sao chép.",
         "copyFailed": "Chưa sao chép được. Hãy chọn và sao chép bằng tay.",
         "addWorkflow": "Thêm file workflow",
         "addWorkflowHint": "GitHub không mang được nội dung file trong đường dẫn, nên hãy bấm “Sao chép nội dung”, mở “Thêm file workflow”, dán vào ô nội dung của tệp {path}, bấm “Commit changes” trên GitHub, rồi quay lại đây và bấm “Kiểm tra”.",
         "editWorkflow": "Sửa file workflow",
         "editWorkflowHint": "Tệp {path} đã có trong dự án, và trang sửa của GitHub không điền sẵn được nội dung. Bấm “Sao chép nội dung”, mở “Sửa file workflow”, thay toàn bộ nội dung cũ bằng nội dung vừa chép, bấm “Commit changes” trên GitHub, rồi quay lại đây và bấm “Kiểm tra”.",
         "workflowMissing": "Chưa có file workflow trong {repo}",
-        "workflowMismatch": "File workflow khác bản vibefix công bố",
+        "workflowMismatch": "File workflow khác bản nền tảng công bố",
         "workflowLineEndings": "File dùng kiểu xuống dòng của Windows (CRLF), nên có thể đã bị đổi khi chép. Hãy thêm lại file bằng nút “Thêm file workflow”, để GitHub lưu đúng nội dung.",
         "fallbackHeading": "Nếu trang của GitHub không mở",
         "fallbackBody": "Trên GitHub, tạo tệp {path} ở nhánh {branch} của {repo}, dán đúng nội dung này rồi lưu.",
@@ -1378,7 +1378,7 @@
         "secretLink": "Mở trang khóa của {provider}",
         "selfScanTerm": "{term} (gitleaks, không bắt buộc)",
         "selfScan": "Tự kiểm tra secret trên GitHub",
-        "selfScanHint": "Mở trang Actions của dự án, chọn vibefix, bấm “Run workflow” và chọn scan. Kết quả chỉ hiện trên GitHub của bạn."
+        "selfScanHint": "Mở trang Actions của dự án, chọn workflow của file vibefix.yml, bấm “Run workflow” và chọn scan. Kết quả chỉ hiện trên GitHub của bạn."
       },
       "tools": {
         "LOVABLE": "Lovable",
@@ -1407,13 +1407,13 @@
         "deleteTitle": "Xóa {product}?",
         "deleteWhat": "Những gì sẽ bị xóa",
         "deleteInfo": "Thông tin sản phẩm, công việc của nó và các lưu ý bạn đã xác nhận (nếu có)",
-        "deleteBinding": "Liên kết giữa sản phẩm và app vibefix trên repo nguồn",
+        "deleteBinding": "Liên kết giữa sản phẩm và ứng dụng GitHub của nền tảng trên repo nguồn",
         "deleteGithub": "Repo nguồn trên GitHub không bị ảnh hưởng.",
         "deleteBack": "Quay lại",
         "deleted": "Đã xóa {product}.",
-        "appGuidanceHeading": "App vibefix trên GitHub",
-        "appDeselect": "vibefix không tự gỡ app vibefix. Trên GitHub, bỏ chọn {repo} khỏi các repo của ứng dụng: sản phẩm khác của bạn vẫn dùng ứng dụng này.",
-        "appUninstall": "vibefix không tự gỡ app vibefix. Không còn sản phẩm nào dùng nó, nên hãy gỡ ứng dụng trên GitHub (Uninstall ở cuối trang).",
+        "appGuidanceHeading": "Ứng dụng của nền tảng trên GitHub",
+        "appDeselect": "Nền tảng không tự gỡ ứng dụng GitHub của mình. Trên GitHub, bỏ chọn {repo} khỏi các repo của ứng dụng: sản phẩm khác của bạn vẫn dùng ứng dụng này.",
+        "appUninstall": "Nền tảng không tự gỡ ứng dụng GitHub của mình. Không còn sản phẩm nào dùng nó, nên hãy gỡ ứng dụng trên GitHub (Uninstall ở cuối trang).",
         "appSettings": "Mở cài đặt ứng dụng trên GitHub",
         "deletedGuidance": "Đã xóa {product}. Còn một việc trên GitHub:",
         "jobHeading": "Công việc",
@@ -1444,28 +1444,28 @@
         "codeClosingLink": "Mở trang công việc"
       },
       "status": {
-        "prefix": "App vibefix và file workflow: ",
+        "prefix": "Ứng dụng GitHub của nền tảng và file workflow: ",
         "READY": "Sẵn sàng",
-        "SOURCE_APP_MISSING": "Chưa cài app vibefix",
-        "SOURCE_APP_WRONG_REPOSITORY": "Chưa cài app vibefix",
+        "SOURCE_APP_MISSING": "Chưa cài ứng dụng GitHub của nền tảng",
+        "SOURCE_APP_WRONG_REPOSITORY": "Chưa cài ứng dụng GitHub của nền tảng",
         "WORKFLOW_MISSING": "Thiếu file workflow",
         "WORKFLOW_MISMATCH": "File workflow khác bản mẫu"
       },
       "setup": {
-        "heading": "App vibefix và file workflow",
+        "heading": "Ứng dụng GitHub của nền tảng và file workflow",
         "checkedAt": "Kiểm tra lần cuối lúc {time}",
         "neverChecked": "Chưa kiểm tra",
         "recheck": "Kiểm tra lại",
         "rechecking": "Đang kiểm tra…",
-        "ready": "App vibefix được cài cho đúng repo {repo}, và file workflow đúng bản vibefix công bố.",
-        "notChecked": "vibefix chưa kiểm tra app vibefix và file workflow của {repo}. Bấm “Kiểm tra lại” để kiểm tra ngay.",
-        "wrongRepository": "App vibefix phải được cài cho {repo}. Trên GitHub, chọn “Only select repositories”, rồi chọn {repo} trong danh sách. Các repo khác bạn đã chọn cứ để nguyên.",
+        "ready": "Ứng dụng GitHub của nền tảng được cài cho đúng repo {repo}, và file workflow đúng bản nền tảng công bố.",
+        "notChecked": "Nền tảng chưa kiểm tra ứng dụng GitHub và file workflow của {repo}. Bấm “Kiểm tra lại” để kiểm tra ngay.",
+        "wrongRepository": "Ứng dụng GitHub của nền tảng phải được cài cho {repo}. Trên GitHub, chọn “Only select repositories”, rồi chọn {repo} trong danh sách. Các repo khác bạn đã chọn cứ để nguyên.",
         "installReturn": "Sau khi cài, GitHub đưa bạn về trang Sản phẩm. Mở lại sản phẩm này và bấm “Kiểm tra lại”.",
         "reselectHint": "Sau khi chọn lại trên GitHub, quay lại đây và bấm “Kiểm tra lại”.",
         "addWorkflowHint": "GitHub không mang được nội dung file trong đường dẫn, nên hãy bấm “Sao chép nội dung”, mở “Thêm file workflow”, dán vào ô nội dung của tệp {path}, bấm “Commit changes” trên GitHub, rồi quay lại đây và bấm “Kiểm tra lại”.",
         "editWorkflowHint": "Tệp {path} đã có trong dự án, và trang sửa của GitHub không điền sẵn được nội dung. Bấm “Sao chép nội dung”, mở “Sửa file workflow”, thay toàn bộ nội dung cũ bằng nội dung vừa chép, bấm “Commit changes” trên GitHub, rồi quay lại đây và bấm “Kiểm tra lại”.",
-        "ending": "vibefix đã cập nhật file workflow. Hãy thêm lại bản mới trước {date}, nếu không các công việc của sản phẩm này sẽ không bắt đầu hay kết thúc được.",
-        "selfScanHint": "Không bắt buộc. Trên GitHub, chọn vibefix, bấm “Run workflow” và chọn scan. Kết quả chỉ hiện trên GitHub của bạn."
+        "ending": "Nền tảng đã cập nhật file workflow. Hãy thêm lại bản mới trước {date}, nếu không các công việc của sản phẩm này sẽ không bắt đầu hay kết thúc được.",
+        "selfScanHint": "Không bắt buộc. Trên GitHub, chọn workflow của file vibefix.yml, bấm “Run workflow” và chọn scan. Kết quả chỉ hiện trên GitHub của bạn."
       }
     },
     "job": {
@@ -1480,14 +1480,14 @@
       "drift": {
         "title": "Repo nguồn vừa thay đổi trong lúc nhóm đang làm. Việc merge cuối có thể thất bại.",
         "kindCOMMITS": "Có {n} thay đổi mới trong repo nguồn kể từ khi công việc bắt đầu (ghi nhận ngày {date}).",
-        "kindGONE": "App vibefix không còn đến được repo nguồn {name}: dự án đã bị xóa hoặc chuyển đi, hoặc danh sách repo của ứng dụng đã đổi (ghi nhận ngày {date}). Cần sửa lại trên GitHub để ứng dụng có chọn dự án này.",
+        "kindGONE": "Ứng dụng GitHub của nền tảng không còn đến được repo nguồn {name}: dự án đã bị xóa hoặc chuyển đi, hoặc danh sách repo của ứng dụng đã đổi (ghi nhận ngày {date}). Cần sửa lại trên GitHub để ứng dụng có chọn dự án này.",
         "kindARCHIVED": "Repo nguồn đã được lưu trữ trên GitHub, nên không nhận thay đổi mới (ghi nhận ngày {date}).",
         "kindRENAMED": "Repo nguồn đã đổi tên thành {name} (ghi nhận ngày {date}).",
         "kindTRANSFERRED": "Repo nguồn đã được chuyển sang {name} (ghi nhận ngày {date}).",
-        "kindAPP_UNINSTALLED": "App vibefix trên repo nguồn đã bị gỡ, bị tạm ngưng hoặc thiếu quyền cần có, nên vibefix không còn đọc được dự án (ghi nhận ngày {date}). Cần cài lại hoặc bật lại app vibefix trên GitHub và chấp nhận đủ quyền.",
-        "kindWORKFLOW_CHANGED": "File workflow vibefix.yml trong repo nguồn đã bị xóa hoặc sửa khác bản vibefix công bố (ghi nhận ngày {date}). Cần thêm lại đúng file trên GitHub.",
-        "meaning": "Nếu repo nguồn tiếp tục thay đổi, việc merge cuối có thể thất bại; khi đó bạn vẫn tự tải mã đã hoàn thiện từ repo trung gian trên GitHub về máy. Hãy tạm dừng đồng bộ của công cụ AI cho đến khi bạn nhận mã.",
-        "reconfirmLead": "Hãy xác nhận lại repo nguồn ở tên mới, để vibefix merge cuối vào đúng repo của bạn.",
+        "kindAPP_UNINSTALLED": "Ứng dụng GitHub của nền tảng trên repo nguồn đã bị gỡ, bị tạm ngưng hoặc thiếu quyền cần có, nên nền tảng không còn đọc được dự án (ghi nhận ngày {date}). Cần cài lại hoặc bật lại ứng dụng này trên GitHub và chấp nhận đủ quyền.",
+        "kindWORKFLOW_CHANGED": "File workflow vibefix.yml trong repo nguồn đã bị xóa hoặc sửa khác bản nền tảng công bố (ghi nhận ngày {date}). Cần thêm lại đúng file trên GitHub.",
+        "meaning": "Nếu repo nguồn tiếp tục thay đổi, việc merge cuối có thể thất bại; khi đó bạn vẫn tự tải mã đã hoàn thiện từ repo trung gian trên GitHub về máy. Hãy tạm dừng mọi công cụ tự đồng bộ vào repo nguồn cho đến khi bạn nhận mã.",
+        "reconfirmLead": "Hãy xác nhận lại repo nguồn ở tên mới, để nền tảng merge cuối vào đúng repo của bạn.",
         "reconfirm": "Xác nhận lại repo nguồn",
         "reconfirmAction": "xác nhận lại repo nguồn"
       },
@@ -1503,7 +1503,7 @@
       },
       "readSwitch": {
         "title": "Xem mã trên GitHub",
-        "help": "Bật để nhận lời mời đọc repo trung gian trên GitHub; tắt thì quyền đọc bị thu hồi. Cần tài khoản GitHub đã liên kết và xác thực hai lớp. Không bật, bạn vẫn xem từng bàn giao ngay trên vibefix.",
+        "help": "Bật để nhận lời mời đọc repo trung gian trên GitHub; tắt thì quyền đọc bị thu hồi. Cần tài khoản GitHub đã liên kết và xác thực hai lớp. Không bật, bạn vẫn xem từng bàn giao ngay trên nền tảng.",
         "on": "Đang bật",
         "off": "Đang tắt",
         "turningOn": "Đang bật…",
@@ -1518,13 +1518,13 @@
         "openInvitation": "Mở lời mời trên GitHub",
         "twoFactorHint": "Bật xác thực hai lớp trên GitHub trước (nếu chưa bật), rồi chấp nhận lời mời. Khi chưa bật, GitHub làm mờ nút chấp nhận.",
         "twoFactorLink": "Bật xác thực hai lớp",
-        "optional": "Không bắt buộc: công việc không chờ lời mời này, và bạn vẫn xem bàn giao trên vibefix.",
+        "optional": "Không bắt buộc: công việc không chờ lời mời này, và bạn vẫn xem bàn giao trên nền tảng.",
         "accepted": "Bạn đã chấp nhận lời mời: bạn đọc và tải được repo trung gian trên GitHub.",
         "openRepository": "Mở repo trung gian trên GitHub"
       },
       "setup": {
         "title": "Chuẩn bị repo",
-        "stepCHECK": "Kiểm tra app vibefix và file workflow",
+        "stepCHECK": "Kiểm tra ứng dụng GitHub của nền tảng và file workflow",
         "stepCONFIRM": "Khách hàng xác nhận repo nguồn đã sạch",
         "stepCONFIRMCustomer": "Bạn xác nhận repo nguồn đã sạch",
         "stepREPOSITORIES": "Tạo repo trung gian và repo làm việc (riêng tư)",
@@ -1543,7 +1543,7 @@
         "personCustomer": "Khách hàng",
         "personCustomerOwn": "{login} (bạn)",
         "customerRead": "quyền đọc repo trung gian",
-        "customerOptional": "Không bắt buộc: công việc vẫn bắt đầu khi bạn chưa chấp nhận, và bạn vẫn xem bàn giao trên vibefix.",
+        "customerOptional": "Không bắt buộc: công việc vẫn bắt đầu khi bạn chưa chấp nhận, và bạn vẫn xem bàn giao trên nền tảng.",
         "openGitHub": "Mở trên GitHub",
         "stateDONE": "Xong",
         "stateCURRENT": "Đang làm",
@@ -1580,31 +1580,31 @@
         "editWorkflowHint": "Tệp {path} đã có trong dự án, và trang sửa của GitHub không điền sẵn được nội dung. Bấm “Sao chép nội dung”, mở “Sửa file workflow”, thay toàn bộ nội dung cũ bằng nội dung vừa chép, bấm “Commit changes” trên GitHub, rồi quay lại đây và bấm “Thử lại”.",
         "openProduct": "Mở trang sản phẩm",
         "busyOperation": "việc đang chạy trên công việc này",
-        "blockedSOURCE_APP_MISSING": "App vibefix chưa được cài trên repo nguồn. Hãy cài lại ứng dụng cho đúng repo đó trên GitHub rồi bấm Thử lại.",
-        "blockedSOURCE_APP_WRONG_REPOSITORY": "App vibefix phải được cài cho đúng repo nguồn. Hãy chọn lại trên GitHub: chọn “Only select repositories”, chỉ chọn repo nguồn, rồi bấm Thử lại.",
+        "blockedSOURCE_APP_MISSING": "Ứng dụng GitHub của nền tảng chưa được cài trên repo nguồn. Hãy cài lại ứng dụng cho đúng repo đó trên GitHub rồi bấm Thử lại.",
+        "blockedSOURCE_APP_WRONG_REPOSITORY": "Ứng dụng GitHub của nền tảng phải được cài cho đúng repo nguồn. Hãy chọn lại trên GitHub: chọn “Only select repositories”, chỉ chọn repo nguồn, rồi bấm Thử lại.",
         "blockedWORKFLOW_MISSING": "Repo nguồn chưa có file workflow vibefix.yml. Hãy thêm lại file trên GitHub rồi bấm Thử lại.",
-        "blockedWORKFLOW_MISMATCH": "File workflow vibefix.yml trong repo nguồn khác bản vibefix công bố. Hãy thêm lại file đúng nội dung rồi bấm Thử lại.",
-        "blockedWORKFLOW_TOO_OLD": "File workflow vibefix.yml trong repo nguồn là bản cũ, chưa sao chép được vào một repo chỉ đọc. Hãy thêm lại bản vibefix công bố mới nhất rồi bấm Thử lại.",
+        "blockedWORKFLOW_MISMATCH": "File workflow vibefix.yml trong repo nguồn khác bản nền tảng công bố. Hãy thêm lại file đúng nội dung rồi bấm Thử lại.",
+        "blockedWORKFLOW_TOO_OLD": "File workflow vibefix.yml trong repo nguồn là bản cũ, chưa sao chép được vào một repo chỉ đọc. Hãy thêm lại bản mới nhất do nền tảng công bố rồi bấm Thử lại.",
         "blockedNO_ADMIN_PERMISSION": "Tài khoản GitHub của bạn không còn quyền admin repo nguồn. Hãy lấy lại quyền rồi bấm Thử lại.",
-        "blockedExchangeBlob": "File workflow vibefix.yml trong repo nguồn khác bản vibefix công bố, nên GitHub Actions không được chạy việc này. Hãy thêm lại file đúng bản vibefix công bố trên GitHub rồi bấm Thử lại.",
-        "blockedEXCHANGE_REFUSED": "GitHub chưa xác nhận được lần chạy này. vibefix đã báo quản trị viên; bạn chưa cần làm gì.",
-        "blockedRUN_FAILED": "Lần chạy trên GitHub Actions chưa xong: sao chép repo nguồn. vibefix đã báo quản trị viên. Bấm Thử lại để bắt đầu lại từ bước xác nhận, cho commit mới nhất của repo nguồn.",
+        "blockedExchangeBlob": "File workflow vibefix.yml trong repo nguồn khác bản nền tảng công bố, nên GitHub Actions không được chạy việc này. Hãy thêm lại file đúng bản nền tảng công bố trên GitHub rồi bấm Thử lại.",
+        "blockedEXCHANGE_REFUSED": "GitHub chưa xác nhận được lần chạy này. Nền tảng đã báo quản trị viên; bạn chưa cần làm gì.",
+        "blockedRUN_FAILED": "Lần chạy trên GitHub Actions chưa xong: sao chép repo nguồn. Nền tảng đã báo quản trị viên. Bấm Thử lại để bắt đầu lại từ bước xác nhận, cho commit mới nhất của repo nguồn.",
         "blockedACTIONS_QUOTA": "GitHub Actions của repo nguồn đã hết số phút trong tháng, nên việc sao chép chưa chạy được. Hãy thử lại khi GitHub cấp thêm phút, hoặc nâng gói trên GitHub.",
-        "blockedSEED_FAILED": "vibefix chưa tạo được repo cho công việc này. Lỗi không nằm ở phía bạn, và vibefix đã báo quản trị viên. Bấm Thử lại để tạo lại.",
+        "blockedSEED_FAILED": "Nền tảng chưa tạo được repo cho công việc này. Lỗi không nằm ở phía bạn, và nền tảng đã báo quản trị viên. Bấm Thử lại để tạo lại.",
         "blockedUnknown": "Việc chuẩn bị repo đang dừng. Hãy bấm Thử lại.",
-        "teamSOURCE_APP_MISSING": "App vibefix chưa được cài trên repo nguồn. Đang chờ khách hàng cài lại.",
-        "teamSOURCE_APP_WRONG_REPOSITORY": "App vibefix phải được cài cho đúng repo nguồn. Đang chờ khách hàng chọn lại trên GitHub.",
+        "teamSOURCE_APP_MISSING": "Ứng dụng GitHub của nền tảng chưa được cài trên repo nguồn. Đang chờ khách hàng cài lại.",
+        "teamSOURCE_APP_WRONG_REPOSITORY": "Ứng dụng GitHub của nền tảng phải được cài cho đúng repo nguồn. Đang chờ khách hàng chọn lại trên GitHub.",
         "teamWORKFLOW_MISSING": "Repo nguồn chưa có file workflow vibefix.yml. Đang chờ khách hàng thêm lại file.",
-        "teamWORKFLOW_MISMATCH": "File workflow vibefix.yml trong repo nguồn khác bản vibefix công bố. Đang chờ khách hàng thêm lại file.",
+        "teamWORKFLOW_MISMATCH": "File workflow vibefix.yml trong repo nguồn khác bản nền tảng công bố. Đang chờ khách hàng thêm lại file.",
         "teamWORKFLOW_TOO_OLD": "File workflow vibefix.yml trong repo nguồn là bản cũ, chưa sao chép được vào một repo chỉ đọc. Đang chờ khách hàng thêm lại bản mới nhất.",
         "teamNO_ADMIN_PERMISSION": "Tài khoản GitHub của khách hàng không còn quyền admin repo nguồn. Đang chờ khách hàng lấy lại quyền.",
-        "teamExchangeBlob": "File workflow vibefix.yml trong repo nguồn khác bản vibefix công bố, nên GitHub Actions không được chạy việc sao chép. Đang chờ khách hàng thêm lại file.",
-        "teamEXCHANGE_REFUSED": "GitHub chưa xác nhận được lần chạy này. vibefix đã báo quản trị viên; bạn chưa cần làm gì.",
-        "teamRUN_FAILED": "Lần chạy trên GitHub Actions chưa xong: sao chép repo nguồn. vibefix đã báo quản trị viên.",
+        "teamExchangeBlob": "File workflow vibefix.yml trong repo nguồn khác bản nền tảng công bố, nên GitHub Actions không được chạy việc sao chép. Đang chờ khách hàng thêm lại file.",
+        "teamEXCHANGE_REFUSED": "GitHub chưa xác nhận được lần chạy này. Nền tảng đã báo quản trị viên; bạn chưa cần làm gì.",
+        "teamRUN_FAILED": "Lần chạy trên GitHub Actions chưa xong: sao chép repo nguồn. Nền tảng đã báo quản trị viên.",
         "teamACTIONS_QUOTA": "GitHub Actions của repo nguồn đã hết số phút trong tháng, nên việc sao chép chưa chạy được.",
-        "teamSEED_FAILED": "vibefix chưa tạo được repo cho công việc này. vibefix đã báo quản trị viên, và khách hàng có thể thử lại.",
+        "teamSEED_FAILED": "Nền tảng chưa tạo được repo cho công việc này. Nền tảng đã báo quản trị viên, và khách hàng có thể thử lại.",
         "teamUnknown": "Việc chuẩn bị repo đang tạm dừng.",
-        "seededRepositories": "Repo mới, bắt đầu từ một commit của vibefix, vì công việc này không liên kết repo GitHub.",
+        "seededRepositories": "Repo mới, bắt đầu từ một commit của nền tảng, vì công việc này không liên kết repo GitHub.",
         "seededCustomer": "Nếu bạn đã có mã nguồn, hãy gửi cho nhóm trong phần trò chuyện, bằng tệp nén tối đa 10 MB hoặc bằng liên kết.",
         "failed": "Chưa tạo được repo. Quản trị viên đã được báo; bạn chưa cần làm gì.",
         "ended": "Công việc không còn ở bước bắt đầu, nên việc chuẩn bị repo đã dừng.",
@@ -1659,12 +1659,12 @@
         "continueBack": "Về trang sản phẩm {product}",
         "product": {
           "heading": "Sản phẩm của bạn",
-          "lead": "Ứng dụng bạn đã làm bằng công cụ AI. Người hướng dẫn đọc phần này trong tin công việc. Bạn chưa cần liên kết GitHub hay repo nào.",
+          "lead": "Phần mềm của bạn. Người hướng dẫn đọc phần này trong tin công việc. Bạn chưa cần liên kết GitHub hay repo nào.",
           "copied": "Đã chép thông tin từ sản phẩm {name}. Công việc này có một sản phẩm mới của riêng nó, bạn sửa được thông tin ở đây.",
           "nameLabel": "Tên sản phẩm",
           "descriptionLabel": "Mô tả ngắn",
           "descriptionHelper": "Sản phẩm làm gì và ai dùng.",
-          "toolsLabel": "Công cụ AI bạn đã dùng",
+          "toolsLabel": "Công cụ bạn đã dùng",
           "toolsHelper": "Chọn ít nhất một công cụ.",
           "toolsRequired": "Hãy chọn ít nhất một công cụ.",
           "demoLabel": "Đường dẫn bản chạy thử (không bắt buộc)",
@@ -1691,9 +1691,9 @@
         "doneCheckExample": "Ví dụ: \"Tôi đặt thử một bàn, trả tiền bằng VNPay thử nghiệm và nhận được email.\"",
         "jobTypes": "Loại công việc",
         "notSure": "Chưa rõ — đánh giá trước",
-        "notSureHint": "vibefix đặt công việc đánh giá: nhóm đọc mã, dùng thử ứng dụng rồi viết báo cáo, sau đó bạn mới đặt việc sửa.",
+        "notSureHint": "Nền tảng đặt công việc đánh giá: nhóm đọc mã, dùng thử ứng dụng rồi viết báo cáo, sau đó bạn mới đặt việc sửa.",
         "skillsLabel": "Kỹ năng cần có (không bắt buộc)",
-        "skillsHint": "Sau khi bạn lưu nháp, vibefix gợi ý kỹ năng từ công cụ AI bạn dùng (và từ repo, nếu đã liên kết). Bỏ những kỹ năng không đúng, hoặc để trống nếu bạn không chắc.",
+        "skillsHint": "Sau khi bạn lưu nháp, nền tảng gợi ý kỹ năng từ công cụ bạn đã dùng (và từ repo, nếu đã liên kết). Bỏ những kỹ năng không đúng, hoặc để trống nếu bạn không chắc.",
         "skillsCount": "{n}/10 kỹ năng. Mỗi kỹ năng có một câu giải thích ngắn.",
         "budgetLabel": "Ngân sách dự kiến",
         "budgetNone": "Chọn khoảng ngân sách",
@@ -1712,7 +1712,7 @@
         "removeFile": "Xóa {name}",
         "uploading": "Đang tải lên…",
         "noCodeDuty": "Bạn có trách nhiệm gỡ secret, mật khẩu và dữ liệu cá nhân của người dùng cuối khỏi mọi nội dung bạn gửi cho nhóm ngoài GitHub.",
-        "confidentiality": "Mọi người dùng vibefix đã liên kết GitHub đều đọc được tin này, kể cả những người có thể chào giá hoặc xin vào nhóm thực hiện. Đừng ghi thông tin kinh doanh bí mật ở đây; hãy trao đổi trong Trò chuyện sau khi người hướng dẫn bạn chọn đã ký cam kết bảo mật.",
+        "confidentiality": "Mọi người dùng nền tảng đã liên kết GitHub đều đọc được tin này, kể cả những người có thể chào giá hoặc xin vào nhóm thực hiện. Đừng ghi thông tin kinh doanh bí mật ở đây; hãy trao đổi trong Trò chuyện sau khi người hướng dẫn bạn chọn đã ký cam kết bảo mật.",
         "save": "Lưu nháp",
         "saving": "Đang lưu…",
         "saved": "Đã lưu nháp.",
@@ -1742,7 +1742,7 @@
           "notice": "Bạn tuyển nhóm thực hiện, soạn thỏa thuận và nghiệm thu từng giai đoạn; không có người hướng dẫn riêng. Người xin vào nhóm thấy tên và hồ sơ công khai của bạn. Bạn không có quyền vào kho làm việc: bạn xem phần việc ở mỗi lần bàn giao, và hướng dẫn nhóm trong Trao đổi nhóm. Bạn không nhận phần nào trong tiền của giai đoạn; toàn bộ chia cho các thành viên nhóm.",
           "understood": "Tôi hiểu và muốn tự hướng dẫn công việc này.",
           "noticeMissing": "Hãy đánh dấu vào ô xác nhận ở trên để đăng công việc tự hướng dẫn.",
-          "confidentiality": "Mọi người dùng vibefix đã liên kết GitHub đều đọc được tin này, kể cả những người có thể xin vào nhóm thực hiện. Đừng ghi thông tin kinh doanh bí mật ở đây; hãy trao đổi trong Trao đổi nhóm sau khi thành viên nhóm đã ký cam kết bảo mật.",
+          "confidentiality": "Mọi người dùng nền tảng đã liên kết GitHub đều đọc được tin này, kể cả những người có thể xin vào nhóm thực hiện. Đừng ghi thông tin kinh doanh bí mật ở đây; hãy trao đổi trong Trao đổi nhóm sau khi thành viên nhóm đã ký cam kết bảo mật.",
           "published": "Đã đăng công việc. Bạn có thể soạn thỏa thuận và mở tuyển thành viên nhóm."
         },
         "publishAction": "đăng tin"
@@ -1792,7 +1792,7 @@
         "confirmTitle": "Liên kết {repo} để nhận mã?",
         "confirmBody": "Sau khi liên kết, bạn không đổi hay bỏ repo này được. Mã sẽ vào một nhánh riêng trong {repo}.",
         "confirmBefore": "Bạn vẫn phải bấm “Chép mã vào dự án của tôi” trước {date}.",
-        "linkedToast": "Đã liên kết {repo}. vibefix đang kiểm tra mã trước khi chép.",
+        "linkedToast": "Đã liên kết {repo}. Nền tảng đang kiểm tra mã trước khi chép.",
         "fixed": "Không còn liên kết được repo ở bước này: bạn đã chọn xong cách nhận mã, hạn chọn đã qua, hoặc công việc đã có repo.",
         "runningJob": "Repo này đang có một công việc khác của bạn đang chạy hoặc sắp bắt đầu. Hãy liên kết một repo khác."
       },
@@ -1803,16 +1803,16 @@
         "installHeading": "Cài {app} trên repo",
         "installAgain": "Cài lại trên GitHub",
         "opening": "Đang mở GitHub…",
-        "installHint": "Trên GitHub, chọn “Only select repositories” rồi chỉ chọn repo này. Sau khi cài, GitHub đưa bạn quay lại công việc này và vibefix kiểm tra ngay.",
+        "installHint": "Trên GitHub, chọn “Only select repositories” rồi chỉ chọn repo này. Sau khi cài, GitHub đưa bạn quay lại công việc này và nền tảng kiểm tra ngay.",
         "waitingBadge": "Chờ chủ tổ chức duyệt",
-        "waiting": "Yêu cầu cài app vibefix đang chờ chủ tổ chức {org} duyệt trên GitHub. Hãy nhờ họ chấp nhận cho đúng repo {repo}, rồi bấm “Kiểm tra”.",
+        "waiting": "Yêu cầu cài ứng dụng GitHub của nền tảng đang chờ chủ tổ chức {org} duyệt trên GitHub. Hãy nhờ họ chấp nhận cho đúng repo {repo}, rồi bấm “Kiểm tra”.",
         "messageTitle": "Lời nhắn gửi chủ tổ chức",
-        "message": "Nhờ duyệt giúp yêu cầu cài app vibefix cho đúng repo {repo} trên GitHub. Yêu cầu đang chờ trong phần GitHub Apps của tổ chức {org}.",
+        "message": "Nhờ duyệt giúp yêu cầu cài ứng dụng GitHub của nền tảng cho đúng repo {repo} trên GitHub. Yêu cầu đang chờ trong phần GitHub Apps của tổ chức {org}.",
         "copyMessage": "Sao chép lời nhắn",
         "copied": "Đã sao chép.",
-        "notSeen": "Chưa thấy app vibefix được cài cho repo {repo}, cũng không có yêu cầu nào đang chờ duyệt. Nếu GitHub không cho bạn cài hay gửi yêu cầu, tổ chức {org} đang chặn việc này: hãy nhờ chủ tổ chức cho phép bạn cài ứng dụng GitHub.",
+        "notSeen": "Chưa thấy ứng dụng GitHub của nền tảng được cài cho repo {repo}, cũng không có yêu cầu nào đang chờ duyệt. Nếu GitHub không cho bạn cài hay gửi yêu cầu, tổ chức {org} đang chặn việc này: hãy nhờ chủ tổ chức cho phép bạn cài ứng dụng GitHub.",
         "resultHeading": "Kết quả kiểm tra",
-        "checkSourceApp": "App vibefix được cài cho đúng repo này",
+        "checkSourceApp": "Ứng dụng GitHub của nền tảng được cài cho đúng repo này",
         "checkFound": "Tìm thấy repo",
         "checkAdmin": "Bạn có quyền admin repo này",
         "checkNotLinked": "Chưa có tài khoản khác dùng repo này",
@@ -1821,14 +1821,14 @@
         "checkSizePassed": "Dung lượng {size}, dưới giới hạn 250 MB",
         "notChecked": "chưa kiểm tra",
         "forkAlert": "Repo này được sao từ {parent}",
-        "forkBody": "Không sao cả. vibefix chỉ làm việc với bản của bạn.",
+        "forkBody": "Không sao cả. Nền tảng chỉ làm việc với bản của bạn.",
         "workflowCardHeading": "Thêm {file} vào repo",
-        "workflowLead": "Thêm file vibefix.yml vào {repo} một lần, đúng nội dung vibefix đưa. Nhờ nó, việc sao chép mã chạy trên GitHub Actions của dự án, không qua máy chủ của vibefix.",
+        "workflowLead": "Thêm file vibefix.yml vào {repo} một lần, đúng nội dung nền tảng đưa. Nhờ nó, việc sao chép mã chạy trên GitHub Actions của dự án, không qua máy chủ của nền tảng.",
         "workflowNotChecked": "Bấm “Kiểm tra lại” sau khi lưu file trên GitHub.",
-        "workflowMatches": "Đúng bản vibefix công bố",
+        "workflowMatches": "Đúng bản nền tảng công bố",
         "secretsHeading": "Tự kiểm tra trước khi người khác đọc mã",
         "noticesHeading": "Xác nhận các lưu ý",
-        "noticesLead": "Đọc và đánh dấu từng mục. vibefix lưu phiên bản của lưu ý cùng liên kết.",
+        "noticesLead": "Đọc và đánh dấu từng mục. Nền tảng lưu phiên bản của lưu ý cùng liên kết.",
         "tickAll": "Đánh dấu đủ 3 mục để liên kết.",
         "linkWhenPassed": "Liên kết khi mọi mục kiểm tra đều đạt.",
         "submit": "Liên kết",
@@ -1843,7 +1843,7 @@
         "breadcrumb": "Công việc",
         "lapsesChip": "Tin hết hạn {date}",
         "applicationsTitle": "Chưa có đơn chào giá",
-        "applicationsBody": "Tin của bạn đang hiện với những người đã xác minh tài khoản GitHub trên vibefix.",
+        "applicationsBody": "Tin của bạn đang hiện với những người đã xác minh tài khoản GitHub trên nền tảng.",
         "nextTitle": "Điều gì xảy ra tiếp theo",
         "nextApply": "Người hướng dẫn chào giá",
         "nextApplyBody": "Họ đọc tin rồi gửi giá, thời gian và cách làm.",
@@ -1862,7 +1862,7 @@
         "test": "THỬ NGHIỆM",
         "deadline": "Mong muốn xong trước {date}",
         "openedOn": "đăng {date}",
-        "cleanBeforeStart": "vibefix không quét mã. Trước khi công việc bắt đầu, bạn sẽ tự xác nhận repo nguồn đã sạch secret và dữ liệu cá nhân.",
+        "cleanBeforeStart": "Nền tảng không quét mã. Trước khi công việc bắt đầu, bạn sẽ tự xác nhận repo nguồn đã sạch secret và dữ liệu cá nhân.",
         "upcoming": "Hạn sắp tới",
         "lapses": "Tin hết hạn",
         "product": "Sản phẩm",
@@ -2046,7 +2046,7 @@
         "approach": "Cách bạn sẽ làm",
         "approachHint": "Viết bằng lời cho khách hàng không rành kỹ thuật. Không dán mã.",
         "approachRequired": "Hãy viết cách bạn sẽ làm.",
-        "n5": "Tôi hiểu mã tôi và nhóm làm nằm trong repo làm việc riêng tư, và khách hàng đọc được từng phần đã bàn giao. vibefix không quét mã của nhóm, nên tôi không đưa secret hay dữ liệu thật vào commit. Mỗi giai đoạn được khách hàng thanh toán trước khi bắt đầu.",
+        "n5": "Tôi hiểu mã tôi và nhóm làm nằm trong repo làm việc riêng tư, và khách hàng đọc được từng phần đã bàn giao. Nền tảng không quét mã của nhóm, nên tôi không đưa secret hay dữ liệu thật vào commit. Mỗi giai đoạn được khách hàng thanh toán trước khi bắt đầu.",
         "acknowledgeRequired": "Hãy đánh dấu ô xác nhận trước khi gửi chào giá.",
         "submit": "Gửi chào giá",
         "sending": "Đang gửi…",
@@ -2108,7 +2108,7 @@
         "end_JOB_SELF_MENTORED": "Khách hàng đã chuyển sang tự hướng dẫn"
       },
       "compare": {
-        "lead": "Các đơn xếp theo thứ tự gửi, đơn gửi trước đứng trước. vibefix không chấm điểm hay xếp hạng người chào giá: bạn tự so sánh.",
+        "lead": "Các đơn xếp theo thứ tự gửi, đơn gửi trước đứng trước. Nền tảng không chấm điểm hay xếp hạng người chào giá: bạn tự so sánh.",
         "toggle": "So sánh",
         "bar": "So sánh ({n})",
         "barHint": "Chọn 2 hoặc 3 đơn để so sánh.",
@@ -2185,7 +2185,7 @@
         "sent": "Đã gửi lời mời đến {name}. Họ tự quyết định có chào giá hay không.",
         "inviteAction": "mời chào giá",
         "sheetRole": "{experience}",
-        "noContact": "vibefix không hiện cách liên lạc. Bạn trao đổi với người hướng dẫn sau khi chọn và họ ký cam kết bảo mật.",
+        "noContact": "Nền tảng không hiện cách liên lạc. Bạn trao đổi với người hướng dẫn sau khi chọn và họ ký cam kết bảo mật.",
         "recommendations": "Đề xuất cho công việc này",
         "tooFast": "Bạn đang tìm hơi nhanh. Hãy đợi {seconds} giây rồi tìm lại.",
         "notLinked": "Người này chưa liên kết GitHub"
@@ -2230,7 +2230,7 @@
         "ratingValue": "{average} sao ({count} lượt)",
         "newcomer": "Mới",
         "noRating": "Chưa có lượt chấm sao",
-        "joined": "Tham gia vibefix từ {month}",
+        "joined": "Tham gia nền tảng từ {month}",
         "note": "Mỗi chỉ số đứng riêng, không cộng thành điểm và không dùng để xếp hạng."
       }
     },
@@ -2238,7 +2238,7 @@
       "version": "2.0",
       "meta": "{product} · {types} · khách hàng đã chọn đơn chào giá của bạn ngày {date}",
       "title": "Cam kết bảo mật (NDA) · phiên bản {version}",
-      "n14": "Cam kết này bảo vệ mã nguồn của khách hàng trong các repo riêng tư, và thông tin kinh doanh khách hàng chia sẻ trong Trò chuyện, Trao đổi nhóm và tài liệu (dữ liệu, khóa truy cập, tệp). Khi công việc kết thúc, bạn xóa mọi bản sao mã và dữ liệu trên máy của mình, và xác nhận việc đó trên vibefix.",
+      "n14": "Cam kết này bảo vệ mã nguồn của khách hàng trong các repo riêng tư, và thông tin kinh doanh khách hàng chia sẻ trong Trò chuyện, Trao đổi nhóm và tài liệu (dữ liệu, khóa truy cập, tệp). Khi công việc kết thúc, bạn xóa mọi bản sao mã và dữ liệu trên máy của mình, và xác nhận việc đó trên nền tảng.",
       "textLabel": "Toàn văn cam kết bảo mật",
       "article1": "Điều 1. Thông tin được bảo vệ",
       "article2": "Điều 2. Trách nhiệm với nhóm thực hiện",
@@ -2326,7 +2326,7 @@
         "LINK": "Liên kết",
         "missing": "Chọn ít nhất một thứ giai đoạn này bàn giao.",
         "noRepositories": "Công việc này đã bắt đầu mà không có repo nên giai đoạn không bàn giao được mã nguồn.",
-        "newRepository": "Công việc này chưa liên kết repo GitHub: khi công việc bắt đầu, vibefix tạo repo mới cho nhóm thực hiện. Mã nguồn đang có thì khách hàng gửi cho nhóm trong phần trò chuyện.",
+        "newRepository": "Công việc này chưa liên kết repo GitHub: khi công việc bắt đầu, nền tảng tạo repo mới cho nhóm thực hiện. Mã nguồn đang có thì khách hàng gửi cho nhóm trong phần trò chuyện.",
         "assessment": "Công việc đánh giá luôn bàn giao một liên kết tới báo cáo; tệp là tùy chọn."
       },
       "delivers": "Bàn giao: {list}",
@@ -2444,7 +2444,7 @@
         "n7Body": "Người hướng dẫn và nhóm thực hiện sẽ có quyền vào hệ thống khách hàng của bạn đang dùng. Họ có thể thay đổi dữ liệu thật trước khi bạn nghiệm thu. Chỉ chọn khi thật cần.",
         "n7Test": "Dùng staging",
         "n7Live": "Vẫn chọn production",
-        "n6": "Từ lúc công việc bắt đầu đến khi tôi nhận mã, tôi sẽ không thay đổi repo nguồn, kể cả việc Lovable hay công cụ AI khác tự đồng bộ, và không gỡ app vibefix hay file workflow. Nếu có thay đổi, việc merge cuối có thể thất bại; khi đó tôi tự tải mã đã hoàn thiện từ repo trung gian trên GitHub.",
+        "n6": "Từ lúc công việc bắt đầu đến khi tôi nhận mã, tôi sẽ không thay đổi repo nguồn, kể cả việc một công cụ nào đó tự đồng bộ vào repo, và không gỡ ứng dụng GitHub của nền tảng hay file workflow. Nếu có thay đổi, việc merge cuối có thể thất bại; khi đó tôi tự tải mã đã hoàn thiện từ repo trung gian trên GitHub.",
         "pauseLink": "Cách tạm dừng đồng bộ",
         "pauseLead": "Trong lúc công việc đang chạy, đừng để công cụ nào thay đổi repo nguồn:",
         "pauseDraft": "Hướng dẫn chi tiết cho từng công cụ đang được hoàn thiện.",
@@ -2636,7 +2636,7 @@
       "tab": "Thanh toán",
       "title": "Thanh toán · {job}",
       "n13Title": "Giao dịch thử nghiệm — không dùng tiền thật",
-      "n13Body": "vibefix đang chạy thử với môi trường sandbox của VNPay.",
+      "n13Body": "Nền tảng đang chạy thử với môi trường sandbox của VNPay.",
       "n13Help": "Cách thanh toán thử",
       "helpLead": "Trên trang VNPay, chọn thẻ ngân hàng nội địa và nhập thẻ thử VNPay công bố cho môi trường sandbox:",
       "helpBank": "Ngân hàng: {value}",
@@ -2682,7 +2682,7 @@
       "result": {
         "title": "Kết quả thanh toán",
         "pending": "Đang chờ VNPay xác nhận",
-        "pendingBody": "Bạn có thể rời trang; vibefix sẽ báo khi có kết quả.",
+        "pendingBody": "Bạn có thể rời trang; nền tảng sẽ báo khi có kết quả.",
         "slow": "VNPay chưa xác nhận. Lệnh thanh toán hết hạn lúc {time}.",
         "paid": "Đã thanh toán",
         "paidBody": "Người hướng dẫn và nhóm thực hiện được báo để bắt đầu Giai đoạn {n}.",
@@ -2693,7 +2693,7 @@
         "voided": "Lệnh này đã được thay bằng lệnh mới",
         "voidedBody": "Hãy dùng lệnh thanh toán mới nhất ở trang thanh toán của công việc.",
         "unapplied": "Đã nhận tiền nhưng chưa áp dụng được",
-        "unappliedBody": "Số tiền này không áp dụng được cho giai đoạn, nên vibefix sẽ hoàn lại cho bạn.",
+        "unappliedBody": "Số tiền này không áp dụng được cho giai đoạn, nên nền tảng sẽ hoàn lại cho bạn.",
         "job": "Công việc",
         "item": "Khoản",
         "itemValue": "Thanh toán Giai đoạn {n}",
@@ -2705,7 +2705,7 @@
         "requested": "Đang hoàn {amount}",
         "confirmed": "Đã hoàn {amount}",
         "simulated": "Hoàn tiền mô phỏng",
-        "simulatedNote": "Khoản hoàn này chỉ được ghi trên vibefix, không qua VNPay, vì hoàn tiền qua VNPay đang tắt ở môi trường này.",
+        "simulatedNote": "Khoản hoàn này chỉ được ghi trên nền tảng, không qua VNPay, vì hoàn tiền qua VNPay đang tắt ở môi trường này.",
         "reason": {
           "CREW_CHANGED": "Nhóm thực hiện thay đổi trước khi bắt đầu; tiền đã được hoàn lại (thử nghiệm).",
           "ORDER_CLOSED": "Lệnh thanh toán này đã đóng khi tiền đến, nên tiền được hoàn lại.",
@@ -2724,7 +2724,7 @@
         "customerTitle": "Bạn thanh toán với vai trò khách hàng",
         "partsTitle": "Phần của bạn",
         "partsLink": "Phần bạn nhận khi hướng dẫn hoặc tham gia nhóm nằm ở Số dư thử nghiệm.",
-        "held": "vibefix đang giữ",
+        "held": "Nền tảng đang giữ",
         "released": "Đã chuyển cho người hướng dẫn và nhóm thực hiện",
         "refunded": "Đã hoàn lại",
         "empty": "Bạn chưa có khoản thanh toán nào.",
@@ -2844,7 +2844,7 @@
       "member": "Nhóm thực hiện: {name}",
       "assessmentCopy": "Mở repo trung gian (chỉ đọc) trên GitHub",
       "assessmentCopyInvitation": "Mở lời mời đọc repo trung gian trên GitHub",
-      "assessmentCopyInviting": "vibefix đang gửi lời mời đọc repo trung gian cho bạn trên GitHub.",
+      "assessmentCopyInviting": "Nền tảng đang gửi lời mời đọc repo trung gian cho bạn trên GitHub.",
       "overdue": "Trễ hạn từ {date}",
       "overdueOptions": "Giai đoạn này đã quá hạn. Bạn có thể:",
       "overdueWait": "chờ thêm",
@@ -2986,7 +2986,7 @@
         "openBranch": "Xem nhánh bàn giao",
         "linksCustomer": "Hai liên kết trên chỉ mở được sau khi bạn chấp nhận lời mời đọc repo trung gian trên GitHub.",
         "openInvitation": "Mở lời mời đọc repo trung gian",
-        "linksSwitchOff": "Hai liên kết trên chỉ mở được khi “Xem mã trên GitHub” đang bật. Báo cáo này đã đủ để bạn kiểm tra và nghiệm thu ngay trên vibefix.",
+        "linksSwitchOff": "Hai liên kết trên chỉ mở được khi “Xem mã trên GitHub” đang bật. Báo cáo này đã đủ để bạn kiểm tra và nghiệm thu ngay trên nền tảng.",
         "openJob": "Mở công việc để bật “Xem mã trên GitHub”",
         "pull": "Yêu cầu merge #{n} trong repo trung gian",
         "unattributed": "{n} commit không gắn với tài khoản GitHub nào.",
@@ -2996,15 +2996,15 @@
       },
       "preview": {
         "url": "Đường dẫn preview (https)",
-        "urlHelper": "Bản chạy thử trên tài khoản lưu trữ của bạn hoặc nhóm. vibefix kiểm tra đường dẫn này phản hồi trước khi gửi.",
+        "urlHelper": "Bản chạy thử trên tài khoản lưu trữ của bạn hoặc nhóm. Nền tảng kiểm tra đường dẫn này phản hồi trước khi gửi.",
         "check": "Kiểm tra đường dẫn",
         "reachable": "Preview phản hồi ({domain}).",
         "required": "Công việc này thay đổi ứng dụng đang chạy, nên cần preview, hoặc lý do kèm video quay màn hình.",
         "impossible": "Không thể làm preview",
         "reason": "Vì sao không làm được preview",
-        "noPreviewHelper": "Thêm video quay màn hình vào phần Liên kết kèm bàn giao bên dưới, loại \"Bản ghi / video\". Đưa video lên dịch vụ khác, như YouTube hoặc Loom: vibefix không nhận tệp video.",
+        "noPreviewHelper": "Thêm video quay màn hình vào phần Liên kết kèm bàn giao bên dưới, loại \"Bản ghi / video\". Đưa video lên dịch vụ khác, như YouTube hoặc Loom: nền tảng không nhận tệp video.",
         "open": "Mở preview",
-        "warning": "Trang này nằm ngoài vibefix ({domain}). Đừng nhập mật khẩu GitHub hoặc vibefix ở đó.",
+        "warning": "Trang này nằm ngoài nền tảng ({domain}). Đừng nhập mật khẩu GitHub hoặc mật khẩu của nền tảng ở đó.",
         "checkedAt": "phản hồi lúc {time}",
         "reasonLabel": "Lý do không có preview",
         "screenshots": "Hình ảnh",
@@ -3018,7 +3018,7 @@
       },
       "links": {
         "title": "Kèm theo bàn giao",
-        "helper": "Tối đa 10 liên kết https mỗi lần bàn giao, tính cả sản phẩm bàn giao. Mỗi liên kết có loại và tên ngắn. vibefix không mở các liên kết này; người xem thấy tên miền bên cạnh.",
+        "helper": "Tối đa 10 liên kết https mỗi lần bàn giao, tính cả sản phẩm bàn giao. Mỗi liên kết có loại và tên ngắn. Nền tảng không mở các liên kết này; người xem thấy tên miền bên cạnh.",
         "assessmentHelper": "Gửi báo cáo đánh giá dưới dạng một liên kết loại \"Sản phẩm bàn giao\", ví dụ một tài liệu bạn đã chia sẻ quyền xem.",
         "none": "Chưa có liên kết nào.",
         "row": "Liên kết {n}",
@@ -3052,13 +3052,13 @@
         "removeFile": "Xóa tệp {name}",
         "uploading": "Đang tải {name}",
         "cancelUpload": "Hủy tải {name}",
-        "noScan": "vibefix không quét các tệp bàn giao.",
+        "noScan": "Nền tảng không quét các tệp bàn giao.",
         "unavailable": "Không còn tải được."
       },
       "deliverable": {
         "title": "Liên kết",
         "required": "Giai đoạn này cần ít nhất 1 liên kết loại \"Sản phẩm bàn giao\".",
-        "helper": "Dán đường dẫn https tới sản phẩm bạn bàn giao, kèm tên ngắn. vibefix không mở liên kết này; người xem thấy tên miền bên cạnh.",
+        "helper": "Dán đường dẫn https tới sản phẩm bạn bàn giao, kèm tên ngắn. Nền tảng không mở liên kết này; người xem thấy tên miền bên cạnh.",
         "none": "Chưa có sản phẩm bàn giao nào.",
         "missing": "Hãy thêm ít nhất 1 liên kết loại \"Sản phẩm bàn giao\" trước khi gửi bàn giao.",
         "row": "Sản phẩm bàn giao {n}",
@@ -3163,7 +3163,7 @@
           "title": "Bạn chưa xác nhận đã nhận mã",
           "lead": "Công việc đã kết thúc khi bạn chưa chọn cách nhận mã. Bạn vẫn tải được mã đến {date}; sau ngày đó mã bị xóa.",
           "leadUntilDeletion": "Công việc đã kết thúc khi bạn chưa chọn cách nhận mã. Bạn vẫn tải được mã đến khi repo trung gian bị xóa, 30 ngày sau khi công việc kết thúc; sau đó mã bị xóa.",
-          "leadDeleted": "Công việc đã kết thúc khi bạn chưa chọn cách nhận mã. Repo trung gian đã bị xóa, nên không tải mã từ vibefix được nữa."
+          "leadDeleted": "Công việc đã kết thúc khi bạn chưa chọn cách nhận mã. Repo trung gian đã bị xóa, nên không tải mã từ nền tảng được nữa."
         },
         "mentor": {
           "open": "Khách hàng đang chọn cách nhận mã (hạn {date})",
@@ -3178,11 +3178,11 @@
         "checking": "Đang kiểm tra mã đã nghiệm thu…",
         "wait": {
           "REVOCATION": "Đang chờ thu hồi quyền truy cập của nhóm trên GitHub.",
-          "CUSTOMER": "Đang chờ bạn sửa repo nguồn: vibefix chưa đọc được repo nguồn trên GitHub.",
-          "CUSTOMER_RUN": "Đang chờ bạn sửa repo: ứng dụng vibefix hoặc tệp vibefix.yml không còn dùng được trong repo, nên bước chép mã chưa chạy tiếp được. Nếu đến hạn chọn cách nhận mã mà repo chưa được sửa, công việc kết thúc mà chưa chép mã.",
+          "CUSTOMER": "Đang chờ bạn sửa repo nguồn: nền tảng chưa đọc được repo nguồn trên GitHub.",
+          "CUSTOMER_RUN": "Đang chờ bạn sửa repo: ứng dụng GitHub của nền tảng hoặc tệp vibefix.yml không còn dùng được trong repo, nên bước chép mã chưa chạy tiếp được. Nếu đến hạn chọn cách nhận mã mà repo chưa được sửa, công việc kết thúc mà chưa chép mã.",
           "FROZEN": "Công việc đang tạm dừng vì có tranh chấp.",
-          "afterRevocation": "vibefix kiểm tra mã ngay khi thu hồi xong.",
-          "recheckAt": "vibefix kiểm tra lại lúc {time}.",
+          "afterRevocation": "Nền tảng kiểm tra mã ngay khi thu hồi xong.",
+          "recheckAt": "Nền tảng kiểm tra lại lúc {time}.",
           "openProduct": "Mở trang sản phẩm"
         },
         "reviewLead": "Các tệp dưới đây có thể chạy chương trình khi dự án của bạn được xây dựng. Sau khi bạn merge nhánh vibefix/final-… trên GitHub, công cụ tự động và dịch vụ lưu trữ của bạn sẽ chạy mã mới.",
@@ -3190,11 +3190,11 @@
         "sensitiveTruncated": "Danh sách này có thể chưa đầy đủ: mã thay đổi quá nhiều tệp nên GitHub chỉ liệt kê một phần.",
         "sensitiveTruncatedReview": "Hãy xem toàn bộ mã trước khi chép.",
         "workflowsTitle": "Mã đã nghiệm thu có thay đổi trong thư mục .github/workflows",
-        "workflowsLead": "GitHub không cho bước merge cuối ghi các tệp này, nên vibefix không chạy được bước này. Hãy bấm “Tải mã về máy” ở phần chọn cách nhận mã.",
+        "workflowsLead": "GitHub không cho bước merge cuối ghi các tệp này, nên nền tảng không chạy được bước này. Hãy bấm “Tải mã về máy” ở phần chọn cách nhận mã.",
         "agree": "Tôi đã xem và muốn chép mã vào dự án của tôi.",
         "confirm": "Chép mã vào dự án của tôi",
         "branchReady": "Nhánh {branch} đã sẵn sàng",
-        "branchReadyLead": "GitHub Actions trong dự án của bạn đã chép mã đã nghiệm thu vào nhánh này. vibefix không ghi gì vào dự án của bạn: hãy mở trang merge trên GitHub và tự merge nhánh.",
+        "branchReadyLead": "GitHub Actions trong dự án của bạn đã chép mã đã nghiệm thu vào nhánh này. Nền tảng không ghi gì vào dự án của bạn: hãy mở trang merge trên GitHub và tự merge nhánh.",
         "branchReadyLeadAtClosing": "GitHub Actions trong {repo} đã chép mã đã nghiệm thu vào nhánh này. Nhánh này có lịch sử riêng, nên GitHub không mở được pull request từ nó vào nhánh chính của repo.",
         "use": {
           "title": "Cách dùng nhánh này",
@@ -3208,11 +3208,11 @@
         "reason": {
           "WORKFLOW_FILES_CHANGED": "mã đã nghiệm thu có thay đổi trong thư mục .github/workflows, mà GitHub không cho bước này ghi",
           "ACTIONS_QUOTA": "GitHub Actions của repo nguồn đã hết số phút trong tháng. Bạn vẫn có thể bấm “Tải mã về máy” để nhận mã",
-          "EXCHANGE_REFUSED": "GitHub chưa xác nhận được lần chạy này; vibefix đã báo quản trị viên",
+          "EXCHANGE_REFUSED": "GitHub chưa xác nhận được lần chạy này; nền tảng đã báo quản trị viên",
           "RUN_FAILED": "lần chạy trên GitHub Actions của bạn không chạy xong",
           "BRANCH_EXISTS": "dự án của bạn đã có một nhánh cùng tên, nên bước này không ghi lên nó",
           "J9_GUARD": "mã trong repo trung gian không khớp với các lần bàn giao đã nghiệm thu",
-          "SOURCE_BLOCKED": "vibefix không hoàn tất được bước này trong repo của bạn trước khi hết hạn, vì ứng dụng vibefix hoặc tệp vibefix.yml không còn ở đó",
+          "SOURCE_BLOCKED": "nền tảng không hoàn tất được bước này trong repo của bạn trước khi hết hạn, vì ứng dụng GitHub của nền tảng hoặc tệp vibefix.yml không còn ở đó",
           "OTHER": "GitHub từ chối bước này"
         },
         "post": "Đăng công việc ghép mã",
@@ -3548,7 +3548,7 @@
         "CUSTOMER": "Khách hàng mở tranh chấp lúc {time}",
         "MENTOR": "Người hướng dẫn mở tranh chấp lúc {time}",
         "CREW": "Nhóm thực hiện mở tranh chấp lúc {time}",
-        "SYSTEM": "vibefix mở tranh chấp lúc {time} vì một bên tham gia bị khóa tài khoản"
+        "SYSTEM": "Nền tảng mở tranh chấp lúc {time} vì một bên tham gia bị khóa tài khoản"
       },
       "notOnSide": "Bạn không thuộc bên nhóm thực hiện của tranh chấp này vì bạn vào nhóm sau khi tranh chấp được mở, nên bạn không đọc và không gửi trình bày được.",
       "openedReason": "Lý do mở tranh chấp",
@@ -3609,15 +3609,15 @@
     },
     "myData": {
       "title": "Dữ liệu của tôi",
-      "keptTitle": "vibefix lưu gì và vì sao",
-      "kept": "vibefix lưu danh tính GitHub, email, thông tin hồ sơ, giấy tờ xác minh và những gì bạn làm trên các công việc, để vận hành công việc, thanh toán và giải quyết tranh chấp. Thời gian lưu và quyền của bạn có trong thông báo quyền riêng tư.",
+      "keptTitle": "Nền tảng lưu gì và vì sao",
+      "kept": "Nền tảng lưu danh tính GitHub, email, thông tin hồ sơ, giấy tờ xác minh và những gì bạn làm trên các công việc, để vận hành công việc, thanh toán và giải quyết tranh chấp. Thời gian lưu và quyền của bạn có trong thông báo quyền riêng tư.",
       "privacy": "Xem thông báo quyền riêng tư",
       "exportTitle": "Tải dữ liệu của bạn",
-      "exportBody": "Một tệp JSON gồm mọi dữ liệu vibefix lưu về bạn mà bạn được xem.",
+      "exportBody": "Một tệp JSON gồm mọi dữ liệu nền tảng lưu về bạn mà bạn được xem.",
       "export": "Tải dữ liệu của tôi",
       "deleteTitle": "Xóa tài khoản",
       "deleteBody": "Yêu cầu sẽ gửi tới quản trị viên. Tài khoản chỉ bị xóa khi bạn không còn công việc đang chạy, tranh chấp hay khiếu nại nội bộ chưa xong.",
-      "lawKeeps": "Theo quy định, vibefix vẫn giữ hồ sơ thanh toán, hồ sơ tranh chấp và nhật ký kiểm toán, nhưng bỏ thông tin định danh của bạn.",
+      "lawKeeps": "Theo quy định, nền tảng vẫn giữ hồ sơ thanh toán, hồ sơ tranh chấp và nhật ký kiểm toán, nhưng bỏ thông tin định danh của bạn.",
       "delete": "Yêu cầu xóa tài khoản",
       "askTitle": "Yêu cầu xóa tài khoản?",
       "askBody": "Quản trị viên sẽ xử lý yêu cầu. Sau khi xóa, bạn không đăng nhập lại được và dữ liệu không khôi phục được.",
@@ -3633,15 +3633,15 @@
         "TEAM_ISSUE_OPEN": "Khiếu nại nội bộ chưa xong"
       },
       "blockerOn": "{reason} · {name}",
-      "githubNothingKept": "Từ nay vibefix không giữ quyền GitHub nào và thu hồi quyền ngay sau khi liên kết. Nếu bạn đã liên kết GitHub trước đây, sau khi tài khoản bị xóa bạn có thể gỡ vibefix trong GitHub, ở mục Settings › Applications."
+      "githubNothingKept": "Từ nay nền tảng không giữ quyền GitHub nào và thu hồi quyền ngay sau khi liên kết. Nếu bạn đã liên kết GitHub trước đây, sau khi tài khoản bị xóa bạn có thể gỡ ứng dụng của nền tảng trong GitHub, ở mục Settings › Applications."
     },
     "person": {
       "title": "{name} · Hồ sơ công khai",
       "titleFallback": "Hồ sơ công khai",
-      "locked": "Người dùng này hiện không hoạt động trên vibefix",
+      "locked": "Người dùng này hiện không hoạt động trên nền tảng",
       "own": "Đây là hồ sơ người khác thấy.",
       "edit": "Sửa hồ sơ",
-      "joined": "Tham gia vibefix từ {month}",
+      "joined": "Tham gia nền tảng từ {month}",
       "verifiedHeading": "Đã xác minh",
       "fact": {
         "GITHUB": "GitHub",
@@ -3951,7 +3951,7 @@
       "refusal": {
         "ALREADY_APPLIED": "Bạn đã gửi đơn cho công việc này.",
         "APPLICANT_IS_CONTRIBUTOR": "Bạn đã từng đóng góp vào repo nguồn này nên không thể chào giá hay xin vào nhóm.",
-        "CONTRIBUTORS_UNKNOWN": "vibefix chưa kiểm tra được repo của khách hàng nên chưa nhận đơn này. Việc này không do bạn; hãy thử lại sau.",
+        "CONTRIBUTORS_UNKNOWN": "Nền tảng chưa kiểm tra được repo của khách hàng nên chưa nhận đơn này. Việc này không do bạn; hãy thử lại sau.",
         "CONFLICT_OF_INTEREST": "Bạn không thể tham gia công việc này.",
         "PROOF_LIMIT": "Đơn có tối đa 5 bằng chứng, tính cả tệp và liên kết.",
         "PROOF_FILE_UNKNOWN": "Một tệp bằng chứng không còn trong đơn. Hãy tải lại trang rồi thêm lại tệp.",
@@ -4017,10 +4017,10 @@
     "privacy": {
       "version": "3.1",
       "versionLine": "Thông báo quyền riêng tư · phiên bản {version}",
-      "effective": "Áp dụng từ 27/10/2026. Từ phiên bản 3.0, bạn đăng nhập bằng Google và giữ vai trò theo từng công việc. Từ phiên bản 3.1, vibefix không còn nhận ảnh thẻ của trường hay hồ sơ ứng tuyển người hướng dẫn.",
-      "collectedHeading": "vibefix thu thập gì",
+      "effective": "Áp dụng từ 27/10/2026. Từ phiên bản 3.0, bạn đăng nhập bằng Google và giữ vai trò theo từng công việc. Từ phiên bản 3.1, nền tảng không còn nhận ảnh thẻ của trường hay hồ sơ ứng tuyển người hướng dẫn.",
+      "collectedHeading": "Nền tảng thu thập gì",
       "collected": {
-        "identity": "Danh tính Google: tên, địa chỉ email Google và mã định danh của tài khoản Google, dùng làm khóa của tài khoản vibefix; vibefix không giữ ảnh đại diện Google. Khi bạn liên kết {github}: tên tài khoản, mã số tài khoản, liên kết ảnh đại diện và các email đã xác minh.",
+        "identity": "Danh tính Google: tên, địa chỉ email Google và mã định danh của tài khoản Google, dùng làm khóa của tài khoản trên nền tảng; nền tảng không giữ ảnh đại diện Google. Khi bạn liên kết {github}: tên tài khoản, mã số tài khoản, liên kết ảnh đại diện và các email đã xác minh.",
         "profile": "Thông tin hồ sơ bạn nhập: tên hiển thị, email liên hệ, số điện thoại (không bắt buộc).",
         "student": "Khi bạn xác minh email trường: địa chỉ email trường, chỉ để gửi mã xác minh.",
         "jobs": "Nội dung công việc: tin công việc, trò chuyện, tài liệu, tệp đính kèm."
@@ -4037,10 +4037,10 @@
       "version": "1.1",
       "versionLine": "Lưu ý khi liên kết GitHub · phiên bản {version}",
       "title": "Trước khi liên kết GitHub",
-      "body": "vibefix sẽ nhận từ GitHub tên tài khoản và mã số tài khoản của bạn, để cấp quyền vào repo và nhận ra các thao tác của bạn trên GitHub. GitHub username hiện trên hồ sơ công khai và cho khách hàng của công việc bạn tham gia. Một tài khoản GitHub chỉ liên kết với một tài khoản vibefix. Bạn không bỏ liên kết được khi bạn đang có sản phẩm, có đơn chào giá đang mở, hoặc giữ một vai trong công việc chưa đóng hay chưa hủy. Liên kết lại phải dùng đúng tài khoản GitHub đã liên kết.",
-      "emails": "vibefix cũng đọc các email bạn đã xác minh trên GitHub và chỉ giữ dấu mã hóa của chúng, để nhận ra hai tài khoản của cùng một người.",
-      "repository": "Từ nay, vibefix không giữ quyền GitHub nào của bạn. vibefix dùng quyền GitHub cấp đúng một lần, khi bạn quay lại từ GitHub, để đọc những thông tin trên, rồi thu hồi quyền đó ngay. Vì vậy mỗi lần liên kết, GitHub sẽ hỏi bạn đồng ý lại. Repo của bạn được đọc qua app vibefix cài trên repo nguồn, không qua liên kết này.",
-      "revokeYourself": "Nếu bạn đã liên kết GitHub với vibefix trước đây, vibefix có thể vẫn có quyền trong GitHub của bạn. Bạn gỡ được bất cứ lúc nào trong GitHub, ở mục Settings › Applications.",
+      "body": "Nền tảng sẽ nhận từ GitHub tên tài khoản và mã số tài khoản của bạn, để cấp quyền vào repo và nhận ra các thao tác của bạn trên GitHub. GitHub username hiện trên hồ sơ công khai và cho khách hàng của công việc bạn tham gia. Một tài khoản GitHub chỉ liên kết với một tài khoản trên nền tảng. Bạn không bỏ liên kết được khi bạn đang có sản phẩm, có đơn chào giá đang mở, hoặc giữ một vai trong công việc chưa đóng hay chưa hủy. Liên kết lại phải dùng đúng tài khoản GitHub đã liên kết.",
+      "emails": "Nền tảng cũng đọc các email bạn đã xác minh trên GitHub và chỉ giữ dấu mã hóa của chúng, để nhận ra hai tài khoản của cùng một người.",
+      "repository": "Từ nay, nền tảng không giữ quyền GitHub nào của bạn. Nền tảng dùng quyền GitHub cấp đúng một lần, khi bạn quay lại từ GitHub, để đọc những thông tin trên, rồi thu hồi quyền đó ngay. Vì vậy mỗi lần liên kết, GitHub sẽ hỏi bạn đồng ý lại. Repo của bạn được đọc qua ứng dụng GitHub của nền tảng cài trên repo nguồn, không qua liên kết này.",
+      "revokeYourself": "Nếu bạn đã liên kết GitHub với nền tảng trước đây, nền tảng có thể vẫn có quyền trong GitHub của bạn. Bạn gỡ được bất cứ lúc nào trong GitHub, ở mục Settings › Applications.",
       "button": "Liên kết GitHub ↗ (github.com)",
       "cancel": "Để sau"
     },
@@ -4048,8 +4048,8 @@
       "version": "1.0",
       "versionLine": "Lưu ý khi xác minh email trường · phiên bản {version}",
       "title": "Trước khi xác minh email trường",
-      "body": "vibefix gửi mã đến email trường bạn nhập để biết bạn đang học ở trường đó. “Trường” hiện trên hồ sơ là tên miền của email này, ví dụ hust.edu.vn.",
-      "kept": "vibefix không lưu địa chỉ email này. vibefix chỉ giữ tên miền, tháng xác minh, ngày hết hạn và một dấu vân tay một chiều của địa chỉ, tạo bằng secret của vibefix nên không đổi ngược thành địa chỉ được. Dấu này được giữ như một tín hiệu nhận ra cùng một người, loại “email trường”: nhờ nó vibefix nhận ra các tài khoản đã xác minh bằng cùng một email, và một email chỉ xác minh cho một tài khoản tại một thời điểm. Dấu này còn được giữ 24 tháng sau khi bạn bỏ xác minh, khi xác minh hết hạn, hoặc khi tài khoản của bạn bị xóa.",
+      "body": "Nền tảng gửi mã đến email trường bạn nhập để biết bạn đang học ở trường đó. “Trường” hiện trên hồ sơ là tên miền của email này, ví dụ hust.edu.vn.",
+      "kept": "Nền tảng không lưu địa chỉ email này. Nền tảng chỉ giữ tên miền, tháng xác minh, ngày hết hạn và một dấu vân tay một chiều của địa chỉ, tạo bằng secret của nền tảng nên không đổi ngược thành địa chỉ được. Dấu này được giữ như một tín hiệu nhận ra cùng một người, loại “email trường”: nhờ nó nền tảng nhận ra các tài khoản đã xác minh bằng cùng một email, và một email chỉ xác minh cho một tài khoản tại một thời điểm. Dấu này còn được giữ 24 tháng sau khi bạn bỏ xác minh, khi xác minh hết hạn, hoặc khi tài khoản của bạn bị xóa.",
       "locked": "Họ tên và ngành bạn khai ở đây sẽ được khóa sau khi xác minh.",
       "public": "Hồ sơ công khai hiện huy hiệu “Sinh viên đã xác minh” cùng trường, họ tên và ngành bạn khai, khi xác minh còn hiệu lực; bạn có thể ẩn các thông tin này trong hồ sơ. Email không bao giờ được hiện.",
       "button": "Đồng ý và tiếp tục",
@@ -4058,24 +4058,24 @@
     "product": {
       "version": "2.1",
       "versionLine": "Lưu ý khi liên kết repo GitHub · phiên bản {version} · 22/11/2026",
-      "public": "Tôi hiểu vibefix giữ các bản sao riêng tư của repo nguồn trên GitHub. Chỉ người hướng dẫn và nhóm thực hiện của công việc tôi đặt, và tôi, được cấp quyền vào các bản sao đó. Việc sao chép và merge cuối chạy trên GitHub Actions của repo nguồn, dùng một ít số phút GitHub cho tôi (mỗi lần vài giây). vibefix không tải mã về máy chủ của mình và không quét mã.",
-      "copy": "Tôi là chủ sở hữu mã nguồn này hoặc có quyền cho phép người khác dùng nó. Chỉ để thực hiện các công việc tôi đặt cho sản phẩm này, tôi cho phép vibefix: chạy file workflow vibefix đã công bố trong repo nguồn để sao chép nó vào các repo riêng tư của vibefix trên GitHub; để người hướng dẫn tôi chọn và nhóm thực hiện của họ chỉnh sửa bản sao; và chép mã đã nghiệm thu vào một nhánh mới của repo nguồn chỉ khi tôi chọn merge cuối. App vibefix trên repo nguồn chỉ có quyền đọc mã, đọc thông tin repo và chạy file workflow (Contents: đọc, Metadata: đọc, Actions: ghi). Ứng dụng này báo cho vibefix khi một lần chạy trên GitHub Actions xong, và khi repo nguồn hoặc file workflow vibefix thay đổi: có thay đổi mới, đổi tên, chuyển đi, lưu trữ, xóa, bị bỏ khỏi danh sách dự án của ứng dụng, hoặc ứng dụng bị gỡ hay tạm ngưng. Quyền này không chuyển quyền sở hữu mã và kết thúc khi vibefix xóa các bản sao.",
-      "detection": "Tôi hiểu vibefix không quét mã. Trước khi mỗi công việc bắt đầu, tôi sẽ tự xác nhận repo nguồn đã sạch secret và dữ liệu cá nhân.",
-      "guidance": "vibefix không quét mã của bạn. Trước khi người khác đọc mã, hãy tự kiểm tra toàn bộ lịch sử dự án: mọi API key và mật khẩu (ví dụ Supabase, Firebase, VNPay, OpenAI) phải được đổi hoặc thu hồi, và dữ liệu cá nhân của khách hàng bạn (số điện thoại, email, số CCCD) phải được gỡ. Bạn có thể tự chạy công cụ miễn phí gitleaks trên GitHub Actions của dự án; vibefix không chạy và không đọc kết quả."
+      "public": "Tôi hiểu nền tảng giữ các bản sao riêng tư của repo nguồn trên GitHub. Chỉ người hướng dẫn và nhóm thực hiện của công việc tôi đặt, và tôi, được cấp quyền vào các bản sao đó. Việc sao chép và merge cuối chạy trên GitHub Actions của repo nguồn, dùng một ít số phút GitHub cho tôi (mỗi lần vài giây). Nền tảng không tải mã về máy chủ của mình và không quét mã.",
+      "copy": "Tôi là chủ sở hữu mã nguồn này hoặc có quyền cho phép người khác dùng nó. Chỉ để thực hiện các công việc tôi đặt cho sản phẩm này, tôi cho phép nền tảng: chạy file workflow mà nền tảng đã công bố trong repo nguồn để sao chép nó vào các repo riêng tư của nền tảng trên GitHub; để người hướng dẫn tôi chọn và nhóm thực hiện của họ chỉnh sửa bản sao; và chép mã đã nghiệm thu vào một nhánh mới của repo nguồn chỉ khi tôi chọn merge cuối. Ứng dụng GitHub của nền tảng trên repo nguồn chỉ có quyền đọc mã, đọc thông tin repo và chạy file workflow (Contents: đọc, Metadata: đọc, Actions: ghi). Ứng dụng này báo cho nền tảng khi một lần chạy trên GitHub Actions xong, và khi repo nguồn hoặc file workflow của nền tảng thay đổi: có thay đổi mới, đổi tên, chuyển đi, lưu trữ, xóa, bị bỏ khỏi danh sách dự án của ứng dụng, hoặc ứng dụng bị gỡ hay tạm ngưng. Quyền này không chuyển quyền sở hữu mã và kết thúc khi nền tảng xóa các bản sao.",
+      "detection": "Tôi hiểu nền tảng không quét mã. Trước khi mỗi công việc bắt đầu, tôi sẽ tự xác nhận repo nguồn đã sạch secret và dữ liệu cá nhân.",
+      "guidance": "Nền tảng không quét mã của bạn. Trước khi người khác đọc mã, hãy tự kiểm tra toàn bộ lịch sử dự án: mọi API key và mật khẩu (ví dụ Supabase, Firebase, VNPay, OpenAI) phải được đổi hoặc thu hồi, và dữ liệu cá nhân của khách hàng bạn (số điện thoại, email, số CCCD) phải được gỡ. Bạn có thể tự chạy công cụ miễn phí gitleaks trên GitHub Actions của dự án; nền tảng không chạy và không đọc kết quả."
     },
     "selfConfirmation": {
       "version": "1.1",
       "versionLine": "Lưu ý khi xác nhận repo nguồn · phiên bản {version}",
       "title": "Xác nhận repo nguồn đã sạch",
-      "checkbox": "Tôi xác nhận: trong toàn bộ lịch sử của {repo} đến commit {shortSha}, mọi secret và mật khẩu đã được đổi hoặc thu hồi, và dữ liệu cá nhân của khách hàng tôi đã được gỡ. Tôi hiểu vibefix không quét mã, và người hướng dẫn cùng nhóm thực hiện sẽ đọc toàn bộ lịch sử này."
+      "checkbox": "Tôi xác nhận: trong toàn bộ lịch sử của {repo} đến commit {shortSha}, mọi secret và mật khẩu đã được đổi hoặc thu hồi, và dữ liệu cá nhân của khách hàng tôi đã được gỡ. Tôi hiểu nền tảng không quét mã, và người hướng dẫn cùng nhóm thực hiện sẽ đọc toàn bộ lịch sử này."
     },
     "teamCode": {
       "version": "1.1",
       "versionLine": "Lưu ý về mã của nhóm · phiên bản {version}",
-      "title": "Mã của nhóm không được vibefix quét",
-      "checkbox": "vibefix không quét mã của nhóm. Tôi đã kiểm tra: các commit của bàn giao này không chứa secret, mật khẩu hay dữ liệu thật. Nếu có khóa đã bị đẩy lên, tôi đã đổi hoặc thu hồi nó.",
-      "customer": "vibefix không quét mã của nhóm. Người hướng dẫn {mentor} đã xác nhận bàn giao này không chứa secret hay dữ liệu thật; nếu bạn thấy có, hãy báo trong Trò chuyện trước khi nghiệm thu.",
-      "customerSelfMentored": "vibefix không quét mã của nhóm. Thành viên {mentor} đã xác nhận bàn giao này không chứa secret hay dữ liệu thật; nếu bạn thấy có, hãy báo trong Trò chuyện trước khi nghiệm thu."
+      "title": "Mã của nhóm không được nền tảng quét",
+      "checkbox": "Nền tảng không quét mã của nhóm. Tôi đã kiểm tra: các commit của bàn giao này không chứa secret, mật khẩu hay dữ liệu thật. Nếu có khóa đã bị đẩy lên, tôi đã đổi hoặc thu hồi nó.",
+      "customer": "Nền tảng không quét mã của nhóm. Người hướng dẫn {mentor} đã xác nhận bàn giao này không chứa secret hay dữ liệu thật; nếu bạn thấy có, hãy báo trong Trò chuyện trước khi nghiệm thu.",
+      "customerSelfMentored": "Nền tảng không quét mã của nhóm. Thành viên {mentor} đã xác nhận bàn giao này không chứa secret hay dữ liệu thật; nếu bạn thấy có, hãy báo trong Trò chuyện trước khi nghiệm thu."
     },
     "proofConfidentialitySelfMentored": "Tệp và liên kết bạn đính kèm chỉ khách hàng tự hướng dẫn công việc này xem được, và quản trị viên khi cần phân xử. Đừng đính kèm mã, tài liệu hay dữ liệu của khách hàng khác; hãy dùng sản phẩm của chính bạn hoặc phần đã được phép công khai.",
     "proofConfidentiality": "Tệp và liên kết bạn đính kèm chỉ {who} của công việc này xem được, và quản trị viên khi cần phân xử. Đừng đính kèm mã, tài liệu hay dữ liệu của khách hàng khác; hãy dùng sản phẩm của chính bạn hoặc phần đã được phép công khai."
@@ -4101,19 +4101,19 @@
     },
     "administrator": {
       "label": "Quản trị viên",
-      "hint": "Nhân viên vibefix: xử lý báo cáo vi phạm và phân xử tranh chấp."
+      "hint": "Nhân viên vận hành nền tảng: xử lý báo cáo vi phạm và phân xử tranh chấp."
     },
     "system": {
       "label": "Hệ thống"
     },
     "product": {
       "label": "Sản phẩm",
-      "hint": "Ứng dụng bạn đã làm bằng công cụ AI và đăng ký trên vibefix."
+      "hint": "Phần mềm của bạn đã đăng ký trên nền tảng."
     },
     "sourceRepository": {
       "label": "repo nguồn",
       "labelTeam": "Source Repository (repo nguồn)",
-      "hint": "Nơi lưu mã nguồn ứng dụng của bạn trên GitHub. Lovable và các công cụ AI tự cập nhật vào đây."
+      "hint": "Nơi lưu mã nguồn phần mềm của bạn trên GitHub. Một số công cụ làm phần mềm tự cập nhật mã vào đây."
     },
     "codeJob": {
       "label": "Công việc sửa mã",
@@ -4121,7 +4121,7 @@
     },
     "intermediaryRepository": {
       "label": "Repo trung gian",
-      "hint": "Bản sao dự án do vibefix quản lý. Chỉ hệ thống được ghi vào, và mã chỉ vào đây sau khi bạn nghiệm thu."
+      "hint": "Bản sao dự án do nền tảng quản lý. Chỉ hệ thống được ghi vào, và mã chỉ vào đây sau khi bạn nghiệm thu."
     },
     "workingRepository": {
       "label": "repo làm việc",
@@ -4137,7 +4137,7 @@
     },
     "finalMerge": {
       "label": "Merge vào repo nguồn",
-      "hint": "Một cách nhận mã khi kết thúc: GitHub Actions trong repo nguồn của bạn chép toàn bộ mã đã nghiệm thu vào một nhánh mới (vibefix/final-…). Bạn tự merge nhánh đó trên GitHub; vibefix không ghi gì vào dự án của bạn.",
+      "hint": "Một cách nhận mã khi kết thúc: GitHub Actions trong repo nguồn của bạn chép toàn bộ mã đã nghiệm thu vào một nhánh mới (vibefix/final-…). Bạn tự merge nhánh đó trên GitHub; nền tảng không ghi gì vào dự án của bạn.",
       "labelShort": "merge cuối"
     },
     "closingChoice": {
@@ -4154,7 +4154,7 @@
     },
     "freezeCommitment": {
       "label": "Cam kết không sửa repo nguồn",
-      "hint": "Bạn hứa không thay đổi repo nguồn, kể cả việc Lovable tự đồng bộ, từ lúc bắt đầu đến khi merge xong."
+      "hint": "Bạn hứa không thay đổi repo nguồn, kể cả việc một công cụ tự đồng bộ, từ lúc bắt đầu đến khi merge xong."
     },
     "externalAccess": {
       "label": "Quyền truy cập ngoài GitHub",
@@ -4172,7 +4172,7 @@
     },
     "skill": {
       "label": "Kỹ năng",
-      "hint": "Công nghệ hoặc việc chuyên môn mà người hướng dẫn và nhóm làm được, ví dụ React hay Supabase. Chọn từ danh sách của vibefix."
+      "hint": "Công nghệ hoặc việc chuyên môn mà người hướng dẫn và nhóm làm được, ví dụ React hay Supabase. Chọn từ danh sách của nền tảng."
     },
     "skillCategory": {
       "label": "Nhóm kỹ năng",
@@ -4217,7 +4217,7 @@
     },
     "heldMilestone": {
       "label": "Giai đoạn đang giữ tiền",
-      "hint": "Bạn đã thanh toán; vibefix giữ tiền đến khi bạn nghiệm thu hoặc tiền được hoàn lại."
+      "hint": "Bạn đã thanh toán; nền tảng giữ tiền đến khi bạn nghiệm thu hoặc tiền được hoàn lại."
     },
     "acceptedWork": {
       "label": "Phần việc đã nghiệm thu"
@@ -4254,7 +4254,7 @@
     },
     "previewLink": {
       "label": "Preview",
-      "hint": "Bản chạy thử do người hướng dẫn hoặc nhóm đưa lên mạng để bạn dùng thử thay đổi. Trang này nằm ngoài vibefix."
+      "hint": "Bản chạy thử do người hướng dẫn hoặc nhóm đưa lên mạng để bạn dùng thử thay đổi. Trang này nằm ngoài nền tảng."
     },
     "screenRecordingLink": {
       "label": "Video quay màn hình",
@@ -4262,7 +4262,7 @@
     },
     "handoverLink": {
       "label": "Liên kết kèm bàn giao",
-      "hint": "Đường dẫn tới video hoặc tài liệu mà người hướng dẫn gửi kèm bàn giao, như video quay màn hình hay báo cáo. Trang này nằm ngoài vibefix; vibefix không mở trước các liên kết này."
+      "hint": "Đường dẫn tới video hoặc tài liệu mà người hướng dẫn gửi kèm bàn giao, như video quay màn hình hay báo cáo. Trang này nằm ngoài nền tảng; nền tảng không mở trước các liên kết này."
     },
     "accept": {
       "label": "Nghiệm thu",
@@ -4283,7 +4283,7 @@
       "label": "Hoàn tiền",
       "hint": "VNPay trả lại số tiền thử nghiệm về thẻ thử bạn đã dùng để thanh toán.",
       "labelLedgerOnly": "Hoàn tiền mô phỏng",
-      "hintLedgerOnly": "Khoản hoàn này chỉ được ghi trên vibefix, không qua VNPay, vì hoàn tiền qua VNPay đang tắt ở môi trường này."
+      "hintLedgerOnly": "Khoản hoàn này chỉ được ghi trên nền tảng, không qua VNPay, vì hoàn tiền qua VNPay đang tắt ở môi trường này."
     },
     "balance": {
       "label": "Số dư thử nghiệm"
@@ -4326,7 +4326,7 @@
     },
     "github": {
       "label": "GitHub",
-      "hint": "Dịch vụ lưu mã nguồn. Bạn dùng tài khoản GitHub để đăng nhập vibefix."
+      "hint": "Dịch vụ lưu mã nguồn. Bạn dùng tài khoản GitHub để đăng nhập vào nền tảng."
     },
     "khoMa": {
       "label": "repo",
@@ -4334,20 +4334,20 @@
     },
     "congKhai": {
       "label": "công khai",
-      "hint": "Ai cũng xem được mã nguồn. vibefix nhận repo nguồn công khai hay riêng tư, và các bản sao vibefix tạo luôn riêng tư."
+      "hint": "Ai cũng xem được mã nguồn. Nền tảng nhận repo nguồn công khai hay riêng tư, và các bản sao nền tảng tạo luôn riêng tư."
     },
     "ungDungVibefix": {
-      "label": "app vibefix",
-      "hint": "Ứng dụng GitHub của vibefix mà bạn cài lên đúng repo nguồn. Nó chỉ đọc mã và thông tin của repo, và chạy file workflow của vibefix khi một công việc cần; nó không ghi gì vào dự án của bạn. Hãy giữ ứng dụng cho đến khi bạn xóa sản phẩm."
+      "label": "ứng dụng GitHub của nền tảng",
+      "hint": "Ứng dụng GitHub của nền tảng mà bạn cài lên đúng repo nguồn. Nó chỉ đọc mã và thông tin của repo, và chạy file workflow của nền tảng khi một công việc cần; nó không ghi gì vào dự án của bạn. Hãy giữ ứng dụng cho đến khi bạn xóa sản phẩm."
     },
     "fileWorkflow": {
       "label": "file workflow",
       "labelAlt": "file workflow (vibefix.yml)",
-      "hint": "Một tệp hướng dẫn cho GitHub Actions do vibefix công bố. Bạn thêm nó vào repo nguồn một lần, đúng nội dung vibefix đưa. Nhờ nó, việc sao chép mã chạy ngay trên GitHub, không qua máy chủ của vibefix."
+      "hint": "Một tệp hướng dẫn cho GitHub Actions do nền tảng công bố. Bạn thêm nó vào repo nguồn một lần, đúng nội dung nền tảng đưa. Nhờ nó, việc sao chép mã chạy ngay trên GitHub, không qua máy chủ của nền tảng."
     },
     "tuKiemTraKhoaBiMat": {
       "label": "Tự kiểm tra secret",
-      "hint": "Bạn có thể tự chạy công cụ miễn phí gitleaks trên GitHub Actions của dự án để tìm secret còn sót. vibefix không chạy và không đọc kết quả; kết quả chỉ hiện trên GitHub của bạn."
+      "hint": "Bạn có thể tự chạy công cụ miễn phí gitleaks trên GitHub Actions của dự án để tìm secret còn sót. Nền tảng không chạy và không đọc kết quả; kết quả chỉ hiện trên GitHub của bạn."
     },
     "quyenQuanTri": {
       "label": "quyền admin",
@@ -4379,7 +4379,7 @@
     },
     "dongBoTuDong": {
       "label": "auto-sync",
-      "hint": "Lovable hoặc công cụ tương tự tự đẩy thay đổi lên GitHub mỗi khi bạn sửa ứng dụng."
+      "hint": "Một số công cụ làm phần mềm tự đẩy thay đổi lên GitHub mỗi khi bạn sửa ứng dụng."
     },
     "vnpayThuNghiem": {
       "label": "VNPay thử nghiệm",
@@ -4482,8 +4482,8 @@
       "link_github": "Liên kết tài khoản GitHub"
     },
     "product": {
-      "install_source_app": "Cài app vibefix trên GitHub cho {repo}",
-      "add_workflow": "Thêm file workflow vibefix vào {repo}"
+      "install_source_app": "Cài ứng dụng của nền tảng trên GitHub cho {repo}",
+      "add_workflow": "Thêm file workflow của nền tảng vào {repo}"
     },
     "matching": {
       "choose_assignee": "Chọn người hướng dẫn ({n} đơn chào giá)",
@@ -4589,13 +4589,13 @@
         "title": "Tài khoản quản trị GitHub @{login} vừa được dùng trên {repository}"
       },
       "platform_drift": {
-        "title": "Tổ chức GitHub của vibefix khác với dự kiến: {differences}"
+        "title": "Tổ chức GitHub của nền tảng khác với dự kiến: {differences}"
       },
       "exchange_refused": {
-        "title": "vibefix từ chối cấp token cho một lần chạy GitHub Actions ({operation}, mã {correlation}): {reason}"
+        "title": "Nền tảng từ chối cấp token cho một lần chạy GitHub Actions ({operation}, mã {correlation}): {reason}"
       },
       "exchange_revoke_unknown": {
-        "title": "Không chắc token GitHub Actions ({operation}, mã {correlation}) đã được thu hồi sau khi vibefix khởi động lại"
+        "title": "Không chắc token GitHub Actions ({operation}, mã {correlation}) đã được thu hồi sau khi nền tảng khởi động lại"
       },
       "runner_run_failed": {
         "title": "Lần sao chép bàn giao trên repo chạy thất bại: {job}, Giai đoạn {n}",
@@ -4607,7 +4607,7 @@
     },
     "identity": {
       "school_email_code": {
-        "title": "Mã xác minh vibefix của bạn: {code} (hết hạn sau 10 phút)"
+        "title": "Mã xác minh của bạn: {code} (hết hạn sau 10 phút)"
       },
       "verification_expiring": {
         "title": "Huy hiệu Sinh viên đã xác minh hết hạn ngày {date}"
@@ -4622,10 +4622,10 @@
         "title": "Quản trị viên mới được tạo: {email}"
       },
       "administrator_enrolment": {
-        "title": "{by} đã tạo tài khoản quản trị vibefix cho bạn"
+        "title": "{by} đã tạo tài khoản quản trị nền tảng cho bạn"
       },
       "account_locked": {
-        "title": "Tài khoản vibefix của bạn đã bị khóa: {reason}"
+        "title": "Tài khoản của bạn trên nền tảng đã bị khóa: {reason}"
       },
       "deletion_requested": {
         "title": "{name} yêu cầu xóa tài khoản"
@@ -4957,14 +4957,14 @@
       },
       "self_confirmation_due": {
         "title": "Hãy xác nhận repo nguồn đã sạch để bắt đầu {job}",
-        "body": "Commit mới nhất của repo nguồn: {sha}. vibefix không quét mã của bạn: hãy chắc rằng mọi secret trong lịch sử dự án đã được thu hồi hoặc đổi, và dữ liệu cá nhân của người dùng đã được xóa, rồi xác nhận."
+        "body": "Commit mới nhất của repo nguồn: {sha}. Nền tảng không quét mã của bạn: hãy chắc rằng mọi secret trong lịch sử dự án đã được thu hồi hoặc đổi, và dữ liệu cá nhân của người dùng đã được xóa, rồi xác nhận."
       },
       "github_invitation_sent": {
         "title": "Hãy bật 2FA trên GitHub (nếu chưa bật), rồi chấp nhận lời mời cho {job}"
       },
       "intermediary_invitation_sent": {
         "title": "Hãy bật 2FA trên GitHub (nếu chưa bật), rồi chấp nhận lời mời cho {job}",
-        "body": "Lời mời cho bạn quyền đọc repo trung gian trên GitHub: xem, tải và clone mã, không sửa được. Lời mời không bắt buộc: bạn vẫn xem và nghiệm thu bàn giao trên vibefix khi chưa chấp nhận. Bạn giữ quyền đọc khi vibefix còn giữ repo trung gian, thường đến 30 ngày sau khi công việc kết thúc."
+        "body": "Lời mời cho bạn quyền đọc repo trung gian trên GitHub: xem, tải và clone mã, không sửa được. Lời mời không bắt buộc: bạn vẫn xem và nghiệm thu bàn giao trên nền tảng khi chưa chấp nhận. Bạn giữ quyền đọc khi nền tảng còn giữ repo trung gian, thường đến 30 ngày sau khi công việc kết thúc."
       },
       "read_invitation_sent": {
         "title": "Chấp nhận lời mời đọc repo trung gian của {job} trên GitHub",
@@ -4986,7 +4986,7 @@
         "title": "Repo nguồn của {job} vừa thay đổi"
       },
       "workflow_check_failed": {
-        "title": "Cần thêm lại file workflow vibefix cho {repo}: {problem}",
+        "title": "Cần thêm lại file workflow của nền tảng cho {repo}: {problem}",
         "body": "Mở trang sản phẩm để sửa, rồi bấm “Kiểm tra lại”. Các công việc của sản phẩm chỉ bắt đầu hay kết thúc được khi kiểm tra đạt."
       },
       "access_revoked": {
@@ -5065,7 +5065,7 @@
   },
   "reason": {
     "identity": {
-      "EMAIL_DOMAIN_NOT_ALLOWED": "Email này không thuộc trường nào trong danh sách của vibefix. Hãy dùng email do trường cấp.",
+      "EMAIL_DOMAIN_NOT_ALLOWED": "Email này không thuộc trường nào trong danh sách của nền tảng. Hãy dùng email do trường cấp.",
       "STUDENT_EMAIL_IN_USE": "Email này đã xác minh cho một tài khoản khác.",
       "WRONG_CODE": "Mã chưa đúng.",
       "CODE_EXPIRED": "Mã đã hết hạn. Hãy gửi mã mới.",
@@ -5102,14 +5102,14 @@
     },
     "product": {
       "NOT_GITHUB": "Đường dẫn này không phải repo GitHub.",
-      "SOURCE_APP_MISSING": "App vibefix chưa được cài trên {repo}. Hãy cài ứng dụng trên GitHub rồi quay lại.",
-      "SOURCE_APP_WRONG_REPOSITORY": "App vibefix phải được cài cho {repo}. Hãy chọn lại trên GitHub: chọn “Only select repositories”, rồi chọn {repo} trong danh sách. Các repo khác bạn đã chọn cứ để nguyên.",
+      "SOURCE_APP_MISSING": "Ứng dụng GitHub của nền tảng chưa được cài trên {repo}. Hãy cài ứng dụng trên GitHub rồi quay lại.",
+      "SOURCE_APP_WRONG_REPOSITORY": "Ứng dụng GitHub của nền tảng phải được cài cho {repo}. Hãy chọn lại trên GitHub: chọn “Only select repositories”, rồi chọn {repo} trong danh sách. Các repo khác bạn đã chọn cứ để nguyên.",
       "REPO_NOT_FOUND": "Không tìm thấy repo này trên GitHub. Hãy kiểm tra đường dẫn.",
       "NO_ADMIN_PERMISSION": "Tài khoản GitHub của bạn không có quyền admin repo này, nên không thể liên kết.",
       "WORKFLOW_MISSING": "Chưa có file workflow .github/workflows/vibefix.yml trong {repo}. Hãy bấm “Thêm file workflow”, lưu trên GitHub, rồi bấm “Kiểm tra”.",
-      "WORKFLOW_MISMATCH": "File workflow trong {repo} khác bản vibefix công bố. Hãy thêm lại file bằng nút “Thêm file workflow”, rồi bấm “Kiểm tra”.",
+      "WORKFLOW_MISMATCH": "File workflow trong {repo} khác bản nền tảng công bố. Hãy thêm lại file bằng nút “Thêm file workflow”, rồi bấm “Kiểm tra”.",
       "REPO_ALREADY_LINKED": "Repo này đang được một tài khoản khác dùng. Hãy dùng repo của bạn.",
-      "REPO_UNSUPPORTED_CONTENT": "Repo dùng Git LFS hoặc có submodule, vibefix chưa hỗ trợ.",
+      "REPO_UNSUPPORTED_CONTENT": "Repo dùng Git LFS hoặc có submodule, nền tảng chưa hỗ trợ.",
       "PRODUCT_HAS_ACTIVE_JOB": "Không thể xóa sản phẩm khi còn công việc đang thực hiện.",
       "REPO_TOO_LARGE": "Repo lớn hơn giới hạn 250 MB.",
       "GITHUB_UNAVAILABLE": "Chưa đọc được repo từ GitHub. Hãy thử lại sau ít phút.",
@@ -5139,8 +5139,8 @@
       "ROLE_TAKEN": "người này đã giữ một vai khác trong công việc này (mỗi người chỉ giữ một vai trong một công việc)",
       "APPLICANT_IS_CONTRIBUTOR": "người này đã từng đóng góp vào repo nguồn này",
       "TEAM_MEMBER_IS_CONTRIBUTOR": "người hướng dẫn hoặc một thành viên nhóm của công việc đã từng đóng góp vào repo này, nên không liên kết repo này được. Hãy liên kết một repo khác hoặc để công việc không có repo",
-      "REPOSITORY_CONTRIBUTORS_UNKNOWN": "vibefix chưa đọc được danh sách người đóng góp của repo trên GitHub. Hãy kiểm tra app vibefix vẫn được cài cho repo đó rồi thử lại",
-      "CONTRIBUTORS_UNKNOWN": "vibefix chưa kiểm tra được repo của khách hàng nên chưa nhận được người này; việc này không do bạn, hãy thử lại sau",
+      "REPOSITORY_CONTRIBUTORS_UNKNOWN": "nền tảng chưa đọc được danh sách người đóng góp của repo trên GitHub. Hãy kiểm tra ứng dụng GitHub của nền tảng vẫn được cài cho repo đó rồi thử lại",
+      "CONTRIBUTORS_UNKNOWN": "nền tảng chưa kiểm tra được repo của khách hàng nên chưa nhận được người này; việc này không do bạn, hãy thử lại sau",
       "AGREEMENT_APPROVED": "bạn đã duyệt bản nháp này",
       "CHANGES_REQUESTED": "bạn đã gửi góp ý cho bản nháp này, hãy chờ bản nháp mới",
       "FREEZE_COMMITMENT_REQUIRED": "hãy đánh dấu cam kết không thay đổi repo nguồn",
@@ -5199,7 +5199,7 @@
       "NO_SPLIT_PARTY": "Không còn thành viên nào được chia tiền của giai đoạn này, nên không nghiệm thu được. Nếu còn lượt, bạn có thể trả lại bàn giao hoặc yêu cầu sửa để thành viên mới làm tiếp; nếu không, hãy hủy giai đoạn đang giữ tiền để nhận hoàn tiền.",
       "REPOSITORY_LINK_FIXED": "liên kết repo GitHub không đổi hay bỏ được ở bước này của công việc",
       "WORKFLOW_FILES_CHANGED": "Mã đã nghiệm thu từng có tệp trong thư mục .github/workflows. GitHub không cho bước chép mã ghi các tệp này, nên không liên kết được repo để nhận mã. Hãy bấm “Tải mã về máy”.",
-      "GITHUB_UNAVAILABLE": "GitHub chưa trả lời khi vibefix kiểm tra mã đã nghiệm thu. Hãy thử lại sau ít phút."
+      "GITHUB_UNAVAILABLE": "GitHub chưa trả lời khi nền tảng kiểm tra mã đã nghiệm thu. Hãy thử lại sau ít phút."
     },
     "matching": {
       "JOB_POST_NOT_OPEN": "công việc không còn nhận chào giá",
@@ -5209,7 +5209,7 @@
       "MENTOR_JOB_LIMIT": "Bạn đang hướng dẫn đủ số công việc tối đa. Hãy hoàn thành bớt rồi chào giá tiếp.",
       "CONFLICT_OF_INTEREST": "Bạn không thể chào giá công việc này.",
       "APPLICANT_IS_CONTRIBUTOR": "Bạn đã từng đóng góp vào repo nguồn này nên không thể chào giá.",
-      "CONTRIBUTORS_UNKNOWN": "vibefix chưa kiểm tra được repo của khách hàng nên chưa nhận đơn chào giá này. Có thể khách hàng cần sửa lại app vibefix trên GitHub cho dự án của họ. Việc này không do bạn; hãy thử lại sau.",
+      "CONTRIBUTORS_UNKNOWN": "Nền tảng chưa kiểm tra được repo của khách hàng nên chưa nhận đơn chào giá này. Có thể khách hàng cần sửa lại ứng dụng của nền tảng trên GitHub cho dự án của họ. Việc này không do bạn; hãy thử lại sau.",
       "PUBLIC_CODE_NOT_ACKNOWLEDGED": "Hãy đánh dấu ô xác nhận về repo làm việc riêng tư.",
       "NOT_WITHDRAWABLE": "Đơn này không rút được nữa.",
       "NDA_VERSION_OUTDATED": "Cam kết bảo mật vừa có phiên bản mới. Hãy tải lại trang rồi ký lại.",
@@ -5276,8 +5276,8 @@
       "HANDOVER_RETURNED": "Bàn giao này đã được trả lại. Hãy mở báo cáo bàn giao để xem.",
       "HANDOVER_COPYING": "Một bàn giao khác đang được sao chép sang repo trung gian. Hãy đợi xong rồi gửi tiếp.",
       "RUN_FAILED": "Lần sao chép bàn giao trên GitHub Actions không chạy xong.",
-      "EXCHANGE_REFUSED": "Lần sao chép bàn giao không được vibefix cấp quyền.",
-      "PATH_LIST_UNREADABLE": "Không đọc được danh sách tệp đã thay đổi, nên vibefix không tạo bàn giao."
+      "EXCHANGE_REFUSED": "Lần sao chép bàn giao không được nền tảng cấp quyền.",
+      "PATH_LIST_UNREADABLE": "Không đọc được danh sách tệp đã thay đổi, nên nền tảng không tạo bàn giao."
     },
     "repo": {
       "SETUP_NOT_BLOCKED": "Việc chuẩn bị repo không bị dừng, nên không cần thử lại.",
@@ -5290,10 +5290,10 @@
       "JOB_NOT_STARTING": "Công việc không còn ở bước chờ bắt đầu.",
       "JOB_FROZEN": "Công việc đang tranh chấp, nên chưa thử lại được.",
       "NOTHING_TO_RECONFIRM": "Không có repo nguồn nào cần xác nhận lại.",
-      "SOURCE_APP_MISSING": "App vibefix chưa được cài trên repo nguồn ở tên mới. Hãy cài lại ứng dụng trên GitHub rồi xác nhận lại.",
-      "SOURCE_APP_WRONG_REPOSITORY": "App vibefix phải được cài cho đúng repo nguồn đã đăng ký. Hãy chọn lại trên GitHub rồi xác nhận lại.",
+      "SOURCE_APP_MISSING": "Ứng dụng GitHub của nền tảng chưa được cài trên repo nguồn ở tên mới. Hãy cài lại ứng dụng trên GitHub rồi xác nhận lại.",
+      "SOURCE_APP_WRONG_REPOSITORY": "Ứng dụng GitHub của nền tảng phải được cài cho đúng repo nguồn đã đăng ký. Hãy chọn lại trên GitHub rồi xác nhận lại.",
       "WORKFLOW_MISSING": "Repo nguồn ở tên mới chưa có file workflow vibefix.yml. Hãy thêm lại file rồi xác nhận lại.",
-      "WORKFLOW_MISMATCH": "File workflow vibefix.yml trong repo nguồn khác bản vibefix công bố. Hãy thêm lại file rồi xác nhận lại.",
+      "WORKFLOW_MISMATCH": "File workflow vibefix.yml trong repo nguồn khác bản nền tảng công bố. Hãy thêm lại file rồi xác nhận lại.",
       "NO_ADMIN_PERMISSION": "Tài khoản GitHub của bạn không có quyền admin repo nguồn ở tên mới.",
       "NO_CLOSING_CHOICE_OPEN": "Công việc này không còn bước chọn cách nhận mã đang mở, và cũng không còn mã để tải về.",
       "CODE_RECEIPT_RECORDED": "Bạn đã xác nhận đã nhận mã rồi.",

@@ -235,7 +235,7 @@ describe('"Việc tôi hướng dẫn" on CUS-7, and CUS-8 (UX-DR78, UX-DR66, UX
     expect(within(hung).getByText('2/3: GitHub, Sinh viên đã xác minh')).toBeInTheDocument()
     expect(within(hung).getByText('Đúng hạn')).toBeInTheDocument()
     expect(within(hung).getByText('Chấm sao khi làm người hướng dẫn: 4,8 sao (6 lượt)')).toBeInTheDocument()
-    expect(within(hung).getByText('Tham gia vibefix từ 06/2026')).toBeInTheDocument()
+    expect(within(hung).getByText('Tham gia nền tảng từ 06/2026')).toBeInTheDocument()
     // No Self-mentored Job: nothing of the tag, the history line, or the Fit metrics' parenthesis.
     expect(within(hung).queryByText(/tự hướng dẫn\)/)).toBeNull()
     expect(within(hung).queryByText(/\(tự hướng dẫn/)).toBeNull()
@@ -318,7 +318,7 @@ describe('"Việc tôi hướng dẫn" on CUS-7, and CUS-8 (UX-DR78, UX-DR66, UX
     expect(within(sheet).getByText('Báo cáo kiểm thử')).toBeInTheDocument()
     expect(within(sheet).getByRole('link', { name: /bao-cao\.pdf/ })).toHaveAttribute('href', '/api/v1/files/f1')
     expect(within(sheet).getByRole('link', { name: /docs\.example\.vn\/danh-gia/ })).toHaveAttribute('target', '_blank')
-    expect(within(sheet).getByText(/Trang này nằm ngoài vibefix \(docs\.example\.vn\)/)).toBeInTheDocument()
+    expect(within(sheet).getByText(/Trang này nằm ngoài nền tảng \(docs\.example\.vn\)/)).toBeInTheDocument()
     expect(await within(sheet).findByText('Kỹ sư phần mềm.')).toBeInTheDocument()
     expect(within(sheet).getByRole('heading', { name: 'Khi làm thành viên nhóm' })).toBeInTheDocument()
     expect(within(sheet).getByText('3/4 giai đoạn')).toBeInTheDocument()

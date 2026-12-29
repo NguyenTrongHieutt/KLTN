@@ -676,7 +676,7 @@ describe('MEN-2, searching by keyword (FR-12, UX-DR47)', () => {
     expect(screen.queryByLabelText('Tìm tin công việc')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Tìm' })).toBeNull()
     expect(screen.getByLabelText('Loại công việc')).toBeInTheDocument()
-    await user.type(screen.getByRole('searchbox', { name: 'Tìm công việc trên vibefix' }), 'zalo{Enter}')
+    await user.type(screen.getByRole('searchbox', { name: 'Tìm công việc trên nền tảng' }), 'zalo{Enter}')
 
     expect(await screen.findByText('Bạn đang tìm hơi nhanh. Hãy đợi 42 giây rồi tìm lại.')).toHaveAttribute('role', 'status')
     expect(screen.getByRole('link', { name: /Sửa lỗi mất đơn hàng/ })).toBeInTheDocument()
