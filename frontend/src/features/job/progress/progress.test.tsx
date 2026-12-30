@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/queryClient'
 import { routes } from '@/app/routes'
 import { fakeBackend, json, signedInUser, inEveryJob } from '@/test/fakeBackend'
+import { ProgressOverview } from './ProgressOverview'
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
@@ -450,5 +451,33 @@ describe('JOB-1 progress (FR-28, AD-33, UX-DR68)', () => {
     fakeBackend(signedInUser, inEveryJob('CREW'))
     renderAt('/cong-viec/j1')
     expect(await screen.findByRole('heading', { name: /Không tìm thấy/ })).toBeInTheDocument()
+  })
+
+  it('keeps the page’s own cards beside a progress read that failed', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, { 'GET /api/v1/boards/j1/progress': () => json({ status: 500 }, 500) })
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <ProgressOverview jobId="j1" audience="customer">
+          <p>Thẻ riêng của trang</p>
+        </ProgressOverview>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.getByText('Thẻ riêng của trang')).toBeInTheDocument()
+  })
+
+  it('claims nothing of the Agreement to a waiting Crew member whose read of it failed', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () => json({ ...crewMe, state: 'AGREEMENT' }),
+      'GET /api/v1/crew/jobs/j1/agreement': () => json({ status: 500 }, 500),
+    })
+    renderAt('/cong-viec/j1')
+
+    expect(await screen.findByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Bạn đã vào nhóm thực hiện' })).toBeNull()
+    expect(screen.queryByText(/Công việc bắt đầu khi thỏa thuận được xác nhận/)).toBeNull()
   })
 })

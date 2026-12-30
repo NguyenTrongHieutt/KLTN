@@ -477,7 +477,7 @@ function JobForm({
             ...current,
             skillIds: [...current.skillIds, ...added.filter((id) => !current.skillIds.includes(id))],
           }))
-          toasts.success(t('screen.job.link.skillsAdded', { n: added.length }))
+          toasts.success(t('screen.job.link.skillsAdded', { n: added.length }), { keepErrors: true })
         }
       })
       .catch(() => undefined)

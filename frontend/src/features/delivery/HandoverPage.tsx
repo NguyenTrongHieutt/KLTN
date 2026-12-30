@@ -10,7 +10,7 @@ import { hasChat, useJobChat } from '@/features/chat/chatApi'
 import { CrewJobHeader } from '@/features/crew/CrewJobHeader'
 import { useCrewMe } from '@/features/crew/crewApi'
 import { ByJobRole } from '@/features/job/ByJobRole'
-import { useJob, type JobState } from '@/features/job/jobApi'
+import { useJob } from '@/features/job/jobApi'
 import { JobHeader } from '@/features/job/JobHeader'
 import { jobMeta } from '@/features/job/jobMeta'
 import { JobTabs } from '@/features/job/JobTabs'
@@ -66,7 +66,6 @@ function CustomerHandovers({ jobId, handoverId }: { jobId: string; handoverId: s
     <Content
       jobId={jobId}
       handoverId={handoverId}
-      state={job.data?.state}
       header={
         <RegionState query={job} skeleton={<Skeleton className="h-24 w-full" />}>
           {job.data && (
@@ -100,7 +99,6 @@ function MentorHandovers({ jobId, handoverId }: { jobId: string; handoverId: str
     <Content
       jobId={jobId}
       handoverId={handoverId}
-      state={job.data?.state}
       header={
         <RegionState query={job} skeleton={<Skeleton className="h-24 w-full" />}>
           {job.data && (
@@ -125,7 +123,6 @@ function CrewHandovers({ jobId, handoverId }: { jobId: string; handoverId: strin
     <Content
       jobId={jobId}
       handoverId={handoverId}
-      state={me.data?.state}
       header={
         <CrewJobHeader
           jobId={jobId}
@@ -147,13 +144,10 @@ function CrewHandovers({ jobId, handoverId }: { jobId: string; handoverId: strin
 function Content({
   jobId,
   handoverId,
-  state,
   header,
 }: {
   jobId: string
   handoverId: string | undefined
-  /** The Job's state, once read. The tab is two panes itself, the list and the report, so it has no side column. */
-  state?: JobState
   header: ReactNode
 }) {
   const list = useHandovers(jobId)
@@ -168,7 +162,8 @@ function Content({
   return (
     <Page>
       {header}
-      <JobTabBody jobId={jobId} state={state} sideColumn={false}>
+      {/* The tab is two panes itself, the list and the report, so it has no side column and keeps the page's width. */}
+      <JobTabBody jobId={jobId} sideColumn={false}>
         <RegionState query={list} skeleton={<Skeleton className="h-48 w-full" />}>
           {list.data && (
             // One tree for both shapes, so the copy's banner is not remounted when the first handover appears.
@@ -183,30 +178,31 @@ function Content({
                   <HandoverListPanel list={list.data} jobId={jobId} current={handoverId} />
                 )}
               </div>
-              <div className="min-w-0">
-                {empty ? (
-                  <EmptyState icon={PackageOpen} title={t('screen.handover.none')} />
-                ) : !handoverId && wide ? (
-                  // From 1024 px the list and the report are both on screen, so the latest handover opens at once.
-                  <Navigate replace to={`/cong-viec/${jobId}/ban-giao/${list.data.handovers[list.data.handovers.length - 1].id}`} />
-                ) : handoverId ? (
-                  <>
-                    {/* Below 1024 px the opened report hides the list, so this leads back to it. */}
-                    <Link
-                      to={`/cong-viec/${jobId}/ban-giao`}
-                      className="mb-3 inline-flex min-h-tap-min items-center gap-1 text-label text-primary underline-offset-4 hover:underline lg:hidden"
-                    >
-                      <ArrowLeft aria-hidden="true" className="size-4" />
-                      {t('screen.handover.list')}
-                    </Link>
-                    <RegionState query={report} skeleton={<Skeleton className="h-96 w-full" />}>
-                      {report.data && <DeliveryReportView report={report.data} />}
-                    </RegionState>
-                  </>
-                ) : (
-                  <p className="text-body-sm text-muted-foreground max-lg:hidden">{t('screen.handover.pick')}</p>
-                )}
-              </div>
+              {/* On a phone with nothing opened, the list is the page: no second pane is drawn. */}
+              {(empty || handoverId || wide) && (
+                <div className="min-w-0">
+                  {empty ? (
+                    <EmptyState icon={PackageOpen} title={t('screen.handover.none')} />
+                  ) : !handoverId && wide ? (
+                    // From 1024 px the list and the report are both on screen, so the latest handover opens at once.
+                    <Navigate replace to={`/cong-viec/${jobId}/ban-giao/${list.data.handovers[list.data.handovers.length - 1].id}`} />
+                  ) : handoverId ? (
+                    <>
+                      {/* Below 1024 px the opened report hides the list, so this leads back to it. */}
+                      <Link
+                        to={`/cong-viec/${jobId}/ban-giao`}
+                        className="mb-3 inline-flex min-h-tap-min items-center gap-1 text-label text-primary underline-offset-4 hover:underline lg:hidden"
+                      >
+                        <ArrowLeft aria-hidden="true" className="size-4" />
+                        {t('screen.handover.list')}
+                      </Link>
+                      <RegionState query={report} skeleton={<Skeleton className="h-96 w-full" />}>
+                        {report.data && <DeliveryReportView report={report.data} />}
+                      </RegionState>
+                    </>
+                  ) : null}
+                </div>
+              )}
             </div>
           )}
         </RegionState>

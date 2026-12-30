@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/queryClient'
 import { routes } from '@/app/routes'
 import { Toaster } from '@/components/Toaster'
+import { useCancellation } from '@/features/job/cancellation/cancellationApi'
 import { fakeBackend, json, signedInUser, inEveryJob } from '@/test/fakeBackend'
 import { DisputeSection, DisputeTrigger, FrozenBanner } from './DisputeSection'
 
@@ -451,6 +452,57 @@ describe('JOB-1 Disputes (FR-52, UX-DR22, UX-DR56)', () => {
     expect(await screen.findByText('Đang tranh chấp — tiền và mọi thời hạn tạm dừng')).toHaveAttribute('role', 'status')
     expect(screen.getByRole('link', { name: 'Xem tranh chấp' })).toHaveAttribute('href', '/cong-viec/j1#tranh-chap')
     expect(screen.queryByRole('button', { name: 'Mở tranh chấp' })).toBeNull()
+  })
+
+  it.each([
+    ['says on "Phân chia tiền" that the split\'s deadlines still run', '/cong-viec/j1/phan-chia', true],
+    ['says nothing of the split on another tab', '/cong-viec/j1/thanh-toan', false],
+  ])('%s', { timeout: 20_000 }, async (_, path, said) => {
+    fakeBackend(signedInUser, {
+      'GET /api/v1/boards/j1/dispute': () => json({ jobId: 'j1', audience: 'CUSTOMER', canOpen: false, open }),
+    })
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <MemoryRouter initialEntries={[path]}>
+          <FrozenBanner jobId="j1" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText('Đang tranh chấp — tiền và mọi thời hạn tạm dừng')).toBeInTheDocument()
+    const line = screen.queryByText('Riêng thời hạn soạn và xác nhận phân chia tiền vẫn chạy.')
+    expect(line !== null).toBe(said)
+  })
+
+  it('reads the Job’s cancellation again once a Dispute is opened', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    const seen = fakeBackend(signedInUser, {
+      'GET /api/v1/boards/j1/dispute': () => json({ jobId: 'j1', audience: 'CUSTOMER', canOpen: true, open: null }),
+      'POST /api/v1/boards/j1/disputes': () => json({ jobId: 'j1', audience: 'CUSTOMER', canOpen: false, open }, 201),
+      'GET /api/v1/boards/j1/cancellation': () => json({}),
+    })
+    const reads = () => seen.filter((request) => request.url.endsWith('/boards/j1/cancellation')).length
+    /** A tab's card on the page that holds the cancellation, so an invalidation reads it again. */
+    function CancellationProbe() {
+      useCancellation('j1')
+      return null
+    }
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Toaster>
+          <DisputeTrigger jobId="j1" />
+          <CancellationProbe />
+        </Toaster>
+      </QueryClientProvider>,
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'Mở tranh chấp' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Mở tranh chấp?' })
+    await waitFor(() => expect(reads()).toBe(1))
+    await user.type(within(dialog).getByLabelText('Lý do'), 'Giai đoạn chưa đạt')
+    await user.click(within(dialog).getByRole('button', { name: 'Mở tranh chấp' }))
+
+    await waitFor(() => expect(reads()).toBe(2))
   })
 
   it('draws no Frozen line while no Dispute is open', { timeout: 20_000 }, async () => {

@@ -108,6 +108,26 @@ describe('public routes (UX-DR65, UX-DR70, UX-DR26)', () => {
     expect(document.title).toBe('Quyền riêng tư · MentoredDev')
   })
 
+  it.each([
+    ['keeps the scroll where a link to a place on the new page led', '#noi-dung-chinh', true],
+    ['lets the focus scroll when the hash names nothing on the page', '#khong-co-o-day', false],
+  ])('%s', { timeout: 20_000 }, async (_, hash, preventScroll) => {
+    const user = userEvent.setup()
+    renderAt('/')
+    await screen.findByRole('heading', { level: 1 })
+    // The memory router leaves the window's address alone: the hash the hook reads is set by hand.
+    window.history.replaceState(null, '', hash)
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+
+    await user.click(screen.getByRole('link', { name: 'Quyền riêng tư' }))
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Quyền riêng tư' })
+    await waitFor(() => expect(document.activeElement).toBe(heading))
+    expect(focus.mock.calls[focus.mock.contexts.indexOf(heading)]).toEqual([{ preventScroll }])
+    focus.mockRestore()
+    window.history.replaceState(null, '', '/')
+  })
+
   it('PUB-7 shows the current notice with its version number', async () => {
     renderAt('/quyen-rieng-tu')
 

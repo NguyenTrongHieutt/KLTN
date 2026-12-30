@@ -544,6 +544,19 @@ describe('JOB-6 for the Customer: read the shared draft (FR-16)', () => {
     expect(await screen.findByText(/Người hướng dẫn gửi bản nháp 1 lúc/)).toBeInTheDocument()
   })
 
+  it('names the Mentor in "Thông tin công việc" beside the Agreement before the Job starts', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(job),
+      'GET /api/v1/jobs/j1/chat': () => json({ chatId: 'c1', unread: false }),
+      'GET /api/v1/jobs/j1/agreement': () => json(version(2)),
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const aside = await screen.findByRole('complementary', { name: 'Thông tin công việc' })
+    expect(aside).toHaveTextContent('Người hướng dẫn: Đỗ Mạnh Hùng')
+  })
+
   it('goes back to the overview before anything is shared', { timeout: 15_000 }, async () => {
     fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),

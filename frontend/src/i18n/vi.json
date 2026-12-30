@@ -2356,7 +2356,7 @@
       "attach": "Đính kèm tệp",
       "message": "Tin nhắn",
       "placeholderMentor": "Nhắn người hướng dẫn…",
-      "placeholderCustomer": "Nhắn cho khách hàng…",
+      "placeholderCustomer": "Nhắn khách hàng…",
       "send": "Gửi",
       "hintDesktop": "Enter để gửi, Shift + Enter để xuống dòng.",
       "hintTouch": "Bấm nút Gửi để gửi tin nhắn.",
@@ -2891,7 +2891,7 @@
       "title": "Trao đổi nhóm · {job}",
       "heading": "Trao đổi trong nhóm thực hiện",
       "audience": "Chỉ người hướng dẫn và nhóm thực hiện; khách hàng không xem được",
-      "placeholder": "Nhắn cho nhóm…",
+      "placeholder": "Nhắn nhóm…",
       "empty": "Chưa có tin nhắn. Hãy chào nhóm và chia việc.",
       "formerNote": "Bạn không còn làm trong nhóm này. Bạn chỉ xem được các tin nhắn trong thời gian bạn tham gia.",
       "audienceSelfMentor": "Chỉ bạn và các thành viên nhóm",
@@ -2958,7 +2958,6 @@
       "membersHandOver": "Bạn và các thành viên khác tạo bàn giao; khách hàng nghiệm thu, yêu cầu sửa hoặc trả lại.",
       "list": "Các lần bàn giao",
       "none": "Chưa có lần bàn giao nào.",
-      "pick": "Chọn một lần bàn giao để xem báo cáo.",
       "waiting": "Giai đoạn {n} · {title} đang chờ bàn giao.",
       "create": "Tạo bàn giao",
       "item": "Giai đoạn {n} · {title}",
@@ -3727,7 +3726,8 @@
       "statementSent": "Đã gửi trình bày.",
       "decidedRelease": "Giải ngân:",
       "decidedRefund": "Hoàn lại:",
-      "bannerLink": "Xem tranh chấp"
+      "bannerLink": "Xem tranh chấp",
+      "bannerSplit": "Riêng thời hạn soạn và xác nhận phân chia tiền vẫn chạy."
     },
     "report": {
       "item": "Báo cáo vi phạm",
@@ -3947,7 +3947,8 @@
         "withdrawDialogBody": "Hạn xác nhận bắt đầu lại từ đầu, và các xác nhận đã có vẫn giữ. Nếu mọi người đã xác nhận, phân chia chốt ngay. Bạn sẽ không nhờ xem xét được giai đoạn này lần nữa.",
         "withdrawn": "Yêu cầu đã được rút. Hạn xác nhận mới: {date}.",
         "withdrawnFinal": "Yêu cầu đã được rút. Đã chốt · mọi người đã xác nhận."
-      }
+      },
+      "back": "Về trang công việc"
     },
     "recruitment": {
       "tab": "Tuyển thành viên",

@@ -558,6 +558,16 @@ describe('JOB-10, for everyone in the split', () => {
     expect(within(main).getByRole('link', { name: 'Công việc' })).toHaveAttribute('href', '/cong-viec')
   })
 
+  it('keeps a live Job one click away when the reader’s role could not be read', { timeout: 20_000 }, async () => {
+    // No role handler: the role read answers not-found, so the page draws its own header in place of the tabs.
+    backend([proposed({ ...member })])
+    renderAt('/cong-viec/j1/phan-chia')
+
+    const main = await screen.findByRole('main')
+    expect(await within(main).findByRole('link', { name: 'Về trang công việc' })).toHaveAttribute('href', '/cong-viec/j1')
+    expect(within(main).queryByRole('link', { name: 'Công việc' })).toBeNull()
+  })
+
   it('gives a member of a live Job their Job tabs', { timeout: 20_000 }, async () => {
     backend([proposed({ ...member })], {
       ...inEveryJob('CREW'),
@@ -1019,6 +1029,22 @@ describe('The ways to JOB-10', () => {
 
     expect(await screen.findByRole('heading', { name: 'Giai đoạn 2' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/cong-viec/j1/phan-chia/m1')
+  })
+
+  it('shows the failure, not an empty page, when the read over an empty list from the cache fails', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, { 'GET /api/v1/jobs/j1/splits': () => json({ status: 500 }, 500) })
+    const client = createQueryClient()
+    client.setQueryData(['split', 'cards', 'j1'], [])
+    const router = createMemoryRouter(routes, { initialEntries: ['/cong-viec/j1/phan-chia'] })
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/cong-viec/j1/phan-chia')
   })
 
   const crewMe = (former: boolean) => ({

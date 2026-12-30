@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { TestTag } from '@/components/TestTag'
-import { useMentorCrew } from '@/features/crew/crewApi'
+import { useCrewMe, useMentorCrew } from '@/features/crew/crewApi'
 import { CrewLine } from '@/features/crew/CrewLine'
 import { FollowUpSection } from '@/features/delivery/FollowUpSection'
 import { DisputeSection } from '@/features/dispute/DisputeSection'
@@ -25,6 +25,7 @@ import { formatVnd } from '@/lib/money'
 import { isNotFound } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { JobInfoCard } from './JobInfoAside'
+import { hasJobInfo } from './jobInfo'
 import { objectNames } from '@/features/agreement/handoverObjects'
 import { useJobProgress, type JobProgress, type MilestoneProgress } from './progressApi'
 import { Card } from '@/components/ui/card'
@@ -60,14 +61,23 @@ export function ProgressOverview({
   // A read that has never answered is pending again at each 30 s poll, so what its last try said is kept: the page's
   // own cards hold state of their own (an open gate, a dialog) and must not be unmounted by every poll.
   const [last, setLast] = useState<'none' | 'failed' | 'gone'>('none')
+  const [lastError, setLastError] = useState<unknown>(null)
   const now = progress.data ? 'none' : progress.isError ? (isNotFound(progress.error) ? 'gone' : 'failed') : last
   if (now !== last) {
     setLast(now)
   }
+  if (progress.isError && progress.error !== lastError) {
+    setLastError(progress.error)
+  }
+  // While a read that failed is asked again, the failure and its "Thử lại" stay in place of the skeleton: the cards
+  // under them would otherwise move down and up at every poll.
+  const shown = now !== 'none' && progress.isPending
+    ? { ...progress, isPending: false, isError: true, isLoadingError: true, error: lastError }
+    : progress
   return (
     <>
       {!(optional && now === 'gone') && (
-        <RegionState query={progress} skeleton={<Skeleton className="h-96 w-full" />}>
+        <RegionState query={shown} skeleton={<Skeleton className="h-96 w-full" />}>
           {progress.data && (
             <Content jobId={jobId} audience={audience} progress={progress.data}>
               {children}
@@ -93,13 +103,16 @@ function Content({
   children?: ReactNode
 }) {
   const role = useJobRole(jobId).data?.role
+  // Only a Crew member's own read says their Job is self-mentored (the same read the side card makes).
+  const me = useCrewMe(jobId, role === 'CREW')
+  const selfMentored = role === 'CUSTOMER_MENTOR' || me.data?.selfMentored === true
   // The Customer of a Self-mentored Job runs the Crew too, and this read gives a Customer no member (DESIGN.md, Crew
   // line). Only while the Job runs: every Crew row is released when it ends.
   const ownCrew =
     audience === 'customer' && role === 'CUSTOMER_MENTOR' && (progress.state === 'ACTIVE' || progress.state === 'CLOSING')
   const nextToFund = progress.milestones.find((milestone) => milestone.state === 'PLANNED')?.milestoneId
   return (
-    <div className={cn(jobBody, jobBodyWithAside)}>
+    <div className={cn(jobBody, hasJobInfo(progress, selfMentored) && jobBodyWithAside)}>
       <div className="flex min-w-0 flex-col gap-6">
         {progress.repositories !== false && (audience === 'crew' || (audience === 'mentor' && progress.assessment)) && (
           <p role="note" className="flex gap-2 rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">

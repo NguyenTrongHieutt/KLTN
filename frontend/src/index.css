@@ -272,12 +272,16 @@
   body:has([data-toast-item]) main::after {
     content: '';
     display: block;
-    /* An allowance for one toast of two lines. On a phone the toasts stand a tab bar's height above the bottom edge. */
+    /* An allowance for each toast of two lines, up to the three that show. On a phone the toasts stand a tab bar's height above the bottom edge. */
     height: calc(6.5rem + var(--spacing-tab-bar-height));
   }
 
   body:has([data-toast-item] ~ [data-toast-item]) main::after {
     height: calc(13rem + var(--spacing-tab-bar-height));
+  }
+
+  body:has([data-toast-item] ~ [data-toast-item] ~ [data-toast-item]) main::after {
+    height: calc(19.5rem + var(--spacing-tab-bar-height));
   }
 
   @media (min-width: 768px) {
@@ -287,6 +291,10 @@
 
     body:has([data-toast-item] ~ [data-toast-item]) main::after {
       height: 13rem;
+    }
+
+    body:has([data-toast-item] ~ [data-toast-item] ~ [data-toast-item]) main::after {
+      height: 19.5rem;
     }
   }
 

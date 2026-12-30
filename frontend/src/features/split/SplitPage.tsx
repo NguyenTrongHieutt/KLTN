@@ -89,10 +89,15 @@ export function SplitPage() {
     return (
       <Page>
         <Skeleton className="h-24 w-full" />
-        <Skeleton className="h-48 w-full" />
+        {/* The region's own skeleton: it says it is busy, and after 10 s offers to try again. */}
+        <RegionState query={{ ...splits, isPending: true }} skeleton={<Skeleton className="h-48 w-full" />}>
+          {null}
+        </RegionState>
       </Page>
     )
   }
+  // A read of this visit that failed over an empty list from the cache has nothing to show but the failure.
+  const failed = splits.isLoadingError || (splits.isError && cards.length === 0)
   if (notFound) {
     return <NotFoundScreen />
   }
@@ -116,7 +121,7 @@ export function SplitPage() {
             to={cards[0]?.jobLive ? `/cong-viec/${jobId ?? ''}` : '/cong-viec'}
             className="inline-flex min-h-tap-min w-fit items-center text-caption text-primary underline-offset-4 hover:underline md:min-h-6"
           >
-            {t('screen.job.detail.breadcrumb')}
+            {t(cards[0]?.jobLive ? 'screen.split.back' : 'screen.job.detail.breadcrumb')}
           </Link>
           <PageHeading className="text-h2 md:text-h1">{t('screen.split.title')}</PageHeading>
           {cards[0]?.jobTitle && <p className="text-caption text-muted-foreground wrap-anywhere">{cards[0].jobTitle}</p>}
@@ -127,7 +132,7 @@ export function SplitPage() {
         <TestModeBanner />
         {/* A failed poll keeps the cards and the Mentor's typed percentages; only a failed first load shows. */}
         <RegionState
-          query={{ ...splits, isError: splits.isLoadingError }}
+          query={{ ...splits, isError: failed, isLoadingError: failed }}
           skeleton={<Skeleton className="h-48 w-full" />}
         >
           <div className="flex flex-col gap-4">

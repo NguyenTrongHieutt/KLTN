@@ -4,10 +4,10 @@ import { formatCalendarDayMonth } from '@/lib/dates'
 import type { JobState } from './jobApi'
 import type { RoleInJob } from './jobRoleApi'
 
-/** Who reads the state: the Customer, or the Mentor and the Crew (UX-DR19). */
+/** Whose words a state is said in (UX-DR19): the Customer's, or the Mentor's (which a Crew member reads for a Milestone). */
 export type JobAudience = 'customer' | 'mentor'
 
-/** The words a role in the Job reads (UX-DR87): the Customer's, or the Mentor's and the Crew's. */
+/** The words a role reads for the Job's state (UX-DR87): the Mentor's for the Mentor, the Customer's neutral ones for everyone else. */
 export function audienceOf(role: RoleInJob): JobAudience {
   // A Crew member neither drafts the Agreement nor recruits: they read the words everyone but the Mentor reads.
   return role === 'MENTOR' ? 'mentor' : 'customer'

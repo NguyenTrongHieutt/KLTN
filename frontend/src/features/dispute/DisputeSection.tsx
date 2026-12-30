@@ -2,7 +2,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Pause } from 'lucide-react'
 import { useId, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { inputClass } from '@/components/formField-props'
 import { TestTag } from '@/components/TestTag'
 import { useToasts } from '@/components/toasts'
@@ -59,11 +59,14 @@ export function DisputeTrigger({ jobId, selfMentoredOnly = false }: { jobId: str
  */
 export function FrozenBanner({ jobId, selfMentoredOnly = false }: { jobId: string; selfMentoredOnly?: boolean }) {
   const dispute = useJobDispute(jobId)
+  // The split's own deadlines are the one thing a Dispute does not pause (FR-83, AD-7): its tab says so.
+  const onSplit = /\/phan-chia(\/|$)/.test(useLocation().pathname)
   if (!dispute.data?.open || (selfMentoredOnly && !dispute.data.selfMentored)) {
     return null
   }
   return (
     <Alert tone="warning" icon={Pause} title={<span role="status">{t('screen.dispute.banner')}</span>}>
+      {onSplit && <p>{t('screen.dispute.bannerSplit')}</p>}
       <Link
         to={`/cong-viec/${jobId}#tranh-chap`}
         className="inline-flex min-h-tap-min w-fit items-center font-semibold text-primary underline-offset-4 hover:underline md:min-h-6"
@@ -100,13 +103,16 @@ function OpenDispute({ jobId, data }: { jobId: string; data: JobDispute }) {
   const open = useMutation({
     mutationFn: (text: string) =>
       unwrap(apiClient.POST('/api/v1/boards/{boardId}/disputes', { params: { path: { boardId: jobId } }, body: { reason: text } })),
-    onSuccess: async (view) => {
+    onSuccess: (view) => {
       queryClient.setQueryData(['dispute', jobId], view)
-      // The button is on every Job tab, so whatever a tab shows of money and deadlines is read again: they are frozen.
-      await Promise.all([
+      // The button is on every Job tab, so what a tab shows of money, deadlines and ways to end the Job is read again:
+      // they are frozen. The reloads are not waited for: the header may leave the page meanwhile (the reader follows
+      // "Xem tranh chấp"), and TanStack Query then skips what was given to `mutate`, the toast included.
+      void Promise.all([
         queryClient.invalidateQueries({ queryKey: ['progress', jobId] }),
         queryClient.invalidateQueries({ queryKey: ['payment'] }),
         queryClient.invalidateQueries({ queryKey: ['change-requests', jobId] }),
+        queryClient.invalidateQueries({ queryKey: ['cancellation', jobId] }),
         queryClient.invalidateQueries({ queryKey: NOTIFICATION_QUERY_KEY }),
       ])
     },

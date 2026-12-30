@@ -172,7 +172,7 @@ function Overview({ job }: { job: Job }) {
           <CleanBeforeStart productId={job.productId} />
         </JobTabBody>
       ) : hasStarted(job.state) || job.state === 'CANCELLED' ? (
-        <ProgressOverview jobId={job.id} audience="customer" optional={job.state === 'CANCELLED'}>
+        <ProgressOverview key={job.id} jobId={job.id} audience="customer" optional={job.state === 'CANCELLED'}>
           {/* R84: the Customer's switch for reading the Intermediary Repository on GitHub, while its repositories exist. */}
           <IntermediaryReadSwitch jobId={job.id} />
           {link}

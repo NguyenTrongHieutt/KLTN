@@ -2,6 +2,9 @@ import { Tabs } from '@base-ui/react/tabs'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
+/** The width of a faded edge, which the open tab is kept clear of. */
+const FADE_PX = 40
+
 /**
  * Tabs that switch a panel on the same page (DESIGN.md: the underline variant, as `TabNav` draws the route tabs), with
  * the arrow keys and a panel named by its tab. Arrow keys only move the focus: a tab opens on Enter, Space, or a click,
@@ -9,9 +12,6 @@ import { cn } from '@/lib/utils'
  * one row that scrolls sideways, as in `TabNav`: the edge that hides some of them fades, and the open tab is scrolled
  * clear of the fade. From 768 px they wrap, so every tab of an Evidence Package is in view beside the list.
  */
-/** The width of a faded edge, which the open tab is kept clear of. */
-const FADE_PX = 40
-
 export function PanelTabs<T extends string>({
   label,
   items,

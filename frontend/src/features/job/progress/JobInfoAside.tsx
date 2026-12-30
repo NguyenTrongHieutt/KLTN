@@ -11,6 +11,7 @@ import { t } from '@/i18n/t'
 import { formatCalendarDayMonth, formatDayMonth } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 import type { ProgressAudience } from './ProgressOverview'
+import { hasJobInfo } from './jobInfo'
 import { useJobProgress, type JobProgress } from './progressApi'
 
 /** Where the side column sticks under the sticky top bar from 1024 px. */
@@ -18,9 +19,10 @@ const STICKY = 'lg:sticky lg:top-[calc(var(--spacing-header-height)+1.5rem)] lg:
 
 /**
  * Every Job tab's body (UX-DR17): the tab's content in the main column and, from 1024 px, the side column
- * "Thông tin công việc" once the Job has started, and on a Cancelled Job that had, so the main column keeps one width on
- * every tab. With no side column to draw (before the start, or a progress read that answers nothing) the content takes
- * the whole width. `aside` is the side column of an overview whose Job has not started (Open to Starting).
+ * "Thông tin công việc" once the Job has started, and on a Cancelled Job that had, so the main column keeps one width
+ * from tab to tab. With no side column to draw (a progress read that answers nothing, a card with nothing to say) the
+ * content takes the whole width. `aside` is the side column of a tab whose Job has not started (Open to Starting): the
+ * overview's, and the Customer's other tabs through `asideBeforeStart`.
  */
 export function JobTabBody({
   jobId,
@@ -32,7 +34,10 @@ export function JobTabBody({
   jobId: string
   state?: JobState
   aside?: ReactNode
-  /** False on a tab that is two panes itself (the handover list and its report), which then keeps the whole width. */
+  /**
+   * False on a tab that is two panes itself (the handover list and its report) or holds a wide table (a Crew member's
+   * payment tab), which then keeps the whole width.
+   */
   sideColumn?: boolean
   children: ReactNode
 }) {
@@ -45,7 +50,11 @@ export function JobTabBody({
   const progress = useJobProgress(reads ? jobId : undefined)
   // The column's place is held while the first read is on its way, so the content does not jump when it answers. A
   // read that failed is asked again every 30 s and is pending each time: the place is not held again for those.
-  const info = reads && (progress.data !== undefined || progress.errorUpdateCount === 0)
+  // Only a Crew member's own read says their Job is self-mentored (the same read the card makes).
+  const me = useCrewMe(jobId, reads && role === 'CREW')
+  const selfMentored = role === 'CUSTOMER_MENTOR' || me.data?.selfMentored === true
+  const info =
+    reads && (progress.data !== undefined ? hasJobInfo(progress.data, selfMentored) : progress.errorUpdateCount === 0)
   return (
     <div className={cn(jobBody, (aside || info) && jobBodyWithAside)}>
       <div className="flex min-w-0 flex-col gap-6">{children}</div>
@@ -111,10 +120,12 @@ export function JobInfoCard({
           ),
         }
   // A Self-mentored Job's Customer may have no Mentor profile to name them by; then the card says nobody. An ended
-  // Job has no deadline either: with nothing to say there is no card, only its place in the grid.
+  // Job has no deadline either: with nothing to say there is no card, and the bodies keep no column for it.
   const named = !selfMentored || progress.mentorName !== ''
-  const items = [...(over ? [] : [deadline]), ...(named ? [people] : [])]
-  return items.length > 0 ? <SideCard items={items} /> : null
+  if (!hasJobInfo(progress, selfMentored)) {
+    return null
+  }
+  return <SideCard items={[...(over ? [] : [deadline]), ...(named ? [people] : [])]} />
 }
 
 /**

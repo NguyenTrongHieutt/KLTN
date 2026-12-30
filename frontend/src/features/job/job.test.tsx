@@ -174,6 +174,26 @@ describe('CUS-7, the Jobs of every role (UX-DR66, UX-DR86)', () => {
     expect(screen.queryByRole('button', { name: /Việc tôi hướng dẫn/ })).toBeNull()
   })
 
+  it("says a tile's state in the words of the caller's role in that Job (UX-DR87)", { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    fakeBackend(signedInUser, {
+      'GET /api/v1/my-jobs': () =>
+        json([
+          held('c', 'Việc C tôi tham gia', 'CREW', { crewKind: 'ACTIVE', state: 'AGREEMENT' }),
+          held('b', 'Việc B tôi hướng dẫn', 'MENTOR', { state: 'AGREEMENT' }),
+        ]),
+    })
+    renderAt('/cong-viec?vai-tro=tham-gia')
+
+    const joined = await screen.findByRole('link', { name: /Việc C tôi tham gia/ })
+    expect(within(joined).getByText('Đang thống nhất thỏa thuận')).toBeInTheDocument()
+    expect(within(joined).queryByText(/Đang soạn thỏa thuận/)).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Việc tôi hướng dẫn' }))
+    const mentored = await screen.findByRole('link', { name: /Việc B tôi hướng dẫn/ })
+    expect(within(mentored).getByText('Đang soạn thỏa thuận')).toBeInTheDocument()
+  })
+
   it('opens the segment the URL keeps', async () => {
     fakeBackend(signedInUser, {
       'GET /api/v1/my-jobs': () => json([held('a', 'Việc A của tôi', 'CUSTOMER'), held('c', 'Việc C tôi tham gia', 'CREW', { crewKind: 'ACTIVE' })]),

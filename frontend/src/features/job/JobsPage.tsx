@@ -16,10 +16,12 @@ import { TeamIssueSection } from '@/features/teamIssue/TeamIssueSection'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatDayMonth } from '@/lib/dates'
 import { formatVnd } from '@/lib/money'
+import { useEdgeFade } from '@/components/ui/useEdgeFade'
 import { cn } from '@/lib/utils'
 import { useJobs, type JobState, type JobSummary } from './jobApi'
 import { useMyJobs, type MyJob, type RoleInJob } from './jobRoleApi'
 import { JobStateBadge } from './JobStateBadge'
+import { audienceOf } from './jobStateText'
 import { JobSummaryList } from './JobSummaryList'
 import { StageStrip } from './StageStrip'
 import { jobGrid, jobTile } from './jobTile'
@@ -143,39 +145,13 @@ function Segments({ jobs, bids, crew }: { jobs: MyJob[]; bids: Application[]; cr
   return (
     <>
       {shown.length > 1 && (
-        <div
-          role="group"
-          aria-label={t('screen.job.segments.label')}
-          // The segments wrap on a narrow screen: all three stay in view, where one scrolling row hid the third.
-          className="flex flex-wrap gap-1 self-start rounded-lg bg-card p-1 shadow-card"
-        >
-          {shown.map((segment) => (
-            <button
-              key={segment}
-              type="button"
-              aria-pressed={segment === current}
-              onClick={() => setParams({ 'vai-tro': segment }, { replace: true })}
-              className={cn(
-                'inline-flex min-h-tap-min md:min-h-control-compact items-center gap-2 rounded-md px-3 text-label',
-                segment === current ? 'bg-primary-soft font-semibold text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-              )}
-            >
-              {t(`screen.job.segments.${segment}` as MessageKey)}
-              {counts[segment] > 0 && (
-                <span className="rounded-full bg-destructive px-1.5 text-tag text-destructive-foreground">
-                  <span className="sr-only">{t('screen.job.segments.todos', { n: counts[segment] })}</span>
-                  <span aria-hidden="true">{counts[segment]}</span>
-                </span>
-              )}
-              {waiting[segment] > 0 && (
-                <span className="rounded-full bg-border px-1.5 text-tag text-muted-foreground">
-                  <span className="sr-only">{t('screen.job.segments.waiting', { n: waiting[segment] })}</span>
-                  <span aria-hidden="true">{waiting[segment]}</span>
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
+        <SegmentRow
+          shown={shown}
+          current={current}
+          counts={counts}
+          waiting={waiting}
+          onPick={(segment) => setParams({ 'vai-tro': segment }, { replace: true })}
+        />
       )}
       {current === 'dang' && (
         <PostedJobs
@@ -185,6 +161,66 @@ function Segments({ jobs, bids, crew }: { jobs: MyJob[]; bids: Application[]; cr
       {current === 'huong-dan' && <MentoredJobs jobs={jobs.filter((job) => job.role === 'MENTOR')} bids={bids} />}
       {current === 'tham-gia' && <JoinedJobs jobs={jobs.filter((job) => job.role === 'CREW')} crew={crew} />}
     </>
+  )
+}
+
+/**
+ * The role segments. Where they do not fit (a phone with three), the row scrolls sideways, as EXPERIENCE.md asks of
+ * CUS-7: no scroll bar, the edge that hides a segment fades, and the chosen one is kept whole in view.
+ */
+function SegmentRow({
+  shown,
+  current,
+  counts,
+  waiting,
+  onPick,
+}: {
+  shown: Segment[]
+  current: Segment
+  counts: Record<Segment, number>
+  waiting: Record<Segment, number>
+  onPick: (segment: Segment) => void
+}) {
+  const { ref, className } = useEdgeFade<HTMLDivElement>('[aria-pressed="true"]', `${current}:${shown.length}`)
+  return (
+    // The card is not the scrolling row: a faded edge would take the card's shadow and corner with it.
+    <div className="max-w-full self-start rounded-lg bg-card p-1 shadow-card">
+      <div
+        ref={ref}
+        role="group"
+        aria-label={t('screen.job.segments.label')}
+        className={cn('relative flex gap-1', className)}
+      >
+        {shown.map((segment) => (
+          <button
+            key={segment}
+            type="button"
+            aria-pressed={segment === current}
+            onClick={() => onPick(segment)}
+            className={cn(
+              'inline-flex min-h-tap-min shrink-0 scroll-mx-10 items-center gap-2 rounded-md px-3 text-label whitespace-nowrap focus-visible:-outline-offset-2 md:min-h-control-compact',
+              segment === current
+                ? 'bg-primary-soft font-semibold text-primary'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+            )}
+          >
+            {t(`screen.job.segments.${segment}` as MessageKey)}
+            {counts[segment] > 0 && (
+              <span className="rounded-full bg-destructive px-1.5 text-tag text-destructive-foreground">
+                <span className="sr-only">{t('screen.job.segments.todos', { n: counts[segment] })}</span>
+                <span aria-hidden="true">{counts[segment]}</span>
+              </span>
+            )}
+            {waiting[segment] > 0 && (
+              <span className="rounded-full bg-border px-1.5 text-tag text-muted-foreground">
+                <span className="sr-only">{t('screen.job.segments.waiting', { n: waiting[segment] })}</span>
+                <span aria-hidden="true">{waiting[segment]}</span>
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -415,7 +451,7 @@ function JoinedJobs({ jobs, crew }: { jobs: MyJob[]; crew: CrewApplication[] }) 
   )
 }
 
-/** Jobs as tiles to their JOB-1, in the Mentor's and the Crew's words; one the user left marked "· đã rời". */
+/** Jobs as tiles to their JOB-1, in the words of the caller's role in each; one the user left marked "· đã rời". */
 function JobRows({ jobs }: { jobs: MyJob[] }) {
   return (
     <ul className={jobGrid}>
@@ -434,7 +470,7 @@ function JobRows({ jobs }: { jobs: MyJob[] }) {
             </span>
             <span className="mt-auto flex flex-col gap-3">
               <span>
-                <JobStateBadge state={job.state} audience="mentor" short />
+                <JobStateBadge state={job.state} audience={audienceOf(job.role)} short />
               </span>
               <StageStrip state={job.state} compact />
             </span>
