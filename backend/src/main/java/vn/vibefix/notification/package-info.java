@@ -18,7 +18,8 @@
  * {@link vn.vibefix.notification.TodoType}, {@link vn.vibefix.notification.NotificationCatalog},
  * the ports {@link vn.vibefix.notification.RecipientLookup} and
  * {@link vn.vibefix.notification.RecipientAddresses}, and {@link vn.vibefix.notification.Emails},
- * {@link vn.vibefix.notification.EmailRequest} and {@link vn.vibefix.notification.EmailClass}.
+ * {@link vn.vibefix.notification.EmailRequest}, {@link vn.vibefix.notification.EmailClass} and
+ * {@link vn.vibefix.notification.EmailAddresses}, the test of an address email is written to.
  */
 @ApplicationModule(allowedDependencies = { "shared", "operations" })
 package vn.vibefix.notification;

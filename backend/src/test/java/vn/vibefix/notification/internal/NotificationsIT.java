@@ -88,6 +88,30 @@ class NotificationsIT extends IntegrationTest {
 			.containsExactly(lan);
 	}
 
+	/**
+	 * A recipient's own data never fails the sender: an address the mailer refuses (here an underscore in the domain,
+	 * which a profile once accepted) counts as no address. That recipient gets the item only, the transaction stays
+	 * usable, and the next recipient is still written to.
+	 */
+	@Test
+	void aRecipientWhoseAddressTheMailerRefusesGetsTheItemOnlyAndFailsNobody() {
+		UUID khoa = account(Role.MENTOR, "khoa@cong_ty.vn");
+		UUID lan = account(Role.CUSTOMER, "lan@example.test");
+
+		inTransaction(() -> {
+			this.notifications.send(new NotificationRequest("test.subject_update", UUID.randomUUID(),
+					List.of(new Recipient(khoa, Audience.SUBJECT)), Map.of("name", "Khoa"), "/viec-can-lam", null, khoa));
+			this.notifications.send(new NotificationRequest("test.subject_update", UUID.randomUUID(),
+					List.of(new Recipient(lan, Audience.SUBJECT)), Map.of("name", "Lan"), "/viec-can-lam", null, lan));
+		});
+
+		assertThat(this.jdbc.sql("SELECT account_id FROM notification.notification").query(UUID.class).list())
+			.containsExactlyInAnyOrder(khoa, lan);
+		assertThat(this.jdbc.sql("SELECT account_id FROM operations.external_operation").query(UUID.class).list())
+			.as("only the address the mailer accepts is written to")
+			.containsExactly(lan);
+	}
+
 	@Test
 	void aRecipientOutsideTheTypesAudienceClassesOrUnconfirmedIsRefusedAndNothingIsWritten() {
 		UUID lan = account(Role.CUSTOMER, "lan@example.test");
