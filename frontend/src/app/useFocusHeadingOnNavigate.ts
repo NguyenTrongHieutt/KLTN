@@ -24,7 +24,8 @@ export function useFocusHeadingOnNavigate(mainId: string) {
     const focusHeading = () => {
       const heading = main?.querySelector<HTMLElement>('h1')
       // A link that leads to a place on the new page ("Xem tranh chấp" to #tranh-chap) was scrolled there by the
-      // router: the focus still moves to the heading, without scrolling the page back to its top.
+      // router: the focus still moves to the heading, without scrolling the page back to its top. This holds for a
+      // place that is on the page when the route changes; one the page draws later, after a read, is not scrolled to.
       const target = window.location.hash.slice(1)
       heading?.focus({ preventScroll: target !== '' && document.getElementById(target) !== null })
       return heading != null

@@ -97,7 +97,7 @@ function Overview({ job }: { job: MentorJob }) {
         <>
           {/* R6: an Assessment Job's read invitations are still out after J7, so the tracker stays (Story 23.11b). */}
           <SetupTracker jobId={job.id} />
-          <ProgressOverview jobId={job.id} audience="mentor" optional={job.state === 'CANCELLED'} />
+          <ProgressOverview key={job.id} jobId={job.id} audience="mentor" optional={job.state === 'CANCELLED'} />
         </>
       ) : (
         <JobTabBody jobId={job.id} state={job.state}>

@@ -3727,7 +3727,8 @@
       "decidedRelease": "Giải ngân:",
       "decidedRefund": "Hoàn lại:",
       "bannerLink": "Xem tranh chấp",
-      "bannerSplit": "Riêng thời hạn soạn và xác nhận phân chia tiền vẫn chạy."
+      "bannerSplit": "Tranh chấp không tạm dừng việc phân chia tiền: thời hạn soạn và thời hạn xác nhận không dừng vì tranh chấp, và khi phân chia đã chốt, tiền vẫn được chuyển theo phần chia.",
+      "bannerRecruitment": "Tranh chấp không tạm dừng thời hạn ký cam kết và thời hạn của đơn xin vào nhóm."
     },
     "report": {
       "item": "Báo cáo vi phạm",

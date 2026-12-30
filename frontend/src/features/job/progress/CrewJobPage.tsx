@@ -74,7 +74,7 @@ function Content({ me }: { me: CrewMe }) {
           {/* While Starting, and on an Assessment Job while its read invitations are out (R6, Story 23.11b). */}
           <SetupTracker jobId={jobId} required={me.state === 'STARTING'} />
           {started ? (
-            <ProgressOverview jobId={jobId} audience="crew" />
+            <ProgressOverview key={jobId} jobId={jobId} audience="crew" />
           ) : me.state === 'AGREEMENT' ? (
             <CrewWaitingCard me={me} />
           ) : (

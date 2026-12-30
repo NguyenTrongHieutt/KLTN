@@ -59,14 +59,21 @@ export function DisputeTrigger({ jobId, selfMentoredOnly = false }: { jobId: str
  */
 export function FrozenBanner({ jobId, selfMentoredOnly = false }: { jobId: string; selfMentoredOnly?: boolean }) {
   const dispute = useJobDispute(jobId)
-  // The split's own deadlines are the one thing a Dispute does not pause (FR-83, AD-7): its tab says so.
-  const onSplit = /\/phan-chia(\/|$)/.test(useLocation().pathname)
+  // A Dispute does not hold everything (EXPERIENCE.md, Deadline chip; AD-7): a split's deadlines and its payout, the
+  // commitment signature and a Crew Application's lapse go on. The tab that shows one of them says so under the
+  // banner's sentence, in words that name the Dispute as the cause, so they stay true beside a Split Resolution.
+  const { pathname } = useLocation()
+  const exception: MessageKey | undefined = /\/phan-chia(\/|$)/.test(pathname)
+    ? 'screen.dispute.bannerSplit'
+    : /\/tuyen-thanh-vien(\/|$)/.test(pathname)
+      ? 'screen.dispute.bannerRecruitment'
+      : undefined
   if (!dispute.data?.open || (selfMentoredOnly && !dispute.data.selfMentored)) {
     return null
   }
   return (
     <Alert tone="warning" icon={Pause} title={<span role="status">{t('screen.dispute.banner')}</span>}>
-      {onSplit && <p>{t('screen.dispute.bannerSplit')}</p>}
+      {exception && <p>{t(exception)}</p>}
       <Link
         to={`/cong-viec/${jobId}#tranh-chap`}
         className="inline-flex min-h-tap-min w-fit items-center font-semibold text-primary underline-offset-4 hover:underline md:min-h-6"

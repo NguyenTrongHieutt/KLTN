@@ -61,7 +61,8 @@ export function SplitPage() {
   const splits = useJobSplits(jobId, true)
   usePageTitle(t('screen.split.title'))
   const cards = splits.data ?? []
-  const mentor = splits.isSuccess && (cards.length === 0 || cards[0].viewerIsMentor)
+  // Read from the list itself, not from its last answer: a read that fails over a list still in hand keeps the header.
+  const mentor = splits.data !== undefined && (cards.length === 0 || cards[0].viewerIsMentor)
   // The Mentor of a Job that still has its row reads this as one of the Job's tabs, under the same top as the others.
   const job = useMentorJob(mentor ? jobId : undefined)
   const roleRead = useJobRole(jobId)
@@ -98,6 +99,8 @@ export function SplitPage() {
   }
   // A read of this visit that failed over an empty list from the cache has nothing to show but the failure.
   const failed = splits.isLoadingError || (splits.isError && cards.length === 0)
+  // The stand-in header leads back to the Job while it is live: a card says so, or else a role the reader holds in it.
+  const live = cards[0] ? cards[0].jobLive : roleRead.data !== undefined
   if (notFound) {
     return <NotFoundScreen />
   }
@@ -118,10 +121,10 @@ export function SplitPage() {
             stands in when the reader's role or the Job could not be read; a live Job is then still one click away.
           */}
           <Link
-            to={cards[0]?.jobLive ? `/cong-viec/${jobId ?? ''}` : '/cong-viec'}
+            to={live ? `/cong-viec/${jobId ?? ''}` : '/cong-viec'}
             className="inline-flex min-h-tap-min w-fit items-center text-caption text-primary underline-offset-4 hover:underline md:min-h-6"
           >
-            {t(cards[0]?.jobLive ? 'screen.split.back' : 'screen.job.detail.breadcrumb')}
+            {t(live ? 'screen.split.back' : 'screen.job.detail.breadcrumb')}
           </Link>
           <PageHeading className="text-h2 md:text-h1">{t('screen.split.title')}</PageHeading>
           {cards[0]?.jobTitle && <p className="text-caption text-muted-foreground wrap-anywhere">{cards[0].jobTitle}</p>}
@@ -132,7 +135,13 @@ export function SplitPage() {
         <TestModeBanner />
         {/* A failed poll keeps the cards and the Mentor's typed percentages; only a failed first load shows. */}
         <RegionState
-          query={{ ...splits, isError: failed, isLoadingError: failed }}
+          // Over an empty list the query stays in its error state while it is read again: the retry shows as a load.
+          query={{
+            ...splits,
+            isPending: splits.isPending || (cards.length === 0 && splits.isFetching),
+            isError: failed,
+            isLoadingError: failed,
+          }}
           skeleton={<Skeleton className="h-48 w-full" />}
         >
           <div className="flex flex-col gap-4">

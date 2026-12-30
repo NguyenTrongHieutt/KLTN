@@ -510,12 +510,38 @@ describe('JOB-10, for everyone in the split', () => {
     expect(within(details as HTMLElement).queryByRole('textbox')).toBeNull()
   })
 
-  it('never says a Dispute paused anything', { timeout: 20_000 }, async () => {
-    backend([proposed({ ...member })])
+  it('never shows a split’s deadline as paused for a Dispute, and says so', { timeout: 20_000 }, async () => {
+    backend([proposed({ ...member })], {
+      ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () =>
+        json({ jobId: 'j1', title: 'Sửa sổ đặt bàn', productName: 'Sổ đặt bàn Quán Mây', state: 'ACTIVE', former: false }),
+      'GET /api/v1/boards/j1/dispute': () =>
+        json({
+          jobId: 'j1',
+          audience: 'CREW',
+          canOpen: false,
+          open: {
+            id: 'd1',
+            openedBy: 'CUSTOMER',
+            mine: false,
+            reason: 'Giai đoạn chưa đạt',
+            concern: 'HELD_MILESTONE',
+            milestoneId: 'm2',
+            openedAt: '2026-11-04T03:00:00Z',
+            statementDueAt: '2026-11-09T03:00:00Z',
+            statements: [],
+            canState: false,
+          },
+        }),
+    })
     renderAt('/cong-viec/j1/phan-chia')
 
-    await screen.findByText('Chờ bạn xác nhận trước 06/11')
-    expect(screen.queryByText(/Tạm dừng/)).toBeNull()
+    // The Job is frozen, and its header says so on this tab too, with what the Dispute leaves running here.
+    expect(await screen.findByText('Đang tranh chấp — tiền và mọi thời hạn tạm dừng')).toBeInTheDocument()
+    expect(screen.getByText(/^Tranh chấp không tạm dừng việc phân chia tiền:/)).toBeInTheDocument()
+    // The card keeps its date: the chip "Tạm dừng" belongs to a Split Resolution alone.
+    expect(await screen.findByText('Chờ bạn xác nhận trước 06/11')).toBeInTheDocument()
+    expect(screen.queryByText('Tạm dừng')).toBeNull()
   })
 
   it('reads every 30 s while a split is open', { timeout: 20_000 }, async () => {
@@ -1032,7 +1058,11 @@ describe('The ways to JOB-10', () => {
   })
 
   it('shows the failure, not an empty page, when the read over an empty list from the cache fails', { timeout: 20_000 }, async () => {
-    fakeBackend(signedInUser, { 'GET /api/v1/jobs/j1/splits': () => json({ status: 500 }, 500) })
+    fakeBackend(signedInUser, {
+      ...inEveryJob('MENTOR'),
+      'GET /api/v1/mentor/jobs/j1': () => json(mentorJob),
+      'GET /api/v1/jobs/j1/splits': () => json({ status: 500 }, 500),
+    })
     const client = createQueryClient()
     client.setQueryData(['split', 'cards', 'j1'], [])
     const router = createMemoryRouter(routes, { initialEntries: ['/cong-viec/j1/phan-chia'] })
@@ -1045,6 +1075,8 @@ describe('The ways to JOB-10', () => {
     expect(await screen.findByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
     expect(screen.getByRole('alert')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/cong-viec/j1/phan-chia')
+    // The Mentor keeps the Job's header and tabs over the failure.
+    expect(await screen.findByRole('link', { name: 'Tổng quan' })).toHaveAttribute('href', '/cong-viec/j1')
   })
 
   const crewMe = (former: boolean) => ({

@@ -69,11 +69,20 @@ export function ProgressOverview({
   if (progress.isError && progress.error !== lastError) {
     setLastError(progress.error)
   }
-  // While a read that failed is asked again, the failure and its "Thử lại" stay in place of the skeleton: the cards
-  // under them would otherwise move down and up at every poll.
-  const shown = now !== 'none' && progress.isPending
-    ? { ...progress, isPending: false, isError: true, isLoadingError: true, error: lastError }
-    : progress
+  // While a read that failed is polled again, the failure and its "Thử lại" stay in place of the skeleton: the cards
+  // under them would otherwise move down and up at every poll. A retry the reader pressed is not masked: it shows the
+  // skeleton, and "Vẫn đang tải…" after 10 s, like any other region.
+  const [retrying, setRetrying] = useState(false)
+  const retry = () => {
+    setRetrying(true)
+    return progress.refetch().finally(() => setRetrying(false))
+  }
+  const masked = now !== 'none' && progress.isPending && !retrying
+  const shown = {
+    ...progress,
+    ...(masked ? { isPending: false, isError: true, isLoadingError: true, error: lastError } : {}),
+    refetch: retry,
+  }
   return (
     <>
       {!(optional && now === 'gone') && (

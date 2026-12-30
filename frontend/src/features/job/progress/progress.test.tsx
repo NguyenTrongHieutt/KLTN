@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -18,6 +18,7 @@ function renderAt(path: string) {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -465,6 +466,39 @@ describe('JOB-1 progress (FR-28, AD-33, UX-DR68)', () => {
 
     expect(await screen.findByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
     expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.getByText('Thẻ riêng của trang')).toBeInTheDocument()
+  })
+
+  it('keeps the failure in place while it is polled, and shows a pressed retry as a load', { timeout: 20_000 }, async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let reads = 0
+    fakeBackend(signedInUser, {
+      // The first read fails at once; each later one stays on its way.
+      'GET /api/v1/boards/j1/progress': () => {
+        reads += 1
+        return reads === 1 ? json({ status: 500 }, 500) : new Promise<Response>(() => {})
+      },
+    })
+    const { container } = render(
+      <QueryClientProvider client={createQueryClient()}>
+        <ProgressOverview jobId="j1" audience="customer">
+          <p>Thẻ riêng của trang</p>
+        </ProgressOverview>
+      </QueryClientProvider>,
+    )
+    const retry = await screen.findByRole('button', { name: 'Thử lại' })
+
+    // The 30 s poll is on its way: the failure stays where it is, with no skeleton in its place.
+    await vi.advanceTimersByTimeAsync(30_000)
+    await waitFor(() => expect(reads).toBe(2))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull()
+    expect(screen.getByText('Thẻ riêng của trang')).toBeInTheDocument()
+
+    // A retry the reader pressed shows as a load; the page's own card stays mounted.
+    fireEvent.click(retry.isConnected ? retry : screen.getByRole('button', { name: 'Thử lại' }))
+    await waitFor(() => expect(container.querySelector('[aria-busy="true"]')).not.toBeNull())
+    expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByText('Thẻ riêng của trang')).toBeInTheDocument()
   })
 
