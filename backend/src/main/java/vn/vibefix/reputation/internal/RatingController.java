@@ -42,7 +42,8 @@ import vn.vibefix.shared.Gate;
  * JOB-1's Ratings and private feedback (FR-49, FR-78, AD-20, UX-DR27, UX-DR51, UX-DR82), under
  * {@code /api/v1/boards/{boardId}} like the Job's other closing-phase calls. The Customer, the Mentor,
  * and every Crew member who was ever active read what they may: their own Ratings and the published
- * ones; a Crew member also reads whether they gave feedback, never what. Nobody else finds anything, and
+ * ones, where the Mentor's Rating of a Crew member is for that member alone and never reaches the Customer;
+ * a Crew member also reads whether they gave feedback, never what. Nobody else finds anything, and
  * no response holds a hidden Rating or anyone's private feedback (NFR-1).
  */
 @RestController

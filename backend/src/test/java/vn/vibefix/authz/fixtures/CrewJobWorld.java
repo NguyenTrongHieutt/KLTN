@@ -347,7 +347,7 @@ final class CrewJobWorld {
 		// A row's job=crew binds {jobId} to it (MatrixRow.Binding.CREW_JOB).
 		world.put("crewJobId", job);
 		world.put("crewMilestoneId", milestone);
-		UUID activeRating = ratings(world, job, product, owner);
+		UUID activeRating = ratings(world, job, product, owner, canaryMember);
 		UUID teamIssue = ratingIssue(UUID.randomUUID(), job, product, this.active, activeRating);
 		world.put("teamIssueId", teamIssue);
 		// Another member's Team Issue, never escalated: its ID is for the Mentor only. A suite that seeds several
@@ -756,11 +756,12 @@ final class CrewJobWorld {
 
 	/**
 	 * The crew Job's Rating Window (FR-49), ended with the Crew's Ratings published two days before the fixed clock, so
-	 * each Rating may still be contested (FR-79): the Mentor rated the active member, the former member and the
-	 * cross-role member, none of them a canary. The canary member and the escalating member got none the Customer could
-	 * read. Returns the active member's Rating.
+	 * each Rating may still be contested (FR-79): the Mentor rated the active member, the former member, the cross-role
+	 * member and the canary member. The canary member's Rating carries their shown name (CREW_NAME), which the Customer
+	 * never reads (AD-20, FR-49): only its Mentor and that member read a Crew member's Rating. The escalating member got
+	 * none. Returns the active member's Rating.
 	 */
-	private UUID ratings(MatrixWorld world, UUID job, UUID product, UUID owner) {
+	private UUID ratings(MatrixWorld world, UUID job, UUID product, UUID owner, UUID canaryMember) {
 		Instant published = MutableClock.DEFAULT_INSTANT.minus(Duration.ofDays(2));
 		this.jdbc.sql("""
 				INSERT INTO reputation.rating_window (job_id, product_id, customer_account_id, mentor_account_id, job_title,
@@ -775,6 +776,7 @@ final class CrewJobWorld {
 		// A row's rating=former or rating=cross binds {ratingId} to the caller's own Rating (MatrixRow.Binding).
 		world.put("formerRatingId", rating(job, this.former, published));
 		world.put("crossRatingId", rating(job, this.crossRole, published));
+		rating(job, canaryMember, published);
 		return active;
 	}
 

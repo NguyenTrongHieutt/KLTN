@@ -176,6 +176,39 @@ class RatingIT extends IntegrationTest {
 	}
 
 	/**
+	 * AD-20, FR-49: the Mentor's Rating of a Crew member is for that member, and for the Mentor who gave it. Once the
+	 * window's end published it, the Customer of a normal Job still reads none of it: not the comment, not the member's
+	 * account ID, not their name.
+	 */
+	@Test
+	void theCustomerNeverReadsTheMentorsRatingOfACrewMember() throws Exception {
+		UUID lan = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
+		UUID hung = TestPeople.mentor(this.jdbc, "Đỗ Mạnh Hùng", List.of(TestPeople.REACT), "React");
+		UUID vy = student("Trần Thảo Vy");
+		UUID job = job(lan, hung);
+		crewRow(job, vy, true);
+		this.listeners.onJobTransitioned(new JobTransitioned(UUID.randomUUID(), UUID.randomUUID(), job, "J9", "SYSTEM",
+				"CLOSING", "CLOSED", 7, 1, Map.of("ratingWindowDays", "10")));
+		await().atMost(Duration.ofSeconds(10)).until(() -> openTodos() == 3);
+		rate(hung, Role.MENTOR, job, vy, 2, "Còn chậm việc").andExpect(status().isCreated());
+
+		this.clock.advance(Duration.ofDays(11));
+		this.poller.runDue();
+
+		String customerView = read(lan, Role.CUSTOMER, job).andExpect(status().isOk())
+			.andExpect(jsonPath("$.ratings.length()").value(0))
+			.andReturn()
+			.getResponse()
+			.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+		assertThat(customerView).doesNotContain("Còn chậm việc").doesNotContain(vy.toString()).doesNotContain("Trần Thảo Vy");
+		read(hung, Role.MENTOR, job).andExpect(jsonPath("$.ratings.length()").value(1))
+			.andExpect(jsonPath("$.ratings[0].mine").value(true))
+			.andExpect(jsonPath("$.ratings[0].rateeId").value(vy.toString()));
+		read(vy, Role.STUDENT, job).andExpect(jsonPath("$.ratings.length()").value(1))
+			.andExpect(jsonPath("$.ratings[0].comment").value("Còn chậm việc"));
+	}
+
+	/**
 	 * Story 25.2a part 4 (AD-47 exception 8, B-17): the Rating Window of a Self-mentored Job names its Customer as the
 	 * Mentor too, so "the Customer rates the Mentor" would be a Rating of oneself. The command refuses it with
 	 * {@code VALIDATION RATEE_NOT_ALLOWED}, and the table refuses the row whoever writes it.
