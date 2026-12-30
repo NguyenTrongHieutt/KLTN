@@ -9,13 +9,16 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import vn.vibefix.notification.EmailAddresses;
 import vn.vibefix.shared.Kind;
 
 /** Reads and writes {@code identity.account} and {@code identity.acknowledgment}. */
@@ -213,18 +216,24 @@ class Accounts {
 	/**
 	 * Where the account's notifications go (FR-48): the profile's contact email once saved (Story 19.3),
 	 * else the verified Google email, else the GitHub one; none once it is erased or while no address
-	 * is known.
+	 * is known. An address email cannot be written to ({@link EmailAddresses}) gives way to the next, so a contact
+	 * email saved before the profile refused such addresses does not hide a verified one. When email can be written to
+	 * none of them, the first one known is answered, and the notification counts it as refused.
 	 */
 	Optional<String> notificationAddress(UUID id) {
-		return this.jdbc.sql("""
-				SELECT coalesce(p.contact_email, a.google_email, a.github_email) AS address
+		List<String> known = this.jdbc.sql("""
+				SELECT p.contact_email, a.google_email, a.github_email
 				FROM identity.account a LEFT JOIN identity.profile p ON p.account_id = a.id
 				WHERE a.id = :id AND a.erased_at IS NULL
 				""")
 			.param("id", id)
-			.query((row, number) -> Optional.ofNullable(row.getString("address")))
+			.query((row, number) -> Stream
+				.of(row.getString("contact_email"), row.getString("google_email"), row.getString("github_email"))
+				.filter(Objects::nonNull)
+				.toList())
 			.optional()
-			.flatMap(address -> address);
+			.orElse(List.of());
+		return known.stream().filter(EmailAddresses::accepted).findFirst().or(() -> known.stream().findFirst());
 	}
 
 	/**

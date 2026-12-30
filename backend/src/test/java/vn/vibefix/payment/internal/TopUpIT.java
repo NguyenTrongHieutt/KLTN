@@ -74,6 +74,9 @@ class TopUpIT extends IntegrationTest {
 	@Autowired
 	private JdbcLedger entries;
 
+	@Autowired
+	private PaymentOrders orders;
+
 	private HeldCrewJob world;
 
 	@DynamicPropertySource
@@ -103,6 +106,9 @@ class TopUpIT extends IntegrationTest {
 			.andExpect(jsonPath("$.topUp.amountVnd").value(200_000));
 
 		UUID order = topUpOrder();
+		assertThat(this.orders.voidOutdated(this.world.job())).as("a top-up order pays a difference, not the Milestone's price")
+			.isFalse();
+		assertThat(text("SELECT status FROM payment.payment_order WHERE id = '" + order + "'")).isEqualTo("OPEN");
 		ipn(paid(txnRef(order), "TU-" + order.toString().substring(0, 8), 200_000));
 
 		assertThat(text("SELECT status FROM payment.payment_order WHERE id = '" + order + "'")).isEqualTo("PAID");

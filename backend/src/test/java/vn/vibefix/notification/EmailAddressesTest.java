@@ -2,6 +2,7 @@ package vn.vibefix.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,6 +27,15 @@ class EmailAddressesTest {
 	void whatTheMailerWouldRefuseIsNotAccepted(String address) {
 		assertThat(EmailAddresses.accepted(address)).isFalse();
 		assertThatThrownBy(() -> EmailAddresses.plain(address)).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	/** The refusal goes to an error log when nothing catches it, and an address is personal data. */
+	@Test
+	void aRefusalNeverCarriesTheAddress() {
+		Throwable refusal = catchThrowable(() -> EmailAddresses.plain("lan@cong_ty.vn"));
+
+		assertThat(refusal).isInstanceOf(IllegalArgumentException.class).hasNoCause();
+		assertThat(refusal.toString()).doesNotContain("lan@").doesNotContain("cong_ty");
 	}
 
 	@Test

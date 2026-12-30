@@ -2772,7 +2772,7 @@
         "UNAPPLIED": "Chờ hoàn tiền",
         "FAILED": "Không thành công",
         "EXPIRED": "Hết hạn",
-        "VOIDED": "Đã thay bằng lệnh mới"
+        "VOIDED": "Không còn hiệu lực"
       },
       "result": {
         "title": "Kết quả thanh toán",
@@ -2785,8 +2785,8 @@
         "failedBody": "Không có tiền nào bị trừ. Bạn có thể thanh toán lại ở trang thanh toán của công việc.",
         "expired": "Lệnh thanh toán đã hết hạn",
         "expiredBody": "Lệnh chỉ dùng được trong 15 phút. Hãy tạo lệnh mới ở trang thanh toán của công việc.",
-        "voided": "Lệnh này đã được thay bằng lệnh mới",
-        "voidedBody": "Hãy dùng lệnh thanh toán mới nhất ở trang thanh toán của công việc.",
+        "voided": "Lệnh thanh toán này không còn hiệu lực",
+        "voidedBody": "Lệnh đã được thay bằng lệnh mới, hoặc giá của giai đoạn đã thay đổi. Nếu bạn đã trả tiền theo lệnh này, tiền sẽ được hoàn lại. Nếu giai đoạn vẫn chờ thanh toán, bạn có thể thanh toán lại ở trang thanh toán của công việc.",
         "unapplied": "Đã nhận tiền nhưng chưa áp dụng được",
         "unappliedBody": "Số tiền này không áp dụng được cho giai đoạn, nên nền tảng sẽ hoàn lại cho bạn.",
         "job": "Công việc",

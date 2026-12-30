@@ -6,8 +6,8 @@ import jakarta.mail.internet.InternetAddress;
 /**
  * The one test of an address vibefix writes email to (AD-27): one plain address, as RFC 822 strictly allows it. It is
  * stricter than Bean Validation's {@code @Email}, which lets through an underscore in the domain, for one.
- * {@link Emails} refuses any other address and fails its caller, so an address a person types is checked here before
- * it is stored, and {@link Notifications} treats a stored one that fails as no address: a recipient's own data never
+ * {@link Emails} refuses any other address and fails its caller. So the profile checks a contact email here before it
+ * stores it, and {@link Notifications} treats a stored address that fails as no address: a recipient's own data never
  * fails whoever notifies them.
  */
 public final class EmailAddresses {
@@ -18,7 +18,7 @@ public final class EmailAddresses {
 	/**
 	 * The address email is written to, without the spaces around it.
 	 * @throws IllegalArgumentException for a control character, a display name, a list, or anything that is not one
-	 * address
+	 * address; it names the reason and never the address, which is personal data and would reach an error log with it
 	 */
 	public static String plain(String given) {
 		if (given.codePoints().anyMatch(Character::isISOControl)) {
@@ -32,7 +32,8 @@ public final class EmailAddresses {
 			return parsed.getAddress();
 		}
 		catch (AddressException ex) {
-			throw new IllegalArgumentException("Not an email address", ex);
+			// The parser's exception quotes the address in its own text, so it is not kept as the cause: only its reason.
+			throw new IllegalArgumentException("Not an email address: " + ex.getMessage());
 		}
 	}
 

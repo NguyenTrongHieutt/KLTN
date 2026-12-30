@@ -63,7 +63,8 @@ class PaymentListeners {
 		}
 		if (event.agreementVersionNo() > 1) {
 			// A later version (a Change Request, FR-36) opens the new Milestones' accounts, and voids the open order of a
-			// Milestone whose price it changed (AD-14). The first funding to-do was opened by version 1.
+			// Milestone whose price it changed (AD-14). It leaves the funding to-do as it is: an open one keeps the amount
+			// it was opened with, and none is opened for a Milestone the request made the next to fund.
 			this.orders.voidOutdated(event.jobId());
 			return;
 		}

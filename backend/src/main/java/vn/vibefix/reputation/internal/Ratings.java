@@ -325,10 +325,11 @@ class Ratings {
 	}
 
 	/**
-	 * The Job's Ratings {@code viewer} may read: the ones they gave, the published Ratings of the Customer and the
-	 * Mentor, and a Crew member's Rating only for that member, once published. Filtered here, in the query (AD-20):
-	 * the Customer of a normal Job gave no Crew member's Rating and received none, so none of them, with the member's
-	 * account ID, name and comment, is ever read for a Customer-side response (FR-49).
+	 * The Job's Ratings given by {@code viewer}, the published Ratings of the Customer and the Mentor, and a Crew
+	 * member's published Rating for that member only. That last filter is here, in the query (AD-20): the Customer of
+	 * a normal Job gave no Crew member's Rating and received none, so no such Rating, with the member's account ID and
+	 * the comment, is read for a Customer-side response (FR-49). A Crew member's view keeps only their own Rating of
+	 * these ({@code RatingController}).
 	 */
 	List<Rating> visibleTo(UUID jobId, UUID viewer) {
 		return this.jdbc.sql("""

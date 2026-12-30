@@ -433,12 +433,14 @@ class PaymentOrders {
 	}
 
 	/**
-	 * AD-14: a Change Request that changed a Milestone's price voids that Milestone's open {@code FUNDING} order, so the
-	 * Customer is not left with a payment page for a price that no longer stands. Called once a later Agreement version
-	 * is in force, it voids the Job's open funding order when its amount is no longer its Milestone's price. A top-up
-	 * order pays a difference, not a price, and is left alone; so is the order of a Milestone that was removed. This is
-	 * a courtesy to the Customer and no guard: M1 compares the money with the price under the Job lock in any case
-	 * ({@code tryFund}), and money that arrives on a voided order is refunded as on any closed one.
+	 * AD-14: a Change Request that changed a Milestone's price voids that Milestone's open {@code FUNDING} order. Called
+	 * once a later Agreement version is in force, it voids the Job's open funding order when its amount is no longer its
+	 * Milestone's price, so the Customer's screens stop offering an order for a price that no longer stands. The order is
+	 * closed here only: VNPay's page stays payable until the order's 15 minutes pass, and money that still arrives on it
+	 * is refunded as on any closed order. A top-up order pays a difference, not a price, and is left alone. So is the
+	 * order of a Milestone the request removed, which is not this rule's case: M1 refuses its money by the Milestone's
+	 * state. This is a courtesy to the Customer and no guard: M1 compares the money with the price under the Job lock in
+	 * any case ({@code tryFund}), which also holds for an order made while the request was taking effect.
 	 * @return whether an order was voided
 	 */
 	@Transactional

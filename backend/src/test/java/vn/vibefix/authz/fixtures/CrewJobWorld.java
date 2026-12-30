@@ -86,7 +86,8 @@ import vn.vibefix.support.TestPeople;
  * is stored through {@code files}. The Job's Rating Window has ended with the Crew's Ratings published two days ago
  * (FR-49): the Mentor rated the active member ({@code {ratingId}}), the former member ({@code {formerRatingId}}, which
  * {@code rating=former} binds) and the cross-role member ({@code {crossRatingId}}, {@code rating=cross}), so each may
- * contest their own (FR-79). The Job holds the active member's Team Issue ({@code {teamIssueId}}) about theirs, waiting
+ * contest their own (FR-79), and the canary member, whose shown name ({@code CREW_NAME}) the Customer must never read
+ * on the Job's Ratings (AD-20). The Job holds the active member's Team Issue ({@code {teamIssueId}}) about theirs, waiting
  * for the Mentor's answer, and the Customer's open due-date Change Request ({@code {changeRequestId}}) without the
  * Mentor's impact. The Mentor's
  * earlier Job of the Product, Closed with its Milestone released to the former member and the hiding member, holds
@@ -793,8 +794,8 @@ final class CrewJobWorld {
 	}
 
 	/**
-	 * The escalating member's Team Issue about a Rating (FR-79, AD-40), answered and escalated. Its Rating is none the
-	 * Customer reads, as the member hides their student name. Returns its ID.
+	 * The escalating member's Team Issue about a Rating (FR-79, AD-40), answered and escalated. It names a Rating ID
+	 * with no Rating behind it: the escalating member, who hides their student name, has none. Returns its ID.
 	 */
 	private UUID escalatedIssue(UUID job, UUID product, UUID raiser) {
 		UUID id = UUID.randomUUID();

@@ -24,6 +24,7 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import vn.vibefix.authz.JobContent;
 import vn.vibefix.identity.internal.IdentityTestSupport;
 import vn.vibefix.identity.internal.Role;
 import vn.vibefix.notification.Audience;
@@ -89,27 +90,44 @@ class NotificationsIT extends IntegrationTest {
 	}
 
 	/**
-	 * A recipient's own data never fails the sender: an address the mailer refuses (here an underscore in the domain,
-	 * which a profile once accepted) counts as no address. That recipient gets the item only, the transaction stays
-	 * usable, and the next recipient is still written to.
+	 * A recipient's own data never fails the sender: an address the mailer refuses (here an underscore in the domain)
+	 * counts as no address. One request names both recipients, the refused one first, as a transition names a Mentor
+	 * and the Crew: that recipient gets the item only, the transaction stays usable, and the other is still written to.
 	 */
 	@Test
 	void aRecipientWhoseAddressTheMailerRefusesGetsTheItemOnlyAndFailsNobody() {
-		UUID khoa = account(Role.MENTOR, "khoa@cong_ty.vn");
-		UUID lan = account(Role.CUSTOMER, "lan@example.test");
+		UUID khoa = account(Role.ADMINISTRATOR, "khoa@cong_ty.vn");
+		UUID lan = account(Role.ADMINISTRATOR, "lan@example.test");
 
-		inTransaction(() -> {
-			this.notifications.send(new NotificationRequest("test.subject_update", UUID.randomUUID(),
-					List.of(new Recipient(khoa, Audience.SUBJECT)), Map.of("name", "Khoa"), "/viec-can-lam", null, khoa));
-			this.notifications.send(new NotificationRequest("test.subject_update", UUID.randomUUID(),
-					List.of(new Recipient(lan, Audience.SUBJECT)), Map.of("name", "Lan"), "/viec-can-lam", null, lan));
-		});
+		send("test.admin_alert", UUID.randomUUID(), List.of(new Recipient(khoa, Audience.ADMIN), new Recipient(lan, Audience.ADMIN)),
+				Map.of(), "/viec-can-lam", null);
 
 		assertThat(this.jdbc.sql("SELECT account_id FROM notification.notification").query(UUID.class).list())
 			.containsExactlyInAnyOrder(khoa, lan);
 		assertThat(this.jdbc.sql("SELECT account_id FROM operations.external_operation").query(UUID.class).list())
 			.as("only the address the mailer accepts is written to")
 			.containsExactly(lan);
+	}
+
+	/**
+	 * FR-48: a contact email is written to before any verified address. One the mailer refuses, saved before the profile
+	 * refused such addresses, gives way to the verified address, so its owner is not left without email.
+	 */
+	@Test
+	void aContactEmailTheMailerRefusesGivesWayToTheVerifiedAddress() {
+		UUID lan = account(Role.CUSTOMER, "lan@example.test");
+		JobContent.customerProfile(this.jdbc, lan, "Lan", "lan@cong_ty.vn");
+		UUID minh = account(Role.STUDENT, "minh@example.test");
+		JobContent.customerProfile(this.jdbc, minh, "Minh", "minh@lien-he.example.test");
+
+		send("test.subject_update", UUID.randomUUID(), List.of(new Recipient(lan, Audience.SUBJECT)), Map.of("name", "Lan"),
+				"/viec-can-lam", lan);
+		send("test.subject_update", UUID.randomUUID(), List.of(new Recipient(minh, Audience.SUBJECT)), Map.of("name", "Minh"),
+				"/viec-can-lam", minh);
+
+		assertThat(this.jdbc.sql("SELECT personal_data ->> 'to' FROM operations.external_operation ORDER BY 1").query(String.class).list())
+			.as("the verified address for Lan, and the contact email Minh chose")
+			.containsExactly("lan@example.test", "minh@lien-he.example.test");
 	}
 
 	@Test

@@ -160,6 +160,13 @@ class RatingIT extends IntegrationTest {
 			.andExpect(jsonPath("$.hiddenUntil").doesNotExist());
 		assertThat(this.reputation.visibleSummary(vy, RatingRole.CREW)).isEqualTo(new RatingSummary(new BigDecimal("4.0"), 1));
 		assertThat(this.reputation.visibleSummary(vy, RatingRole.MENTOR)).isEqualTo(RatingSummary.NONE);
+		String customerView = read(lan, Role.CUSTOMER, job).andExpect(jsonPath("$.ratings.length()").value(2))
+			.andReturn()
+			.getResponse()
+			.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+		assertThat(customerView).as("with every Rating published, the Customer still reads none of a Crew member's")
+			.doesNotContain("Chăm chỉ")
+			.doesNotContain(vy.toString());
 		rate(hung, Role.MENTOR, job, lan, 3, "Muộn").andExpect(status().isUnprocessableEntity())
 			.andExpect(jsonPath("$.reason").value("RATING_WINDOW_CLOSED"));
 		assertThat(this.jdbc.sql("""

@@ -46,6 +46,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.jayway.jsonpath.JsonPath;
 import com.sun.net.httpserver.HttpServer;
 
+import vn.vibefix.authz.JobContent;
 import vn.vibefix.github.internal.SourceAppFixture;
 import vn.vibefix.identity.AccountLocked;
 import vn.vibefix.identity.internal.IdentityTestSupport;
@@ -322,8 +323,8 @@ class FundingIT extends IntegrationTest {
 
 	/**
 	 * AD-14: a Change Request that changes a Milestone's price voids that Milestone's open FUNDING order once it takes
-	 * effect, so the Customer is not left with a payment page for the old price. Money that still arrives on the voided
-	 * order is refunded as on any closed order, and an order made afterwards, for the new price, funds the Milestone.
+	 * effect, so the Customer's screens stop offering it. Money that still arrives on the voided order is refunded as on
+	 * any closed order, and an order made afterwards, for the new price, is left alone and funds the Milestone.
 	 */
 	@Test
 	void aPriceChangingChangeRequestVoidsTheMilestonesOpenOrder() throws Exception {
@@ -343,14 +344,34 @@ class FundingIT extends IntegrationTest {
 
 		UUID fresh = created();
 		assertThat(count("SELECT amount_vnd FROM payment.payment_order WHERE id = '" + fresh + "'")).isEqualTo(1000000);
-		await().atMost(Duration.ofSeconds(15))
-			.until(() -> count("SELECT count(*) FROM platform.event_publication WHERE completion_date IS NULL") == 0);
-		assertThat(orderStatus(fresh)).as("an order for the price in force is left alone").isEqualTo("OPEN");
+		assertThat(this.orders.voidOutdated(this.job)).as("an order for the price in force is left alone").isFalse();
+		assertThat(orderStatus(fresh)).isEqualTo("OPEN");
 		ipn(paid(txnRef(fresh), "14000062", 1000000), null).andExpect(jsonPath("$.RspCode").value("00"));
 		assertThat(orderStatus(fresh)).isEqualTo("PAID");
 		assertThat(this.jdbc.sql("SELECT state FROM job.milestone WHERE id = :id").param("id", MILESTONE).query(String.class).single())
 			.isEqualTo("FUNDED");
 		assertThat(this.ledger.releasable(MILESTONE)).isEqualTo(1000000);
+	}
+
+	/**
+	 * A recipient's own data never fails the payment: M1 tells the Mentor inside the IPN's transaction, and the Mentor's
+	 * contact email is one the mailer refuses, which a profile once accepted. The payment is still booked and the
+	 * Milestone funded; the Mentor gets the item, and nothing is written to the refused address.
+	 */
+	@Test
+	void aMentorsContactEmailTheMailerRefusesDoesNotKeepThePaymentFromFunding() throws Exception {
+		confirmedAgreement("BUG_FIX");
+		JobContent.customerProfile(this.jdbc, this.hung, "Đỗ Mạnh Hùng", "hung@cong_ty.vn");
+		UUID orderId = created();
+
+		ipn(paid(txnRef(orderId), "14000070", 800000), null).andExpect(jsonPath("$.RspCode").value("00"));
+
+		assertThat(orderStatus(orderId)).isEqualTo("PAID");
+		assertThat(this.jdbc.sql("SELECT state FROM job.milestone WHERE id = :id").param("id", MILESTONE).query(String.class).single())
+			.isEqualTo("FUNDED");
+		assertThat(notifications("job.milestone_funded", this.hung)).isOne();
+		assertThat(count("SELECT count(*) FROM operations.external_operation WHERE personal_data ->> 'to' = 'hung@cong_ty.vn'"))
+			.isZero();
 	}
 
 	@Test
