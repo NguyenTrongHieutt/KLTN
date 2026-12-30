@@ -207,10 +207,10 @@ class DecisionIT extends IntegrationTest {
 		assertThat(text("SELECT status FROM timers.deadline WHERE kind = 'job.milestone_unfunded'")).isEqualTo("PAUSED");
 	}
 
-	/** M1 of Milestone 2 as the IPN applies it, with a stand-in Payment Order. */
+	/** M1 of Milestone 2 as the IPN applies it, with a stand-in Payment Order paid at the Milestone's price. */
 	private boolean fundNext() {
 		return Boolean.TRUE.equals(this.transactions
-			.execute(status -> this.funding.tryFund(this.job, this.next, UUID.randomUUID()).isPresent()));
+			.execute(status -> this.funding.tryFund(this.job, this.next, UUID.randomUUID(), 500000).isPresent()));
 	}
 
 	@Test

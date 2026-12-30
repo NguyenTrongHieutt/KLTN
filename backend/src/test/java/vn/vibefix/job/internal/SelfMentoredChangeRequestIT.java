@@ -344,7 +344,7 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 		assertThat(count("SELECT count(*) FROM job.change_request WHERE job_id = '" + this.job + "' AND dates_moved_alone"))
 			.isOne();
 		Boolean funded = this.transactions
-			.execute(status -> this.funding.tryFund(this.job, second, UUID.randomUUID()).isPresent());
+			.execute(status -> this.funding.tryFund(this.job, second, UUID.randomUUID(), 500000).isPresent());
 		assertThat(funded).isTrue();
 
 		// Planned from 20/11 and funded on 05/12: 15 days late, on top of the date the Customer gave.

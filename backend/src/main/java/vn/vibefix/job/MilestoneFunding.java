@@ -55,9 +55,12 @@ public interface MilestoneFunding {
 	 * only once {@code repo}'s Setup vouches for its repositories), checked in full
 	 * before the first write; a refusal writes nothing and leaves the caller's transaction usable.
 	 * @param paymentOrderId the order whose verified payment this applies, recorded on the event
-	 * @return what M1 recorded, or empty when a guard, the freeze, or a state refused it
+	 * @param paidVnd the verified payment in whole VND. M1 applies only when it is the Milestone's price as it stands
+	 * under the Job lock: an order is made for the price of its day, and a Change Request may have moved the price
+	 * since (FR-36, AD-14), so money for the old price funds nothing
+	 * @return what M1 recorded, or empty when a guard, the freeze, a state, or the amount refused it
 	 */
-	Optional<Funded> tryFund(UUID jobId, UUID milestoneId, UUID paymentOrderId);
+	Optional<Funded> tryFund(UUID jobId, UUID milestoneId, UUID paymentOrderId, long paidVnd);
 
 	/** The difference a Change Request waits for on a Held Milestone before it takes effect (FR-36). */
 	record TopUp(UUID changeRequestId, UUID milestoneId, int number, long amountVnd) {

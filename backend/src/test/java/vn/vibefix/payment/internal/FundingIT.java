@@ -295,6 +295,64 @@ class FundingIT extends IntegrationTest {
 			.andExpect(jsonPath("$.refund.status").value("CONFIRMED"));
 	}
 
+	/**
+	 * AD-14, FR-36: M1 funds a Milestone only with its price as it stands when the money arrives. The order was made for
+	 * 800,000; the Milestone's price then moved, as a Change Request writes it when it takes effect, and the order was
+	 * not voided yet. The payment of the old price funds nothing: it is booked unapplied and refunded, the Milestone
+	 * stays Planned and the Job in Agreement.
+	 */
+	@Test
+	void aPaymentOfAPriceTheMilestoneNoLongerHasFundsNothingAndIsRefunded() throws Exception {
+		confirmedAgreement("BUG_FIX");
+		UUID orderId = created();
+		this.jdbc.sql("UPDATE job.milestone SET price_vnd = 1000000 WHERE id = :id").param("id", MILESTONE).update();
+
+		ipn(paid(txnRef(orderId), "14000060", 800000), null).andExpect(jsonPath("$.RspCode").value("00"));
+
+		assertThat(orderStatus(orderId)).isEqualTo("UNAPPLIED");
+		assertThat(this.jdbc.sql("SELECT state FROM job.milestone WHERE id = :id").param("id", MILESTONE).query(String.class).single())
+			.as("not funded at the old price").isEqualTo("PLANNED");
+		assertThat(this.jdbc.sql("SELECT state FROM job.job WHERE id = :id").param("id", this.job).query(String.class).single())
+			.isEqualTo("AGREEMENT");
+		assertThat(count("SELECT count(*) FROM payment.ledger_entry WHERE entry_type = 'FUND' AND bucket = 'MILESTONE'")).isZero();
+		assertThat(count("SELECT count(*) FROM payment.ledger_entry WHERE entry_type = 'FUND' AND bucket = 'UNAPPLIED'"
+				+ " AND amount_vnd = 800000")).isOne();
+		assertThat(refundReasons()).containsExactly("WRONG_AMOUNT 800000");
+	}
+
+	/**
+	 * AD-14: a Change Request that changes a Milestone's price voids that Milestone's open FUNDING order once it takes
+	 * effect, so the Customer is not left with a payment page for the old price. Money that still arrives on the voided
+	 * order is refunded as on any closed order, and an order made afterwards, for the new price, funds the Milestone.
+	 */
+	@Test
+	void aPriceChangingChangeRequestVoidsTheMilestonesOpenOrder() throws Exception {
+		confirmedAgreement("BUG_FIX");
+		UUID old = created();
+
+		changePrice(1000000);
+
+		assertThat(count("SELECT price_vnd FROM job.milestone WHERE id = '" + MILESTONE + "'"))
+			.as("a Planned Milestone's new price takes effect at once").isEqualTo(1000000);
+		await().atMost(Duration.ofSeconds(10)).until(() -> "VOIDED".equals(orderStatus(old)));
+		ipn(paid(txnRef(old), "14000061", 800000), null).andExpect(jsonPath("$.RspCode").value("00"));
+		assertThat(orderStatus(old)).isEqualTo("UNAPPLIED");
+		assertThat(refundReasons()).containsExactly("ORDER_CLOSED 800000");
+		assertThat(this.jdbc.sql("SELECT state FROM job.milestone WHERE id = :id").param("id", MILESTONE).query(String.class).single())
+			.isEqualTo("PLANNED");
+
+		UUID fresh = created();
+		assertThat(count("SELECT amount_vnd FROM payment.payment_order WHERE id = '" + fresh + "'")).isEqualTo(1000000);
+		await().atMost(Duration.ofSeconds(15))
+			.until(() -> count("SELECT count(*) FROM platform.event_publication WHERE completion_date IS NULL") == 0);
+		assertThat(orderStatus(fresh)).as("an order for the price in force is left alone").isEqualTo("OPEN");
+		ipn(paid(txnRef(fresh), "14000062", 1000000), null).andExpect(jsonPath("$.RspCode").value("00"));
+		assertThat(orderStatus(fresh)).isEqualTo("PAID");
+		assertThat(this.jdbc.sql("SELECT state FROM job.milestone WHERE id = :id").param("id", MILESTONE).query(String.class).single())
+			.isEqualTo("FUNDED");
+		assertThat(this.ledger.releasable(MILESTONE)).isEqualTo(1000000);
+	}
+
 	@Test
 	void theDailyCheckSendsAnUnbalancedLedgerToTheFailedQueue() throws Exception {
 		confirmedAgreement("BUG_FIX");
@@ -623,6 +681,26 @@ class FundingIT extends IntegrationTest {
 	private UUID created() throws Exception {
 		return UUID.fromString(JsonPath.read(order(jobVersion()).andExpect(status().isCreated()).andReturn().getResponse()
 			.getContentAsString(), "$.id"));
+	}
+
+	/**
+	 * A Change Request that sets Milestone 1's price and nothing else (FR-36): the Mentor proposes it with its impact,
+	 * the Customer approves, and the Mentor confirms, each on the Job version in force.
+	 */
+	private void changePrice(long priceVnd) throws Exception {
+		this.mvc.perform(post("/api/v1/boards/" + this.job + "/change-requests").with(as(this.hung, Role.MENTOR)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"impact\":\"Đổi giá giai đoạn 1\",\"items\":[],\"version\":" + jobVersion() + ",\"milestones\":[{\"milestoneId\":\""
+					+ MILESTONE + "\",\"priceVnd\":" + priceVnd + ",\"remove\":false}]}"))
+			.andExpect(status().isCreated());
+		String request = this.jdbc.sql("SELECT id::text FROM job.change_request WHERE job_id = :job").param("job", this.job)
+			.query(String.class).single();
+		this.mvc.perform(post("/api/v1/change-requests/" + request + "/approve").with(as(this.lan, Role.CUSTOMER)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"version\":" + jobVersion() + "}"))
+			.andExpect(status().isOk());
+		this.mvc.perform(post("/api/v1/change-requests/" + request + "/confirm").with(as(this.hung, Role.MENTOR)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"version\":" + jobVersion() + "}"))
+			.andExpect(status().isOk());
 	}
 
 	/** What VNPay sends for a paid order. */

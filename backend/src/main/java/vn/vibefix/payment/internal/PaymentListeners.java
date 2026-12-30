@@ -25,7 +25,8 @@ import vn.vibefix.shared.ProcessedEvents;
  * THỬ NGHIỆM" opens (UX-DR15); an accepted Milestone (M5) opens the same to-do for the next Planned one. A Crew that
  * empties in Agreement closes it until the next signature (FR-41, Story 21.6), and an order already open stays open, to be
  * refunded at its IPN with {@code CREW_CHANGED}. A cancelled Milestone (M6, M7) closes its funding to-do, and M7 refunds
- * its held money in full (FR-40, FR-43). Replay-safe.
+ * its held money in full (FR-40, FR-43). A later Agreement version, which a Change Request makes, voids the open
+ * order of a Milestone whose price it changed (AD-14). Replay-safe.
  */
 @Component
 class PaymentListeners {
@@ -61,7 +62,9 @@ class PaymentListeners {
 			this.orders.ensureAccount(milestone.milestoneId(), event.jobId(), event.productId(), this.clock.instant());
 		}
 		if (event.agreementVersionNo() > 1) {
-			// A later version (a Change Request, FR-36) opens the new Milestones' accounts only; Milestone 1 was funded.
+			// A later version (a Change Request, FR-36) opens the new Milestones' accounts, and voids the open order of a
+			// Milestone whose price it changed (AD-14). The first funding to-do was opened by version 1.
+			this.orders.voidOutdated(event.jobId());
 			return;
 		}
 		event.milestones().stream().findFirst().filter(first -> !awaitsAMember(event.jobId(), first.milestoneId())).ifPresent(

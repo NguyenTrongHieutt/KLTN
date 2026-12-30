@@ -20,14 +20,19 @@ import vn.vibefix.shared.ErrorCode;
 
 /**
  * M1 (FR-41): the verified payment of a Milestone's Payment Order makes it Funded. Its guards: no
- * other Held Milestone, the Job in Agreement (Milestone 1, after FR-17) or Active, and the Milestone
- * the first Planned one. It records when, which bounds the Milestone's split parties (FR-42, AD-41); the Mentor and
- * the active Crew are told, and its due date is watched (FR-48). It only runs in a cascade, after J6 for Milestone 1.
+ * other Held Milestone, the Job in Agreement (Milestone 1, after FR-17) or Active, the Milestone
+ * the first Planned one, and the payment the Milestone's price as it stands (AD-14): an order is made for the price of
+ * its day, and a Change Request may have moved the price since (FR-36). It records when, which bounds the Milestone's
+ * split parties (FR-42, AD-41); the Mentor and the active Crew are told, and its due date is watched (FR-48). It only
+ * runs in a cascade, after J6 for Milestone 1.
  */
 @Component
 class M1Fund implements JobLifecycle.Step {
 
 	static final String FUNDED = "job.milestone_funded";
+
+	/** The input that carries the verified payment in whole VND, a {@code Long}; a dry run has none. */
+	static final String PAID_VND = "paidVnd";
 
 	private final JdbcClient jdbc;
 
@@ -49,7 +54,10 @@ class M1Fund implements JobLifecycle.Step {
 		return Transition.M1;
 	}
 
-	/** @throws ApiException {@code GUARD_FAILED MILESTONE_HELD} or {@code MILESTONE_NOT_FUNDABLE} */
+	/**
+	 * @throws ApiException {@code GUARD_FAILED MILESTONE_HELD}, or {@code MILESTONE_NOT_FUNDABLE}, also for a payment
+	 * that is not the Milestone's price
+	 */
 	@Override
 	public void check(Applying applying) {
 		Job job = applying.job();
@@ -69,6 +77,18 @@ class M1Fund implements JobLifecycle.Step {
 		boolean agreement = job.state() == JobState.AGREEMENT && job.agreementVersionNo() != null && first;
 		if (!milestone.equals(next) || !(agreement || job.state() == JobState.ACTIVE)) {
 			throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.MILESTONE_NOT_FUNDABLE);
+		}
+		if (!applying.dryRun()) {
+			// AD-14: read under the Job lock, which a Change Request also takes to write a price. A dry run asks
+			// whether an order may be made, and has no payment yet.
+			long price = this.jdbc.sql("SELECT coalesce(price_vnd, 0) FROM job.milestone WHERE id = :id AND job_id = :job")
+				.param("id", milestone)
+				.param("job", job.id())
+				.query(Long.class)
+				.single();
+			if (price != (Long) applying.input(PAID_VND)) {
+				throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.MILESTONE_NOT_FUNDABLE);
+			}
 		}
 	}
 
