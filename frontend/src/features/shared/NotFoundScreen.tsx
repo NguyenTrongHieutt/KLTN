@@ -5,10 +5,10 @@ import { FocusedFrame } from '@/app/focusedFrame'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { buttonVariants } from '@/components/ui/button-variants'
+import { EmptyState } from '@/components/ui/empty-state'
 import { landingPath } from '@/features/identity/api'
 import { useSession } from '@/features/identity/useSession'
 import { t } from '@/i18n/t'
-import { Card } from '@/components/ui/card'
 import { Page } from '@/components/ui/page'
 
 /**
@@ -24,14 +24,17 @@ export function NotFoundScreen() {
 
   return (
     <Page width={focused ? 'focused' : 'content'}>
-      <Card as="section" padding="none" className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-        <SearchX aria-hidden="true" className="size-12 text-muted-foreground" strokeWidth={1.5} />
-        <PageHeading className="text-h2">{t('screen.shared.notFound.heading')}</PageHeading>
-        <p className="text-body-sm text-muted-foreground">{t('screen.shared.notFound.detail')}</p>
-        <Link to={home} className={buttonVariants()}>
-          {t('screen.shared.notFound.home')}
-        </Link>
-      </Card>
+      <EmptyState
+        icon={SearchX}
+        titleAs="div"
+        title={<PageHeading className="text-h3">{t('screen.shared.notFound.heading')}</PageHeading>}
+        description={t('screen.shared.notFound.detail')}
+        action={
+          <Link to={home} className={buttonVariants()}>
+            {t('screen.shared.notFound.home')}
+          </Link>
+        }
+      />
     </Page>
   )
 }

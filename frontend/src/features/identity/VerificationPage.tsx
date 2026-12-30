@@ -1,6 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { headerCard } from '@/components/ui/card-surface'
-import { BadgeCheck, CircleCheck, ExternalLink, X } from 'lucide-react'
+import { CircleCheck, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
@@ -16,6 +16,7 @@ import { GitHubNoticeDialog } from './GitHubNoticeDialog'
 import { useGitHubLink, useUnlinkGitHub, type GitHubLink, type GitHubLinkBlocker } from './githubApi'
 import { ProfileTabs } from './ProfileTabs'
 import { StudentEmailRow } from './StudentEmailRow'
+import { VerifiedLine } from './VerifiedFacts'
 import { Page } from '@/components/ui/page'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 import { Card } from '@/components/ui/card'
@@ -78,12 +79,14 @@ function GitHubRow({ link }: { link: GitHubLink }) {
   const status = link.linked ? 'linked' : 'notLinked'
   return (
     <Card as="section" aria-labelledby="github-heading" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 id="github-heading" className="text-h3">
-          {t('screen.verification.github.name')}
-        </h2>
-        <span className="text-caption text-muted-foreground">{t('screen.verification.github.required')}</span>
-        <StatusBadge tone={status === 'linked' ? 'done' : 'neutral'}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+          <h2 id="github-heading" className="text-h3">
+            {t('screen.verification.github.name')}
+          </h2>
+          <span className="text-caption text-muted-foreground">{t('screen.verification.github.required')}</span>
+        </div>
+        <StatusBadge tone={status === 'linked' ? 'done' : 'neutral'} className="shrink-0">
           {t(`screen.verification.github.${status}`)}
         </StatusBadge>
       </div>
@@ -92,20 +95,14 @@ function GitHubRow({ link }: { link: GitHubLink }) {
           <p className="text-body-sm">{t('screen.verification.github.why')}</p>
           <Button type="button" className="self-start" onClick={() => setNotice(true)}>
             {t('screen.verification.github.link')}
-            <ExternalLink aria-hidden="true" className="size-4" />
           </Button>
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          <p className="flex items-start gap-2 text-body-sm font-semibold">
-            <BadgeCheck aria-hidden="true" className="size-4 shrink-0 translate-y-0.5 text-success" />
-            <span className="min-w-0 wrap-anywhere">
-              {t('screen.verification.github.verifiedLine', {
-                login: link.login ?? '',
-                month: link.linkedAt ? formatMonthYear(link.linkedAt) : '',
-              })}
-            </span>
-          </p>
+          <VerifiedLine
+            fact={t('screen.person.fact.githubLogin', { login: link.login ?? '' })}
+            source={t('screen.person.fact.viaGITHUB', { month: link.linkedAt ? formatMonthYear(link.linkedAt) : '' })}
+          />
           <Unlink blockers={link.blockers} />
         </div>
       )}
@@ -184,9 +181,9 @@ function Unlink({ blockers }: { blockers: GitHubLinkBlocker[] }) {
 }
 
 /**
- * "Sản phẩm {name}", "Công việc {name}", "Cột mốc bạn đã tham gia chưa thanh toán xong · {name}", "Đơn chào giá cho
- * {name}", "“Xem mã trên GitHub” ở công việc {name}" (the Customer's read switch, Story 26.6), or the kind alone without
- * a name.
+ * What keeps the link, then its name, set apart by "·" since a Job's name is a verb phrase: "Công việc · {name}",
+ * "Đơn chào giá · {name}", "“Xem mã trên GitHub” đang bật · {name}" (the Customer's read switch, Story 26.6), or the
+ * kind alone without a name.
  */
 function blockerText(blocker: GitHubLinkBlocker): string {
   const reason = [

@@ -11,15 +11,17 @@ import { useMyCrewApplications, type CrewApplication } from '@/features/matching
 import { crewApplicationStateText } from '@/features/matching/crewText'
 import type { TodoItem } from '@/features/notification/api'
 import { useTodos } from '@/features/notification/hooks'
+import { ExternalAccessSection } from '@/features/agreement/ExternalAccessSection'
 import { TeamIssueSection } from '@/features/teamIssue/TeamIssueSection'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatDayMonth } from '@/lib/dates'
 import { formatVnd } from '@/lib/money'
+import { useEdgeFade } from '@/components/ui/useEdgeFade'
 import { cn } from '@/lib/utils'
-import { CrewJobCard } from './CrewJobCard'
 import { useJobs, type JobState, type JobSummary } from './jobApi'
 import { useMyJobs, type MyJob, type RoleInJob } from './jobRoleApi'
 import { JobStateBadge } from './JobStateBadge'
+import { audienceOf } from './jobStateText'
 import { JobSummaryList } from './JobSummaryList'
 import { StageStrip } from './StageStrip'
 import { jobGrid, jobTile } from './jobTile'
@@ -49,6 +51,15 @@ const CREW_PILL: Partial<Record<CrewApplication['status'], MessageKey>> = {
 
 /** A bid still in play counts in "Việc tôi hướng dẫn" (UX-DR86): sent, picked, or on hold. */
 const PENDING: ApplicationStatus[] = ['SUBMITTED', 'SELECTED', 'ON_HOLD']
+
+/**
+ * The bids listed beside the Jobs the user mentors: a chosen bid whose Job is one of them is that Job now. Its row
+ * would list the Job twice, and nothing about it still waits (seen 2026-11-24), so the neutral count leaves it out too.
+ */
+function besideMentored(jobs: MyJob[], bids: Application[]): Application[] {
+  const mentored = new Set(jobs.filter((job) => job.role === 'MENTOR').map((job) => job.jobId))
+  return bids.filter((bid) => !(bid.status === 'SELECTED' && mentored.has(bid.jobId)))
+}
 
 /**
  * CUS-7 "Công việc" (`/cong-viec`, FR-9, UX-DR66, UX-DR86, Story 20.6), the one list of every Job the user holds a
@@ -89,7 +100,7 @@ function Segments({ jobs, bids, crew }: { jobs: MyJob[]; bids: Application[]; cr
   const todoQuery = useTodos()
   const todos = todoQuery.data?.items ?? []
   const [params, setParams] = useSearchParams()
-  const pending = bids.filter((bid) => PENDING.includes(bid.status))
+  const pending = besideMentored(jobs, bids).filter((bid) => PENDING.includes(bid.status))
   const shown = SEGMENTS.filter(
     (segment) =>
       jobs.some((job) => SEGMENT_OF[job.role] === segment) ||
@@ -134,38 +145,13 @@ function Segments({ jobs, bids, crew }: { jobs: MyJob[]; bids: Application[]; cr
   return (
     <>
       {shown.length > 1 && (
-        <div
-          role="group"
-          aria-label={t('screen.job.segments.label')}
-          className="flex flex-wrap gap-1 self-start rounded-lg bg-card p-1 shadow-card"
-        >
-          {shown.map((segment) => (
-            <button
-              key={segment}
-              type="button"
-              aria-pressed={segment === current}
-              onClick={() => setParams({ 'vai-tro': segment }, { replace: true })}
-              className={cn(
-                'inline-flex min-h-tap-min md:min-h-control-compact items-center gap-2 rounded-md px-3 text-label',
-                segment === current ? 'bg-primary-soft font-semibold text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-              )}
-            >
-              {t(`screen.job.segments.${segment}` as MessageKey)}
-              {counts[segment] > 0 && (
-                <span className="rounded-full bg-destructive px-1.5 text-tag text-destructive-foreground">
-                  <span className="sr-only">{t('screen.job.segments.todos', { n: counts[segment] })}</span>
-                  <span aria-hidden="true">{counts[segment]}</span>
-                </span>
-              )}
-              {waiting[segment] > 0 && (
-                <span className="rounded-full bg-border px-1.5 text-tag text-muted-foreground">
-                  <span className="sr-only">{t('screen.job.segments.waiting', { n: waiting[segment] })}</span>
-                  <span aria-hidden="true">{waiting[segment]}</span>
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
+        <SegmentRow
+          shown={shown}
+          current={current}
+          counts={counts}
+          waiting={waiting}
+          onPick={(segment) => setParams({ 'vai-tro': segment }, { replace: true })}
+        />
       )}
       {current === 'dang' && (
         <PostedJobs
@@ -175,6 +161,66 @@ function Segments({ jobs, bids, crew }: { jobs: MyJob[]; bids: Application[]; cr
       {current === 'huong-dan' && <MentoredJobs jobs={jobs.filter((job) => job.role === 'MENTOR')} bids={bids} />}
       {current === 'tham-gia' && <JoinedJobs jobs={jobs.filter((job) => job.role === 'CREW')} crew={crew} />}
     </>
+  )
+}
+
+/**
+ * The role segments. Where they do not fit (a phone with three), the row scrolls sideways, as EXPERIENCE.md asks of
+ * CUS-7: no scroll bar, the edge that hides a segment fades, and the chosen one is kept whole in view.
+ */
+function SegmentRow({
+  shown,
+  current,
+  counts,
+  waiting,
+  onPick,
+}: {
+  shown: Segment[]
+  current: Segment
+  counts: Record<Segment, number>
+  waiting: Record<Segment, number>
+  onPick: (segment: Segment) => void
+}) {
+  const { ref, className } = useEdgeFade<HTMLDivElement>('[aria-pressed="true"]', `${current}:${shown.length}`)
+  return (
+    // The card is not the scrolling row: a faded edge would take the card's shadow and corner with it.
+    <div className="max-w-full self-start rounded-lg bg-card p-1 shadow-card">
+      <div
+        ref={ref}
+        role="group"
+        aria-label={t('screen.job.segments.label')}
+        className={cn('relative flex gap-1', className)}
+      >
+        {shown.map((segment) => (
+          <button
+            key={segment}
+            type="button"
+            aria-pressed={segment === current}
+            onClick={() => onPick(segment)}
+            className={cn(
+              'inline-flex min-h-tap-min shrink-0 scroll-mx-10 items-center gap-2 rounded-md px-3 text-label whitespace-nowrap focus-visible:-outline-offset-2 md:min-h-control-compact',
+              segment === current
+                ? 'bg-primary-soft font-semibold text-primary'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+            )}
+          >
+            {t(`screen.job.segments.${segment}` as MessageKey)}
+            {counts[segment] > 0 && (
+              <span className="rounded-full bg-destructive px-1.5 text-tag text-destructive-foreground">
+                <span className="sr-only">{t('screen.job.segments.todos', { n: counts[segment] })}</span>
+                <span aria-hidden="true">{counts[segment]}</span>
+              </span>
+            )}
+            {waiting[segment] > 0 && (
+              <span className="rounded-full bg-border px-1.5 text-tag text-muted-foreground">
+                <span className="sr-only">{t('screen.job.segments.waiting', { n: waiting[segment] })}</span>
+                <span aria-hidden="true">{waiting[segment]}</span>
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -262,10 +308,7 @@ const BID_GROUP_OF: Record<ApplicationStatus, BidGroup> = {
  * Post.
  */
 function MentoredJobs({ jobs, bids }: { jobs: MyJob[]; bids: Application[] }) {
-  // A chosen bid whose Job is listed above is that Job now: its row under "Đơn đang chờ" would list the Job twice,
-  // and nothing about it still waits (seen 2026-11-24).
-  const mentored = new Set(jobs.map((job) => job.jobId))
-  const open = bids.filter((bid) => !(bid.status === 'SELECTED' && mentored.has(bid.jobId)))
+  const open = besideMentored(jobs, bids)
   const running = jobs.filter((job) => GROUP_OF[job.state] !== 'Ended')
   const past = jobs.filter((job) => GROUP_OF[job.state] === 'Ended')
   return (
@@ -387,8 +430,11 @@ function JoinedJobs({ jobs, crew }: { jobs: MyJob[]; crew: CrewApplication[] }) 
           <h2 id="jobs-joined" className="text-h2">
             {t('screen.crew.student.activeTitle')}
           </h2>
+          <JobRows jobs={active} />
+          {/* FR-66: the account for the Customer's invitations is given here, under the tile. A member is on at most
+              one running Crew, so the section needs no Job name of its own. */}
           {active.map((job) => (
-            <CrewJobCard key={job.jobId} job={job} />
+            <ExternalAccessSection key={job.jobId} jobId={job.jobId} level={3} />
           ))}
         </section>
       )}
@@ -405,7 +451,7 @@ function JoinedJobs({ jobs, crew }: { jobs: MyJob[]; crew: CrewApplication[] }) 
   )
 }
 
-/** Jobs as tiles to their JOB-1, in the Mentor's and the Crew's words; one the user left marked "· đã rời". */
+/** Jobs as tiles to their JOB-1, in the words of the caller's role in each; one the user left marked "· đã rời". */
 function JobRows({ jobs }: { jobs: MyJob[] }) {
   return (
     <ul className={jobGrid}>
@@ -424,7 +470,7 @@ function JobRows({ jobs }: { jobs: MyJob[] }) {
             </span>
             <span className="mt-auto flex flex-col gap-3">
               <span>
-                <JobStateBadge state={job.state} audience="mentor" />
+                <JobStateBadge state={job.state} audience={audienceOf(job.role)} short />
               </span>
               <StageStrip state={job.state} compact />
             </span>

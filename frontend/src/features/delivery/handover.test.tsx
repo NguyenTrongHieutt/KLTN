@@ -274,6 +274,8 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Giai đoạn này chưa được thanh toán hoặc đã bàn giao.')
     expect(screen.getByRole('button', { name: 'Gửi bàn giao' })).toBeDisabled()
+    // The reason comes with the way back to the handover page.
+    expect(screen.getByRole('link', { name: 'Về trang bàn giao' })).toHaveAttribute('href', '/cong-viec/j1/ban-giao')
   })
 
   it('gives the Customer the criteria with the Mentor’s own marks and the check steps', { timeout: 20_000 }, async () => {
@@ -334,6 +336,8 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
   it('lets a Crew member read the report, with the criteria, and nothing more', { timeout: 20_000 }, async () => {
     fakeBackend(signedInUser, {
       ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () =>
+        json({ jobId: 'j1', title: 'Đánh giá sổ đặt bàn', productName: 'Sổ đặt bàn Quán Mây', state: 'ACTIVE', former: false }),
       'GET /api/v1/boards/j1/handovers': () => json(list({ audience: 'CREW' })),
       'GET /api/v1/handovers/h1': () => json(report({ audience: 'CREW' })),
     })
@@ -343,6 +347,32 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
     expect(await screen.findByText('Đã rà đủ chín mục.')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Hạng mục chưa Xong khi bàn giao' })).toBeNull()
     expect(screen.getByText('Chờ khách nghiệm thu', { selector: 'header span' })).toBeInTheDocument()
+  })
+
+  it('sends a Crew member to Tổng quan while the Job has not started, since they have no such tab yet', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () =>
+        json({ jobId: 'j1', title: 'Đánh giá sổ đặt bàn', productName: 'Sổ đặt bàn Quán Mây', state: 'STARTING', former: false }),
+      'GET /api/v1/boards/j1/handovers': () => json(list({ audience: 'CREW' })),
+    })
+    const router = renderAt('/cong-viec/j1/ban-giao')
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/cong-viec/j1'))
+  })
+
+  it('keeps a Crew member on the handovers of a Cancelled Job, which they may still read', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () =>
+        json({ jobId: 'j1', title: 'Đánh giá sổ đặt bàn', productName: 'Sổ đặt bàn Quán Mây', state: 'CANCELLED', former: false }),
+      'GET /api/v1/boards/j1/handovers': () => json(list({ audience: 'CREW' })),
+      'GET /api/v1/handovers/h1': () => json(report({ audience: 'CREW' })),
+    })
+    const router = renderAt('/cong-viec/j1/ban-giao/h1')
+
+    expect(await screen.findByText('Đã rà đủ chín mục.')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/cong-viec/j1/ban-giao/h1')
   })
 
   it('keeps planted payloads in notes and the Report as inert text (SG-30)', { timeout: 20_000 }, async () => {
@@ -587,7 +617,7 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
     expect(
       screen.getByText('Trang này nằm ngoài nền tảng (so-dat-ban-gd1.vercel.app). Đừng nhập mật khẩu GitHub hoặc mật khẩu của nền tảng ở đó.'),
     ).toBeInTheDocument()
-    expect(screen.getByText(/^phản hồi lúc /)).toBeInTheDocument()
+    expect(screen.getByText(/^Preview phản hồi lúc /)).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'dat-ban.png' })).toHaveAttribute('src', '/api/v1/files/f1')
   })
 
@@ -1242,6 +1272,7 @@ describe('JOB-5 handovers (FR-10, FR-32, UX-DR53, UX-DR54)', () => {
     expect(screen.getByText('Sẽ bàn giao 2 commit mới.')).toBeInTheDocument()
     expect(screen.getByText('Dockerfile')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Gửi bàn giao' })).toBeDisabled()
+    expect(screen.getByRole('link', { name: 'Về trang bàn giao' })).toBeInTheDocument()
   })
 })
 

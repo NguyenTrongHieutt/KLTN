@@ -3,7 +3,7 @@ import { useCrewChat } from '@/features/chat/chatApi'
 import { useJobSplits } from '@/features/split/splitApi'
 import { t } from '@/i18n/t'
 import { useJobRole } from './jobRoleApi'
-import { hasStarted } from './jobState'
+import { hasStarted, isRecruiting } from './jobState'
 
 /** One tab of a Job's tab row, as a route; an unread dot when something new waits there (UX-DR17). */
 export interface JobTab {
@@ -23,9 +23,6 @@ export function JobTabRow({ tabs, current }: { tabs: JobTab[]; current: string }
     />
   )
 }
-
-/** The states the Crew is recruited in: from Agreement until Closing (AD-41). */
-const RECRUITS = ['AGREEMENT', 'STARTING', 'ACTIVE']
 
 /**
  * The Job tabs of the Customer of a Self-mentored Job (FR-85, AD-47, UX-DR17), one row on every screen, whichever
@@ -73,12 +70,58 @@ export function SelfMentoredJobTabs({
         ...(state !== 'CANCELLED' || payment || current === 'agreement'
           ? [{ key: 'agreement', to: `/cong-viec/${jobId}/thoa-thuan`, label: t('screen.agreement.tab') }]
           : []),
-        ...(state !== undefined && RECRUITS.includes(state)
+        ...(state !== undefined && isRecruiting(state)
           ? [{ key: 'recruitment', to: `/cong-viec/${jobId}/tuyen-thanh-vien`, label: t('screen.recruitment.tab') }]
           : []),
         ...(payment ? [{ key: 'payment', to: `/cong-viec/${jobId}/thanh-toan`, label: t('screen.payment.tab') }] : []),
         ...(splits.data?.length
           ? [{ key: 'split', to: `/cong-viec/${jobId}/phan-chia`, label: t('screen.split.tab') }]
+          : []),
+      ]}
+    />
+  )
+}
+
+/**
+ * A Crew member's Job tabs, on every screen of theirs: the ways their Tổng quan has always offered, under the same
+ * conditions and in the same order. "Tổng quan"; "Bàn giao" (JOB-5) from Active on and on a Cancelled Job, for an active
+ * member; "Trao đổi nhóm" (JOB-8); "Thỏa thuận", read-only, for an active member (FR-75, AD-41); "Phân chia tiền" and
+ * "Thanh toán" for a party of a split, active or former. The tab of the page that is open is always in the row.
+ */
+export function CrewJobTabs({
+  jobId,
+  state,
+  former,
+  current,
+}: {
+  jobId: string
+  state: string
+  /** A member the Crew no longer counts (AD-41). */
+  former: boolean
+  current: 'overview' | 'handover' | 'crewChat' | 'agreement' | 'split' | 'payment'
+}) {
+  // Only the party's own splits answer (Story 22.2): for anyone else the read is not-found.
+  const splits = useJobSplits(jobId)
+  const party = (splits.data?.length ?? 0) > 0
+  // `job` keeps no record of J7: a Job cancelled before it never started, and the handovers then answer not-found.
+  const handover = !former && (hasStarted(state) || state === 'CANCELLED')
+  return (
+    <JobTabRow
+      current={current}
+      tabs={[
+        { key: 'overview', to: `/cong-viec/${jobId}`, label: t('screen.job.detail.overview') },
+        ...(handover || current === 'handover'
+          ? [{ key: 'handover', to: `/cong-viec/${jobId}/ban-giao`, label: t('screen.handover.tab') }]
+          : []),
+        { key: 'crewChat', to: `/cong-viec/${jobId}/trao-doi-nhom`, label: t('screen.crewChat.tab') },
+        ...(!former || current === 'agreement'
+          ? [{ key: 'agreement', to: `/cong-viec/${jobId}/thoa-thuan`, label: t('screen.agreement.tab') }]
+          : []),
+        ...(party || current === 'split'
+          ? [{ key: 'split', to: `/cong-viec/${jobId}/phan-chia`, label: t('screen.split.tab') }]
+          : []),
+        ...(party || current === 'payment'
+          ? [{ key: 'payment', to: `/cong-viec/${jobId}/thanh-toan`, label: t('screen.payment.tab') }]
           : []),
       ]}
     />

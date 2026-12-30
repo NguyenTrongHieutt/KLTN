@@ -731,17 +731,26 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
                   </span>
                 </span>
                 {milestone.changeable ? (
-                  <label htmlFor={`${ids}-${milestone.id}`} className="flex items-center gap-2">
-                    <span className="text-label">{t('screen.changeRequest.newDue')}</span>
-                    <input
-                      id={`${ids}-${milestone.id}`}
-                      type="date"
-                      value={dates[milestone.id] ?? ''}
-                      onChange={(event) => setDates((current) => ({ ...current, [milestone.id]: event.target.value }))}
-                      className={cn(inputClass, 'w-44')}
-                      aria-label={`${t('screen.changeRequest.newDue')} ${milestone.number}`}
-                    />
-                  </label>
+                  <div className="flex flex-col items-end gap-1">
+                    <label htmlFor={`${ids}-${milestone.id}`} className="flex items-center gap-2">
+                      <span className="text-label">{t('screen.changeRequest.newDue')}</span>
+                      <input
+                        id={`${ids}-${milestone.id}`}
+                        type="date"
+                        value={dates[milestone.id] ?? ''}
+                        onChange={(event) => setDates((current) => ({ ...current, [milestone.id]: event.target.value }))}
+                        className={cn(inputClass, 'w-44')}
+                        aria-label={`${t('screen.changeRequest.newDue')} ${milestone.number}`}
+                        aria-describedby={dates[milestone.id] ? `${ids}-${milestone.id}-shown` : undefined}
+                      />
+                    </label>
+                    {/* The browser writes the field in its own language's order; this line says the date day first. */}
+                    {dates[milestone.id] && (
+                      <span id={`${ids}-${milestone.id}-shown`} className="text-caption text-muted-foreground">
+                        {t('screen.agreement.due', { date: formatCalendarDate(dates[milestone.id]) })}
+                      </span>
+                    )}
+                  </div>
                 ) : (
                   <span className="text-caption text-muted-foreground">{t('screen.changeRequest.final')}</span>
                 )}
@@ -905,24 +914,32 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
                 ['rounds', 'screen.changeRequest.full.newRounds', 'numeric'],
               ] as const
             ).map(([field, label, kind]) => (
-              <label key={field} className="flex flex-col gap-1">
-                <span className="text-label">{t(label)}</span>
-                <input
-                  type={kind === 'date' ? 'date' : 'text'}
-                  inputMode={kind === 'numeric' ? 'numeric' : undefined}
-                  value={field === 'price' ? groupDigits(milestone.price) : milestone[field]}
-                  onChange={(event) =>
-                    setAdded((current) =>
-                      current.map((found) =>
-                        found.key === milestone.key
-                          ? { ...found, [field]: kind === 'numeric' ? event.target.value.replace(/[^0-9]/g, '') : event.target.value }
-                          : found,
-                      ),
-                    )
-                  }
-                  className={inputClass}
-                />
-              </label>
+              <div key={field} className="flex flex-col gap-1">
+                <label className="flex flex-col gap-1">
+                  <span className="text-label">{t(label)}</span>
+                  <input
+                    type={kind === 'date' ? 'date' : 'text'}
+                    inputMode={kind === 'numeric' ? 'numeric' : undefined}
+                    value={field === 'price' ? groupDigits(milestone.price) : milestone[field]}
+                    aria-describedby={kind === 'date' && milestone.dueOn ? `${ids}-${milestone.key}-shown` : undefined}
+                    onChange={(event) =>
+                      setAdded((current) =>
+                        current.map((found) =>
+                          found.key === milestone.key
+                            ? { ...found, [field]: kind === 'numeric' ? event.target.value.replace(/[^0-9]/g, '') : event.target.value }
+                            : found,
+                        ),
+                      )
+                    }
+                    className={inputClass}
+                  />
+                </label>
+                {kind === 'date' && milestone.dueOn && (
+                  <span id={`${ids}-${milestone.key}-shown`} className="text-caption text-muted-foreground">
+                    {t('screen.agreement.due', { date: formatCalendarDate(milestone.dueOn) })}
+                  </span>
+                )}
+              </div>
             ))}
             <ObjectsChooser
               value={milestone.objects}

@@ -14,7 +14,8 @@ import { useMentorCrew } from '@/features/crew/crewApi'
 import { CrewHeaderLine, MentorCrewSection } from '@/features/crew/MentorCrew'
 import { ByJobRole } from '@/features/job/ByJobRole'
 import { JobHeader } from '@/features/job/JobHeader'
-import { mentorMeta } from '@/features/job/jobMeta'
+import { jobMeta } from '@/features/job/jobMeta'
+import { isRecruiting } from '@/features/job/jobState'
 import { MentorJobTabs } from '@/features/matching/MentorJobTabs'
 import { useMentorJob } from '@/features/matching/mentorJobApi'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
@@ -22,7 +23,7 @@ import { rich } from '@/i18n/rich'
 import { t, type MessageKey } from '@/i18n/t'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ApiError } from '@/lib/apiClient'
-import { formatDayMonthTime } from '@/lib/dates'
+import { formatCalendarDate, formatDayMonthTime } from '@/lib/dates'
 import { formatVnd, groupDigits } from '@/lib/money'
 import { isNotFound, problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
@@ -119,7 +120,7 @@ function MentorAgreement({ jobId }: { jobId: string }) {
           <JobHeader
             title={job.data.title}
             state={job.data.state}
-            meta={mentorMeta(job.data)}
+            meta={jobMeta(job.data)}
             status={crew.data && !(ended && crew.data.members.length === 0) && <CrewHeaderLine crew={crew.data} />}
           >
             <MentorJobTabs
@@ -169,6 +170,7 @@ function MentorAgreement({ jobId }: { jobId: string }) {
               <MentorCrewSection
                 jobId={jobId}
                 crew={crew.data}
+                recruits={job.data !== undefined && isRecruiting(job.data.state)}
                 ended={ended ? { confirmedCrew: draft.data?.confirmed?.crew ?? [] } : undefined}
               />
             )}
@@ -319,7 +321,8 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
         content={content}
         onApplyOrder={(order) => {
           touch(setMilestones)(inOrder(milestones, order))
-          toasts.success(t('screen.agreement.review.orderApplied'))
+          // A change on the page only: an error of an earlier save still stands.
+          toasts.success(t('screen.agreement.review.orderApplied'), { keepErrors: true })
         }}
       />
       <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm text-muted-foreground">
@@ -332,7 +335,14 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
         </span>
         {draft.quote && (
           <span>
-            {t('screen.agreement.quote', { price: formatVnd(draft.quote.priceVnd), days: draft.quote.timelineDays })} <TestTag />
+            {rich('screen.agreement.quote', {
+              price: (
+                <span className="whitespace-nowrap">
+                  {formatVnd(draft.quote.priceVnd)} <TestTag />
+                </span>
+              ),
+              days: String(draft.quote.timelineDays),
+            })}
           </span>
         )}
       </div>
@@ -351,7 +361,7 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
               value={scope}
               maxLength={4000}
               onChange={(event) => touch(setScope)(event.target.value)}
-              className={cn(inputClass, 'min-h-24')}
+              className={cn(inputClass, 'field-sizing-content max-h-96 min-h-24')}
             />
             <p id={`${ids}-scope-help`} className="text-caption text-muted-foreground">
               {t(alone ? 'screen.agreement.alone.scopeHelp' : 'screen.agreement.scopeHelp')}
@@ -364,16 +374,19 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
             <label htmlFor={`${ids}-price`} className="text-label">
               {t('screen.agreement.price')}
             </label>
-            <input
-              id={`${ids}-price`}
-              inputMode="numeric"
-              value={groupDigits(price)}
-              onChange={(event) => touch(setPrice)(event.target.value)}
-              aria-describedby={`${ids}-price-help`}
-              className={inputClass}
-            />
+            <div className="flex items-center gap-2">
+              <input
+                id={`${ids}-price`}
+                inputMode="numeric"
+                value={groupDigits(price)}
+                onChange={(event) => touch(setPrice)(event.target.value)}
+                aria-describedby={`${ids}-price-help`}
+                className={cn(inputClass, 'min-w-0 grow')}
+              />
+              <TestTag />
+            </div>
             <span id={`${ids}-price-help`} className="text-caption text-muted-foreground">
-              {t(alone ? 'screen.agreement.alone.priceHelp' : 'screen.agreement.priceHelp')} <TestTag />
+              {t(alone ? 'screen.agreement.alone.priceHelp' : 'screen.agreement.priceHelp')}
             </span>
           </div>
           {!assessment && (
@@ -580,16 +593,32 @@ function MilestoneCard({
           </Field>
         )}
         <Field id={`${ids}-price`} label={t('screen.agreement.milestonePrice')}>
-          <input
-            id={`${ids}-price`}
-            inputMode="numeric"
-            value={groupDigits(milestone.price)}
-            onChange={(event) => onChange({ price: event.target.value })}
-            className={inputClass}
-          />
+          <div className="flex items-center gap-2">
+            <input
+              id={`${ids}-price`}
+              inputMode="numeric"
+              value={groupDigits(milestone.price)}
+              onChange={(event) => onChange({ price: event.target.value })}
+              className={cn(inputClass, 'min-w-0 grow')}
+            />
+            <TestTag />
+          </div>
         </Field>
         <Field id={`${ids}-due`} label={t('screen.agreement.milestoneDue')}>
-          <input id={`${ids}-due`} type="date" value={milestone.dueOn} onChange={(event) => onChange({ dueOn: event.target.value })} className={inputClass} />
+          <input
+            id={`${ids}-due`}
+            type="date"
+            value={milestone.dueOn}
+            onChange={(event) => onChange({ dueOn: event.target.value })}
+            aria-describedby={milestone.dueOn ? `${ids}-due-shown` : undefined}
+            className={inputClass}
+          />
+          {/* The browser writes the field in its own language's order; this line says the date day first. */}
+          {milestone.dueOn && (
+            <span id={`${ids}-due-shown`} className="text-caption text-muted-foreground">
+              {t('screen.agreement.due', { date: formatCalendarDate(milestone.dueOn) })}
+            </span>
+          )}
         </Field>
         <Field id={`${ids}-rounds`} label={t('screen.agreement.rounds')}>
           <input
@@ -667,7 +696,7 @@ function MilestoneCard({
                 maxLength={2000}
                 onChange={(event) => setCriterion(c, { checkSteps: event.target.value })}
                 aria-describedby={`${ids}-s${c}-help`}
-                className={cn(inputClass, 'min-h-18')}
+                className={cn(inputClass, 'field-sizing-content max-h-80 min-h-18')}
               />
               <span id={`${ids}-s${c}-help`} className="text-caption text-muted-foreground">
                 {t(selfMentored ? 'screen.agreement.alone.stepsHelp' : 'screen.agreement.stepsHelp')}

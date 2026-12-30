@@ -1,10 +1,11 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { ExternalLink, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n/t'
 import { problemMessage } from '@/lib/problemMessage'
 import { GITHUB_NOTICE_VERSION, leaveForGitHub, useStartGitHubLink } from './githubApi'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
+import { GitHubNoticeParagraphs } from './noticeParagraphs'
 
 /**
  * N-24 (FR-80, NFR-9, UX-DR94), shown before the browser leaves for GitHub, from ACC-2's GitHub row and
@@ -50,10 +51,7 @@ export function GitHubNoticeDialog({
             </Dialog.Close>
           </div>
           <Dialog.Description render={<div />} className="flex flex-col gap-2 text-body-sm">
-            <p>{t('notice.github.body')}</p>
-            <p>{t('notice.github.emails')}</p>
-            <p>{t('notice.github.repository')}</p>
-            <p>{t('notice.github.revokeYourself')}</p>
+            <GitHubNoticeParagraphs />
           </Dialog.Description>
           <p className="text-caption text-muted-foreground">
             {t('notice.github.versionLine', { version: GITHUB_NOTICE_VERSION })}
@@ -87,7 +85,6 @@ export function GitHubNoticeDialog({
               {start.isPending || start.isSuccess
                 ? t('screen.verification.github.opening')
                 : t('notice.github.button')}
-              {!start.isPending && !start.isSuccess && <ExternalLink aria-hidden="true" className="size-4" />}
             </Button>
           </div>
         </DialogPopup>

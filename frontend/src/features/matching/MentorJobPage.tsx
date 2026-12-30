@@ -1,9 +1,8 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { jobAside, jobHeaderCard } from '@/features/job/jobFrame'
+import { jobAside, jobBody, jobBodyWithAside } from '@/features/job/jobFrame'
 import { X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
@@ -11,16 +10,16 @@ import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { NoCrewBanner } from '@/features/crew/NoCrew'
-import { JobPhaseBadge, JobRoleLine } from '@/features/job/ByJobRole'
-import { JobStateBadge } from '@/features/job/JobStateBadge'
+import { JobHeaderCard } from '@/features/job/JobHeader'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
-import { t, type MessageKey } from '@/i18n/t'
+import { t } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
 import { formatDayMonth, formatDayMonthTime } from '@/lib/dates'
 import { isNotFound, problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { MentorJobTabs } from './MentorJobTabs'
-import { StageStrip } from '@/features/job/StageStrip'
+import { useMentorAgreement } from '@/features/agreement/agreementApi'
+import { jobMeta } from '@/features/job/jobMeta'
 import { useDeclineSelection, useMentorJob, useSignNda, type MentorJob } from './mentorJobApi'
 import { NDA_VERSION } from './nda'
 import { CommitEmailNotice, NdaText } from './NdaText'
@@ -58,35 +57,22 @@ export function MentorJobPage({ jobId }: { jobId: string }) {
 }
 
 function Overview({ job }: { job: MentorJob }) {
-  const types = job.jobTypes.map((type) => t(`term.jobType${type}.label` as MessageKey)).join(', ')
   return (
     <>
-      <div className={jobHeaderCard}>
-        <nav aria-label={t('screen.job.detail.breadcrumb')} className="text-caption text-muted-foreground">
-          <Link to="/cong-viec" className="text-primary underline-offset-4 hover:underline">
-            {t('screen.job.detail.breadcrumb')}
-          </Link>{' '}
-          / <span className="wrap-anywhere">{job.title}</span>
-        </nav>
-        <div className="flex flex-wrap items-center gap-2">
-          <PageHeading className="text-h2 md:text-h1">{job.title}</PageHeading>
-          <JobStateBadge state={job.state} audience="mentor" />
-          <JobPhaseBadge jobId={job.id} />
-        </div>
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <p className="text-caption text-muted-foreground wrap-anywhere">
-            {t('screen.nda.meta', { product: job.productName, types, date: formatDayMonth(job.selectedAt) })}
-          </p>
-          <JobRoleLine jobId={job.id} />
-        </div>
-        <StageStrip state={job.state} />
+      <JobHeaderCard
+        title={job.title}
+        state={job.state}
+        meta={jobMeta(job)}
+        namedStages
+        status={<p className="text-body-sm">{t('screen.nda.chosen', { date: formatDayMonth(job.selectedAt) })}</p>}
+      >
         <MentorJobTabs jobId={job.id} state={job.state} current="overview" payment={job.agreementConfirmed} />
-      </div>
+      </JobHeaderCard>
       <NoCrewBanner jobId={job.id} />
       {(job.state === 'ACTIVE' || job.state === 'CLOSING') && <BusyBanner jobId={job.id} />}
       {job.state === 'STARTING' && <DriftWarning jobId={job.id} />}
       {job.state === 'SELECTING' ? (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <div className={cn(jobBody, jobBodyWithAside)}>
           <NdaPanel job={job} />
           <aside className={jobAside}>
             <Card as="section" aria-labelledby="after-signing" className="flex flex-col gap-2">
@@ -111,11 +97,11 @@ function Overview({ job }: { job: MentorJob }) {
         <>
           {/* R6: an Assessment Job's read invitations are still out after J7, so the tracker stays (Story 23.11b). */}
           <SetupTracker jobId={job.id} />
-          <ProgressOverview jobId={job.id} audience="mentor" optional={job.state === 'CANCELLED'} />
+          <ProgressOverview key={job.id} jobId={job.id} audience="mentor" optional={job.state === 'CANCELLED'} />
         </>
       ) : (
         <JobTabBody jobId={job.id} state={job.state}>
-          {job.state === 'AGREEMENT' && <AgreementStep job={job} />}
+          {job.state === 'AGREEMENT' && <AgreementStep key={job.id} job={job} />}
           {/* The Mentor reads the same step tracker the Customer and the Crew do, and with it why a start is blocked. */}
           <SetupTracker jobId={job.id} required={job.state === 'STARTING'} />
           {(job.state === 'AGREEMENT' || job.state === 'STARTING') && (
@@ -132,27 +118,60 @@ function Overview({ job }: { job: MentorJob }) {
 
 /**
  * While the Agreement is open: what the Mentor does next, and the tabs it happens in. Until the Agreement is confirmed,
- * drafting it and recruiting the Crew; after that, only the Crew is missing (R7).
+ * drafting it and recruiting the Crew; once a draft is sent and says what the live one says, it waits for the Customer
+ * and recruiting is the next step, and once they approved it, confirming is. After the confirmation only the Crew is
+ * missing (R7).
  */
 function AgreementStep({ job }: { job: MentorJob }) {
   const confirmed = job.agreementConfirmed
+  // Only the Agreement's own read says whether a draft was sent; the Thỏa thuận tab reads the same one.
+  const agreement = useMentorAgreement(job.id, !confirmed)
+  // The read answers NOT_FOUND while there is no draft. It is remembered: reading it again starts over as pending.
+  const [noDraft, setNoDraft] = useState(false)
+  if (!noDraft && isNotFound(agreement.error)) {
+    setNoDraft(true)
+  }
+  // Until the read answered, the card says nothing about what was sent, and offers no step for it.
+  const known = confirmed || noDraft || agreement.data !== undefined
+  const review = agreement.data?.review
+  const sent = !confirmed && review?.draftMatchesShared && !review.changeRequest ? review.latestVersionNo : undefined
+  const approved = sent !== undefined && !!review?.approvedAt
+  // Waiting on the Customer, the draft is no longer the step ahead.
+  const waiting = sent !== undefined && !approved
   return (
     <Card as="section" className="flex flex-col gap-2">
       <h2 className="text-h3">{t(confirmed ? 'screen.nda.confirmedTitle' : 'screen.nda.signedTitle')}</h2>
-      <p className="text-body-sm text-muted-foreground">{t(confirmed ? 'screen.nda.confirmedBody' : 'screen.nda.signedBody')}</p>
-      <div className="flex flex-wrap gap-2 pt-1">
-        {!confirmed && (
-          <Link to={`/cong-viec/${job.id}/thoa-thuan`} className={buttonVariants({ size: 'compact' })}>
-            {t('screen.nda.openDraft')}
-          </Link>
-        )}
-        <Link
-          to={`/cong-viec/${job.id}/tuyen-thanh-vien`}
-          className={buttonVariants({ variant: confirmed ? 'primary' : 'secondary', size: 'compact' })}
-        >
-          {t('screen.recruitment.tab')}
-        </Link>
-      </div>
+      {known ? (
+        <>
+          <p className="text-body-sm text-muted-foreground">
+            {confirmed
+              ? t('screen.nda.confirmedBody')
+              : sent === undefined
+                ? t('screen.nda.signedBody')
+                : t(approved ? 'screen.nda.approvedBody' : 'screen.nda.sentBody', { n: sent })}
+          </p>
+          <div className="flex flex-wrap gap-2 pt-1">
+            {!confirmed && (
+              <Link
+                to={`/cong-viec/${job.id}/thoa-thuan`}
+                className={buttonVariants({ variant: waiting ? 'secondary' : 'primary', size: 'compact' })}
+              >
+                {t(approved ? 'screen.nda.confirmAgreement' : waiting ? 'screen.nda.openAgreement' : 'screen.nda.openDraft')}
+              </Link>
+            )}
+            <Link
+              to={`/cong-viec/${job.id}/tuyen-thanh-vien`}
+              className={buttonVariants({ variant: confirmed || waiting ? 'primary' : 'secondary', size: 'compact' })}
+            >
+              {t('screen.recruitment.tab')}
+            </Link>
+          </div>
+        </>
+      ) : (
+        <RegionState query={agreement} skeleton={<Skeleton className="h-20 w-full" />}>
+          {null}
+        </RegionState>
+      )}
     </Card>
   )
 }

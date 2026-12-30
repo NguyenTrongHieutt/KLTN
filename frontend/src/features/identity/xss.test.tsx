@@ -60,7 +60,7 @@ describe.each(PAYLOADS)('the payload %s', (payload) => {
     })
     renderAt('/ho-so')
 
-    expect(await screen.findByLabelText('Tên hiển thị *')).toHaveValue(payload)
+    expect(await screen.findByLabelText('Tên hiển thị')).toHaveValue(payload)
     expect(screen.getByLabelText('Email liên hệ (không bắt buộc)')).toHaveValue(payload)
     expect(screen.getByLabelText('Số điện thoại (không bắt buộc)')).toHaveValue(payload)
     expect(screen.getByLabelText('Mô tả kinh nghiệm (không bắt buộc)')).toHaveValue(payload)
@@ -94,7 +94,7 @@ describe.each(PAYLOADS)('the payload %s', (payload) => {
     })
     renderAt('/ho-so')
 
-    expect(await screen.findByText((text) => text.startsWith(`@${payload} · Xác minh qua GitHub`))).toBeInTheDocument()
+    expect(await screen.findByText(`@${payload}`)).toBeInTheDocument()
     expect(screen.getByText((text) => text.startsWith(`${payload} · Xác minh qua email trường`))).toBeInTheDocument()
     expect(screen.getAllByText(payload)).toHaveLength(2)
     expectInert()

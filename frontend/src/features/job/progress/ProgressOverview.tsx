@@ -1,31 +1,36 @@
 import { Ban, ExternalLink, ShieldAlert, Users } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { TestTag } from '@/components/TestTag'
-import { useMentorCrew } from '@/features/crew/crewApi'
+import { useCrewMe, useMentorCrew } from '@/features/crew/crewApi'
+import { CrewLine } from '@/features/crew/CrewLine'
 import { FollowUpSection } from '@/features/delivery/FollowUpSection'
 import { DisputeSection } from '@/features/dispute/DisputeSection'
 import { DriftWarning } from '@/features/job/DriftWarning'
 import { CancellationSection } from '@/features/job/cancellation/CancellationSection'
 import { ClosureSection } from '@/features/job/closure/ClosureSection'
 import { useClosure } from '@/features/job/closure/closureApi'
+import { jobBody, jobBodyWithAside } from '@/features/job/jobFrame'
 import { useJobRole } from '@/features/job/jobRoleApi'
 import { milestoneStateText, milestoneStatusTone } from '@/features/job/jobStateText'
 import { ownGitHubLink, ownLinkSettled, ownRow, useSetup } from '@/features/job/setupApi'
 import { JobPortfolioSection } from '@/features/reputation/JobPortfolioSection'
 import { RatingSection } from '@/features/reputation/RatingSection'
 import { JobTeamIssues } from '@/features/teamIssue/JobTeamIssues'
-import { t, type MessageKey } from '@/i18n/t'
+import { t } from '@/i18n/t'
 import { formatCalendarDayMonth, formatDayMonth } from '@/lib/dates'
 import { formatVnd } from '@/lib/money'
 import { isNotFound } from '@/lib/problemMessage'
+import { cn } from '@/lib/utils'
 import { JobInfoCard } from './JobInfoAside'
+import { hasJobInfo } from './jobInfo'
 import { objectNames } from '@/features/agreement/handoverObjects'
 import { useJobProgress, type JobProgress, type MilestoneProgress } from './progressApi'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
-import { StatusBadge, type StatusTone } from '@/components/ui/status-badge'
+import { StatusBadge } from '@/components/ui/status-badge'
 
 export type ProgressAudience = 'customer' | 'mentor' | 'crew'
 
@@ -37,38 +42,86 @@ export type ProgressAudience = 'customer' | 'mentor' | 'crew'
  * team's tasks (Story 24.2a), and the per-criterion detail the Customer decides on is in each Delivery Report.
  * The Mentor also sees the Crew with each member's state. On an Assessment Job the Mentor and the Crew get N-12
  * and, under it, their own link to the private read-only copy they may read (FR-10, UX-DR8, R6, Story 23.11b).
- * It polls every 30 s. A cancelled Job shows it when the Job answers at all (`optional`: nothing when it does
- * not).
+ * It polls every 30 s. A cancelled Job shows it when the Job answers at all (`optional`: when it does not, only the
+ * page's own cards, the `children`, are drawn).
  */
 export function ProgressOverview({
   jobId,
   audience,
   optional = false,
+  children,
 }: {
   jobId: string
   audience: ProgressAudience
   optional?: boolean
+  /** The page's own last cards, at the end of the main column so every card of it has one width. */
+  children?: ReactNode
 }) {
   const progress = useJobProgress(jobId)
-  if (optional && progress.isError && isNotFound(progress.error)) {
-    return null
+  // A read that has never answered is pending again at each 30 s poll, so what its last try said is kept: the page's
+  // own cards hold state of their own (an open gate, a dialog) and must not be unmounted by every poll.
+  const [last, setLast] = useState<'none' | 'failed' | 'gone'>('none')
+  const [lastError, setLastError] = useState<unknown>(null)
+  const now = progress.data ? 'none' : progress.isError ? (isNotFound(progress.error) ? 'gone' : 'failed') : last
+  if (now !== last) {
+    setLast(now)
+  }
+  if (progress.isError && progress.error !== lastError) {
+    setLastError(progress.error)
+  }
+  // While a read that failed is polled again, the failure and its "Thử lại" stay in place of the skeleton: the cards
+  // under them would otherwise move down and up at every poll. A retry the reader pressed is not masked: it shows the
+  // skeleton, and "Vẫn đang tải…" after 10 s, like any other region.
+  const [retrying, setRetrying] = useState(false)
+  const retry = () => {
+    setRetrying(true)
+    return progress.refetch().finally(() => setRetrying(false))
+  }
+  const masked = now !== 'none' && progress.isPending && !retrying
+  const shown = {
+    ...progress,
+    ...(masked ? { isPending: false, isError: true, isLoadingError: true, error: lastError } : {}),
+    refetch: retry,
   }
   return (
-    <RegionState query={progress} skeleton={<Skeleton className="h-96 w-full" />}>
-      {progress.data && <Content jobId={jobId} audience={audience} progress={progress.data} />}
-    </RegionState>
+    <>
+      {!(optional && now === 'gone') && (
+        <RegionState query={shown} skeleton={<Skeleton className="h-96 w-full" />}>
+          {progress.data && (
+            <Content jobId={jobId} audience={audience} progress={progress.data}>
+              {children}
+            </Content>
+          )}
+        </RegionState>
+      )}
+      {/* A read that failed keeps the page's own cards. Before its first answer they wait, so they are mounted once. */}
+      {now !== 'none' && children}
+    </>
   )
 }
 
-function Content({ jobId, audience, progress }: { jobId: string; audience: ProgressAudience; progress: JobProgress }) {
+function Content({
+  jobId,
+  audience,
+  progress,
+  children,
+}: {
+  jobId: string
+  audience: ProgressAudience
+  progress: JobProgress
+  children?: ReactNode
+}) {
   const role = useJobRole(jobId).data?.role
+  // Only a Crew member's own read says their Job is self-mentored (the same read the side card makes).
+  const me = useCrewMe(jobId, role === 'CREW')
+  const selfMentored = role === 'CUSTOMER_MENTOR' || me.data?.selfMentored === true
   // The Customer of a Self-mentored Job runs the Crew too, and this read gives a Customer no member (DESIGN.md, Crew
   // line). Only while the Job runs: every Crew row is released when it ends.
   const ownCrew =
     audience === 'customer' && role === 'CUSTOMER_MENTOR' && (progress.state === 'ACTIVE' || progress.state === 'CLOSING')
   const nextToFund = progress.milestones.find((milestone) => milestone.state === 'PLANNED')?.milestoneId
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+    <div className={cn(jobBody, hasJobInfo(progress, selfMentored) && jobBodyWithAside)}>
       <div className="flex min-w-0 flex-col gap-6">
         {progress.repositories !== false && (audience === 'crew' || (audience === 'mentor' && progress.assessment)) && (
           <p role="note" className="flex gap-2 rounded-md border-l-4 border-warning bg-warning-soft p-4 text-body-sm">
@@ -126,19 +179,26 @@ function Content({ jobId, audience, progress }: { jobId: string; audience: Progr
               {t('screen.progress.crew')}
             </h2>
             {progress.crew.length === 0 ? (
-              <EmptyState compact icon={Users} title={t('screen.progress.noCrew')} />
+              <EmptyState
+                compact
+                icon={Users}
+                title={t(progress.state === 'CLOSED' || progress.state === 'CANCELLED' ? 'screen.crew.emptyEnded' : 'screen.crew.empty')}
+              />
             ) : (
-              <ul className="flex flex-col gap-3">
+              <Card as="ul" padding="none" className="flex flex-col divide-y divide-border">
                 {progress.crew.map((member) => (
-                  <CrewMemberRow key={member.accountId} name={member.name} state={member.state} />
+                  <li key={member.accountId} className="px-4 py-3">
+                    <CrewLine name={member.name} state={member.state} />
+                  </li>
                 ))}
-              </ul>
+              </Card>
             )}
           </section>
         )}
         {ownCrew && <OwnCrewSection jobId={jobId} />}
+        {children}
       </div>
-      <JobInfoCard progress={progress} audience={audience} />
+      <JobInfoCard jobId={jobId} progress={progress} audience={audience} />
     </div>
   )
 }
@@ -161,26 +221,17 @@ function OwnCrewSection({ jobId }: { jobId: string }) {
         {t('screen.progress.crew')}
       </h2>
       {crew.data.members.length === 0 ? (
-        <EmptyState compact icon={Users} title={t('screen.progress.noCrew')} />
+        <EmptyState compact icon={Users} title={t('screen.crew.empty')} />
       ) : (
-        <ul className="flex flex-col gap-3">
+        <Card as="ul" padding="none" className="flex flex-col divide-y divide-border">
           {crew.data.members.map((member) => (
-            <CrewMemberRow key={member.rowId} name={member.name} state="ACTIVE" />
+            <li key={member.rowId} className="px-4 py-3">
+              <CrewLine name={member.name} state="ACTIVE" githubLogin={member.githubLogin} joinedAt={member.joinedAt} />
+            </li>
           ))}
-        </ul>
+        </Card>
       )}
     </section>
-  )
-}
-
-function CrewMemberRow({ name, state }: { name: string; state: string }) {
-  return (
-    <Card as="li" className="flex flex-wrap items-center gap-2">
-      <p className="min-w-0 text-label font-semibold wrap-anywhere">{name}</p>
-      <StatusBadge tone={crewStateTone(state)} className="whitespace-normal">
-        {t(`screen.progress.crewState.${state}` as MessageKey)}
-      </StatusBadge>
-    </Card>
   )
 }
 
@@ -206,7 +257,7 @@ function AssessmentCopyLink({ jobId }: { jobId: string }) {
       href={own.url}
       target="_blank"
       rel="noopener noreferrer nofollow"
-      className="flex w-fit flex-wrap items-center gap-2 text-body-sm text-primary underline-offset-4 hover:underline"
+      className="flex min-h-tap-min w-fit flex-wrap items-center gap-2 text-body-sm text-primary underline-offset-4 hover:underline md:min-h-6"
     >
       {t(own.accepted ? 'screen.progress.assessmentCopy' : 'screen.progress.assessmentCopyInvitation')}
       <span className="text-caption text-muted-foreground">{t('screen.job.setup.githubDomain')}</span>
@@ -303,9 +354,4 @@ function MilestoneCard({
       {milestone.overdueSince && audience === 'customer' && <OverdueOptions jobId={jobId} />}
     </Card>
   )
-}
-
-/** AD-41: an active member reads as success, and the rest muted. */
-function crewStateTone(state: string): StatusTone {
-  return state === 'ACTIVE' ? 'done' : 'neutral'
 }

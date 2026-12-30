@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/Skeleton'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
+import { PrivacyCollected } from '@/features/shared/PrivacyCollected'
 import { t } from '@/i18n/t'
 import { formatDate } from '@/lib/dates'
 import { problemMessage } from '@/lib/problemMessage'
@@ -19,7 +20,8 @@ import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
 import { Card } from '@/components/ui/card'
 
 /**
- * ALL-2 "Dữ liệu của tôi" (`/tai-khoan/du-lieu`, NFR-9, NFR-10, NFR-11): what vibefix keeps and why (PUB-7), the
+ * ALL-2 "Dữ liệu của tôi" (`/tai-khoan/du-lieu`, NFR-9, NFR-10, NFR-11): what vibefix keeps and why (the words of
+ * PUB-7's notice), the
  * download of every module's data about the person, and the account deletion request. Once sent, the page
  * reads "Yêu cầu xóa tài khoản đã gửi ngày {date}. Quản trị viên sẽ xử lý.", with what the law keeps and what
  * keeps the request waiting. Never an Administrator's.
@@ -38,8 +40,13 @@ export function MyDataPage() {
         <h2 id="my-data-kept" className="text-h3">
           {t('screen.myData.keptTitle')}
         </h2>
-        <p className="text-body-sm">{t('screen.myData.kept')}</p>
-        <Link to="/quyen-rieng-tu" className="w-fit text-body-sm text-primary underline-offset-4 hover:underline">
+        <PrivacyCollected />
+        <h3 className="text-label font-semibold">{t('notice.privacy.purposeHeading')}</h3>
+        <p className="text-body-sm">{t('notice.privacy.purpose')}</p>
+        <Link
+          to="/quyen-rieng-tu"
+          className="inline-flex min-h-tap-min w-fit items-center text-body-sm text-primary underline-offset-4 hover:underline md:min-h-6"
+        >
           {t('screen.myData.privacy')}
         </Link>
       </Card>

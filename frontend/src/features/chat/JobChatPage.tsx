@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/Skeleton'
 import { ByJobRole } from '@/features/job/ByJobRole'
 import { useJob, type Job } from '@/features/job/jobApi'
 import { JobHeader } from '@/features/job/JobHeader'
-import { customerMeta, mentorMeta } from '@/features/job/jobMeta'
+import { jobMeta } from '@/features/job/jobMeta'
 import { JobTabs } from '@/features/job/JobTabs'
 import { MentorJobTabs } from '@/features/matching/MentorJobTabs'
 import { useMentorJob, type MentorJob } from '@/features/matching/mentorJobApi'
@@ -17,6 +17,7 @@ import { ChatPanel } from './ChatPanel'
 import { mayHaveChat, useJobChat } from './chatApi'
 import { hasStarted } from '@/features/job/jobState'
 import { Page } from '@/components/ui/page'
+import { asideBeforeStart } from '@/features/job/progress/asideBeforeStart'
 import { JobTabBody } from '@/features/job/progress/JobInfoAside'
 
 /**
@@ -61,7 +62,7 @@ function CustomerChat({ jobId }: { jobId: string }) {
       <RegionState query={job} skeleton={<Skeleton className="h-44 w-full" />}>
         {job.data && <CustomerHeader job={job.data} />}
       </RegionState>
-      <JobTabBody jobId={jobId} state={job.data?.state}>
+      <JobTabBody jobId={jobId} state={job.data?.state} aside={asideBeforeStart(job.data)}>
         <JobChatPanel jobId={jobId} side="customer" ended={job.data?.state === 'CANCELLED'} />
       </JobTabBody>
     </Frame>
@@ -70,7 +71,7 @@ function CustomerChat({ jobId }: { jobId: string }) {
 
 function CustomerHeader({ job }: { job: Job }) {
   return (
-    <JobHeader title={job.title} state={job.state} meta={customerMeta(job)}>
+    <JobHeader title={job.title} state={job.state} meta={jobMeta(job)}>
       <JobTabs
         jobId={job.id}
         current="chat"
@@ -107,7 +108,7 @@ function MentorChat({ jobId }: { jobId: string }) {
 
 function MentorHeader({ job }: { job: MentorJob }) {
   return (
-    <JobHeader title={job.title} state={job.state} meta={mentorMeta(job)}>
+    <JobHeader title={job.title} state={job.state} meta={jobMeta(job)}>
       <MentorJobTabs jobId={job.id} state={job.state} current="chat" payment={job.agreementConfirmed} />
     </JobHeader>
   )

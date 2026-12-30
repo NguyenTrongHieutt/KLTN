@@ -1,5 +1,5 @@
 import { ReceiptText, UserRound, Wallet, type LucideIcon } from 'lucide-react'
-import { Link, NavLink } from 'react-router'
+import { Link, NavLink, useMatch } from 'react-router'
 import { useMyJobs, type MyJob } from '@/features/job/jobRoleApi'
 import { t, type MessageKey } from '@/i18n/t'
 import { cn } from '@/lib/utils'
@@ -94,6 +94,8 @@ export function AppSidebar({
  */
 function Shortcuts() {
   const jobs = useMyJobs()
+  // "Hồ sơ và xác minh" stays selected on its "Xác minh" tab; "Hồ sơ công khai", under it, is another page.
+  const onPublicProfile = useMatch('/ho-so/cong-khai') !== null
   if (jobs.isPending) {
     return null
   }
@@ -108,7 +110,7 @@ function Shortcuts() {
             <li key={page.to}>
               <NavLink
                 to={page.to}
-                end
+                end={page.to !== '/ho-so' || onPublicProfile}
                 className={({ isActive }) => cn(row, isActive && 'bg-primary-soft font-semibold text-primary hover:bg-primary-soft')}
               >
                 <page.icon aria-hidden="true" className="size-4.5 shrink-0 text-muted-foreground" />

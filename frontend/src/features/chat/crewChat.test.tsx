@@ -128,7 +128,7 @@ describe('JOB-8 "Trao đổi nhóm" (FR-77, UX-DR80)', () => {
     expect(screen.queryByText(/Đã che/)).toBeNull()
   })
 
-  it('lets an active Crew member reach it from "Việc tôi tham gia"', { timeout: 20_000 }, async () => {
+  it('lets an active Crew member reach it through the Job’s tabs', { timeout: 20_000 }, async () => {
     const user = userEvent.setup()
     fakeBackend(signedInUser, {
       ...inEveryJob('CREW'),
@@ -136,13 +136,30 @@ describe('JOB-8 "Trao đổi nhóm" (FR-77, UX-DR80)', () => {
       'GET /api/v1/jobs/j1/crew-chat': () => json(crewChat()),
       'GET /api/v1/crew-chats/cc1/messages': () => json({ items: [message()], hasOlder: false }),
       'POST /api/v1/crew-chats/cc1/read': () => new Response(null, { status: 204 }),
+      'GET /api/v1/jobs/j1/crew/me': () =>
+        json({
+          jobId: 'j1',
+          title: 'Sửa lỗi đặt bàn và thêm nhắc lịch',
+          state: 'ACTIVE',
+          productName: 'Sổ đặt bàn Quán Mây',
+          mentorName: 'Đỗ Mạnh Hùng',
+          former: false,
+          canLeave: true,
+          codeJob: true,
+          partyMilestones: [],
+          forfeitMilestones: [],
+        }),
     })
     renderAt('/cong-viec')
 
-    await user.click(await screen.findByRole('link', { name: 'Trao đổi nhóm' }))
+    // The Job's tile opens JOB-1, whose tabs hold the chat.
+    const joined = (await screen.findByRole('heading', { name: 'Đang tham gia' })).closest('section')!
+    await user.click(within(joined).getByRole('link', { name: /Sửa lỗi đặt bàn/ }))
+    await user.click((await screen.findAllByRole('link', { name: 'Trao đổi nhóm' }))[0])
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Sửa lỗi đặt bàn và thêm nhắc lịch' })).toBeInTheDocument()
+    // The message first: JOB-1's heading has the Job's title too, and may still stand while JOB-8 loads.
     expect(await screen.findByText('Vy viết giúp anh ghi chú cài đặt cho chị Lan nhé')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Sửa lỗi đặt bàn và thêm nhắc lịch' })).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Tin nhắn' })).toBeInTheDocument()
   })
 
@@ -203,7 +220,7 @@ describe('JOB-8 "Trao đổi nhóm" (FR-77, UX-DR80)', () => {
     expect(
       await screen.findByText('Chỉ khách hàng và các thành viên nhóm; quản trị viên có thể đọc khi phân xử tranh chấp'),
     ).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Về trang công việc' })).toHaveAttribute('href', '/cong-viec/j1')
+    expect(await screen.findByRole('link', { name: 'Tổng quan' })).toHaveAttribute('href', '/cong-viec/j1')
   })
 
   it('tells the Customer of a Self-mentored Job that only the team reads with them', { timeout: 20_000 }, async () => {

@@ -285,8 +285,12 @@ describe('JOB-9, the Mentor recruits the Crew (UX-DR102, Story 21.4)', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Đóng' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(within(item).getByRole('button', { name: 'Chọn' })).toBeInTheDocument()
-    expect(screen.getByText('Đang tham gia · từ 19/10')).toBeInTheDocument()
-    expect(screen.getByText('Đã rời 15/10')).toBeInTheDocument()
+    // The Crew line: the state as its badge, the join and leave dates under the name (DESIGN.md, Crew line).
+    const crew = screen.getByRole('heading', { level: 2, name: 'Nhóm thực hiện' }).closest('section')!
+    expect(within(crew).getByText('Đang tham gia')).toBeInTheDocument()
+    expect(within(crew).getByText('Tham gia từ 19/10')).toBeInTheDocument()
+    expect(within(crew).getByText('Đã rời')).toBeInTheDocument()
+    expect(within(crew).getByText('Rời ngày 15/10')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Bỏ|Xóa/ })).toBeNull()
 
     await user.click(within(item).getByRole('button', { name: 'Không chọn' }))
@@ -612,7 +616,8 @@ describe('CUS-7 "Việc tôi tham gia" counts the pending Crew Applications (UX-
     const applications = (await screen.findByRole('heading', { name: /Đơn xin vào nhóm/ })).closest('section')!
     expect(within(applications).getByRole('link', { name: /Thêm đăng nhập Zalo/ })).toBeInTheDocument()
     expect(within(applications).queryByRole('link', { name: /Sửa lỗi đặt bàn/ })).toBeNull()
-    expect(screen.getByRole('heading', { name: 'Đang tham gia' })).toBeInTheDocument()
+    const joined = screen.getByRole('heading', { name: 'Đang tham gia' }).closest('section')!
+    expect(within(joined).getByRole('link', { name: /Sửa lỗi đặt bàn/ })).toHaveAttribute('href', '/cong-viec/j1')
   })
 
   it('counts a pending application beside the Jobs the user mentors', { timeout: 15_000 }, async () => {

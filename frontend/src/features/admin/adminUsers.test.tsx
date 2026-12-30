@@ -127,8 +127,9 @@ describe('ADM-2 users (FR-59, FR-78, AD-19)', () => {
     expect(screen.queryByRole('button', { name: 'Thu hồi xác minh' })).not.toBeInTheDocument()
     const statuses = screen.getByRole('group', { name: 'Trạng thái' })
     expect(within(statuses).getAllByRole('button').map((chip) => chip.textContent)).toEqual([
+      'Tất cả',
       'Đã khóa',
-      'Đã xác minh',
+      'Sinh viên đã xác minh',
       'Đánh giá kín thấp',
       'Đánh giá kín thấp về khách hàng tự hướng dẫn',
     ])
@@ -145,6 +146,7 @@ describe('ADM-2 users (FR-59, FR-78, AD-19)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Khóa tài khoản' }))
     await waitFor(() => expect(sent).toEqual([{ reason: 'Gửi tin nhắn quấy rối' }]))
     expect(await screen.findByRole('button', { name: 'Mở khóa' })).toBeInTheDocument()
+    expect(screen.getByText(/^Mở khóa chỉ cho đăng nhập lại/)).toBeInTheDocument()
     expect(screen.getAllByText('Gửi tin nhắn quấy rối').length).toBeGreaterThan(0)
   })
 
@@ -168,8 +170,7 @@ describe('ADM-2 users (FR-59, FR-78, AD-19)', () => {
     expect(await screen.findByText('lan@gmail.test')).toBeInTheDocument()
     // Story 20.3: no role on the account; every user's verification and private feedback show, here empty.
     expect(screen.queryByText('Vai trò')).not.toBeInTheDocument()
-    const verification = screen.getAllByText('Sinh viên đã xác minh').find((element) => element.tagName === 'DT')
-    expect(verification?.nextElementSibling).toHaveTextContent('Chưa xác minh')
+    expect(screen.getByText('Xác minh sinh viên').nextElementSibling).toHaveTextContent('Chưa xác minh')
     expect(screen.getAllByRole('link', { name: /Nguyễn Thị Lan/ }).length).toBeGreaterThan(0)
     expect(screen.getByRole('heading', { name: 'Đánh giá kín' })).toBeInTheDocument()
     expect(screen.getByText('Chưa có đánh giá kín nào về người này khi hướng dẫn.')).toBeInTheDocument()
@@ -198,6 +199,11 @@ describe('ADM-2 users (FR-59, FR-78, AD-19)', () => {
     expect(within(links).getAllByRole('link')).toHaveLength(2)
     const account = screen.getByRole('region', { name: 'Đỗ Mạnh Hùng' })
     expect(within(account).queryByRole('button', { name: /Thu hồi/ })).toBeNull()
+    expect(within(account).getByText(/^Khóa tài khoản: người này không đăng nhập được nữa/)).toBeInTheDocument()
+    expect(within(account).getByRole('link', { name: 'Xem nhật ký của tài khoản' })).toHaveAttribute(
+      'href',
+      '/quan-tri/nhat-ky?accountId=m1',
+    )
     expect(screen.queryByText('Phê duyệt người hướng dẫn')).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Lịch sử' })).toHaveTextContent('Thu hồi phê duyệt')
   })

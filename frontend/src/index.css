@@ -265,6 +265,39 @@
     overflow-wrap: break-word;
   }
 
+  /*
+   * A toast is fixed over the bottom corner of the page (UX-DR43), where a form keeps its buttons. While one shows, the
+   * main region ends with the height of a toast, so its last row scrolls clear of it instead of staying covered.
+   */
+  body:has([data-toast-item]) main::after {
+    content: '';
+    display: block;
+    /* An allowance for each toast of two lines, up to the three that show. On a phone the toasts stand a tab bar's height above the bottom edge. */
+    height: calc(6.5rem + var(--spacing-tab-bar-height));
+  }
+
+  body:has([data-toast-item] ~ [data-toast-item]) main::after {
+    height: calc(13rem + var(--spacing-tab-bar-height));
+  }
+
+  body:has([data-toast-item] ~ [data-toast-item] ~ [data-toast-item]) main::after {
+    height: calc(19.5rem + var(--spacing-tab-bar-height));
+  }
+
+  @media (min-width: 768px) {
+    body:has([data-toast-item]) main::after {
+      height: 6.5rem;
+    }
+
+    body:has([data-toast-item] ~ [data-toast-item]) main::after {
+      height: 13rem;
+    }
+
+    body:has([data-toast-item] ~ [data-toast-item] ~ [data-toast-item]) main::after {
+      height: 19.5rem;
+    }
+  }
+
   /* Accessibility Floor: focus is always visible, a 2 px ring offset by 2 px. */
   :focus-visible {
     outline: 2px solid var(--ring);

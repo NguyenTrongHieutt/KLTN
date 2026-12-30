@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { JobRoleLine } from '@/features/job/ByJobRole'
+import { CrewJobHeader } from '@/features/crew/CrewJobHeader'
+import { useCrewMe } from '@/features/crew/crewApi'
 import { jobHeaderCard } from '@/features/job/jobFrame'
+import { useJobRole } from '@/features/job/jobRoleApi'
+import { JobTabBody } from '@/features/job/progress/JobInfoAside'
 import { Dialog } from '@base-ui/react/dialog'
-import { Coins } from 'lucide-react'
-import { Link, useParams } from 'react-router'
+import { Link, Navigate, useParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -13,7 +15,6 @@ import { Skeleton } from '@/components/Skeleton'
 import { TestColumn, TestTag } from '@/components/TestTag'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { EmptyState } from '@/components/ui/empty-state'
 import { StatusBadge, type StatusTone } from '@/components/ui/status-badge'
 import { MentorTabHeader } from '@/features/matching/MentorTabHeader'
 import { useMentorJob } from '@/features/matching/mentorJobApi'
@@ -60,50 +61,96 @@ export function SplitPage() {
   const splits = useJobSplits(jobId, true)
   usePageTitle(t('screen.split.title'))
   const cards = splits.data ?? []
-  const mentor = splits.isSuccess && (cards.length === 0 || cards[0].viewerIsMentor)
+  // Read from the list itself, not from its last answer: a read that fails over a list still in hand keeps the header.
+  const mentor = splits.data !== undefined && (cards.length === 0 || cards[0].viewerIsMentor)
   // The Mentor of a Job that still has its row reads this as one of the Job's tabs, under the same top as the others.
-  // A party of the split, or a Mentor whose Job is gone, has no tabs: the page then names itself.
   const job = useMentorJob(mentor ? jobId : undefined)
-  if (splits.isError && isNotFound(splits.error)) {
+  const roleRead = useJobRole(jobId)
+  const role = roleRead.data?.role
+  // So does a member of a live Job, under their own tabs; once the Job is gone there are none, and the page names itself.
+  const member = !mentor && role === 'CREW' && cards[0]?.jobLive === true
+  const me = useCrewMe(jobId ?? '', member)
+  // With no split there is no "Phân chia tiền" tab (EXPERIENCE.md: a hidden tab's route goes to Tổng quan). The
+  // server answers a Crew member of no split as not-found, and the Mentor of none with an empty list.
+  const notFound = splits.isError && isNotFound(splits.error)
+  if (notFound && roleRead.isPending) {
+    return (
+      <Page>
+        <Skeleton className="h-24 w-full" />
+      </Page>
+    )
+  }
+  const noParts = notFound && role === 'CREW' && roleRead.data?.crewKind !== 'ASSIGNED'
+  // An empty list from the cache is not an answer: the tab row read it before the first Milestone was accepted, and
+  // the to-do that leads here is raised by that acceptance. Only an empty list read on this visit sends the reader away.
+  if (noParts || (splits.isSuccess && splits.isFetchedAfterMount && cards.length === 0)) {
+    return <Navigate to={`/cong-viec/${jobId ?? ''}`} replace />
+  }
+  if (splits.isSuccess && cards.length === 0) {
+    return (
+      <Page>
+        <Skeleton className="h-24 w-full" />
+        {/* The region's own skeleton: it says it is busy, and after 10 s offers to try again. */}
+        <RegionState query={{ ...splits, isPending: true }} skeleton={<Skeleton className="h-48 w-full" />}>
+          {null}
+        </RegionState>
+      </Page>
+    )
+  }
+  // A read of this visit that failed over an empty list from the cache has nothing to show but the failure.
+  const failed = splits.isLoadingError || (splits.isError && cards.length === 0)
+  // The stand-in header leads back to the Job while it is live: a card says so, or else a role the reader holds in it.
+  const live = cards[0] ? cards[0].jobLive : roleRead.data !== undefined
+  if (notFound) {
     return <NotFoundScreen />
   }
   return (
     <Page>
       {/* The header's place is held until it is known which header this reader gets, so the page does not jump. */}
-      {splits.isPending || (mentor && job.isPending) ? (
+      {splits.isPending || (mentor ? job.isPending : roleRead.isPending) ? (
         <Skeleton className="h-24 w-full" />
       ) : job.data ? (
         <MentorTabHeader job={job.data} current="split" />
+      ) : member ? (
+        // Without the former member's read-only banner: here they may still confirm the split or ask for a review.
+        <CrewJobHeader jobId={jobId ?? ''} current="split" formerNote={false} />
       ) : (
         <div className={jobHeaderCard}>
+          {/*
+            The Job is gone, so it has no tabs: the page names itself, and the way back is "Công việc". The same card
+            stands in when the reader's role or the Job could not be read; a live Job is then still one click away.
+          */}
           <Link
-            to={cards.length > 0 && !cards[0].jobLive ? '/cong-viec' : `/cong-viec/${jobId ?? ''}`}
-            className="w-fit text-label text-muted-foreground underline-offset-4 hover:underline"
+            to={live ? `/cong-viec/${jobId ?? ''}` : '/cong-viec'}
+            className="inline-flex min-h-tap-min w-fit items-center text-caption text-primary underline-offset-4 hover:underline md:min-h-6"
           >
-            {t('screen.split.back')}
+            {t(live ? 'screen.split.back' : 'screen.job.detail.breadcrumb')}
           </Link>
-          <PageHeading>{t('screen.split.title')}</PageHeading>
+          <PageHeading className="text-h2 md:text-h1">{t('screen.split.title')}</PageHeading>
           {cards[0]?.jobTitle && <p className="text-caption text-muted-foreground wrap-anywhere">{cards[0].jobTitle}</p>}
-          {/* Without the former member's read-only banner: here they may still confirm the split or ask for a review. */}
-          {cards[0]?.jobLive && <JobRoleLine jobId={jobId} formerNote={false} />}
         </div>
       )}
-      <TestModeBanner />
-      {/* A failed poll keeps the cards and the Mentor's typed percentages; only a failed first load shows. */}
-      <RegionState
-        query={{ ...splits, isError: splits.isLoadingError }}
-        skeleton={<Skeleton className="h-48 w-full" />}
-      >
-        {cards.length === 0 ? (
-          <EmptyState icon={Coins} title={t('screen.split.empty')} />
-        ) : (
+      {/* One tree whichever header is drawn, so a card keeps the typed percentages when the Job's read arrives. */}
+      <JobTabBody jobId={jobId ?? ''} state={job.data?.state ?? (member ? me.data?.state : undefined)}>
+        <TestModeBanner />
+        {/* A failed poll keeps the cards and the Mentor's typed percentages; only a failed first load shows. */}
+        <RegionState
+          // Over an empty list the query stays in its error state while it is read again: the retry shows as a load.
+          query={{
+            ...splits,
+            isPending: splits.isPending || (cards.length === 0 && splits.isFetching),
+            isError: failed,
+            isLoadingError: failed,
+          }}
+          skeleton={<Skeleton className="h-48 w-full" />}
+        >
           <div className="flex flex-col gap-4">
             {cards.map((card) => (
               <Card key={card.splitId} jobId={jobId ?? ''} card={card} focused={card.milestoneId === milestoneId} />
             ))}
           </div>
-        )}
-      </RegionState>
+        </RegionState>
+      </JobTabBody>
     </Page>
   )
 }

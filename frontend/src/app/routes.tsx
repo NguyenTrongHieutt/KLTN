@@ -7,13 +7,13 @@ import { PrivacyPage } from '@/features/public/PrivacyPage'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { PublicLayout } from './PublicLayout'
 import { PostJobFromProduct } from './PostJobFromProduct'
-import { ShellSkeleton } from './ShellSkeleton'
+import { FrameSkeleton, PageSkeleton, ShellSkeleton } from './ShellSkeleton'
 
 /**
  * The route table (EXPERIENCE.md Surfaces). Routes use Vietnamese slugs without diacritics; a
  * surface that is not built yet has no route, so its path shows the not-found screen. The signed-in
  * shell and its screens load as their own chunk, so a public visit downloads only what it shows
- * (NFR-14).
+ * (NFR-14). Every lazy route outside that shell names its own `HydrateFallback`, so a first visit is never blank.
  */
 export const routes: RouteObject[] = [
   {
@@ -168,6 +168,7 @@ export const routes: RouteObject[] = [
   {
     // FND-1 "Chào giá", a focused task route (UX-DR99) that "Đóng" leaves for MEN-3, the Job it bids on.
     path: 'tim-viec/:postId/chao-gia',
+    HydrateFallback: FrameSkeleton,
     lazy: async () => {
       const [{ FocusedLayout }, { t }] = await Promise.all([import('./FocusedLayout'), import('@/i18n/t')])
       return {
@@ -186,6 +187,7 @@ export const routes: RouteObject[] = [
   {
     // FND-2 "Xin vào nhóm", a focused task route (UX-DR103) that "Đóng" leaves for MEN-3, the Job it applies to.
     path: 'tim-viec/:postId/xin-vao-nhom',
+    HydrateFallback: FrameSkeleton,
     lazy: async () => {
       const [{ FocusedLayout }, { t }] = await Promise.all([import('./FocusedLayout'), import('@/i18n/t')])
       return {
@@ -204,6 +206,7 @@ export const routes: RouteObject[] = [
   {
     // JOB-5 "Tạo bàn giao", a focused task route (UX-DR54) that "Đóng" leaves for the Job's handovers.
     path: 'cong-viec/:jobId/ban-giao/tao',
+    HydrateFallback: FrameSkeleton,
     lazy: async () => {
       const [{ FocusedLayout }, { t }] = await Promise.all([import('./FocusedLayout'), import('@/i18n/t')])
       return {
@@ -225,6 +228,7 @@ export const routes: RouteObject[] = [
   {
     // JOB-5's guided check, a focused task route (UX-DR33) that "Đóng" leaves for the Delivery Report.
     path: 'cong-viec/:jobId/ban-giao/:handoverId/kiem-tra',
+    HydrateFallback: FrameSkeleton,
     lazy: async () => {
       const [{ FocusedLayout }, { t }] = await Promise.all([import('./FocusedLayout'), import('@/i18n/t')])
       return {
@@ -246,6 +250,7 @@ export const routes: RouteObject[] = [
   {
     // CUS-9, VNPay's return URL, a focused route (AD-14): it only reads the order's status.
     path: 'thanh-toan/:paymentOrderId',
+    HydrateFallback: FrameSkeleton,
     lazy: async () => {
       const [{ FocusedLayout }, { t }] = await Promise.all([import('./FocusedLayout'), import('@/i18n/t')])
       return { element: <FocusedLayout title={t('screen.payment.result.title')} closeTo="/cong-viec" /> }
@@ -260,11 +265,13 @@ export const routes: RouteObject[] = [
   {
     // PUB-6, linked from no public page (FR-2); its own header, outside the public layout.
     path: 'quan-tri/dang-nhap',
+    HydrateFallback: FrameSkeleton,
     lazy: async () => ({ Component: (await import('@/features/admin/AdminSignInPage')).AdminSignInPage }),
   },
   {
     // The Admin shell (UX-DR13): its guard sends anyone not signed in to PUB-6.
     path: 'quan-tri',
+    HydrateFallback: FrameSkeleton,
     lazy: async () => ({ Component: (await import('@/features/admin/AdminLayout')).AdminLayout }),
     children: [
       {
@@ -327,6 +334,7 @@ export const routes: RouteObject[] = [
   {
     // A new Administrator's enrolment link (FR-2), emailed; outside the shell, for a visitor not signed in.
     path: 'quan-tri/kich-hoat/:token',
+    HydrateFallback: FrameSkeleton,
     lazy: async () => ({ Component: (await import('@/features/admin/EnrolmentPage')).EnrolmentPage }),
   },
   {
@@ -340,16 +348,19 @@ export const routes: RouteObject[] = [
         // PUB-4, one public profile for anyone (Story 21.3): a signed-in visitor keeps the public header with "Vào
         // trang của bạn". A Crew member's username on a Customer's screen never links here (UX-DR108).
         path: 'nguoi-dung/:username',
+        HydrateFallback: PageSkeleton,
         lazy: async () => ({ Component: (await import('@/features/identity/PersonPage')).PersonPage }),
       },
       {
         // PUB-5's old address, merged into PUB-4 (UX-DR96).
         path: 'mentor/:username',
+        HydrateFallback: PageSkeleton,
         lazy: async () => ({ Component: (await import('@/features/identity/PersonPage')).RedirectToPerson }),
       },
       {
         // The Student page's old address, merged into PUB-4 (UX-DR96).
         path: 'sv/:username',
+        HydrateFallback: PageSkeleton,
         lazy: async () => ({ Component: (await import('@/features/identity/PersonPage')).RedirectToPerson }),
       },
       // The AI notice was removed with the AI (2026-10-18); its address now shows the privacy notice.

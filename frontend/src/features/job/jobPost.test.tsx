@@ -246,7 +246,7 @@ describe('"Tìm việc" behind the GitHub gate (X1, FR-80, Story 20.1)', () => {
     const seen = fakeBackend(unlinked())
     renderAt(path)
 
-    const gate = await screen.findByRole('heading', { level: 2, name: 'Liên kết GitHub để tìm việc' })
+    const gate = await screen.findByRole('heading', { level: 2, name: 'Liên kết GitHub để xem việc' })
     expect(gate).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Tìm việc' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Liên kết GitHub/ })).toBeInTheDocument()
@@ -262,7 +262,7 @@ describe('"Tìm việc" behind the GitHub gate (X1, FR-80, Story 20.1)', () => {
     const seen = fakeBackend(signedInWithGoogle)
     renderAt(path)
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Liên kết GitHub để tìm việc' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Liên kết GitHub để xem việc' })).toBeInTheDocument()
     expect(screen.queryByText('Không tìm thấy nội dung này.')).not.toBeInTheDocument()
     const paths = seen.map((request) => new URL(request.url, 'http://localhost').pathname)
     expect(paths.filter((pathname) => pathname.startsWith('/api/v1/mentor/'))).toEqual([])
@@ -301,7 +301,7 @@ describe('"Tìm việc" behind the GitHub gate (X1, FR-80, Story 20.1)', () => {
 
     expect(await screen.findByRole('link', { name: 'Sửa lỗi mất đơn hàng' })).toHaveAttribute('href', '/tim-viec/j1')
     expect(sessionReads).toBeGreaterThanOrEqual(2)
-    expect(screen.queryByRole('heading', { name: 'Liên kết GitHub để tìm việc' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Liên kết GitHub để xem việc' })).not.toBeInTheDocument()
   })
 })
 
@@ -497,7 +497,7 @@ describe('MEN-3, one Job Post (FR-12)', () => {
     })
     renderAt('/tim-viec/j1')
 
-    expect(await screen.findByText('Bạn là Khách hàng của công việc này.')).toBeInTheDocument()
+    expect(await screen.findByText('Bạn là khách hàng của công việc này.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Mở công việc' })).toHaveAttribute('href', '/cong-viec/j1')
     expect(screen.queryByRole('heading', { name: 'Chào giá làm người hướng dẫn' })).toBeNull()
     expect(screen.queryByLabelText('Giá đề xuất')).toBeNull()
@@ -507,7 +507,7 @@ describe('MEN-3, one Job Post (FR-12)', () => {
     fakeBackend(signedInUser, { ...inEveryJob('MENTOR') })
     renderAt('/tim-viec/j9')
 
-    expect(await screen.findByText('Bạn là Người hướng dẫn của công việc này.')).toBeInTheDocument()
+    expect(await screen.findByText('Bạn là người hướng dẫn của công việc này.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Mở công việc' })).toHaveAttribute('href', '/cong-viec/j9')
   })
 
@@ -522,7 +522,7 @@ describe('MEN-3, one Job Post (FR-12)', () => {
 
     expect(await screen.findByText('Bạn là: Thành viên nhóm · đã rời')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Mở công việc' })).toHaveAttribute('href', '/cong-viec/j1')
-    expect(screen.queryByText('Bạn là Thành viên nhóm của công việc này.')).toBeNull()
+    expect(screen.queryByText('Bạn là thành viên nhóm của công việc này.')).toBeNull()
   })
 
   it('shows the Customer average when there are Ratings', { timeout: 15_000 }, async () => {

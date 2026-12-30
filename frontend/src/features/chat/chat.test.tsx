@@ -105,6 +105,14 @@ describe('JOB-4 "Trò chuyện" (FR-46, UX-DR25, UX-DR40)', () => {
     expect(aside).not.toHaveTextContent('Sổ đặt bàn Quán Mây')
   })
 
+  it('names the Mentor in "Thông tin công việc" before the Job starts', { timeout: 20_000 }, async () => {
+    customerChat({ 'GET /api/v1/jobs/j1/chat/messages': () => json({ items: [], hasOlder: false }) })
+    renderAt('/cong-viec/j1/tro-chuyen')
+
+    const aside = await screen.findByRole('complementary', { name: 'Thông tin công việc' })
+    expect(aside).toHaveTextContent('Người hướng dẫn: Đỗ Mạnh Hùng')
+  })
+
   it('sends a credential-like text once, as typed, with no dialog (Story 24.4a)', { timeout: 20_000 }, async () => {
     const user = userEvent.setup()
     const typed = `Khóa thử là ${'sk' + '_test_' + 'a1B2c3D4'.repeat(3)}`

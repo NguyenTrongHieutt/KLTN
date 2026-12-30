@@ -9,6 +9,7 @@ import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button-variants'
 import { DescriptionList } from '@/components/ui/description-list'
 import { EmptyState } from '@/components/ui/empty-state'
 import { erasureBlockerText } from '@/features/identity/erasureBlockers'
@@ -106,6 +107,7 @@ export function AdminUsersPage() {
       </form>
       <Chips
         label={t('screen.admin.users.statusFilter')}
+        all={t('screen.admin.users.filterAll')}
         options={FILTERS}
         current={query.status}
         text={(status) => t(`screen.admin.users.filter.${status}` as MessageKey)}
@@ -171,7 +173,7 @@ export function AdminUsersPage() {
             </>
           ) : (
             rows.length > 0 && (
-              <Card as="p" dashed className="text-body-sm text-muted-foreground">
+              <Card as="p" dashed className="hidden text-body-sm text-muted-foreground lg:block">
                 {t('screen.admin.users.pick')}
               </Card>
             )
@@ -184,6 +186,7 @@ export function AdminUsersPage() {
 
 function Chips<T extends string>({
   label,
+  all,
   options,
   current,
   text,
@@ -191,6 +194,8 @@ function Chips<T extends string>({
   className,
 }: {
   label: string
+  /** The first chip, chosen while nothing narrows the list. */
+  all: string
   options: T[]
   current?: T
   text: (option: T) => string
@@ -199,6 +204,9 @@ function Chips<T extends string>({
 }) {
   return (
     <div role="group" aria-label={label} className={cn('flex flex-wrap gap-2', className)}>
+      <button type="button" aria-pressed={current === undefined} onClick={() => onPick(undefined)} className={chipClass(current === undefined)}>
+        {all}
+      </button>
       {options.map((option) => (
         <button
           key={option}
@@ -268,8 +276,13 @@ function UserDetail({ user }: { user: AdminUser }) {
               {t('screen.admin.users.lock')}
             </Button>
           )}
+          <Link to={`/quan-tri/nhat-ky?accountId=${user.id}`} className={buttonVariants({ variant: 'secondary' })}>
+            {t('screen.admin.users.auditLink')}
+          </Link>
         </div>
-        <p className="text-caption text-muted-foreground">{t('screen.admin.users.unlockNote')}</p>
+        <p className="text-caption text-muted-foreground">
+          {t(user.lockedAt ? 'screen.admin.users.unlockNote' : 'screen.admin.users.lockNote')}
+        </p>
       </Card>
       {user.deletionRequest && <DeletionSection user={user} />}
       <PersonLinks links={user.personLinks} />

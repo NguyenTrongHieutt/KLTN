@@ -592,79 +592,75 @@ function PostItem({
 }) {
   const customer = customerText(post, rating)
   return (
-    <Card as="li" className={cn('relative flex h-full flex-wrap items-start gap-3', cardInteractive)}>
-      <div className="flex min-w-60 grow basis-0 flex-col gap-1.5">
-        <span className="flex flex-wrap items-center gap-2">
-          <Link
-            to={`/tim-viec/${post.id}`}
-            className="line-clamp-3 min-w-0 text-h3 wrap-anywhere text-inherit no-underline after:absolute after:inset-0 after:rounded-lg hover:underline"
-          >
-            {post.title}
-          </Link>
-          <PhaseBadge phase={post.phase} />
-        </span>
-        {/* The phase badge already says a Mentor is sought; the line stays only for the Crew's open places. */}
-        {post.need !== 'MENTOR' && (
-          <span className="text-body-sm font-semibold">{needText(post.need, post.recruitment?.openSlots)}</span>
+    <Card as="li" className={cn('relative flex h-full flex-col gap-1.5', cardInteractive)}>
+      <Link
+        to={`/tim-viec/${post.id}`}
+        className="line-clamp-3 text-h3 wrap-anywhere text-inherit no-underline after:absolute after:inset-0 after:rounded-lg hover:underline"
+      >
+        {post.title}
+      </Link>
+      {/* One row in one place on every card: the phase, then the deadline and "Đã ứng tuyển". */}
+      <span className="flex flex-wrap items-center gap-2">
+        <PhaseBadge phase={post.phase} />
+        {post.deadline && (
+          <DeadlineChip
+            deadlineAt={post.deadline}
+            near={false}
+            text={t('screen.jobPost.due', { date: formatCalendarDayMonth(post.deadline) })}
+          />
         )}
-        <span className="text-caption text-muted-foreground wrap-anywhere">{postMeta(post)}</span>
-        <PostRepository repository={post.repository} compact />
-        {post.skills.length > 0 && (
-          <span className="flex flex-wrap gap-1.5">
-            {post.skills.slice(0, CARD_SKILLS).map((skill) => (
-              <span key={skill} className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">
-                {skill}
-              </span>
-            ))}
-            {post.skills.length > CARD_SKILLS && (
-              // The Job Post lists them all.
-              <span className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">
-                <span aria-hidden="true">{t('screen.jobPost.moreSkillsShort', { n: post.skills.length - CARD_SKILLS })}</span>
-                <span className="sr-only">{t('screen.jobPost.moreSkills', { n: post.skills.length - CARD_SKILLS })}</span>
-              </span>
-            )}
-          </span>
-        )}
-        {post.recruitment && post.recruitment.skills.length > 0 && (
-          <span className="line-clamp-2 text-caption wrap-anywhere">
-            {t('screen.jobPost.sought', { skills: post.recruitment.skills.join(', ') })}
-          </span>
-        )}
-        {post.recruitment?.note && (
-          <span className="line-clamp-2 text-caption wrap-anywhere whitespace-pre-line text-muted-foreground">
-            {post.recruitment.note}
-          </span>
-        )}
-        {post.mentor && (
-          <span className="text-caption wrap-anywhere">
-            {rich(post.selfMentored ? 'screen.jobPost.selfMentor' : 'screen.jobPost.mentor', {
-              name: post.mentor.githubLogin ? (
-                <Link
-                  to={personPath(post.mentor.githubLogin)}
-                  className="relative z-10 text-primary underline-offset-4 hover:underline"
-                >
-                  {post.mentor.displayName}
-                </Link>
-              ) : (
-                post.mentor.displayName
-              ),
-            })}
-          </span>
-        )}
-        {customer && <span className="text-caption text-muted-foreground wrap-anywhere">{customer}</span>}
-      </div>
-      {(applied || post.deadline) && (
-        <div className="flex flex-wrap items-center gap-2">
-          {applied && <StatusBadge tone="done">{t('screen.matching.appliedBadge')}</StatusBadge>}
-          {post.deadline && (
-            <DeadlineChip
-              deadlineAt={post.deadline}
-              near={false}
-              text={t('screen.jobPost.due', { date: formatCalendarDayMonth(post.deadline) })}
-            />
-          )}
-        </div>
+        {applied && <StatusBadge tone="done">{t('screen.matching.appliedBadge')}</StatusBadge>}
+      </span>
+      {/* The phase badge already says a Mentor is sought; the line stays only for the Crew's open places. */}
+      {post.need !== 'MENTOR' && (
+        <span className="text-body-sm font-semibold">{needText(post.need, post.recruitment?.openSlots)}</span>
       )}
+      <span className="text-caption text-muted-foreground wrap-anywhere">{postMeta(post)}</span>
+      <PostRepository repository={post.repository} compact />
+      {post.skills.length > 0 && (
+        <span className="flex flex-wrap gap-1.5">
+          {post.skills.slice(0, CARD_SKILLS).map((skill) => (
+            <span key={skill} className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">
+              {skill}
+            </span>
+          ))}
+          {post.skills.length > CARD_SKILLS && (
+            // The Job Post lists them all.
+            <span className="rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">
+              <span aria-hidden="true">{t('screen.jobPost.moreSkillsShort', { n: post.skills.length - CARD_SKILLS })}</span>
+              <span className="sr-only">{t('screen.jobPost.moreSkills', { n: post.skills.length - CARD_SKILLS })}</span>
+            </span>
+          )}
+        </span>
+      )}
+      {post.recruitment && post.recruitment.skills.length > 0 && (
+        <span className="line-clamp-2 text-caption wrap-anywhere">
+          {t('screen.jobPost.sought', { skills: post.recruitment.skills.join(', ') })}
+        </span>
+      )}
+      {post.recruitment?.note && (
+        <span className="line-clamp-2 text-caption wrap-anywhere whitespace-pre-line text-muted-foreground">
+          {post.recruitment.note}
+        </span>
+      )}
+      {post.mentor && (
+        <span className="text-caption wrap-anywhere">
+          {rich(post.selfMentored ? 'screen.jobPost.selfMentor' : 'screen.jobPost.mentor', {
+            name: post.mentor.githubLogin ? (
+              <Link
+                to={personPath(post.mentor.githubLogin)}
+                // A touch-sized target above the card's own link, taking no more room than the line of text.
+                className="relative z-10 -my-3.5 inline-flex max-w-full min-h-tap-min items-center text-primary underline-offset-4 hover:underline md:-my-1 md:min-h-6"
+              >
+                {post.mentor.displayName}
+              </Link>
+            ) : (
+              post.mentor.displayName
+            ),
+          })}
+        </span>
+      )}
+      {customer && <span className="text-caption text-muted-foreground wrap-anywhere">{customer}</span>}
     </Card>
   )
 }

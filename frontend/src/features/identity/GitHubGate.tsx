@@ -1,4 +1,4 @@
-import { ExternalLink, Link2 } from 'lucide-react'
+import { Link2 } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
@@ -10,13 +10,15 @@ import { useGitHubLink } from './githubApi'
 
 /**
  * The GitHub gate (UX-DR95, FR-80): it replaces the form, never the page, while GitHub is not linked. It
- * gives one reason, N-24, and one way forward: "Liên kết GitHub ↗ (github.com)". The link keeps identity
+ * gives one reason (the screen's own where the general one does not fit), N-24, and one way forward:
+ * "Liên kết GitHub ↗ (github.com)". The link keeps identity
  * only (R31), so a linked account always passes. Before the browser leaves, the page keeps its unsent input
  * ({@link onLeave}, a `sessionStorage` draft), and GitHub returns to `returnTo`, where the form shows at once.
  * The API refuses the action too (`GITHUB_NOT_LINKED`), so the gate is never the only guard.
  */
 export function GitHubGate({
   action,
+  reason,
   returnTo,
   keepsInput = true,
   headingAs: Heading = 'h2',
@@ -26,6 +28,8 @@ export function GitHubGate({
 }: {
   /** What the person is about to do, completing "Liên kết GitHub để …", for example "chào giá". */
   action: string
+  /** Why this screen needs GitHub, in place of the general reason about repository access. */
+  reason?: string
   returnTo: string
   /** Whether the page holds the person's input (a form): false where nothing was typed, such as "Tìm việc". */
   keepsInput?: boolean
@@ -57,7 +61,7 @@ export function GitHubGate({
               <Heading id={headingId} className="text-h3">
                 {t('screen.githubGate.heading', { action })}
               </Heading>
-              <p className="text-body-sm">{t('screen.githubGate.why')}</p>
+              <p className="text-body-sm">{reason ?? t('screen.githubGate.why')}</p>
               <p className="text-caption text-muted-foreground">
                 {t(keepsInput ? 'screen.githubGate.kept' : 'screen.githubGate.returnsHere')}
               </p>
@@ -73,7 +77,6 @@ export function GitHubGate({
             )}
             <Button type="button" onClick={() => setNotice(true)}>
               {t('notice.github.button')}
-              <ExternalLink aria-hidden="true" className="size-4" />
             </Button>
           </div>
           <GitHubNoticeDialog open={notice} onOpenChange={setNotice} returnTo={returnTo} beforeLeaving={onLeave} />

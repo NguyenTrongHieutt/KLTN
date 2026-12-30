@@ -19,6 +19,7 @@ export function FindWorkGate({ returnTo }: { returnTo: string }) {
       <PageHeading inNavigation>{t('screen.jobPost.heading')}</PageHeading>
       <GitHubGate
         action={t('screen.githubGate.action.findWork')}
+        reason={t('screen.githubGate.findWorkReason')}
         returnTo={returnTo}
         keepsInput={false}
         onLeave={() => undefined}

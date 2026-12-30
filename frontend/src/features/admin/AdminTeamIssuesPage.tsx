@@ -44,23 +44,28 @@ export function AdminTeamIssuesPage() {
     <div className="flex flex-col gap-6 px-gutter-mobile py-section-gap md:px-gutter-desktop">
       <PageHeading>{t('screen.admin.disputes.title')}</PageHeading>
       <CaseTabs current="teamIssues" />
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-        <div className={cn('flex min-w-0 flex-col gap-2', teamIssueId && 'hidden lg:flex')}>
-          <IssueList current={teamIssueId} />
-        </div>
-        {teamIssueId ? (
-          <div className="flex min-w-0 flex-col gap-3">
-            <BackToList to="/quan-tri/khieu-nai-noi-bo" />
-            <IssueDetail key={teamIssueId} teamIssueId={teamIssueId} />
+      {/* With nothing to list and nothing open, the empty state is all there is and takes the whole width. */}
+      {!teamIssueId && issues.data?.length === 0 ? (
+        <EmptyState icon={MessagesSquare} title={t('screen.admin.teamIssues.empty')} />
+      ) : (
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+          <div className={cn('flex min-w-0 flex-col gap-2', teamIssueId && 'hidden lg:flex')}>
+            <IssueList current={teamIssueId} />
           </div>
-        ) : (
-          !!issues.data?.length && (
-            <Card as="p" dashed className="text-body-sm text-muted-foreground">
-              {t('screen.admin.teamIssues.pick')}
-            </Card>
-          )
-        )}
-      </div>
+          {teamIssueId ? (
+            <div className="flex min-w-0 flex-col gap-3">
+              <BackToList to="/quan-tri/khieu-nai-noi-bo" />
+              <IssueDetail key={teamIssueId} teamIssueId={teamIssueId} />
+            </div>
+          ) : (
+            !!issues.data?.length && (
+              <Card as="p" dashed className="hidden text-body-sm text-muted-foreground lg:block">
+                {t('screen.admin.teamIssues.pick')}
+              </Card>
+            )
+          )}
+        </div>
+      )}
     </div>
   )
 }

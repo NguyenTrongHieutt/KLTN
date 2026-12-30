@@ -9,6 +9,8 @@ import { Skeleton } from '@/components/Skeleton'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { EmptyState } from '@/components/ui/empty-state'
+import { StatusBadge, type StatusTone } from '@/components/ui/status-badge'
+import { milestoneStatusTone } from '@/features/job/jobStateText'
 import { t, type MessageKey } from '@/i18n/t'
 import { apiClient, unwrap } from '@/lib/apiClient'
 import { formatCalendarDayMonth, formatDayMonth, formatDayMonthTime } from '@/lib/dates'
@@ -22,6 +24,18 @@ type Flag = 'OVERDUE' | 'FROZEN'
 
 const STATES = ['OPEN', 'SELECTING', 'AGREEMENT', 'STARTING', 'ACTIVE', 'CLOSING', 'CLOSED', 'CANCELLED'] as const
 const FLAGS: Flag[] = ['OVERDUE', 'FROZEN']
+
+/** The tones the user pages give a Job's state. */
+function jobTone(state: string): StatusTone {
+  if (state === 'CLOSED') return 'done'
+  return state === 'DRAFT' || state === 'CANCELLED' ? 'neutral' : 'progress'
+}
+
+/** The user pages' Milestone tones, without "waiting": nothing here waits on the Administrator. */
+function milestoneStateTone(state: string): StatusTone {
+  const tone = milestoneStatusTone(state, 'mentor', false)
+  return tone === 'waiting' ? 'progress' : tone
+}
 
 /**
  * ADM-5 (`/quan-tri/cong-viec/{jobId?}`, FR-68, FR-63, UX-DR69): Jobs by state, overdue, or frozen, each
@@ -58,34 +72,43 @@ export function AdminJobsPage() {
     <div className="flex flex-col gap-6 px-gutter-mobile py-section-gap md:px-gutter-desktop">
       <PageHeading>{t('screen.admin.jobs.heading')}</PageHeading>
       {/* Below 1024 px an open Job takes the place of the filters and the list. */}
-      <div role="group" aria-label={t('screen.admin.jobs.stateFilter')} className={cn('flex flex-wrap gap-2', jobId && 'hidden lg:flex')}>
-        {STATES.map((option) => (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={state === option}
-            onClick={() => update({ state: state === option ? undefined : option })}
-            className={chipClass(state === option)}
-          >
-            {t(`screen.admin.jobs.state.${option}` as MessageKey)}
+      <div className={cn('flex flex-col gap-2', jobId && 'hidden lg:flex')}>
+        <div role="group" aria-label={t('screen.admin.jobs.stateFilter')} className="flex flex-wrap gap-2">
+          <button type="button" aria-pressed={state === undefined} onClick={() => update({ state: undefined })} className={chipClass(state === undefined)}>
+            {t('screen.admin.jobs.filterAllStates')}
           </button>
-        ))}
-      </div>
-      <div role="group" aria-label={t('screen.admin.jobs.flagFilter')} className={cn('flex flex-wrap gap-2', jobId && 'hidden lg:flex')}>
-        {FLAGS.map((option) => (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={flag === option}
-            onClick={() => update({ flag: flag === option ? undefined : option })}
-            className={chipClass(flag === option)}
-          >
-            {t(`screen.admin.jobs.flag.${option}` as MessageKey)}
+          {STATES.map((option) => (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={state === option}
+              onClick={() => update({ state: state === option ? undefined : option })}
+              className={chipClass(state === option)}
+            >
+              {t(`screen.admin.jobs.state.${option}` as MessageKey)}
+            </button>
+          ))}
+        </div>
+        <div role="group" aria-label={t('screen.admin.jobs.flagFilter')} className="flex flex-wrap gap-2">
+          {/* Each row has its own way back to everything: a flag stays on when only the state is cleared. */}
+          <button type="button" aria-pressed={flag === undefined} onClick={() => update({ flag: undefined })} className={chipClass(flag === undefined)}>
+            {t('screen.admin.jobs.filterAll')}
           </button>
-        ))}
+          {FLAGS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={flag === option}
+              onClick={() => update({ flag: flag === option ? undefined : option })}
+              className={chipClass(flag === option)}
+            >
+              {t(`screen.admin.jobs.flag.${option}` as MessageKey)}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-        <aside className={cn('flex flex-col gap-3 lg:w-[340px] lg:shrink-0', jobId && 'hidden lg:flex')}>
+        <aside className={cn('flex flex-col gap-3 lg:w-[320px] lg:shrink-0', jobId && 'hidden lg:flex')}>
           <RegionState query={jobs} skeleton={<Skeleton className="h-40 w-full" />}>
             {jobs.data &&
               (jobs.data.items.length === 0 ? (
@@ -105,14 +128,13 @@ export function AdminJobsPage() {
                         <span className="text-label font-semibold line-clamp-2 wrap-anywhere" title={job.title}>
                           {job.title}
                         </span>
-                        <span className="text-caption text-muted-foreground">
-                          {[
-                            t(`screen.admin.jobs.state.${job.state}` as MessageKey),
-                            job.overdue ? t('screen.admin.jobs.flag.OVERDUE') : '',
-                            job.frozen ? t('screen.admin.jobs.flag.FROZEN') : '',
-                          ]
-                            .filter((part) => part !== '')
-                            .join(' · ')}
+                        <span className="flex flex-wrap gap-1">
+                          {/* On the chosen row's tint a badge of the same tint would lose its shape. */}
+                          <StatusBadge tone={jobTone(job.state)} className={job.id === jobId ? 'bg-card ring-1 ring-border' : undefined}>
+                            {t(`screen.admin.jobs.state.${job.state}` as MessageKey)}
+                          </StatusBadge>
+                          {job.overdue && <StatusBadge tone="problem">{t('screen.admin.jobs.flag.OVERDUE')}</StatusBadge>}
+                          {job.frozen && <StatusBadge tone="problem">{t('screen.admin.jobs.flag.FROZEN')}</StatusBadge>}
                         </span>
                       </Link>
                     </li>
@@ -140,7 +162,7 @@ export function AdminJobsPage() {
             </>
           ) : (
             !!jobs.data?.items.length && (
-              <Card as="p" dashed className="text-body-sm text-muted-foreground">
+              <Card as="p" dashed className="hidden text-body-sm text-muted-foreground lg:block">
                 {t('screen.admin.jobs.pick')}
               </Card>
             )
@@ -167,12 +189,14 @@ function JobPanel({ jobId }: { jobId: string }) {
 function JobDetail({ job }: { job: OversightJob }) {
   return (
     <Card as="section" aria-labelledby="job-heading" className="flex flex-col gap-3 text-body-sm">
-      <h2 id="job-heading" className="text-h3 wrap-anywhere">
-        {job.title}
-      </h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 id="job-heading" className="min-w-0 text-h3 wrap-anywhere">
+          {job.title}
+        </h2>
+        <StatusBadge tone={jobTone(job.state)}>{t(`screen.admin.jobs.state.${job.state}` as MessageKey)}</StatusBadge>
+      </div>
       <p className="text-muted-foreground">
         {[
-          t(`screen.admin.jobs.state.${job.state}` as MessageKey),
           job.customerName ? t('screen.admin.jobs.customer', { name: job.customerName }) : '',
           job.mentorName ? t('screen.admin.jobs.mentor', { name: job.mentorName }) : '',
           t('screen.admin.jobs.updated', { time: formatDayMonthTime(job.updatedAt) }),
@@ -185,15 +209,23 @@ function JobDetail({ job }: { job: OversightJob }) {
       {job.milestones.length === 0 ? (
         <p className="text-muted-foreground">{t('screen.admin.jobs.noMilestones')}</p>
       ) : (
-        <ul className="flex flex-col gap-1">
+        // From 1280 px, where the card beside the sidebar and the list is wide enough, the state and the dates stand in
+        // columns of one width, so they line up from row to row; below it they wrap under the title.
+        <ul className="flex flex-col divide-y divide-border">
           {job.milestones.map((milestone) => (
-            <li key={milestone.id} className="flex flex-wrap gap-x-3">
-              <span className="text-label">{t('screen.admin.jobs.milestone', { n: milestone.number, title: milestone.title })}</span>
-              <span>{t(`screen.admin.jobs.milestoneState.${milestone.state}` as MessageKey)}</span>
-              {milestone.dueOn && <span>{t('screen.admin.jobs.due', { date: formatCalendarDayMonth(milestone.dueOn) })}</span>}
-              {milestone.overdueSince && (
-                <span className="text-destructive">{t('screen.admin.jobs.overdueSince', { date: formatDayMonth(milestone.overdueSince) })}</span>
-              )}
+            <li key={milestone.id} className="grid gap-x-3 gap-y-1 py-2 xl:grid-cols-[minmax(0,1fr)_9rem_9rem] xl:items-start">
+              <span className="min-w-0 text-label wrap-anywhere">{t('screen.admin.jobs.milestone', { n: milestone.number, title: milestone.title })}</span>
+              <span>
+                <StatusBadge tone={milestoneStateTone(milestone.state)}>
+                  {t(`screen.admin.jobs.milestoneState.${milestone.state}` as MessageKey)}
+                </StatusBadge>
+              </span>
+              <span className="flex flex-col">
+                {milestone.dueOn && <span>{t('screen.admin.jobs.due', { date: formatCalendarDayMonth(milestone.dueOn) })}</span>}
+                {milestone.overdueSince && (
+                  <span className="text-destructive">{t('screen.admin.jobs.overdueSince', { date: formatDayMonth(milestone.overdueSince) })}</span>
+                )}
+              </span>
             </li>
           ))}
         </ul>

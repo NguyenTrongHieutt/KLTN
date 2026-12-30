@@ -10,8 +10,17 @@ import { currentStage, STAGES } from './stages'
  * segments under one line naming the current stage. A compact strip often sits inside a link (a Job tile), so there the
  * line alone is read and the seven stages stay out of the link's name.
  */
-export function StageStrip({ state, compact = false }: { state: Job['state']; compact?: boolean }) {
-  const current = currentStage(state)
+export function StageStrip({
+  state,
+  compact = false,
+  handoverWaiting,
+}: {
+  state: Job['state']
+  compact?: boolean
+  /** A Milestone is handed over and waits for the Customer. */
+  handoverWaiting?: boolean
+}) {
+  const current = currentStage(state, handoverWaiting)
   if (current === undefined) {
     return null
   }

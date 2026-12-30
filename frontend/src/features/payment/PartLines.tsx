@@ -6,7 +6,7 @@ import { formatDayMonth } from '@/lib/dates'
 import { formatVnd } from '@/lib/money'
 import { cn } from '@/lib/utils'
 import type { BalanceLine } from './paymentApi'
-import { finalText, hasMentorLine, partyName, pendingText, pendingTone } from './partText'
+import { CELL_LABEL, finalText, hasMentorLine, partyName, pendingText, pendingTone } from './partText'
 import { Card } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
 
@@ -31,8 +31,8 @@ export function PartLines({
   const crewColumn = crew && hasMentorLine(lines)
   return (
     <Card padding="none" className="relative overflow-x-auto">
-      <table className="w-full min-w-[640px] text-left text-body-sm">
-        <thead className="text-caption text-muted-foreground">
+      <table className="w-full text-left text-body-sm max-md:block md:min-w-[640px]">
+        <thead className="text-caption text-muted-foreground max-md:sr-only">
           <tr className="border-b border-border">
             <th scope="col" className="px-4 py-2 font-semibold">
               {t(job ? 'screen.payment.balance.job' : 'screen.payment.balance.milestone')}
@@ -56,10 +56,10 @@ export function PartLines({
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="max-md:block">
           {lines.map((line, index) => (
-            <tr key={`${line.milestoneId}-${index}`} className="border-b border-border align-top last:border-b-0">
-              <td className="px-4 py-2.5">
+            <tr key={`${line.milestoneId}-${index}`} className="border-b border-border align-top last:border-b-0 max-md:flex max-md:flex-col max-md:gap-1.5 max-md:p-4">
+              <td className="px-4 py-2.5 max-md:p-0">
                 {/* A cap with wrapping anywhere, so a long title never pushes the amounts out of view. */}
                 <div className="max-w-80 min-w-48 wrap-anywhere">
                   {job && <p className="font-semibold">{line.jobTitle || t('screen.payment.balance.deletedJob')}</p>}
@@ -73,15 +73,17 @@ export function PartLines({
                   )}
                 </div>
               </td>
-              <td className="px-4 py-2.5">{formatDayMonth(line.releasedAt)}</td>
-              <td className="px-4 py-2.5 tabular-nums">
+              <td data-label={t('screen.payment.balance.date')} className={cn('px-4 py-2.5 max-md:p-0', CELL_LABEL)}>
+                {formatDayMonth(line.releasedAt)}
+              </td>
+              <td data-label={t('screen.payment.amount')} className={cn('px-4 py-2.5 tabular-nums max-md:p-0', CELL_LABEL)}>
                 {formatVnd(line.baseAmountVnd)} <TestTag />
               </td>
-              <td className="px-4 py-2.5 tabular-nums">
+              <td data-label={t('screen.payment.balance.yourPart')} className={cn('px-4 py-2.5 tabular-nums max-md:p-0', CELL_LABEL)}>
                 {line.pending ? <Pending line={line} /> : <Part line={line} />}
               </td>
               {crewColumn && (
-                <td className="px-4 py-2.5">
+                <td data-label={t('screen.payment.balance.crew')} className={cn('px-4 py-2.5 max-md:p-0', CELL_LABEL)}>
                   {line.role === 'MENTOR' && line.crew.length > 0 ? (
                     line.crew.map((part, partIndex) => (
                       <p key={`${part.name}-${partIndex}`} className="tabular-nums">
@@ -99,7 +101,7 @@ export function PartLines({
                   )}
                 </td>
               )}
-              <td className="px-4 py-2.5">
+              <td data-label={t('screen.payment.balance.terms')} className={cn('px-4 py-2.5 max-md:p-0', CELL_LABEL)}>
                 <Terms line={line} />
               </td>
             </tr>

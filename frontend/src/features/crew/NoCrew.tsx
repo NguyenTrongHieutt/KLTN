@@ -1,7 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { TriangleAlert } from 'lucide-react'
 import { useId, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { FormField } from '@/components/FormField'
 import { fieldProps, inputClass } from '@/components/formField-props'
 import { useToasts } from '@/components/toasts'
@@ -41,9 +41,15 @@ export function NoCrewBanner({ jobId }: { jobId: string }) {
   )
 }
 
+/** "Tuyển thành viên" (JOB-9), left out on JOB-9 itself, where it would lead nowhere. */
 function RecruitLink({ jobId }: { jobId: string }) {
+  const { pathname } = useLocation()
+  const target = `/cong-viec/${jobId}/tuyen-thanh-vien`
+  if (pathname === target) {
+    return null
+  }
   return (
-    <Link to={`/cong-viec/${jobId}/tuyen-thanh-vien`} className={compact}>
+    <Link to={target} className={compact}>
       {t('screen.crew.mentor.recruit')}
     </Link>
   )

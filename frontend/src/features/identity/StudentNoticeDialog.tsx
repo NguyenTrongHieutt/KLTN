@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { t } from '@/i18n/t'
 import { STUDENT_NOTICE_VERSION } from './verificationApi'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
+import { StudentNoticeParagraphs } from './noticeParagraphs'
 
 /**
  * N-26 (FR-5, FR-80, NFR-9, UX-DR94), shown before the student email form on ACC-2: what vibefix keeps of a
@@ -34,10 +35,7 @@ export function StudentNoticeDialog({
             </Dialog.Close>
           </div>
           <Dialog.Description render={<div />} className="flex flex-col gap-2 text-body-sm">
-            <p>{t('notice.student.body')}</p>
-            <p>{t('notice.student.kept')}</p>
-            <p>{t('notice.student.locked')}</p>
-            <p>{t('notice.student.public')}</p>
+            <StudentNoticeParagraphs />
           </Dialog.Description>
           <p className="text-caption text-muted-foreground">
             {t('notice.student.versionLine', { version: STUDENT_NOTICE_VERSION })}

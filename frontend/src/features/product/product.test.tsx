@@ -531,6 +531,20 @@ describe('CUS-4, a Product (FR-7)', () => {
     )
   })
 
+  it('disables the deletion, with the reason, while the Product\'s Job runs', { timeout: 15_000 }, async () => {
+    fakeBackend(signedInUser, {
+      'GET /api/v1/products/p1': () => json(product),
+      'GET /api/v1/jobs': () => json([jobOf('j1', 'ACTIVE')]),
+    })
+    renderAt('/san-pham/p1')
+
+    const reason = /Chưa xóa được vì công việc của sản phẩm chưa kết thúc\./
+    expect(await screen.findByText(reason)).toBeInTheDocument()
+    const button = screen.getByRole('button', { name: 'Xóa sản phẩm' })
+    expect(button).toBeDisabled()
+    expect(button).toHaveAccessibleDescription(reason)
+  })
+
   it('says a Product a running Job uses cannot be deleted', { timeout: 15_000 }, async () => {
     const user = userEvent.setup()
     fakeBackend(signedInUser, {

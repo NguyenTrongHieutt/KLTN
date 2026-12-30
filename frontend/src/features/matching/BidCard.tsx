@@ -93,7 +93,7 @@ export function BidCard({
         <Button type="button" onClick={onChoose}>
           {t('screen.matching.choose.button')}
         </Button>
-        <Button type="button" variant="secondary" onClick={onProfile}>
+        <Button type="button" variant="link" className="px-0 md:px-0" onClick={onProfile}>
           {t('screen.matching.compare.profile')}
         </Button>
         <label

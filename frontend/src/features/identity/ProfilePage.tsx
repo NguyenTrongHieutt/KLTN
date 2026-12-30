@@ -1,4 +1,4 @@
-import { BadgeCheck, CircleAlert, Plus, Trash2 } from 'lucide-react'
+import { CircleAlert, Plus, Trash2 } from 'lucide-react'
 import { headerCard } from '@/components/ui/card-surface'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
@@ -22,6 +22,7 @@ import { problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
 import { ProfileTabs } from './ProfileTabs'
 import { useProfile, useSaveProfile, type Profile, type ProfileRequest } from './profileApi'
+import { VerifiedLine } from './VerifiedFacts'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
 
@@ -35,6 +36,9 @@ export const MAX_REPOSITORIES = 5
 const LINK = /^https:\/\/\S+$/
 
 const REPOSITORY = /^(?:https:\/\/github\.com\/)?[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}?(?:\.git)?\/?$/
+
+/** A link on its own line: a 44 px touch target on phones, at least 24 px from 768 px. */
+const STANDALONE_LINK = 'inline-flex min-h-tap-min items-center underline-offset-4 md:min-h-6'
 
 const schema = z.object({
   kind: z.enum(['INDIVIDUAL', 'BUSINESS']),
@@ -99,8 +103,9 @@ function skillRefusal(error: unknown): string | undefined {
  * role it holds in a Job. "Bạn tự nhập" is the form, saved with no approval: the display name,
  * individual or business, the contact email and phone, the experience, the years, Skills from the
  * Skill picker (UX-DR75), links marked "Tự khai", and showcased repositories, shown as links only.
- * "Đã xác minh" below is read-only: GitHub, the student status with the details declared at
- * verification, and LinkedIn, each "Chưa xác minh" with a link to ACC-2 until it is verified.
+ * "Đã xác minh" below is read-only: GitHub, LinkedIn, and the student status with the details declared at
+ * verification. Until then GitHub reads "Chưa liên kết GitHub" with "Liên kết GitHub", and the other two read
+ * "Chưa xác minh", each leading to ACC-2.
  */
 export function ProfilePage() {
   usePageTitle(t('screen.profile.title'))
@@ -271,6 +276,7 @@ function TypedForm({ profile }: { profile: Profile }) {
       <FormField id="displayName" label={LABELS.displayName} error={errors.displayName}>
         <input
           {...fieldProps('displayName', errors.displayName)}
+          aria-required="true"
           className={inputClass}
           value={values.displayName}
           maxLength={100}
@@ -352,18 +358,21 @@ function TypedForm({ profile }: { profile: Profile }) {
         <legend className="mb-1 text-label">{LABELS.links}</legend>
         <p className="text-caption text-muted-foreground">{t('screen.profile.typed.linksHelper')}</p>
         {values.links.map((link, index) => (
-          <div key={index} className="flex items-center gap-2">
-            <input
-              aria-label={t('screen.profile.typed.linkN', { n: index + 1 })}
-              type="url"
-              className={inputClass}
-              value={link}
-              maxLength={500}
-              placeholder="https://"
-              onChange={(event) => setItem('links', index, event.target.value)}
-              {...entryError('links', link)}
-            />
-            <SelfDeclared />
+          <div key={index} className="flex items-start gap-2 md:items-center">
+            {/* On phones "Tự khai" goes under the field, so the saved address keeps the width to be read. */}
+            <div className="flex min-w-0 grow flex-col gap-1 md:flex-row md:items-center md:gap-2">
+              <input
+                aria-label={t('screen.profile.typed.linkN', { n: index + 1 })}
+                type="url"
+                className={inputClass}
+                value={link}
+                maxLength={500}
+                placeholder="https://"
+                onChange={(event) => setItem('links', index, event.target.value)}
+                {...entryError('links', link)}
+              />
+              <SelfDeclared />
+            </div>
             <Button
               type="button"
               variant="ghost"
@@ -439,7 +448,7 @@ function TypedForm({ profile }: { profile: Profile }) {
                   href={`https://github.com/${repository.split('/').map(encodeURIComponent).join('/')}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-primary underline-offset-4 hover:underline"
+                  className={cn(STANDALONE_LINK, 'text-primary hover:underline')}
                 >
                   github.com/{repository}
                 </a>
@@ -496,8 +505,9 @@ function SelfDeclared() {
 }
 
 /**
- * "Đã xác minh": one line per fact with its source, and "Chưa xác minh" linking to ACC-2 for each
- * verification not done or lapsed. Text only: no fact here is a control (AD-42).
+ * "Đã xác minh": one line per fact with its source. A GitHub account not linked reads "Chưa liên kết GitHub" with
+ * "Liên kết GitHub"; a student status or LinkedIn not verified, or lapsed, reads "Chưa xác minh"; each leads to ACC-2.
+ * Text only: no fact here is a control (AD-42).
  */
 function VerifiedZone({ profile }: { profile: Profile }) {
   const { github, student } = profile.verified
@@ -515,20 +525,29 @@ function VerifiedZone({ profile }: { profile: Profile }) {
       <dl className="flex flex-col divide-y divide-border">
         <FactRow label={t('screen.profile.verified.github')}>
           {github ? (
-            <VerifiedLine>
-              {t('screen.profile.verified.githubLine', { login: github.login, month: formatMonthYear(github.since) })}
-            </VerifiedLine>
+            <VerifiedLine
+              fact={t('screen.person.fact.githubLogin', { login: github.login })}
+              source={t('screen.person.fact.viaGITHUB', { month: formatMonthYear(github.since) })}
+            />
           ) : (
-            <Unverified />
+            <div className="flex flex-wrap items-center gap-x-3">
+              <span className="text-body-sm text-muted-foreground">{t('screen.profile.verified.githubNotLinked')}</span>
+              <Link to="/ho-so/xac-minh" className={cn(STANDALONE_LINK, 'text-body-sm text-primary hover:underline')}>
+                {t('screen.profile.verified.linkGithub')}
+              </Link>
+            </div>
           )}
+        </FactRow>
+        <FactRow label={t('screen.profile.verified.linkedin')}>
+          <Unverified />
         </FactRow>
         <FactRow label={t('screen.profile.verified.student')}>
           <div className="flex flex-col gap-1.5">
             {student ? (
               <>
-                <VerifiedLine>
-                  {t('screen.profile.verified.studentLine', { date: formatCalendarDate(student.validUntil) })}
-                </VerifiedLine>
+                <VerifiedLine
+                  fact={t('screen.profile.verified.studentLine', { date: formatCalendarDate(student.validUntil) })}
+                />
                 <p className="text-caption wrap-anywhere text-muted-foreground">
                   {t('screen.profile.verified.methodSchoolEmail', {
                     school: student.school,
@@ -549,11 +568,11 @@ function VerifiedZone({ profile }: { profile: Profile }) {
             )}
           </div>
         </FactRow>
-        <FactRow label={t('screen.profile.verified.linkedin')}>
-          <Unverified />
-        </FactRow>
       </dl>
-      <Link to="/ho-so/xac-minh" className="self-start text-body-sm text-primary underline-offset-4 hover:underline">
+      <Link
+        to="/ho-so/xac-minh"
+        className={cn(STANDALONE_LINK, 'self-start text-body-sm text-primary hover:underline')}
+      >
         {t('screen.profile.verified.manage')}
       </Link>
     </Card>
@@ -569,19 +588,10 @@ function FactRow({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function VerifiedLine({ children }: { children: ReactNode }) {
-  return (
-    <p className="flex items-start gap-2 text-body-sm font-semibold wrap-anywhere">
-      <BadgeCheck aria-hidden="true" className="size-4 shrink-0 translate-y-0.5 text-success" />
-      {children}
-    </p>
-  )
-}
-
 /** "Chưa xác minh", in the neutral tone, leading to ACC-2. */
 function Unverified() {
   return (
-    <Link to="/ho-so/xac-minh" className="text-body-sm text-muted-foreground underline underline-offset-4">
+    <Link to="/ho-so/xac-minh" className={cn(STANDALONE_LINK, 'text-body-sm text-muted-foreground underline')}>
       {t('screen.profile.verified.unverified')}
     </Link>
   )

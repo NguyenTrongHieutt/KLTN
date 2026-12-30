@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { hasChat, mayHaveChat, useJobChat } from '@/features/chat/chatApi'
 import { useJob, type Job } from '@/features/job/jobApi'
 import { JobHeader } from '@/features/job/JobHeader'
-import { customerMeta } from '@/features/job/jobMeta'
+import { jobMeta } from '@/features/job/jobMeta'
 import { JobTabs } from '@/features/job/JobTabs'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { rich } from '@/i18n/rich'
@@ -38,6 +38,7 @@ import { draftDays, inOrder, moved } from './reviewTargets'
 import { hasStarted } from '@/features/job/jobState'
 import { Page } from '@/components/ui/page'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
+import { asideBeforeStart } from '@/features/job/progress/asideBeforeStart'
 import { JobTabBody } from '@/features/job/progress/JobInfoAside'
 import { Card, CardHeader } from '@/components/ui/card'
 
@@ -64,7 +65,7 @@ export function CustomerAgreement({ jobId }: { jobId: string }) {
       <RegionState query={job} skeleton={<Skeleton className="h-44 w-full" />}>
         {job.data && <CustomerHeader job={job.data} />}
       </RegionState>
-      <JobTabBody jobId={jobId} state={job.data?.state}>
+      <JobTabBody jobId={jobId} state={job.data?.state} aside={asideBeforeStart(job.data)}>
         <div className="flex w-full max-w-reading-max flex-col gap-6">
           <RegionState query={agreement} skeleton={<Skeleton className="h-96 w-full" />}>
             {agreement.data && job.data && (
@@ -125,7 +126,6 @@ function Review({ job, agreement }: { job: Job; agreement: AgreementVersion }) {
     <>
       <Status agreement={agreement} confirmed={confirmed} latest={latest} />
       {agreement.quote && <Compare agreement={agreement} content={content} />}
-      <CrewLine crew={agreement.crew} confirmedCrew={agreement.confirmed?.crew ?? []} state={job.state} />
       <AgreementContentView
         content={content}
         quotePrice={agreement.quote?.priceVnd}
@@ -150,6 +150,7 @@ function Review({ job, agreement }: { job: Job; agreement: AgreementVersion }) {
             : undefined,
         }}
       />
+      <CrewLine crew={agreement.crew} confirmedCrew={agreement.confirmed?.crew ?? []} state={job.state} />
       {decidable && (
         <>
           {reordered && (
@@ -326,7 +327,10 @@ export function FreezeCommitment({ checked, onChange }: { checked: boolean; onCh
         <input type="checkbox" className="mt-1" checked={checked} onChange={(event) => onChange(event.target.checked)} />
         <span>{t('screen.agreement.review.n6')}</span>
       </label>
-      <PauseSyncHelp />
+      {/* In line with the checkbox's text: the box (16 px) and the gap (12 px). */}
+      <div className="flex flex-col gap-2 pl-7">
+        <PauseSyncHelp />
+      </div>
     </Card>
   )
 }
@@ -493,7 +497,7 @@ function ChoiceDialog({
 function CustomerHeader({ job }: { job: Job }) {
   const chat = useJobChat(mayHaveChat(job.state) ? job.id : undefined)
   return (
-    <JobHeader title={job.title} state={job.state} meta={customerMeta(job)}>
+    <JobHeader title={job.title} state={job.state} meta={jobMeta(job)}>
       <JobTabs
         jobId={job.id}
         current="agreement"

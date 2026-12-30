@@ -63,7 +63,7 @@ describe('the Skill picker on ACC-1 (FR-4, UX-DR75, SG-50)', () => {
     })
     renderAt('/ho-so')
 
-    const input = await screen.findByRole('combobox', { name: 'Kỹ năng' })
+    const input = await screen.findByRole('combobox', { name: 'Kỹ năng (không bắt buộc)' })
     await user.type(input, 'BAO MAT')
     const listbox = await screen.findByRole('listbox')
     expect(within(listbox).getByRole('option', { name: 'Bảo mật web (OWASP Top 10)' })).toBeInTheDocument()
@@ -81,7 +81,7 @@ describe('the Skill picker on ACC-1 (FR-4, UX-DR75, SG-50)', () => {
     fakeBackend(signedInUser, { 'GET /api/v1/profile': () => profile(), 'GET /api/v1/catalog': catalog })
     renderAt('/ho-so')
 
-    await user.type(await screen.findByRole('combobox', { name: 'Kỹ năng' }), 'cobol')
+    await user.type(await screen.findByRole('combobox', { name: 'Kỹ năng (không bắt buộc)' }), 'cobol')
 
     expect(await screen.findByText('Không có kỹ năng “cobol” trong danh sách.')).toBeInTheDocument()
   })
@@ -89,7 +89,7 @@ describe('the Skill picker on ACC-1 (FR-4, UX-DR75, SG-50)', () => {
   it('waits for the IME to finish a letter before filtering', async () => {
     fakeBackend(signedInUser, { 'GET /api/v1/profile': () => profile(), 'GET /api/v1/catalog': catalog })
     renderAt('/ho-so')
-    const input = await screen.findByRole('combobox', { name: 'Kỹ năng' })
+    const input = await screen.findByRole('combobox', { name: 'Kỹ năng (không bắt buộc)' })
 
     fireEvent.compositionStart(input)
     fireEvent.change(input, { target: { value: 'ks' } })
@@ -113,7 +113,7 @@ describe('the Skill picker on ACC-1 (FR-4, UX-DR75, SG-50)', () => {
 
     expect(await screen.findByRole('button', { name: 'Bỏ Kỹ năng cũ' })).toBeInTheDocument()
     expect(screen.getByText('(ngừng dùng)')).toBeInTheDocument()
-    await user.click(screen.getByRole('combobox', { name: 'Kỹ năng' }))
+    await user.click(screen.getByRole('combobox', { name: 'Kỹ năng (không bắt buộc)' }))
     const listbox = await screen.findByRole('listbox')
     expect(await screen.findByText('Tối đa 20 kỹ năng')).toBeInTheDocument()
     expect(within(listbox).getByRole('option', { name: 'React' })).toHaveAttribute('aria-disabled', 'true')
@@ -135,7 +135,7 @@ describe('the Skill picker on ACC-1 (FR-4, UX-DR75, SG-50)', () => {
     await user.click(await screen.findByRole('button', { name: 'Lưu hồ sơ' }))
 
     expect(await screen.findAllByText('Tối đa 20 kỹ năng.')).not.toHaveLength(0)
-    expect(screen.getByRole('combobox', { name: 'Kỹ năng' })).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('combobox', { name: 'Kỹ năng (không bắt buộc)' })).toHaveAttribute('aria-invalid', 'true')
   })
 })
 
@@ -159,7 +159,7 @@ describe('suggesting a missing Skill from the picker (FR-73, Story 16.4)', () =>
     })
     renderAt('/ho-so')
 
-    const input = await screen.findByRole('combobox', { name: 'Kỹ năng' })
+    const input = await screen.findByRole('combobox', { name: 'Kỹ năng (không bắt buộc)' })
     await user.type(input, 'Supabase Edge')
     await user.click(await screen.findByRole('button', { name: 'Đề xuất thêm kỹ năng này' }))
     let dialog = await screen.findByRole('dialog', { name: 'Đề xuất kỹ năng' })
@@ -186,7 +186,7 @@ describe('suggesting a missing Skill from the picker (FR-73, Story 16.4)', () =>
     fakeBackend(signedInWithGoogle, { 'GET /api/v1/profile': () => profile(), 'GET /api/v1/catalog': catalog })
     renderAt('/ho-so')
 
-    await user.type(await screen.findByRole('combobox', { name: 'Kỹ năng' }), 'Supabase Edge')
+    await user.type(await screen.findByRole('combobox', { name: 'Kỹ năng (không bắt buộc)' }), 'Supabase Edge')
     expect(await screen.findByRole('button', { name: 'Đề xuất thêm kỹ năng này' })).toBeInTheDocument()
   })
 
@@ -199,7 +199,7 @@ describe('suggesting a missing Skill from the picker (FR-73, Story 16.4)', () =>
     })
     renderAt('/ho-so')
 
-    await user.type(await screen.findByRole('combobox', { name: 'Kỹ năng' }), 'Thanh toán MoMo')
+    await user.type(await screen.findByRole('combobox', { name: 'Kỹ năng (không bắt buộc)' }), 'Thanh toán MoMo')
     await user.click(await screen.findByRole('button', { name: 'Đề xuất thêm kỹ năng này' }))
     const dialog = await screen.findByRole('dialog', { name: 'Đề xuất kỹ năng' })
     await user.click(within(dialog).getByRole('button', { name: 'Gửi đề xuất' }))

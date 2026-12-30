@@ -624,6 +624,8 @@ describe('JOB-5 in a Self-mentored Job (FR-32, FR-86, UX-DR126, UX-DR127, Story 
     const reason = 'Báo cáo còn thiếu mục 7.'
     fakeBackend(signedInUser, {
       ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () =>
+        json({ jobId: 'j1', title: 'Đánh giá sổ đặt bàn', productName: 'Sổ đặt bàn Quán Mây', state: 'ACTIVE', former: false }),
       'GET /api/v1/boards/j1/handovers': () =>
         json({
           ...list,

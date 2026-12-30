@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ScrollText } from 'lucide-react'
-import { useId, useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router'
+import { Fragment, useId, useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { inputClass } from '@/components/formField-props'
@@ -16,9 +16,26 @@ import { formatRecordTime } from './recordTime'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/** The objects a filter of this page can ask for, and the filter that takes their ID. */
+const FILTER_OF: Record<string, 'jobId' | 'accountId'> = { 'job.job': 'jobId', 'identity.account': 'accountId' }
+
+/** 44 px tall on the phone, whatever the text size of its cell. */
+const LINK_CLASS = 'inline-block py-1 text-primary underline underline-offset-4 max-md:inline-flex max-md:min-h-tap-min max-md:items-center max-md:py-0'
+
+/** A raw key or ID that may break after '.', ':' and '_', so it is not broken inside a word. */
+function breakable(code: string) {
+  return code.split(/(?<=[.:_])/).map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ))
+}
+
 /**
  * ADM-8 (`/quan-tri/nhat-ky`, FR-63, SG-28): the read-only Audit Log, newest first, by Job or by user,
- * with the actor, the time, the action, and the affected objects.
+ * with the actor, the time, the action, and the affected objects. An actor, an account, or a Job in a row filters the
+ * log by itself, so nobody needs to know an ID to use the filters.
  */
 export function AdminAuditPage() {
   usePageTitle(t('screen.admin.audit.title'))
@@ -30,6 +47,14 @@ export function AdminAuditPage() {
   const [account, setAccount] = useState(accountId ?? '')
   const [error, setError] = useState<string>()
   const ids = useId()
+  // The fields follow the address too, which a link in a row and the browser's Back change.
+  const [shown, setShown] = useState({ jobId, accountId })
+  if (shown.jobId !== jobId || shown.accountId !== accountId) {
+    setShown({ jobId, accountId })
+    setJob(jobId ?? '')
+    setAccount(accountId ?? '')
+    setError(undefined)
+  }
   const entries = useQuery({
     queryKey: ['admin', 'audit', jobId, accountId, page],
     queryFn: () => unwrap(apiClient.GET('/api/v1/admin/audit', { params: { query: { jobId, accountId, page } } })),
@@ -65,16 +90,31 @@ export function AdminAuditPage() {
           <label htmlFor={`${ids}-job`} className="text-label">
             {t('screen.admin.audit.job')}
           </label>
-          <input id={`${ids}-job`} value={job} onChange={(event) => setJob(event.target.value)} className={inputClass} />
+          <input
+            id={`${ids}-job`}
+            value={job}
+            aria-describedby={`${ids}-hint`}
+            onChange={(event) => setJob(event.target.value)}
+            className={inputClass}
+          />
         </div>
         <div className="flex min-w-0 grow flex-col gap-1">
           <label htmlFor={`${ids}-account`} className="text-label">
             {t('screen.admin.audit.account')}
           </label>
-          <input id={`${ids}-account`} value={account} onChange={(event) => setAccount(event.target.value)} className={inputClass} />
+          <input
+            id={`${ids}-account`}
+            value={account}
+            aria-describedby={`${ids}-hint`}
+            onChange={(event) => setAccount(event.target.value)}
+            className={inputClass}
+          />
         </div>
         <Button type="submit">{t('screen.admin.audit.filter')}</Button>
       </form>
+      <p id={`${ids}-hint`} className="-mt-4 text-caption text-muted-foreground">
+        {t('screen.admin.audit.idHint')}
+      </p>
       {error && (
         <p role="alert" className="text-body-sm text-destructive">
           {error}
@@ -109,10 +149,37 @@ export function AdminAuditPage() {
                   {entries.data.items.map((entry) => (
                     <tr key={entry.id} className="max-md:flex max-md:flex-col max-md:p-3">
                       <td className="p-3 whitespace-nowrap tabular-nums max-md:p-0">{formatRecordTime(entry.occurredAt)}</td>
-                      <td className="p-3 wrap-anywhere max-md:p-0">{entry.system ? t('screen.admin.audit.system') : (entry.actorName ?? entry.actorAccountId)}</td>
-                      <td className="p-3 font-mono text-caption break-all max-md:p-0">{entry.action}</td>
-                      <td className="p-3 font-mono text-caption break-all max-md:p-0">
-                        {entry.objects.map((object) => `${object.type}:${object.id.slice(0, 8)}`).join(', ')}
+                      <td className="p-3 wrap-anywhere max-md:p-0">
+                        {entry.system ? (
+                          t('screen.admin.audit.system')
+                        ) : entry.actorAccountId ? (
+                          <Link to={`/quan-tri/nhat-ky?accountId=${entry.actorAccountId}`} className={LINK_CLASS}>
+                            {entry.actorName ?? entry.actorAccountId}
+                          </Link>
+                        ) : (
+                          entry.actorName
+                        )}
+                      </td>
+                      <td className="p-3 font-mono text-caption wrap-break-word max-md:p-0">{breakable(entry.action)}</td>
+                      <td className="p-3 font-mono text-caption wrap-break-word max-md:p-0">
+                        <ul>
+                          {entry.objects.map((object) => {
+                            const name = breakable(`${object.type}:${object.id.slice(0, 8)}`)
+                            const filter = FILTER_OF[object.type]
+                            return (
+                              <li key={`${object.type}:${object.id}`}>
+                                {filter ? (
+                                  <Link to={`/quan-tri/nhat-ky?${filter}=${object.id}`} className={LINK_CLASS}>
+                                    {/* One box, so the flex link does not make each piece of the name an item. */}
+                                    <span className="min-w-0">{name}</span>
+                                  </Link>
+                                ) : (
+                                  name
+                                )}
+                              </li>
+                            )
+                          })}
+                        </ul>
                       </td>
                     </tr>
                   ))}

@@ -5,22 +5,25 @@ import { buttonVariants } from '@/components/ui/button-variants'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useJobRole } from '@/features/job/jobRoleApi'
 import { t } from '@/i18n/t'
-import { formatDayMonth } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 import type { MentorCrew } from './crewApi'
+import { CrewLine } from './CrewLine'
 import { Card } from '@/components/ui/card'
 
 /** JOB-H's and JOB-6's Crew line for the Mentor: how many members signed, and the picks still waiting. */
 export function CrewHeaderLine({ crew }: { crew: MentorCrew }) {
   return (
-    <p className="flex flex-wrap items-center gap-1.5 text-body-sm">
-      <Users aria-hidden="true" className="size-4 shrink-0 text-primary" />
-      {crew.members.length > 0
-        ? t('screen.crew.mentor.headerLine', { n: crew.members.length })
-        : t('screen.crew.mentor.headerNone')}
-      {crew.waiting > 0 && (
-        <span className="text-muted-foreground">· {t('screen.crew.mentor.waiting', { n: crew.waiting })}</span>
-      )}
+    // The icon stays beside the first line, and the sentence wraps as one paragraph after it.
+    <p className="flex items-start gap-1.5 text-body-sm">
+      <Users aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+      <span className="min-w-0 wrap-anywhere">
+        {crew.members.length > 0
+          ? t('screen.crew.mentor.headerLine', { n: crew.members.length })
+          : t('screen.crew.mentor.headerNone')}
+        {crew.waiting > 0 && (
+          <span className="text-muted-foreground"> · {t('screen.crew.mentor.waiting', { n: crew.waiting })}</span>
+        )}
+      </span>
     </p>
   )
 }
@@ -36,10 +39,13 @@ export function MentorCrewSection({
   jobId,
   crew,
   ended,
+  recruits,
 }: {
   jobId: string
   crew: MentorCrew
   ended?: { confirmedCrew: string[] }
+  /** The Job is in a state the Crew is recruited in: without it there is no way to JOB-9 to offer. */
+  recruits: boolean
 }) {
   const ids = useId()
   // The Customer of a Self-mentored Job reads this too: the note's word on what "the Customer" sees is not theirs.
@@ -50,9 +56,11 @@ export function MentorCrewSection({
         <h2 id={`${ids}-heading`} className="text-h3">
           {t('screen.crew.mentor.title')}
         </h2>
-        <Link to={`/cong-viec/${jobId}/tuyen-thanh-vien`} className={cn(buttonVariants({ variant: 'secondary', size: 'compact' }))}>
-          {t('screen.crew.mentor.recruit')}
-        </Link>
+        {recruits && (
+          <Link to={`/cong-viec/${jobId}/tuyen-thanh-vien`} className={cn(buttonVariants({ variant: 'secondary', size: 'compact' }))}>
+            {t('screen.crew.mentor.recruit')}
+          </Link>
+        )}
       </div>
       {crew.members.length === 0 ? (
         ended ? (
@@ -71,19 +79,19 @@ export function MentorCrewSection({
             <p className="text-body-sm text-muted-foreground">{t('screen.crew.mentor.confirmedNone')}</p>
           )
         ) : (
-          <EmptyState bare compact icon={Users} title={t('screen.crew.mentor.empty')} />
+          <EmptyState
+            bare
+            compact
+            icon={Users}
+            title={t('screen.crew.empty')}
+            description={recruits ? t('screen.crew.mentor.emptyHint') : undefined}
+          />
         )
       ) : (
-        <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+        <ul className="flex flex-col divide-y divide-border">
           {crew.members.map((member) => (
-            <li key={member.rowId} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-body-sm">
-              <span className="flex min-w-0 flex-wrap items-baseline gap-2">
-                <span className="min-w-0 font-semibold wrap-anywhere">{member.name}</span>
-                {member.githubLogin && (
-                  <span className="min-w-0 font-mono break-all text-muted-foreground">@{member.githubLogin}</span>
-                )}
-              </span>
-              <span className="text-muted-foreground">{t('screen.crew.mentor.joined', { date: formatDayMonth(member.joinedAt) })}</span>
+            <li key={member.rowId} className="py-3 first:pt-0 last:pb-0">
+              <CrewLine name={member.name} state="ACTIVE" githubLogin={member.githubLogin} joinedAt={member.joinedAt} />
             </li>
           ))}
         </ul>

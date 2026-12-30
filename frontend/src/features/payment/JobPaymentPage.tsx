@@ -1,23 +1,22 @@
 import { ReceiptText } from 'lucide-react'
 import { Link, Navigate, useParams } from 'react-router'
-import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { useToasts } from '@/components/toasts'
 import { Button } from '@/components/ui/button'
 import { hasChat, mayHaveChat, useJobChat } from '@/features/chat/chatApi'
+import { CrewJobHeader } from '@/features/crew/CrewJobHeader'
 import { useCrewMe } from '@/features/crew/crewApi'
-import { ByJobRole, JobRoleLine } from '@/features/job/ByJobRole'
+import { ByJobRole } from '@/features/job/ByJobRole'
 import { useJob, type Job } from '@/features/job/jobApi'
-import { jobHeaderCard } from '@/features/job/jobFrame'
 import { JobHeader } from '@/features/job/JobHeader'
-import { customerMeta } from '@/features/job/jobMeta'
+import { jobMeta } from '@/features/job/jobMeta'
 import { JobTabs } from '@/features/job/JobTabs'
-import { mentorMeta } from '@/features/job/jobMeta'
 import { MentorJobTabs } from '@/features/matching/MentorJobTabs'
 import { useMentorJob } from '@/features/matching/mentorJobApi'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
+import { rich } from '@/i18n/rich'
 import { t, type MessageKey } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
 import { formatDayMonthTime } from '@/lib/dates'
@@ -42,6 +41,7 @@ import { TestColumn, TestTag } from '@/components/TestTag'
 import { TestModeBanner } from './TestModeBanner'
 import { hasStarted } from '@/features/job/jobState'
 import { Page } from '@/components/ui/page'
+import { asideBeforeStart } from '@/features/job/progress/asideBeforeStart'
 import { JobTabBody } from '@/features/job/progress/JobInfoAside'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -87,41 +87,33 @@ function CrewPayment({ jobId, left }: { jobId: string; left: boolean }) {
   const lines = balance.data?.lines.filter((line) => line.jobId === jobId) ?? []
   return (
     <Page>
-      <div className={jobHeaderCard}>
-        <Link
-          to={`/cong-viec/${jobId}`}
-          className="w-fit text-label text-muted-foreground underline-offset-4 hover:underline"
-        >
-          {t('screen.split.back')}
-        </Link>
-        <RegionState query={me} skeleton={<Skeleton className="h-10 w-full" />}>
-          {me.data && <PageHeading>{t('screen.payment.title', { job: me.data.title })}</PageHeading>}
-        </RegionState>
-        <JobRoleLine jobId={jobId} />
-      </div>
-      <TestModeBanner />
-      <section aria-labelledby="crew-parts-heading" className="flex flex-col gap-3">
-        <h2 id="crew-parts-heading" className="text-h2">
-          {t('screen.payment.history.partsTitle')}
-        </h2>
-        {/* In a Self-mentored Job the Customer drafts the split and reads every part (AD-29). */}
-        <p className="text-body-sm text-muted-foreground">
-          {t(me.data?.selfMentored ? 'screen.payment.crew.leadSelfMentored' : 'screen.payment.crew.lead')}
-        </p>
-        <RegionState query={balance} skeleton={<Skeleton className="h-32 w-full" />}>
-          {balance.data &&
-            (lines.length === 0 ? (
-              <EmptyState
-                compact
-                icon={ReceiptText}
-                title={t('screen.payment.crew.emptyTitle')}
-                description={t('screen.payment.crew.emptyHelper')}
-              />
-            ) : (
-              <PartLines lines={lines} crew={false} job={false} left={left} />
-            ))}
-        </RegionState>
-      </section>
+      <CrewJobHeader jobId={jobId} current="payment" />
+      {/* The parts table needs the page's width for its columns, so this tab has no side column beside it. */}
+      <JobTabBody jobId={jobId} state={me.data?.state} sideColumn={false}>
+        <TestModeBanner />
+        <section aria-labelledby="crew-parts-heading" className="flex flex-col gap-3">
+          <h2 id="crew-parts-heading" className="text-h2">
+            {t('screen.payment.history.partsTitle')}
+          </h2>
+          {/* In a Self-mentored Job the Customer drafts the split and reads every part (AD-29). */}
+          <p className="text-body-sm text-muted-foreground">
+            {t(me.data?.selfMentored ? 'screen.payment.crew.leadSelfMentored' : 'screen.payment.crew.lead')}
+          </p>
+          <RegionState query={balance} skeleton={<Skeleton className="h-32 w-full" />}>
+            {balance.data &&
+              (lines.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={ReceiptText}
+                  title={t('screen.payment.crew.emptyTitle')}
+                  description={t('screen.payment.crew.emptyHelper')}
+                />
+              ) : (
+                <PartLines lines={lines} crew={false} job={false} left={left} />
+              ))}
+          </RegionState>
+        </section>
+      </JobTabBody>
     </Page>
   )
 }
@@ -137,7 +129,7 @@ function MentorPayment({ jobId }: { jobId: string }) {
     <Page>
       <RegionState query={job} skeleton={<Skeleton className="h-24 w-full" />}>
         {job.data && (
-          <JobHeader title={job.data.title} state={job.data.state} meta={mentorMeta(job.data)}>
+          <JobHeader title={job.data.title} state={job.data.state} meta={jobMeta(job.data)}>
             <MentorJobTabs jobId={job.data.id} state={job.data.state} current="payment" payment={job.data.agreementConfirmed} />
           </JobHeader>
         )}
@@ -169,7 +161,7 @@ function MentorFunding({ funding }: { funding: MentorJobFunding }) {
           {t('screen.payment.mentor.ordersTitle')}
         </h2>
         {funding.orders.length === 0 ? (
-          <p className="text-body-sm text-muted-foreground">{t('screen.payment.noOrders')}</p>
+          <EmptyState bare compact icon={ReceiptText} title={t('screen.payment.noOrders')} />
         ) : (
           <ul className="flex flex-col divide-y divide-border text-body-sm">
             {funding.orders.map((order, index) => (
@@ -209,13 +201,15 @@ function MilestoneBadge({
   milestone,
   next,
   audience,
+  className,
 }: {
   milestone: MilestoneFacts
   next: string | undefined
   audience: JobAudience
+  className?: string
 }) {
   return (
-    <StatusBadge tone={milestoneStatusTone(milestone.state, audience, milestone.milestoneId === next)}>
+    <StatusBadge tone={milestoneStatusTone(milestone.state, audience, milestone.milestoneId === next)} className={className}>
       {t(`screen.payment.milestoneState.${stateKey(milestone, next)}` as MessageKey)}
     </StatusBadge>
   )
@@ -244,19 +238,26 @@ function MilestoneSummary({
         </h3>
         <MilestoneBadge milestone={milestone} next={next} audience={audience} />
       </div>
-      <p className="flex flex-wrap items-center gap-x-5 gap-y-1 tabular-nums">
-        {/* One tag for the row of amounts, as each column of the Customer's table carries one note (2026-11-24). It
-            leads the row, so on a phone, where the amounts stack, it reads as theirs and not the last one's. */}
-        <TestTag />
+      {/* One amount a line, each followed by its tag (DESIGN.md, Money). */}
+      <p className="flex flex-col gap-1 tabular-nums">
         <span>
-          {t('screen.payment.amount')}: {formatVnd(milestone.priceVnd)}
+          {t('screen.payment.amount')}:{' '}
+          <span className="whitespace-nowrap">
+            {formatVnd(milestone.priceVnd)} <TestTag />
+          </span>
         </span>
         <span>
-          {t('screen.payment.funded')}: {formatVnd(milestone.fundedVnd + milestone.topUpVnd)}
+          {t('screen.payment.funded')}:{' '}
+          <span className="whitespace-nowrap">
+            {formatVnd(milestone.fundedVnd + milestone.topUpVnd)} <TestTag />
+          </span>
         </span>
         {releasedVnd !== undefined && (
           <span>
-            {t('screen.payment.released')}: {formatVnd(releasedVnd)}
+            {t('screen.payment.released')}:{' '}
+            <span className="whitespace-nowrap">
+              {formatVnd(releasedVnd)} <TestTag />
+            </span>
           </span>
         )}
       </p>
@@ -359,7 +360,7 @@ function CustomerPayment({ jobId, selfMentored = false }: { jobId: string; selfM
       <RegionState query={job} skeleton={<Skeleton className="h-24 w-full" />}>
         {job.data && <Header job={job.data} />}
       </RegionState>
-      <JobTabBody jobId={jobId} state={job.data?.state}>
+      <JobTabBody jobId={jobId} state={job.data?.state} aside={asideBeforeStart(job.data)}>
         <TestModeBanner />
         <RegionState query={funding} skeleton={<Skeleton className="h-64 w-full" />}>
           {funding.data && <Funding funding={funding.data} selfMentored={selfMentored} />}
@@ -409,7 +410,7 @@ function MemberSplits({ jobId }: { jobId: string }) {
 function Header({ job }: { job: Job }) {
   const chat = useJobChat(mayHaveChat(job.state) && !job.selfMentored ? job.id : undefined)
   return (
-    <JobHeader title={job.title} state={job.state} meta={customerMeta(job)}>
+    <JobHeader title={job.title} state={job.state} meta={jobMeta(job)}>
       <JobTabs
         jobId={job.id}
         state={job.state}
@@ -515,38 +516,35 @@ function Funding({ funding, selfMentored }: { funding: JobFunding; selfMentored:
           ))
         ) : (
           <Card padding="none" className="relative overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-body-sm">
+            <table className="w-full text-left text-body-sm">
               <thead className="text-caption text-muted-foreground">
                 <tr className="border-b border-border">
-                  <th scope="col" className="px-4 py-2 font-semibold whitespace-nowrap">
+                  <th scope="col" className="w-1/5 px-2.5 py-2 font-semibold whitespace-nowrap">
                     {t('screen.payment.milestone')}
                   </th>
-                  <th scope="col" className="px-4 py-2 font-semibold">
+                  <th scope="col" className="px-2.5 py-2 font-semibold">
                     <TestColumn>{t('screen.payment.amount')}</TestColumn>
                   </th>
-                  <th scope="col" className="px-4 py-2 font-semibold">
+                  <th scope="col" className="px-2.5 py-2 font-semibold">
                     <TestColumn>{t('screen.payment.funded')}</TestColumn>
                   </th>
-                  <th scope="col" className="px-4 py-2 font-semibold">
+                  <th scope="col" className="px-2.5 py-2 font-semibold">
                     <TestColumn>{t('screen.payment.released')}</TestColumn>
                   </th>
-                  <th scope="col" className="px-4 py-2 font-semibold whitespace-nowrap">
+                  <th scope="col" className="px-2.5 py-2 font-semibold whitespace-nowrap">
                     {t('screen.payment.status')}
-                  </th>
-                  <th scope="col" className="px-4 py-2">
-                    <span className="sr-only">{t('screen.payment.pay')}</span>
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {funding.milestones.map((milestone) => (
                   <tr key={milestone.milestoneId} className="border-b border-border align-top last:border-b-0">
-                    <td className="max-w-64 px-4 py-3 wrap-anywhere">
+                    <td className="max-w-64 px-2.5 py-3 wrap-anywhere">
                       {t('screen.payment.row', { n: milestone.number, title: milestone.title })}
                     </td>
-                    <td className="px-4 py-3 tabular-nums">{formatVnd(milestone.priceVnd)}</td>
-                    <td className="px-4 py-3 tabular-nums">{formatVnd(milestone.fundedVnd + milestone.topUpVnd)}</td>
-                    <td className="px-4 py-3 tabular-nums">
+                    <td className="px-2.5 py-3 tabular-nums">{formatVnd(milestone.priceVnd)}</td>
+                    <td className="px-2.5 py-3 tabular-nums">{formatVnd(milestone.fundedVnd + milestone.topUpVnd)}</td>
+                    <td className="px-2.5 py-3 tabular-nums">
                       {formatVnd(milestone.releasedTotalVnd)}
                       {milestone.refundAtEndVnd > 0 && (
                         <p className="text-caption text-muted-foreground">
@@ -554,18 +552,20 @@ function Funding({ funding, selfMentored }: { funding: JobFunding; selfMentored:
                         </p>
                       )}
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <MilestoneBadge milestone={milestone} next={next} audience="customer" />
-                    </td>
-                    <td className="px-4 py-3">
-                      {milestone.milestoneId === next && payButton(milestone, 'compact')}
+                    {/* The button stands under the badge: a column of its own does not fit beside the amounts. The
+                        column keeps the width of two words, so a long status wraps once, as a box and not a blob. */}
+                    <td className="min-w-36 px-2.5 py-3">
+                      <div className="flex flex-col items-start gap-2">
+                        <MilestoneBadge milestone={milestone} next={next} audience="customer" className="rounded-lg whitespace-normal" />
+                        {milestone.milestoneId === next && payButton(milestone, 'compact')}
+                      </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
             {blocked && (
-              <p id={`blocked-${next}`} className="sticky left-0 border-t border-border px-4 py-3 text-body-sm text-muted-foreground">
+              <p id={`blocked-${next}`} className="sticky left-0 border-t border-border px-2.5 py-3 text-body-sm text-muted-foreground">
                 {blocked}
               </p>
             )}
@@ -577,7 +577,7 @@ function Funding({ funding, selfMentored }: { funding: JobFunding; selfMentored:
           {t('screen.payment.ordersTitle')}
         </h2>
         {funding.orders.length === 0 ? (
-          <p className="text-body-sm text-muted-foreground">{t('screen.payment.noOrders')}</p>
+          <EmptyState bare compact icon={ReceiptText} title={t('screen.payment.noOrders')} />
         ) : (
           <ul className="flex flex-col divide-y divide-border">
             {funding.orders.map((order) => (
@@ -588,16 +588,20 @@ function Funding({ funding, selfMentored }: { funding: JobFunding; selfMentored:
                   </span>
                   {order.refund && <RefundLine refund={order.refund} />}
                   <span className="text-caption wrap-anywhere text-muted-foreground">
-                    {t('screen.payment.orderLine', {
-                      n: order.number,
+                    {/* The whole code, as the result page shows it, so the two can be compared. */}
+                    {rich('screen.payment.orderLine', {
+                      n: String(order.number),
                       time: formatDayMonthTime(order.createdAt),
-                      reference: order.reference.slice(0, 8),
+                      reference: <span className="font-mono break-all">{order.reference}</span>,
                     })}
                   </span>
                 </span>
                 <span className="flex items-center gap-3">
                   <OrderBadge status={order.status} />
-                  <Link to={`/thanh-toan/${order.id}`} className="text-primary underline-offset-4 hover:underline">
+                  <Link
+                    to={`/thanh-toan/${order.id}`}
+                    className="inline-flex min-h-tap-min items-center text-primary underline-offset-4 hover:underline md:min-h-6"
+                  >
                     {t('screen.payment.orderOpen')}
                   </Link>
                 </span>

@@ -5,7 +5,8 @@ import { todoContextParts } from './texts'
 
 /**
  * The context line above a to-do's action sentence, in the strip and on CUS-1 (UX-DR88): "{job} · Bạn là {role}",
- * "{job}", or "Tài khoản" for the account's own. A long title is cut on its own line; the role is never cut.
+ * "{job}", or "Tài khoản" for the account's own. On the phone the title takes up to two lines and the role its own,
+ * with no "·" at its start; from 768 px they are one line of text. The role is never cut.
  */
 export function TodoContext({ todo }: { todo: TodoItem }) {
   const jobs = useMyJobs()
@@ -17,13 +18,14 @@ export function TodoContext({ todo }: { todo: TodoItem }) {
     return null
   }
   return (
-    <span className="flex min-w-0 flex-wrap gap-x-1 text-caption text-muted-foreground">
+    <span className="block min-w-0 text-caption wrap-anywhere text-muted-foreground">
       {job && (
-        <span className="max-w-full truncate" title={job}>
+        <span className="line-clamp-2 md:inline" title={job}>
           {job}
         </span>
       )}
-      {youAre && <span>{job ? ` · ${youAre}` : youAre}</span>}
+      {job && youAre && <span className="hidden md:inline"> · </span>}
+      {youAre && <span className="block md:inline">{youAre}</span>}
     </span>
   )
 }

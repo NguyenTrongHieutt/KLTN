@@ -8,8 +8,9 @@ import { TestColumn, TestTag } from '@/components/TestTag'
 import { t, type MessageKey } from '@/i18n/t'
 import { formatDayMonthTime } from '@/lib/dates'
 import { formatVnd } from '@/lib/money'
+import { cn } from '@/lib/utils'
 import { usePaymentHistory, type CustomerHistory } from './paymentApi'
-import { paymentTone } from './partText'
+import { CELL_LABEL, paymentTone } from './partText'
 import { TestModeBanner } from './TestModeBanner'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
@@ -54,7 +55,8 @@ function Stat({ label, amount }: { label: MessageKey; amount: number }) {
   return (
     <Card className="flex flex-col gap-1">
       <span className="text-caption text-muted-foreground">{t(label)}</span>
-      <p className="text-h3 tabular-nums">
+      {/* At the foot of the tile, so the three amounts share a baseline however long each label is. */}
+      <p className="mt-auto text-h3 tabular-nums">
         {formatVnd(amount)} <TestTag />
       </p>
     </Card>
@@ -116,8 +118,8 @@ function History({ history }: { history: CustomerHistory }) {
             </Link>
           </h3>
           <Card padding="none" className="relative overflow-x-auto">
-            <table className="w-full min-w-[560px] text-left text-body-sm">
-              <thead className="text-caption text-muted-foreground">
+            <table className="w-full text-left text-body-sm max-md:block md:min-w-[560px]">
+              <thead className="text-caption text-muted-foreground max-md:sr-only">
                 <tr className="border-b border-border">
                   <th scope="col" className="px-4 py-2 font-semibold">
                     {t('screen.payment.history.time')}
@@ -133,13 +135,24 @@ function History({ history }: { history: CustomerHistory }) {
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="max-md:block">
                 {job.rows.map((row, index) => (
-                  <tr key={`${row.paymentOrderId}-${row.kind}-${index}`} className="border-b border-border last:border-b-0">
-                    <td className="px-4 py-2.5">{formatDayMonthTime(row.at)}</td>
-                    <td className="px-4 py-2.5">{rowItem(row)}</td>
-                    <td className="px-4 py-2.5 tabular-nums">{formatVnd(row.amountVnd)}</td>
-                    <td className="px-4 py-2.5">
+                  <tr
+                    key={`${row.paymentOrderId}-${row.kind}-${index}`}
+                    className="border-b border-border last:border-b-0 max-md:flex max-md:flex-col max-md:gap-1.5 max-md:p-4"
+                  >
+                    <td data-label={t('screen.payment.history.time')} className={cn('px-4 py-2.5 max-md:p-0', CELL_LABEL)}>
+                      {formatDayMonthTime(row.at)}
+                    </td>
+                    <td className="px-4 py-2.5 max-md:p-0 max-md:font-semibold">{rowItem(row)}</td>
+                    {/* The column's header carries the test note; a stacked row's label carries it too. */}
+                    <td
+                      data-label={`${t('screen.payment.history.amount')} (${t('shell.testColumn')})`}
+                      className={cn('px-4 py-2.5 tabular-nums max-md:p-0', CELL_LABEL)}
+                    >
+                      {formatVnd(row.amountVnd)}
+                    </td>
+                    <td data-label={t('screen.payment.history.status')} className={cn('px-4 py-2.5 max-md:p-0', CELL_LABEL)}>
                       <StatusBadge tone={paymentTone(row.status)}>{rowStatus(row)}</StatusBadge>
                     </td>
                   </tr>

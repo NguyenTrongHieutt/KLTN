@@ -1,10 +1,11 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/queryClient'
 import { routes } from '@/app/routes'
 import { fakeBackend, json, signedInUser, inEveryJob } from '@/test/fakeBackend'
+import { ProgressOverview } from './ProgressOverview'
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
@@ -17,6 +18,7 @@ function renderAt(path: string) {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -324,7 +326,7 @@ describe('JOB-1 progress (FR-28, AD-33, UX-DR68)', () => {
     expect(within(crew).queryByText('SDB-2')).toBeNull()
     expect(within(crew).queryByText('Chờ duyệt')).toBeNull()
     // UX-DR68, AD-41: each member's state on the Crew list; a former member is not in the people aside.
-    for (const state of ['Đang tham gia', 'Đã phân công', 'Đã rời']) {
+    for (const state of ['Đang tham gia', 'Đã chọn · chờ ký', 'Đã rời']) {
       expect(within(crew).getByText(state)).toBeInTheDocument()
     }
     // Story 20.4: a lock counts as leaving, so no member is "Tạm ngừng" and no reassignment banner shows.
@@ -450,5 +452,66 @@ describe('JOB-1 progress (FR-28, AD-33, UX-DR68)', () => {
     fakeBackend(signedInUser, inEveryJob('CREW'))
     renderAt('/cong-viec/j1')
     expect(await screen.findByRole('heading', { name: /Không tìm thấy/ })).toBeInTheDocument()
+  })
+
+  it('keeps the page’s own cards beside a progress read that failed', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, { 'GET /api/v1/boards/j1/progress': () => json({ status: 500 }, 500) })
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <ProgressOverview jobId="j1" audience="customer">
+          <p>Thẻ riêng của trang</p>
+        </ProgressOverview>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.getByText('Thẻ riêng của trang')).toBeInTheDocument()
+  })
+
+  it('keeps the failure in place while it is polled, and shows a pressed retry as a load', { timeout: 20_000 }, async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let reads = 0
+    fakeBackend(signedInUser, {
+      // The first read fails at once; each later one stays on its way.
+      'GET /api/v1/boards/j1/progress': () => {
+        reads += 1
+        return reads === 1 ? json({ status: 500 }, 500) : new Promise<Response>(() => {})
+      },
+    })
+    const { container } = render(
+      <QueryClientProvider client={createQueryClient()}>
+        <ProgressOverview jobId="j1" audience="customer">
+          <p>Thẻ riêng của trang</p>
+        </ProgressOverview>
+      </QueryClientProvider>,
+    )
+    const retry = await screen.findByRole('button', { name: 'Thử lại' })
+
+    // The 30 s poll is on its way: the failure stays where it is, with no skeleton in its place.
+    await vi.advanceTimersByTimeAsync(30_000)
+    await waitFor(() => expect(reads).toBe(2))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull()
+    expect(screen.getByText('Thẻ riêng của trang')).toBeInTheDocument()
+
+    // A retry the reader pressed shows as a load; the page's own card stays mounted.
+    fireEvent.click(retry.isConnected ? retry : screen.getByRole('button', { name: 'Thử lại' }))
+    await waitFor(() => expect(container.querySelector('[aria-busy="true"]')).not.toBeNull())
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('Thẻ riêng của trang')).toBeInTheDocument()
+  })
+
+  it('claims nothing of the Agreement to a waiting Crew member whose read of it failed', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () => json({ ...crewMe, state: 'AGREEMENT' }),
+      'GET /api/v1/crew/jobs/j1/agreement': () => json({ status: 500 }, 500),
+    })
+    renderAt('/cong-viec/j1')
+
+    expect(await screen.findByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Bạn đã vào nhóm thực hiện' })).toBeNull()
+    expect(screen.queryByText(/Công việc bắt đầu khi thỏa thuận được xác nhận/)).toBeNull()
   })
 })

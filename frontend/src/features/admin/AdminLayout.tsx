@@ -7,7 +7,7 @@ import { MAIN_ID } from '@/app/PublicLayout'
 import { useFocusHeadingOnNavigate } from '@/app/useFocusHeadingOnNavigate'
 import { Toaster } from '@/components/Toaster'
 import { buttonVariants } from '@/components/ui/button-variants'
-import type { Session } from '@/features/identity/api'
+import { ownPagePath, type Session } from '@/features/identity/api'
 import { SessionExpiredDialog } from '@/features/identity/SessionExpiredDialog'
 import { useSession, useSignOut } from '@/features/identity/useSession'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
@@ -42,15 +42,58 @@ export function AdminLayout() {
     return <Navigate to="/quan-tri/dang-nhap" replace />
   }
   if (session.data.account?.kind !== 'ADMINISTRATOR') {
-    return <NotFoundScreen />
+    return <NotAdministrator session={session.data} />
   }
   return <AdminShell session={session.data} />
+}
+
+/**
+ * What another role finds here: the not-found screen in the frame of the public pages, so the platform's name and the
+ * way back to the person's own page show.
+ */
+function NotAdministrator({ session }: { session: Session }) {
+  const own = ownPagePath(session)
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <a
+        href={`#${MAIN_ID}`}
+        className={cn(
+          buttonVariants({ variant: 'secondary', size: 'compact' }),
+          'sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50',
+        )}
+      >
+        {t('shell.skipToContent')}
+      </a>
+      <header className="sticky top-0 z-40 flex min-h-header-height flex-col border-b border-border bg-card">
+        <div className="mx-auto flex w-full max-w-content-max flex-1 flex-wrap items-center gap-x-4 gap-y-2 px-gutter-mobile py-1 md:px-gutter-desktop">
+          <Link to="/" className="text-h2 font-bold tracking-tight text-primary no-underline" aria-label={t('shell.home')}>
+            {t('app.name')}
+          </Link>
+          <span className="grow" />
+          {own && (
+            <Link to={own} className={buttonVariants({ variant: 'secondary', size: 'compact' })}>
+              {t('shell.goToApp')}
+            </Link>
+          )}
+        </div>
+      </header>
+      <main id={MAIN_ID} tabIndex={-1} className="grow focus:outline-none">
+        <NotFoundScreen />
+      </main>
+    </div>
+  )
 }
 
 function AdminShell({ session }: { session: Session }) {
   useFocusHeadingOnNavigate(MAIN_ID)
   const [sheet, setSheet] = useState(false)
   const name = session.administrator?.displayName ?? session.administrator?.email ?? ''
+  // The sidebar's queue counts are out of sight below 1024 px, so the menu button carries their sum there.
+  const overview = useAdminOverview()
+  const waiting = ADMIN_DESTINATIONS.reduce(
+    (sum, destination) => sum + ((destination.count && overview.data?.[destination.count]?.count) || 0),
+    0,
+  )
 
   return (
     <Toaster>
@@ -71,13 +114,23 @@ function AdminShell({ session }: { session: Session }) {
           <header className="sticky top-0 z-40 flex min-h-header-height items-center gap-3 border-b border-border bg-card px-gutter-mobile md:px-gutter-desktop">
             <Dialog.Root open={sheet} onOpenChange={setSheet}>
               <Dialog.Trigger
-                aria-label={t('screen.admin.shell.openMenu')}
+                aria-label={
+                  waiting ? t('screen.admin.shell.openMenuWaiting', { n: waiting }) : t('screen.admin.shell.openMenu')
+                }
                 className={cn(
                   buttonVariants({ variant: 'ghost', size: 'compact' }),
-                  'min-w-tap-min px-2 md:min-w-0 lg:hidden',
+                  'relative min-w-tap-min px-2 md:min-w-0 lg:hidden',
                 )}
               >
                 <MenuIcon aria-hidden="true" />
+                {waiting > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 right-0 rounded-full bg-destructive px-1.5 text-caption font-semibold text-destructive-foreground"
+                  >
+                    {waiting}
+                  </span>
+                )}
               </Dialog.Trigger>
               <Dialog.Portal>
                 <DialogBackdrop className="lg:hidden" />
@@ -100,6 +153,11 @@ function AdminShell({ session }: { session: Session }) {
                 </Dialog.Popup>
               </Dialog.Portal>
             </Dialog.Root>
+            {/* From 1024 px the sidebar shows both. */}
+            <p className="flex min-w-0 flex-wrap items-center gap-x-2 lg:hidden">
+              <span className="text-h3 font-bold tracking-tight text-primary">{t('app.name')}</span>
+              <span className="whitespace-nowrap rounded-full bg-muted px-2.5 py-0.5 text-caption font-semibold">{t('screen.admin.badge')}</span>
+            </p>
             <span className="grow" />
             <AdminAccountMenu name={name} />
           </header>

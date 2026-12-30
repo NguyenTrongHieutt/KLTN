@@ -102,7 +102,7 @@ describe('JOB-6 for the Mentor: draft the Agreement (FR-16)', () => {
     renderAt('/cong-viec/j1/thoa-thuan')
 
     expect(await screen.findByRole('link', { name: 'Thỏa thuận' })).toHaveAttribute('aria-current', 'page')
-    expect(await screen.findByText(/Báo giá trong đơn chào giá: 800.000 VND · 7 ngày/)).toBeInTheDocument()
+    expect(await screen.findByText(/Báo giá trong đơn chào giá:/)).toHaveTextContent(/800\.000\sVND THỬ NGHIỆM.*· 7 ngày/)
     expect(screen.getByText(/Các thay đổi về database và cấu hình/)).toBeInTheDocument()
     expect(screen.getByText('Quyền đối với mã')).toBeInTheDocument()
     // FR-87, Story 25.1b: every reader of the Agreement sees the two due-date rules with the Job's rework days.
@@ -544,6 +544,19 @@ describe('JOB-6 for the Customer: read the shared draft (FR-16)', () => {
     expect(await screen.findByText(/Người hướng dẫn gửi bản nháp 1 lúc/)).toBeInTheDocument()
   })
 
+  it('names the Mentor in "Thông tin công việc" beside the Agreement before the Job starts', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CUSTOMER'),
+      'GET /api/v1/jobs/j1': () => json(job),
+      'GET /api/v1/jobs/j1/chat': () => json({ chatId: 'c1', unread: false }),
+      'GET /api/v1/jobs/j1/agreement': () => json(version(2)),
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const aside = await screen.findByRole('complementary', { name: 'Thông tin công việc' })
+    expect(aside).toHaveTextContent('Người hướng dẫn: Đỗ Mạnh Hùng')
+  })
+
   it('goes back to the overview before anything is shared', { timeout: 15_000 }, async () => {
     fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),
@@ -585,6 +598,8 @@ describe('JOB-6 read-only for the Crew (FR-75, FR-81, UX-DR125, Story 25.1b)', (
     const opened: unknown[] = []
     fakeBackend(signedInUser, {
       ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () =>
+        json({ jobId: 'j1', title: 'Sửa lỗi đặt bàn và thêm nhắc lịch', productName: 'Sổ đặt bàn Quán Mây', state: 'ACTIVE', former: false }),
       'GET /api/v1/crew/jobs/j1/agreement': () => json(read()),
       [READ]: async (request) => {
         opened.push(await request.json())
@@ -594,7 +609,8 @@ describe('JOB-6 read-only for the Crew (FR-75, FR-81, UX-DR125, Story 25.1b)', (
     renderAt('/cong-viec/j1/thoa-thuan')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Sửa lỗi đặt bàn và thêm nhắc lịch' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Về trang công việc' })).toHaveAttribute('href', '/cong-viec/j1')
+    expect(screen.getByRole('link', { name: 'Tổng quan' })).toHaveAttribute('href', '/cong-viec/j1')
+    expect(screen.getByRole('link', { name: 'Thỏa thuận' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByText('Bạn chỉ đọc được thỏa thuận này')).toBeInTheDocument()
     expect(await screen.findByText('Bạn là: Thành viên nhóm')).toBeInTheDocument()
     expect(screen.getByText(/^Bản nháp 2, người hướng dẫn gửi cho khách hàng lúc .* Nội dung còn có thể thay đổi/)).toBeInTheDocument()
@@ -734,6 +750,8 @@ describe('JOB-6 read-only for the Crew (FR-75, FR-81, UX-DR125, Story 25.1b)', (
   it('shows an active member nothing of Change Requests in a normal Job', { timeout: 20_000 }, async () => {
     const asked = fakeBackend(signedInUser, {
       ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () =>
+        json({ jobId: 'j1', title: 'Sửa lỗi đặt bàn và thêm nhắc lịch', productName: 'Sổ đặt bàn Quán Mây', state: 'ACTIVE', former: false }),
       'GET /api/v1/crew/jobs/j1/agreement': () => json(read({ versions: [confirmedOne], shown: confirmedOne })),
       [READ]: async () => noted(),
       [CHANGES]: () => json({ status: 404, code: 'NOT_FOUND' }, 404),
@@ -831,8 +849,7 @@ describe('JOB-6 in a Cancelled Job, for the one who drafted the Agreement (UX-DR
       expect(screen.queryByRole('button', { name: 'Xác nhận thỏa thuận' })).toBeNull()
       // Every Crew row is released at the cancellation: the page names the members of the confirmed version.
       expect(await screen.findByText('@minhtq')).toBeInTheDocument()
-      expect(screen.queryByText(/Chưa có thành viên nào ký cam kết/)).toBeNull()
-      expect(screen.queryByText(/chưa có thành viên nào ký/)).toBeNull()
+      expect(screen.queryByText(/[Cc]hưa có thành viên/)).toBeNull()
     })
   }
 

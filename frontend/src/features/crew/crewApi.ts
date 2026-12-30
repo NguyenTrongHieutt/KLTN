@@ -27,10 +27,11 @@ export function useMentorCrew(jobId: string) {
  * JOB-1 as an active or a former member reads it, from their signature on (FR-77, Story 21.6): anyone else, a pick
  * not yet signed included, answers `NOT_FOUND`.
  */
-export function useCrewMe(jobId: string) {
+export function useCrewMe(jobId: string, enabled = true) {
   return useQuery({
     queryKey: [...JOBS_QUERY_KEY, 'crew-me', jobId],
     queryFn: () => unwrap(apiClient.GET('/api/v1/jobs/{jobId}/crew/me', { params: { path: { jobId } } })),
+    enabled,
     retry: false,
   })
 }

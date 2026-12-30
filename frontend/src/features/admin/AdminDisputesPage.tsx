@@ -51,55 +51,67 @@ export function AdminDisputesPage() {
   const [onlyLong, setOnlyLong] = useState(false)
   const rows = (disputes.data ?? []).filter((row) => !onlyLong || row.undecidedLong)
   usePageTitle(t('screen.admin.disputes.title'))
+  const emptyTitle = t(
+    onlyLong && disputes.data && disputes.data.length > 0
+      ? 'screen.admin.disputes.emptyFiltered'
+      : 'screen.admin.disputes.empty',
+  )
   return (
     <div className="flex flex-col gap-6 px-gutter-mobile py-section-gap md:px-gutter-desktop">
       <PageHeading>{t('screen.admin.disputes.title')}</PageHeading>
       <CaseTabs current="disputes" />
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-        <div className={cn('flex min-w-0 flex-col gap-2', disputeId && 'hidden lg:flex')}>
-          <div role="group" aria-label={t('screen.admin.disputes.filterLong')} className="flex flex-wrap gap-2">
-            {[false, true].map((option) => (
-              <button
-                key={String(option)}
-                type="button"
-                aria-pressed={onlyLong === option}
-                onClick={() => setOnlyLong(option)}
-                className={chipClass(onlyLong === option)}
-              >
-                {t(option ? 'screen.admin.disputes.filterLong' : 'screen.admin.disputes.filterAll')}
-              </button>
-            ))}
-          </div>
-          <RegionState query={disputes} skeleton={<Skeleton className="h-64 w-full" />}>
-            {disputes.data &&
-              (rows.length === 0 ? (
-                <EmptyState
-                  compact
-                  icon={Scale}
-                  title={t(
-                    onlyLong && disputes.data.length > 0
-                      ? 'screen.admin.disputes.emptyFiltered'
-                      : 'screen.admin.disputes.empty',
-                  )}
-                />
-              ) : (
-                <DisputeRows rows={rows} current={disputeId} />
-              ))}
-          </RegionState>
-        </div>
-        {disputeId ? (
-          <div className="flex min-w-0 flex-col gap-3">
-            <BackToList to="/quan-tri/tranh-chap" />
-            <DisputeDetail key={disputeId} disputeId={disputeId} />
-          </div>
-        ) : (
-          rows.length > 0 && (
-            <Card as="p" dashed className="text-body-sm text-muted-foreground">
-              {t('screen.admin.disputes.pick')}
-            </Card>
-          )
-        )}
+      {/* Below 1024 px an open Dispute takes the place of the filters and the list. */}
+      <div
+        role="group"
+        aria-label={t('screen.admin.disputes.filterLong')}
+        className={cn('flex flex-wrap gap-2', disputeId && 'hidden lg:flex')}
+      >
+        {[false, true].map((option) => (
+          <button
+            key={String(option)}
+            type="button"
+            aria-pressed={onlyLong === option}
+            onClick={() => setOnlyLong(option)}
+            className={chipClass(onlyLong === option)}
+          >
+            {t(option ? 'screen.admin.disputes.filterLong' : 'screen.admin.disputes.filterAll')}
+          </button>
+        ))}
       </div>
+      {/* With nothing to list and nothing open, the empty state is all there is and takes the whole width. */}
+      {!disputeId && disputes.data && rows.length === 0 ? (
+        <EmptyState icon={Scale} title={emptyTitle} />
+      ) : (
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+          <div className={cn('flex min-w-0 flex-col gap-2', disputeId && 'hidden lg:flex')}>
+            <RegionState query={disputes} skeleton={<Skeleton className="h-64 w-full" />}>
+              {disputes.data &&
+                (rows.length === 0 ? (
+                  <EmptyState compact icon={Scale} title={emptyTitle} />
+                ) : (
+                  <DisputeRows rows={rows} current={disputeId} />
+                ))}
+            </RegionState>
+          </div>
+          {disputeId ? (
+            <div className="flex min-w-0 flex-col gap-3">
+              <BackToList to="/quan-tri/tranh-chap" />
+              <DisputeDetail
+                key={disputeId}
+                disputeId={disputeId}
+                // The 7-day flag is on the list's row only.
+                undecidedLong={disputes.data?.find((row) => row.id === disputeId)?.undecidedLong}
+              />
+            </div>
+          ) : (
+            rows.length > 0 && (
+              <Card as="p" dashed className="hidden text-body-sm text-muted-foreground lg:block">
+                {t('screen.admin.disputes.pick')}
+              </Card>
+            )
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -143,23 +155,40 @@ function DisputeRows({ rows, current }: { rows: AdminDisputeRow[]; current?: str
   )
 }
 
-function DisputeDetail({ disputeId }: { disputeId: string }) {
+function DisputeDetail({ disputeId, undecidedLong }: { disputeId: string; undecidedLong?: boolean }) {
   const dispute = useAdminDispute(disputeId)
   return (
     <RegionState query={dispute} skeleton={<Skeleton className="h-96 w-full" />}>
-      {dispute.data && <Detail data={dispute.data} />}
+      {dispute.data && <Detail data={dispute.data} undecidedLong={undecidedLong} />}
     </RegionState>
   )
 }
 
-function Detail({ data }: { data: AdminDispute }) {
+function Detail({ data, undecidedLong }: { data: AdminDispute; undecidedLong?: boolean }) {
   const toasts = useToasts()
   const command = useDisputeCommand(data.id)
   const [error, setError] = useState<string>()
   const fail = (failure: unknown) => setError(refusalText(failure))
   return (
     <Card as="section" className="flex flex-col gap-4 text-body-sm">
-      <h2 className="text-h3 wrap-anywhere">{data.jobTitle}</h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="min-w-0 text-h3 wrap-anywhere">{data.jobTitle}</h2>
+        <StatusBadge tone={data.status === 'OPEN' ? 'progress' : 'done'}>
+          {t(`screen.admin.disputes.status.${data.status}` as MessageKey)}
+        </StatusBadge>
+        {(data.assignedToMe || data.assigned) && (
+          <StatusBadge tone="neutral">
+            {t(data.assignedToMe ? 'screen.admin.disputes.assignedToMe' : 'screen.admin.disputes.assigned')}
+          </StatusBadge>
+        )}
+        {/* The flag comes from the list's row, which may be older than the decision just made. */}
+        {data.status === 'OPEN' && undecidedLong && (
+          <StatusBadge tone="waiting">{t('screen.admin.disputes.filterLong')}</StatusBadge>
+        )}
+        {data.status === 'OPEN' && data.statements.length > 0 && (
+          <StatusBadge tone="neutral">{t('screen.admin.disputes.hasStatement')}</StatusBadge>
+        )}
+      </div>
       <p className="text-caption text-muted-foreground">
         {t(`screen.admin.disputes.openedBy.${data.openedBy}` as MessageKey)} · {formatDayMonthTime(data.openedAt)} ·{' '}
         {t(`screen.admin.disputes.concern.${data.concern}` as MessageKey)}
@@ -194,9 +223,6 @@ function Detail({ data }: { data: AdminDispute }) {
           <ClampedText lines={6}>{statement.text}</ClampedText>
         </div>
       ))}
-      {data.status === 'OPEN' && data.statements.length > 0 && (
-        <p className="text-caption font-semibold">{t('screen.admin.disputes.hasStatement')}</p>
-      )}
       {data.status === 'OPEN' && data.statements.length === 0 && data.decidable && (
         <p className="text-caption text-muted-foreground">{t('screen.admin.disputes.noStatement')}</p>
       )}
@@ -334,6 +360,9 @@ function DecisionForm({
   const refundVnd = Number(refund || 0)
   const sum = releaseVnd + refundVnd
   const amountsOk = held === undefined || (Number.isInteger(releaseVnd) && Number.isInteger(refundVnd) && sum === held)
+  // While a field is still empty and the other is not above what is held, nothing has been entered wrong: the line says
+  // what the two must make.
+  const unfilled = !amountsOk && (release === '' || refund === '') && (held === undefined || sum <= held)
   const ready = amountsOk && reasoning.trim() !== ''
   const options: Next[] = data.plannedRemains ? ['CONTINUE', 'END', 'CANCEL'] : ['END', 'CANCEL']
   const reviewLine = t('screen.admin.disputes.summary', {
@@ -375,9 +404,19 @@ function DecisionForm({
             onChange={(event) => setRefund(event.target.value.replace(/[^0-9]/g, ''))}
             className={cn(inputClass, refundOnly && 'bg-muted text-muted-foreground')}
           />
-          <p role="status" className={cn('text-caption', amountsOk ? 'text-success' : 'text-destructive')}>
-            {t('screen.admin.disputes.sum', { sum: formatVnd(sum), held: formatVnd(held) })} ·{' '}
-            {t(amountsOk ? 'screen.admin.disputes.sumOk' : 'screen.admin.disputes.sumMismatch')} <TestTag />
+          <p
+            role="status"
+            className={cn('text-caption', unfilled ? 'text-muted-foreground' : amountsOk ? 'text-success' : 'text-destructive')}
+          >
+            {unfilled ? (
+              t('screen.admin.disputes.sumHint', { held: formatVnd(held) })
+            ) : (
+              <>
+                {t('screen.admin.disputes.sum', { sum: formatVnd(sum), held: formatVnd(held) })} ·{' '}
+                {t(amountsOk ? 'screen.admin.disputes.sumOk' : 'screen.admin.disputes.sumMismatch')}
+              </>
+            )}{' '}
+            <TestTag />
           </p>
         </>
       )}

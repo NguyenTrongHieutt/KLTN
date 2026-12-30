@@ -18,10 +18,11 @@ export type CrewAgreementOption = components['schemas']['CrewAgreementOption']
 const key = (jobId: string) => ['agreement', jobId] as const
 
 /** The Mentor's live draft (FR-16). */
-export function useMentorAgreement(jobId: string) {
+export function useMentorAgreement(jobId: string, enabled = true) {
   return useQuery({
     queryKey: [...key(jobId), 'draft'],
     queryFn: () => unwrap(apiClient.GET('/api/v1/mentor/jobs/{jobId}/agreement', { params: { path: { jobId } } })),
+    enabled,
     retry: false,
   })
 }

@@ -183,13 +183,14 @@ describe('route guards (AD-19)', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/nguoi-dung/octo-cat'))
   })
 
-  it('shows the Empty state and the GitHub gate on "Hồ sơ công khai" without GitHub', async () => {
+  it('shows the GitHub gate alone, with why, on "Hồ sơ công khai" without GitHub', async () => {
     fakeBackend(signedInWithGoogle)
     renderAt('/ho-so/cong-khai')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Hồ sơ công khai' })).toBeInTheDocument()
-    expect(screen.getByText('Bạn chưa có hồ sơ công khai.')).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Liên kết GitHub để có hồ sơ công khai' })).toBeInTheDocument()
+    expect(screen.getByText(/Hồ sơ công khai có địa chỉ theo GitHub username của bạn\./)).toBeInTheDocument()
+    expect(screen.queryByText('Bạn chưa có hồ sơ công khai.')).toBeNull()
   })
 
   it('sends a signed-in account away from PUB-2 and PUB-3 to where it lands', async () => {

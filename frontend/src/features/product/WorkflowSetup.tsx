@@ -33,7 +33,7 @@ export function OutLink({
       href={href}
       target="_blank"
       rel={rel}
-      className="inline-flex w-fit max-w-full flex-wrap items-center gap-1 text-body-sm text-primary underline-offset-4 wrap-anywhere hover:underline"
+      className="inline-flex min-h-tap-min w-fit max-w-full flex-wrap items-center gap-1 text-body-sm text-primary underline-offset-4 wrap-anywhere hover:underline md:min-h-6"
     >
       {children}
       <ExternalLink aria-hidden="true" className="size-3.5" />

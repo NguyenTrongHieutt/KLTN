@@ -111,9 +111,10 @@ function SignedInShell() {
         {t('shell.skipToContent')}
       </a>
       {/* The top bar stays in view while long pages (a Job, an Agreement) scroll; html's scroll-padding-top keeps
-          a focused control from sliding under it (WCAG 2.4.11). */}
-      <header className="sticky top-0 z-40 border-b border-border bg-card">
-        <div className="flex min-h-header-height flex-wrap items-center gap-x-3 gap-y-2 px-gutter-mobile py-2 md:px-5">
+          a focused control from sliding under it (WCAG 2.4.11). Its 56 px count the border, which the sidebar's height
+          relies on. */}
+      <header className="sticky top-0 z-40 flex min-h-header-height flex-col border-b border-border bg-card">
+        <div className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-2 px-gutter-mobile py-1 md:px-5">
           {/* From 1024 px the sidebar is a full column, and this button folds it into the rail and back. */}
           {wide && (
             <button

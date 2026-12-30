@@ -349,6 +349,62 @@ describe('FND-1, a bid with a quote and proof (UX-DR99, FR-13)', () => {
     )
   })
 
+  it('asks for the display name before anything is typed, and keeps the bid through the trip to ACC-1', { timeout: 30_000 }, async () => {
+    const user = userEvent.setup()
+    let sent = false
+    fakeBackend(signedInUser, {
+      ...menThree,
+      'GET /api/v1/mentor/job-posts/j1/proof-files': () => json([]),
+      'POST /api/v1/mentor/job-posts/j1/applications': () => {
+        sent = true
+        return json(application(), 201)
+      },
+    })
+    const router = renderAt('/tim-viec/j1/chao-gia')
+
+    const price = await screen.findByLabelText('Giá đề xuất')
+    expect(await screen.findByRole('link', { name: 'Mở hồ sơ' })).toHaveAttribute('href', '/ho-so')
+    await user.type(price, '800000')
+    await user.type(screen.getByLabelText('Cách bạn sẽ làm'), 'Sửa lỗi.')
+    await router.navigate('/ho-so')
+    await router.navigate('/tim-viec/j1/chao-gia')
+
+    expect(await screen.findByLabelText('Cách bạn sẽ làm')).toHaveValue('Sửa lỗi.')
+    expect(screen.getByLabelText('Giá đề xuất')).toHaveValue('800.000')
+
+    await user.type(screen.getByLabelText('Thời gian làm (ngày)'), '5')
+    await user.click(screen.getByRole('checkbox', { name: /Tôi hiểu mã tôi và nhóm làm/ }))
+    await user.click(screen.getByRole('button', { name: 'Gửi chào giá' }))
+    await waitFor(() => expect(sent).toBe(true))
+    await waitFor(() => expect(Object.keys(window.sessionStorage)).toEqual([]))
+  })
+
+  it('drops the kept draft and says the bid is sent even when the proof reload answers last', { timeout: 30_000 }, async () => {
+    const user = userEvent.setup()
+    let sent = false
+    fakeBackend(signedInUser, {
+      ...menThree,
+      // After the send the waiting uploads never answer, while "my applications" already lists the bid.
+      'GET /api/v1/mentor/job-posts/j1/proof-files': () => (sent ? new Promise<Response>(() => {}) : json([])),
+      'GET /api/v1/mentor/applications': () => json(sent ? [application()] : []),
+      'POST /api/v1/mentor/job-posts/j1/applications': () => {
+        sent = true
+        return json(application(), 201)
+      },
+    })
+    const router = renderAt('/tim-viec/j1/chao-gia')
+
+    await user.type(await screen.findByLabelText('Giá đề xuất'), '800000')
+    await user.type(screen.getByLabelText('Thời gian làm (ngày)'), '5')
+    await user.type(screen.getByLabelText('Cách bạn sẽ làm'), 'Sửa lỗi.')
+    await user.click(screen.getByRole('checkbox', { name: /Tôi hiểu mã tôi và nhóm làm/ }))
+    await user.click(screen.getByRole('button', { name: 'Gửi chào giá' }))
+
+    expect(await screen.findAllByText('Đã gửi đơn chào giá.')).not.toHaveLength(0)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/tim-viec/j1'))
+    expect(Object.keys(window.sessionStorage)).toEqual([])
+  })
+
   it("shows the Job's Customer that it is their own Job, with no form (ROLE_TAKEN)", { timeout: 15_000 }, async () => {
     fakeBackend(signedInUser, { ...menThree, ...inEveryJob('CUSTOMER') })
     renderAt('/tim-viec/j1/chao-gia')
@@ -382,6 +438,9 @@ describe('FND-1, a bid with a quote and proof (UX-DR99, FR-13)', () => {
     expect(screen.getByRole('link', { name: /docs\.example\.vn\/danh-gia/ })).toHaveAttribute('rel', 'noopener noreferrer')
     expect(screen.getByText('(docs.example.vn)')).toBeInTheDocument()
     expect(screen.getByText(/Trang này nằm ngoài nền tảng \(docs\.example\.vn\)/)).toBeInTheDocument()
+    // The same parts as the sent Crew application: the state, "Rút", and what can still be done with the bid.
+    expect(screen.getByRole('button', { name: 'Rút' })).toBeInTheDocument()
+    expect(screen.getByText(/Đơn đã gửi không sửa được/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Giá đề xuất')).toBeNull()
   })
 

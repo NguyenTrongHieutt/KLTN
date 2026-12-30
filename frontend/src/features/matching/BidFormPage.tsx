@@ -1,5 +1,5 @@
 import { FileText, Link2, Paperclip, X } from 'lucide-react'
-import { useId, useRef, useState, type ComponentProps, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
@@ -15,11 +15,12 @@ import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { MAX_UPLOAD_BYTES } from '@/features/files/uploadRules'
 import { GitHubGate } from '@/features/identity/GitHubGate'
+import { useProfile } from '@/features/identity/profileApi'
 import { useSession } from '@/features/identity/useSession'
 import { CapacityBanners } from '@/features/job/CapacityBanners'
 import { ReadSessionAgain } from '@/features/job/FindWorkGate'
 import { useJobPost, useMentorCapacity, type JobPost } from '@/features/job/jobPostApi'
-import { roleLabel, useJobRole, type JobRoleView } from '@/features/job/jobRoleApi'
+import { useJobRole, useMyJobs, type JobRoleView } from '@/features/job/jobRoleApi'
 import { t } from '@/i18n/t'
 import { formatSize } from '@/lib/fileSize'
 import { formatVnd, groupDigits, parseVnd } from '@/lib/money'
@@ -38,10 +39,13 @@ import {
   type BidProofRequest,
   type BidProofUpload,
 } from './applicationApi'
+import { WithdrawBid } from './BidPanel'
 import { bidRefusal, bidRefusalLink, bidStateText, proofUploadRefusal } from './bidText'
 import { ProofList } from './ProofList'
 import { Page } from '@/components/ui/page'
 import { Card } from '@/components/ui/card'
+
+const ALERT_LINK = 'inline-flex min-h-tap-min w-fit items-center text-primary underline-offset-4 hover:underline md:min-h-6'
 
 /**
  * FND-1 Chào giá (`/tim-viec/{jobId}/chao-gia`, FR-13, UX-DR99), a focused task route: the bid, called "Đơn chào
@@ -135,12 +139,14 @@ function NotOpen() {
 
 /** The Job's own people bid on it never (AD-43): "Đây là công việc bạn đăng." or their role, with the way to the Job. */
 function RoleGate({ jobId, role }: { jobId: string; role: JobRoleView }) {
+  const title = useMyJobs().data?.find((job) => job.jobId === jobId)?.title
   return (
     <Card role="status" className="flex flex-col gap-3">
+      {title && <p className="text-body-sm wrap-anywhere text-muted-foreground">{title}</p>}
       <PageHeading className="text-h3">
         {role.role === 'CUSTOMER' || role.role === 'CUSTOMER_MENTOR'
           ? t('reason.matching.ROLE_TAKEN')
-          : t('screen.jobPost.detail.role', { role: roleLabel(role.role) })}
+          : t('screen.jobPost.detail.role', { role: t(`screen.shared.todo.role.${role.role}`) })}
       </PageHeading>
       <Link to={`/cong-viec/${jobId}`} className={cn(buttonVariants({ variant: 'secondary' }), 'w-fit')}>
         {t('screen.jobPost.detail.openJob')}
@@ -151,16 +157,25 @@ function RoleGate({ jobId, role }: { jobId: string; role: JobRoleView }) {
 
 /** FND-1 with the sent bid, read-only ("Xem" on MEN-3). */
 function SentBid({ application }: { application: Application }) {
+  const open = application.status === 'SUBMITTED' || application.status === 'ON_HOLD'
   return (
     <section aria-label={t('screen.matching.applied.readTitle')} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <PageHeading>{t('screen.matching.applied.readTitle')}</PageHeading>
         <p className="text-body-sm wrap-anywhere text-muted-foreground">{application.jobTitle}</p>
       </div>
-      <p role="status" className="text-label font-semibold">
-        {bidStateText(application)}
-      </p>
-      <p className="text-body-sm text-muted-foreground">{t('screen.matching.applied.readLead')}</p>
+      <div className="flex flex-col gap-2">
+        <p role="status" className="text-label font-semibold">
+          {bidStateText(application)}
+        </p>
+        <div className="flex flex-wrap items-center gap-3 empty:hidden">
+          <WithdrawBid application={application} />
+        </div>
+      </div>
+      <div className="flex flex-col gap-1 text-body-sm text-muted-foreground">
+        {open && <p>{t('screen.matching.applied.readRule')}</p>}
+        <p>{t('screen.matching.applied.readLead')}</p>
+      </div>
       <Card className="flex flex-col gap-3 text-body-sm">
         <p>
           <span className="font-semibold">{formatVnd(application.priceVnd)}</span> <TestTag />
@@ -194,25 +209,88 @@ type ProofItem =
   | { key: string; kind: 'FILE'; upload: BidProofUpload }
   | { key: string; kind: 'LINK'; url: string }
 
+/** What the bidder typed, kept so that a trip to ACC-1 for a display name does not throw the bid away. */
+interface BidDraft {
+  price: string
+  days: string
+  approach: string
+  acknowledged: boolean
+  order: string[]
+  links: Record<string, LinkDraft>
+  captions: Record<string, string>
+  linkUrl: string
+  linkCaption: string
+}
+
+const EMPTY_DRAFT: BidDraft = {
+  price: '',
+  days: '',
+  approach: '',
+  acknowledged: false,
+  order: [],
+  links: {},
+  captions: {},
+  linkUrl: '',
+  linkCaption: '',
+}
+
+/** Kept in `sessionStorage` per account and Job, as the Guided Check's draft is; never sent until "Gửi chào giá". */
+function readDraft(key: string): BidDraft {
+  try {
+    const stored = window.sessionStorage.getItem(key)
+    if (stored) {
+      return { ...EMPTY_DRAFT, ...(JSON.parse(stored) as Partial<BidDraft>) }
+    }
+  } catch {
+    // A blocked or full storage only loses the draft.
+  }
+  return EMPTY_DRAFT
+}
+
+function writeDraft(key: string, draft: BidDraft | undefined) {
+  try {
+    if (draft) {
+      window.sessionStorage.setItem(key, JSON.stringify(draft))
+    } else {
+      window.sessionStorage.removeItem(key)
+    }
+  } catch {
+    // As above.
+  }
+}
+
 function BidForm({ post }: { post: JobPost }) {
   const ids = useId()
   const navigate = useNavigate()
   const toasts = useToasts()
-  const apply = useApply(post.id)
   const capacity = useMentorCapacity()
   const uploads = useProofUploads(post.id)
   const add = useAddProofFile(post.id)
   const remove = useRemoveProofFile(post.id)
   const fileInput = useRef<HTMLInputElement>(null)
-  const [price, setPrice] = useState('')
-  const [days, setDays] = useState('')
-  const [approach, setApproach] = useState('')
-  const [acknowledged, setAcknowledged] = useState(false)
-  const [order, setOrder] = useState<string[]>([])
-  const [links, setLinks] = useState<Record<string, LinkDraft>>({})
-  const [captions, setCaptions] = useState<Record<string, string>>({})
-  const [linkUrl, setLinkUrl] = useState('')
-  const [linkCaption, setLinkCaption] = useState('')
+  const profile = useProfile()
+  // The server refuses a bid without a display name (PROFILE_REQUIRED), so the form says it before anything is typed.
+  const unnamed = profile.data !== undefined && !profile.data.displayName
+  const accountId = useSession().data?.account?.id
+  const draftKey = `vibefix.bid.${accountId ?? ''}.${post.id}`
+  const apply = useApply(post.id, () => {
+    writeDraft(draftKey, undefined)
+    toasts.success(t('screen.matching.apply.sent'))
+  })
+  const [kept] = useState(() => readDraft(draftKey))
+  const [price, setPrice] = useState(kept.price)
+  const [days, setDays] = useState(kept.days)
+  const [approach, setApproach] = useState(kept.approach)
+  const [acknowledged, setAcknowledged] = useState(kept.acknowledged)
+  const [order, setOrder] = useState(kept.order)
+  const [links, setLinks] = useState(kept.links)
+  const [captions, setCaptions] = useState(kept.captions)
+  const [linkUrl, setLinkUrl] = useState(kept.linkUrl)
+  const [linkCaption, setLinkCaption] = useState(kept.linkCaption)
+  useEffect(
+    () => writeDraft(draftKey, { price, days, approach, acknowledged, order, links, captions, linkUrl, linkCaption }),
+    [draftKey, price, days, approach, acknowledged, order, links, captions, linkUrl, linkCaption],
+  )
   const [errors, setErrors] = useState<Record<string, string>>({})
   // Set at each send, not while typing. `attempt` mounts the summary afresh at each send, so it takes the focus even
   // when the same fields are still wrong.
@@ -350,10 +428,7 @@ function BidForm({ post }: { post: JobPost }) {
     apply.mutate(
       { priceVnd, timelineDays, approach: approach.trim(), publicCodeAcknowledged: true, proof },
       {
-        onSuccess: () => {
-          toasts.success(t('screen.matching.apply.sent'))
-          void navigate(`/tim-viec/${post.id}`)
-        },
+        onSuccess: () => void navigate(`/tim-viec/${post.id}`),
         onError: (error) => setRefusal({ text: bidRefusal(error), link: bidRefusalLink(error) }),
       },
     )
@@ -367,6 +442,19 @@ function BidForm({ post }: { post: JobPost }) {
         <p className="text-body-sm text-muted-foreground">{t('screen.matching.apply.lead')}</p>
       </div>
       <ErrorSummary key={attempt} errors={summary} />
+      {/* The PROFILE_REQUIRED refusal below carries the same sentence and link, so only one of the two shows. */}
+      {unnamed && refusal?.link?.href !== '/ho-so' && (
+        <Alert
+          tone="warning"
+          action={
+            <Link to="/ho-so" className={ALERT_LINK}>
+              {t('screen.matching.apply.profileLink')}
+            </Link>
+          }
+        >
+          <p>{t('reason.matching.PROFILE_REQUIRED')}</p>
+        </Alert>
+      )}
       {atLimit && <CapacityBanners capacity={capacity.data} />}
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField id={`${ids}-price`} label={t('screen.matching.apply.price')} error={errors.price}>
@@ -417,13 +505,16 @@ function BidForm({ post }: { post: JobPost }) {
         />
       </FormField>
       <Card as="section" aria-labelledby={`${ids}-proof`} className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <h2 id={`${ids}-proof`} className="text-h3">
+            {t('screen.matching.apply.proofHeading')}
+          </h2>
+          <span className="text-caption text-muted-foreground">{t('screen.matching.apply.optional')}</span>
+        </div>
+        <p className="text-caption text-muted-foreground">{t('screen.matching.apply.proofHint')}</p>
         <div role="note">
           <Alert tone="info">{t('notice.proofConfidentiality', { who: t('screen.matching.apply.proofWho') })}</Alert>
         </div>
-        <h2 id={`${ids}-proof`} className="text-h3">
-          {t('screen.matching.apply.proofHeading')}
-        </h2>
-        <p className="text-caption text-muted-foreground">{t('screen.matching.apply.proofHint')}</p>
         {items.length > 0 && (
           <ul className="flex flex-col gap-3">
             {items.map((item) => {
@@ -554,7 +645,7 @@ function BidForm({ post }: { post: JobPost }) {
           role="alert"
           action={
             refusal.link && (
-              <Link to={refusal.link.href} className="w-fit text-primary underline-offset-4 hover:underline">
+              <Link to={refusal.link.href} className={ALERT_LINK}>
                 {refusal.link.label}
               </Link>
             )

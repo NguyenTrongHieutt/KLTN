@@ -121,6 +121,25 @@ describe('the next-action strip and the to-do list (FR-28, UX-DR14)', () => {
     expect(await within(products).findByText('1 công việc đã kết thúc')).toBeInTheDocument()
   })
 
+  it('offers "Đăng công việc" once, in the empty to-do region, to a user with no Product and no Job', { timeout: 15_000 }, async () => {
+    fakeBackend(signedInUser, { 'GET /api/v1/products': () => json([]) })
+    renderAt('/viec-can-lam')
+
+    const todos = (await screen.findByText('Bạn không có việc nào cần làm.')).closest('section')!
+    expect(await within(todos).findByRole('link', { name: 'Đăng công việc' })).toHaveAttribute('href', '/cong-viec/moi')
+    expect(within(screen.getByRole('main')).getAllByRole('link', { name: 'Đăng công việc' })).toHaveLength(1)
+    expect(within(screen.getByRole('main')).getByRole('link', { name: 'Tìm việc' })).toHaveAttribute('href', '/tim-viec')
+  })
+
+  it('offers "Đăng công việc" in no region until the to-dos, the Jobs and the Products have all answered', async () => {
+    fakeBackend(signedInUser, { 'GET /api/v1/products': () => new Promise<Response>(() => {}) })
+    renderAt('/viec-can-lam')
+
+    expect(await screen.findByText('Bạn không có việc nào cần làm.')).toBeInTheDocument()
+    expect(await within(screen.getByRole('main')).findByRole('link', { name: 'Tìm việc' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Đăng công việc' })).toBeNull()
+  })
+
   it('hides the strip and shows the Empty state when nothing is open', async () => {
     fakeBackend(signedInUser)
     renderAt('/viec-can-lam')

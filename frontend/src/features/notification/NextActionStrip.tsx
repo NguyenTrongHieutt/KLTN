@@ -39,8 +39,12 @@ export function NextActionStrip({ jobId }: { jobId?: string }) {
             {first.deadlineAt && showsDeadlineChip(first) && (
               <DeadlineChip deadlineAt={first.deadlineAt} near={first.deadlineNear} />
             )}
+            {/* A touch-sized target on the phone that leaves the strip as tall as its lines. */}
             {others > 0 && (
-              <Link to="/viec-can-lam" className="text-body-sm text-primary underline-offset-4 hover:underline">
+              <Link
+                to="/viec-can-lam"
+                className="-my-3 inline-flex min-h-tap-min items-center text-body-sm text-primary underline-offset-4 hover:underline md:my-0 md:min-h-6"
+              >
                 {t('screen.shared.todo.more', { n: others })}
               </Link>
             )}

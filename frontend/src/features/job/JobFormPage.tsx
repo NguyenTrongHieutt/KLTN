@@ -2,7 +2,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import { CircleAlert, FileText, X } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
 import { usePageTitle } from '@/app/usePageTitle'
 import { inputClass } from '@/components/formField-props'
@@ -22,6 +22,7 @@ import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
 import { t, type MessageKey } from '@/i18n/t'
 import { ApiError } from '@/lib/apiClient'
 import { serverFieldErrors } from '@/lib/formErrors'
+import { formatCalendarDate } from '@/lib/dates'
 import { formatSize } from '@/lib/fileSize'
 import { isNotFound, problemMessage } from '@/lib/problemMessage'
 import { cn } from '@/lib/utils'
@@ -167,13 +168,23 @@ export function JobFormPage() {
     <Page width="reading">
       {jobId ? (
         <RegionState query={job} skeleton={<Skeleton className="h-96 w-full" />}>
-          {job.data && <EditForm job={job.data} />}
+          {job.data && <DraftOnly key={job.data.id} job={job.data} />}
         </RegionState>
       ) : (
         <NewForm key={search} />
       )}
     </Page>
   )
+}
+
+/**
+ * CUS-6 edits a Draft only, and the server refuses a save of any other Job (`JOB_NOT_DRAFT`): an old address or the
+ * Back button lands on the Job's page instead. Decided once, when the form opens, because "Đăng tin" moves the Job out
+ * of Draft while the form is still shown and makes its own way there.
+ */
+function DraftOnly({ job }: { job: Job }) {
+  const [published] = useState(() => job.state !== 'DRAFT')
+  return published ? <Navigate to={`/cong-viec/${job.id}`} replace /> : <EditForm job={job} />
 }
 
 /**
@@ -466,7 +477,7 @@ function JobForm({
             ...current,
             skillIds: [...current.skillIds, ...added.filter((id) => !current.skillIds.includes(id))],
           }))
-          toasts.success(t('screen.job.link.skillsAdded', { n: added.length }))
+          toasts.success(t('screen.job.link.skillsAdded', { n: added.length }), { keepErrors: true })
         }
       })
       .catch(() => undefined)
@@ -599,7 +610,10 @@ function JobForm({
   return (
     <>
       <nav aria-label={t('screen.job.form.breadcrumbJobs')} className="text-caption text-muted-foreground">
-        <Link to="/cong-viec" className="text-primary underline-offset-4 hover:underline">
+        <Link
+          to="/cong-viec"
+          className="inline-flex min-h-tap-min items-center text-primary underline-offset-4 hover:underline md:min-h-6"
+        >
           {t('screen.job.form.breadcrumbJobs')}
         </Link>{' '}
         / {t(job ? 'screen.job.form.editTitle' : 'screen.job.form.newTitle')}
@@ -701,9 +715,10 @@ function JobForm({
                   </label>
                 )
               })}
+              {/* A row of its own: its explanation would otherwise stretch the two options beside it. */}
               <label
                 className={cn(
-                  'flex min-h-tap-min items-start gap-2 rounded-md border border-border bg-card p-3 text-body-sm md:min-h-control-compact',
+                  'flex min-h-tap-min items-start gap-2 rounded-md border border-border bg-card p-3 text-body-sm sm:col-span-full md:min-h-control-compact',
                   assessment && 'border-primary',
                 )}
               >
@@ -780,10 +795,20 @@ function JobForm({
                 type="date"
                 value={values.deadline}
                 onChange={(event) => set('deadline', event.target.value)}
-                aria-describedby={deadlineError ? `${ids}-deadline-error` : undefined}
+                aria-describedby={
+                  [values.deadline && `${ids}-deadline-shown`, deadlineError && `${ids}-deadline-error`]
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
                 aria-invalid={deadlineError ? true : undefined}
                 className={inputClass}
               />
+              {/* The native field writes the date in the browser's language: it is repeated as the product writes it. */}
+              {values.deadline && (
+                <p id={`${ids}-deadline-shown`} className="text-caption text-muted-foreground">
+                  {t('screen.agreement.due', { date: formatCalendarDate(values.deadline) })}
+                </p>
+              )}
               {deadlineError && <FieldError id={`${ids}-deadline-error`}>{deadlineError}</FieldError>}
             </div>
           </div>

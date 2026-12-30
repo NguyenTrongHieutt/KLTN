@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/Skeleton'
 import { Alert } from '@/components/ui/alert'
 import { Card } from '@/components/ui/card'
 import { Page } from '@/components/ui/page'
-import { JobRoleLine } from '@/features/job/ByJobRole'
+import { CrewJobHeader, CrewTabBody } from '@/features/crew/CrewJobHeader'
 import { jobHeaderCard } from '@/features/job/jobFrame'
 import type { CrewKind } from '@/features/job/jobRoleApi'
 import { NotFoundScreen } from '@/features/shared/NotFoundScreen'
@@ -67,41 +67,54 @@ export function CrewAgreement({ jobId, kind }: { jobId: string; kind?: CrewKind 
     }
     return <NotFoundScreen />
   }
-  // A pick not yet signed has no Job page: the way back is the Job Post, where the Commitment panel is (MEN-3).
+  // A pick not yet signed has no Job page, so no Job header: the way back is the Job Post, where the Commitment
+  // panel is (MEN-3).
   const picked = kind === 'ASSIGNED'
+  const body = (
+    <div className="flex w-full max-w-reading-max flex-col gap-6">
+      <RegionState query={agreement} skeleton={<Skeleton className="h-96 w-full" />}>
+        {agreement.data && (
+          <Versions
+            agreement={agreement.data}
+            pick={pick}
+            loading={agreement.isPlaceholderData}
+            changed={changed}
+            onPick={setPick}
+          />
+        )}
+      </RegionState>
+      {kind === 'ACTIVE' && agreement.data?.versions.some((version) => version.confirmed) && (
+        <ChangeRequestSection jobId={jobId} />
+      )}
+    </div>
+  )
   return (
     <Page>
-      <div className={jobHeaderCard}>
-        <Link
-          to={picked ? `/tim-viec/${jobId}` : `/cong-viec/${jobId}`}
-          className="w-fit text-label text-muted-foreground underline-offset-4 hover:underline"
-        >
-          {t(picked ? 'screen.agreement.crew.backPost' : 'screen.agreement.crew.backJob')}
-        </Link>
-        <PageHeading>{agreement.data?.jobTitle ?? t('screen.agreement.tab')}</PageHeading>
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <p className="text-caption text-muted-foreground">
-            {t(picked ? 'screen.agreement.crew.readOnlyPicked' : 'screen.agreement.crew.readOnly')}
-          </p>
-          {!picked && <JobRoleLine jobId={jobId} />}
-        </div>
-      </div>
-      <div className="flex w-full max-w-reading-max flex-col gap-6">
-        <RegionState query={agreement} skeleton={<Skeleton className="h-96 w-full" />}>
-          {agreement.data && (
-            <Versions
-              agreement={agreement.data}
-              pick={pick}
-              loading={agreement.isPlaceholderData}
-              changed={changed}
-              onPick={setPick}
-            />
-          )}
-        </RegionState>
-        {kind === 'ACTIVE' && agreement.data?.versions.some((version) => version.confirmed) && (
-          <ChangeRequestSection jobId={jobId} />
-        )}
-      </div>
+      {picked ? (
+        <>
+          <div className={jobHeaderCard}>
+            <Link
+              to={`/tim-viec/${jobId}`}
+              className="inline-flex min-h-tap-min w-fit items-center text-caption text-primary underline-offset-4 hover:underline md:min-h-6"
+            >
+              {t('screen.agreement.crew.backPost')}
+            </Link>
+            <PageHeading className="text-h2 md:text-h1">{agreement.data?.jobTitle ?? t('screen.agreement.tab')}</PageHeading>
+            <p className="text-caption text-muted-foreground">{t('screen.agreement.crew.readOnlyPicked')}</p>
+          </div>
+          {body}
+        </>
+      ) : (
+        // An active member's "Thỏa thuận" is one of their Job tabs: the same header and column as the others.
+        <>
+          <CrewJobHeader
+            jobId={jobId}
+            current="agreement"
+            status={<p className="text-caption text-muted-foreground">{t('screen.agreement.crew.readOnly')}</p>}
+          />
+          <CrewTabBody jobId={jobId}>{body}</CrewTabBody>
+        </>
+      )}
     </Page>
   )
 }

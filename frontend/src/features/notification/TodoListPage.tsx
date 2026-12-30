@@ -32,7 +32,9 @@ import { TodoItemRow } from './TodoItemRow'
 /** States in which a Job no longer runs for Tổng quan. */
 const ENDED = ['CLOSED', 'CANCELLED']
 
-const link = 'text-body-sm text-primary underline-offset-4 hover:underline'
+// A touch-sized target on the phone; never pushed under its heading.
+const link =
+  'inline-flex min-h-tap-min shrink-0 items-center text-body-sm text-primary underline-offset-4 hover:underline md:min-h-6'
 
 const tile = cn('flex h-full flex-col gap-3 p-4 text-inherit no-underline md:p-5', cardSurface, cardInteractive)
 
@@ -78,8 +80,9 @@ function SectionTitle({
   side?: boolean
 }) {
   return (
-    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-      <h2 id={id} className={side ? 'text-h2 xl:text-h3' : 'text-h2'}>
+    // One row at every width, so every section's link sits at the right of its heading.
+    <div className="flex items-baseline justify-between gap-x-4">
+      <h2 id={id} className={cn('min-w-0', side ? 'text-h2 xl:text-h3' : 'text-h2')}>
         {title}
         {count !== undefined && count > 0 && (
           <span className="ms-2 font-normal text-muted-foreground">{t('screen.job.groupCount', { n: count })}</span>
@@ -90,8 +93,25 @@ function SectionTitle({
   )
 }
 
+/**
+ * Nothing yet: no to-do, no Product, and no role in any Job. "Đăng công việc" then stands in the to-do region, which
+ * comes first, and in no other (EXPERIENCE.md, the empty states of CUS-1). `undefined` until all three reads have
+ * answered, so no region offers the posting and then gives it up to another; a failed read counts as something.
+ */
+function useNothingYet(): boolean | undefined {
+  const todos = useTodos()
+  const jobs = useMyJobs()
+  const products = useProducts()
+  // `isFetched`, not `isPending`: a failed read that is tried again is pending once more, and has already answered.
+  if (!todos.isFetched || !jobs.isFetched || !products.isFetched) {
+    return undefined
+  }
+  return todos.data?.items.length === 0 && jobs.data?.length === 0 && products.data?.length === 0
+}
+
 function Todos() {
   const todos = useTodos()
+  const nothingYet = useNothingYet()
   return (
     <section aria-labelledby="overview-todos" className="flex flex-col gap-3">
       <SectionTitle id="overview-todos" title={t('screen.shared.overview.todos')} count={todos.data?.total} />
@@ -114,7 +134,18 @@ function Todos() {
             ))}
           </ul>
         ) : (
-          <EmptyState compact icon={ListChecks} title={t('screen.shared.todo.empty')} />
+          <EmptyState
+            compact
+            icon={ListChecks}
+            title={t('screen.shared.todo.empty')}
+            action={
+              nothingYet && (
+                <Link to={NEW_JOB_PATH} className={buttonVariants()}>
+                  {t('screen.shared.overview.postJob')}
+                </Link>
+              )
+            }
+          />
         )}
       </RegionState>
     </section>
@@ -124,9 +155,11 @@ function Todos() {
 function RunningJobs() {
   const jobs = useMyJobs()
   const products = useProducts()
+  const nothingYet = useNothingYet()
   const running = (jobs.data ?? []).filter((job) => !ENDED.includes(job.state) && !job.left)
   // With nothing running, the next step is to post a Job (a new Customer's first one creates its Product); finding
-  // work stays beside it. The hint speaks to a Customer who already has a Product.
+  // work stays beside it. The hint speaks to a Customer who already has a Product. While the to-do region offers the
+  // posting, only finding work stays here.
   const list = products.data ?? []
   return (
     <section aria-labelledby="overview-jobs" className="flex flex-col gap-3">
@@ -135,8 +168,8 @@ function RunningJobs() {
         title={t('screen.shared.overview.running')}
         count={jobs.data ? running.length : undefined}
         action={
-          <Link to="/cong-viec" className={link}>
-            {t('screen.shared.overview.seeAllJobs')}
+          <Link to="/cong-viec" className={link} aria-label={t('screen.shared.overview.seeAllJobs')}>
+            {t('screen.shared.overview.seeAll')}
           </Link>
         }
       />
@@ -166,9 +199,11 @@ function RunningJobs() {
             description={list.length > 0 ? t('screen.shared.overview.runningEmptyHint') : undefined}
             action={
               <div className="flex flex-wrap justify-center gap-2">
-                <Link to={NEW_JOB_PATH} className={buttonVariants()}>
-                  {t('screen.shared.overview.postJob')}
-                </Link>
+                {nothingYet === false && (
+                  <Link to={NEW_JOB_PATH} className={buttonVariants()}>
+                    {t('screen.shared.overview.postJob')}
+                  </Link>
+                )}
                 <Link to="/tim-viec" className={buttonVariants({ variant: 'secondary' })}>
                   {t('screen.shared.overview.findWork')}
                 </Link>
@@ -196,7 +231,7 @@ function RunningJob({ job }: { job: MyJob }) {
           </span>
         </span>
         <span className="flex flex-wrap items-center gap-2">
-          <JobStateBadge state={job.state} audience={audienceOf(job.role)} />
+          <JobStateBadge state={job.state} audience={audienceOf(job.role)} short />
           {job.role === 'CUSTOMER_MENTOR' && (
             <StatusBadge tone="neutral">{t('screen.reputation.selfMentoredTag')}</StatusBadge>
           )}
@@ -210,6 +245,7 @@ function RunningJob({ job }: { job: MyJob }) {
 function Products() {
   const products = useProducts()
   const jobs = useJobs()
+  const nothingYet = useNothingYet()
   const list = products.data ?? []
   return (
     <section aria-labelledby="overview-products" className="flex flex-col gap-3">
@@ -219,8 +255,8 @@ function Products() {
         title={t('screen.shared.overview.products')}
         count={products.data ? list.length : undefined}
         action={
-          <Link to="/san-pham" className={link}>
-            {t('screen.shared.overview.seeAllProducts')}
+          <Link to="/san-pham" className={link} aria-label={t('screen.shared.overview.seeAllProducts')}>
+            {t('screen.shared.overview.seeAll')}
           </Link>
         }
       />
@@ -251,9 +287,11 @@ function Products() {
             icon={Package}
             title={t('screen.shared.overview.productsEmpty')}
             action={
-              <Link to={NEW_JOB_PATH} className={buttonVariants({ variant: 'secondary' })}>
-                {t('screen.shared.overview.postJob')}
-              </Link>
+              nothingYet === false && (
+                <Link to={NEW_JOB_PATH} className={buttonVariants({ variant: 'secondary' })}>
+                  {t('screen.shared.overview.postJob')}
+                </Link>
+              )
             }
           />
         )}

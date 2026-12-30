@@ -473,7 +473,7 @@ describe('JOB-7 for the Mentor: each split pending, then each party by part (FR-
     expect(await screen.findByText('Chờ phân chia')).toBeInTheDocument()
     expect(screen.getByText(/của Giai đoạn 1 đang chờ phân chia/)).toHaveTextContent('2.000.000 VND')
     expect(screen.queryByText(/^Đã chuyển:/)).toBeNull()
-    expect(screen.queryByText('Chưa chuyển tiền')).toBeNull()
+    expect(screen.queryByText('Chưa chuyển tiền.')).toBeNull()
     expect(screen.getByRole('link', { name: 'Xem phân chia' })).toHaveAttribute('href', '/cong-viec/j1/phan-chia/m1')
   })
 
@@ -500,7 +500,7 @@ describe('JOB-7 for the Mentor: each split pending, then each party by part (FR-
     )
     renderAt('/cong-viec/j1/thanh-toan')
 
-    expect(await screen.findByText('Chưa chuyển tiền')).toBeInTheDocument()
+    expect(await screen.findByText('Chưa chuyển tiền.')).toBeInTheDocument()
     expect(screen.queryByText('Chờ phân chia')).toBeNull()
   })
 
@@ -546,13 +546,14 @@ describe("JOB-7 for a Crew member: their own lines of the Job (D1, UX-DR106)", (
     })
     renderAt('/cong-viec/j2/thanh-toan')
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Thanh toán · Sửa lỗi đặt bàn' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sửa lỗi đặt bàn' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Thanh toán', current: 'page' })).toBeInTheDocument()
     expect(await screen.findByText('Chờ phân chia')).toBeInTheDocument()
     expect(screen.getByText(/^700\.000 VND/)).toBeInTheDocument()
     expect(screen.queryByText(/555\.000/)).toBeNull()
     expect(screen.queryByText('Việc khác')).toBeNull()
     expect(screen.getByText('Giao dịch thử nghiệm — không dùng tiền thật')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Về công việc' })).toHaveAttribute('href', '/cong-viec/j2')
+    expect(screen.getByRole('link', { name: 'Tổng quan' })).toHaveAttribute('href', '/cong-viec/j2')
     expect(screen.getAllByText('Bạn là: Thành viên nhóm')).toHaveLength(3)
   })
 

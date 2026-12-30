@@ -20,10 +20,35 @@ import { StatusBadge } from '@/components/ui/status-badge'
 
 export function CodeRights() {
   return (
-    <section className="flex flex-col gap-1 rounded-md bg-muted p-3">
-      <p className="text-label font-semibold">{t('screen.agreement.codeRightsTitle')}</p>
+    <Card as="section" className="flex flex-col gap-2">
+      <h2 className="text-h3">{t('screen.agreement.codeRightsTitle')}</h2>
       <p className="text-body-sm">{t('screen.agreement.codeRights')}</p>
-    </section>
+    </Card>
+  )
+}
+
+/**
+ * A criterion's "Cách kiểm tra" steps, for the Agreement and the handover form. When every line is numbered
+ * ("1. …"), they are a list that keeps the typed numbers and indents a wrapped line under its text; any other text
+ * stays as typed.
+ */
+export function CheckSteps({ steps }: { steps: string }) {
+  const lines = steps
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+  const numbered = lines.map((line) => /^(\d+)[.)]\s+(.*)$/.exec(line)).filter((match) => match !== null)
+  if (lines.length < 2 || numbered.length < lines.length) {
+    return <p className="wrap-anywhere whitespace-pre-line">{steps}</p>
+  }
+  return (
+    <ol className="list-decimal pl-5 wrap-anywhere">
+      {numbered.map(([line, number, step], i) => (
+        <li key={`${i}-${line}`} value={Number(number)}>
+          {step}
+        </li>
+      ))}
+    </ol>
   )
 }
 
@@ -146,7 +171,8 @@ export function AgreementContentView({
           <MilestoneView key={milestone.id} milestone={milestone} index={m} count={milestones.length} review={review} />
         ))}
         <p className="text-body-sm">
-          {t('screen.agreement.total', { total: formatVnd(total) })} <TestTag />
+          <span className="text-label font-semibold tabular-nums">{t('screen.agreement.total', { total: formatVnd(total) })}</span>{' '}
+          <TestTag />
           {quotePrice !== undefined && (
             <>
               {' · '}
@@ -287,7 +313,6 @@ function MilestoneView({
               kind="CRITERION"
               targetId={criterion.id}
               label={t('screen.agreement.review.target.CRITERION', { c: c + 1, n: index + 1 })}
-              small
             >
               <span>
                 {criterion.statement}{' '}
@@ -299,7 +324,9 @@ function MilestoneView({
               </span>
             </Commentable>
             {criterion.checkSteps && (
-              <p className="mt-1 rounded-md bg-muted px-3 py-2 text-caption whitespace-pre-line">{criterion.checkSteps}</p>
+              <div className="mt-1 rounded-md bg-muted px-3 py-2 text-body-sm">
+                <CheckSteps steps={criterion.checkSteps} />
+              </div>
             )}
           </li>
         ))}
@@ -310,7 +337,8 @@ function MilestoneView({
 
 /**
  * An item with its comments: the item's heading, its actions and "Góp ý", the comments made on it,
- * and the comment form once opened.
+ * and the comment form once opened. "Góp ý" stays at the item's top right however long its text is; below 768 px it
+ * is its icon alone, and an item with other actions puts them all on a row under its heading.
  */
 function Commentable({
   review,
@@ -318,7 +346,6 @@ function Commentable({
   targetId,
   label,
   actions,
-  small = false,
   children,
 }: {
   review?: ReviewControls
@@ -326,29 +353,29 @@ function Commentable({
   targetId?: string
   label: string
   actions?: ReactNode
-  small?: boolean
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
   const comments = review?.comments.filter((comment) => comment.targetKind === kind && (comment.targetId ?? undefined) === targetId) ?? []
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0 max-w-full grow">{children}</div>
+      <div className={cn('flex gap-2', actions ? 'flex-col md:flex-row md:items-start' : 'items-start')}>
+        <div className="min-w-0 grow">{children}</div>
         {(actions || review?.canComment) && (
-          <span className="flex flex-wrap items-center gap-1">
+          <span className={cn('flex shrink-0 flex-wrap items-center gap-1', !!actions && 'justify-end')}>
             {actions}
             {review?.canComment && (
               <Button
                 type="button"
-                variant={small ? 'ghost' : 'secondary'}
+                variant="ghost"
                 size="compact"
+                className="min-w-tap-min md:min-w-0"
                 aria-label={t('screen.agreement.review.commentOn', { item: label })}
                 aria-expanded={open}
                 onClick={() => setOpen(!open)}
               >
                 <MessageSquare aria-hidden="true" className="size-4" />
-                {t('screen.agreement.review.comment')}
+                <span className={cn(!actions && 'max-md:sr-only')}>{t('screen.agreement.review.comment')}</span>
               </Button>
             )}
           </span>

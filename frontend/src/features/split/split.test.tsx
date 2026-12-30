@@ -510,12 +510,38 @@ describe('JOB-10, for everyone in the split', () => {
     expect(within(details as HTMLElement).queryByRole('textbox')).toBeNull()
   })
 
-  it('never says a Dispute paused anything', { timeout: 20_000 }, async () => {
-    backend([proposed({ ...member })])
+  it('never shows a split’s deadline as paused for a Dispute, and says so', { timeout: 20_000 }, async () => {
+    backend([proposed({ ...member })], {
+      ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () =>
+        json({ jobId: 'j1', title: 'Sửa sổ đặt bàn', productName: 'Sổ đặt bàn Quán Mây', state: 'ACTIVE', former: false }),
+      'GET /api/v1/boards/j1/dispute': () =>
+        json({
+          jobId: 'j1',
+          audience: 'CREW',
+          canOpen: false,
+          open: {
+            id: 'd1',
+            openedBy: 'CUSTOMER',
+            mine: false,
+            reason: 'Giai đoạn chưa đạt',
+            concern: 'HELD_MILESTONE',
+            milestoneId: 'm2',
+            openedAt: '2026-11-04T03:00:00Z',
+            statementDueAt: '2026-11-09T03:00:00Z',
+            statements: [],
+            canState: false,
+          },
+        }),
+    })
     renderAt('/cong-viec/j1/phan-chia')
 
-    await screen.findByText('Chờ bạn xác nhận trước 06/11')
-    expect(screen.queryByText(/Tạm dừng/)).toBeNull()
+    // The Job is frozen, and its header says so on this tab too, with what the Dispute leaves running here.
+    expect(await screen.findByText('Đang tranh chấp — tiền và mọi thời hạn tạm dừng')).toBeInTheDocument()
+    expect(screen.getByText(/^Tranh chấp không tạm dừng việc phân chia tiền:/)).toBeInTheDocument()
+    // The card keeps its date: the chip "Tạm dừng" belongs to a Split Resolution alone.
+    expect(await screen.findByText('Chờ bạn xác nhận trước 06/11')).toBeInTheDocument()
+    expect(screen.queryByText('Tạm dừng')).toBeNull()
   })
 
   it('reads every 30 s while a split is open', { timeout: 20_000 }, async () => {
@@ -545,7 +571,8 @@ describe('JOB-10, for everyone in the split', () => {
     renderAt('/cong-viec/j1/phan-chia/m1')
 
     expect(await screen.findByText('Chờ bạn xác nhận trước 06/11')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Về công việc' })).toHaveAttribute('href', '/cong-viec')
+    const main = screen.getByRole('main')
+    expect(within(main).getByRole('link', { name: 'Công việc' })).toHaveAttribute('href', '/cong-viec')
   })
 
   it('links a bare row, which keeps its title, away from the Job’s not-found', { timeout: 20_000 }, async () => {
@@ -553,14 +580,41 @@ describe('JOB-10, for everyone in the split', () => {
     renderAt('/cong-viec/j1/phan-chia')
 
     expect(await screen.findByText('Sửa sổ đặt bàn')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Về công việc' })).toHaveAttribute('href', '/cong-viec')
+    const main = screen.getByRole('main')
+    expect(within(main).getByRole('link', { name: 'Công việc' })).toHaveAttribute('href', '/cong-viec')
   })
 
-  it('links a live Job to its screen', { timeout: 20_000 }, async () => {
+  it('keeps a live Job one click away when the reader’s role could not be read', { timeout: 20_000 }, async () => {
+    // No role handler: the role read answers not-found, so the page draws its own header in place of the tabs.
     backend([proposed({ ...member })])
     renderAt('/cong-viec/j1/phan-chia')
 
-    expect(await screen.findByRole('link', { name: 'Về công việc' })).toHaveAttribute('href', '/cong-viec/j1')
+    const main = await screen.findByRole('main')
+    expect(await within(main).findByRole('link', { name: 'Về trang công việc' })).toHaveAttribute('href', '/cong-viec/j1')
+    expect(within(main).queryByRole('link', { name: 'Công việc' })).toBeNull()
+  })
+
+  it('gives a member of a live Job their Job tabs', { timeout: 20_000 }, async () => {
+    backend([proposed({ ...member })], {
+      ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/crew/me': () =>
+        json({ jobId: 'j1', title: 'Sửa sổ đặt bàn', productName: 'Sổ đặt bàn Quán Mây', state: 'ACTIVE', former: false }),
+    })
+    renderAt('/cong-viec/j1/phan-chia')
+
+    expect(await screen.findByRole('link', { name: 'Tổng quan' })).toHaveAttribute('href', '/cong-viec/j1')
+    expect(screen.getByRole('link', { name: 'Phân chia tiền' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('heading', { level: 1, name: 'Sửa sổ đặt bàn' })).toBeInTheDocument()
+  })
+
+  it('sends a member of no split to Tổng quan', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('CREW'),
+      'GET /api/v1/jobs/j1/splits': () => json({ status: 404, code: 'NOT_FOUND' }, 404),
+    })
+    const router = renderAt('/cong-viec/j1/phan-chia')
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/cong-viec/j1'))
   })
 
   it('says the money waits until the split is final, in EXPERIENCE.md’s words', { timeout: 20_000 }, async () => {
@@ -972,18 +1026,57 @@ describe('The ways to JOB-10', () => {
     )
   })
 
-  it('keeps it hidden with no split yet', { timeout: 20_000 }, async () => {
+  it('keeps it hidden with no split yet, and sends its route to Tổng quan', { timeout: 20_000 }, async () => {
     backend([], {
       ...inEveryJob('MENTOR'),
       'GET /api/v1/mentor/jobs/j1': () => json(mentorJob),
     })
-    renderAt('/cong-viec/j1/phan-chia')
+    const router = renderAt('/cong-viec/j1/phan-chia')
 
-    expect(
-      await screen.findByText('Chưa có giai đoạn nào được nghiệm thu, nên chưa có gì để phân chia.'),
-    ).toBeInTheDocument()
+    await waitFor(() => expect(router.state.location.pathname).toBe('/cong-viec/j1'))
     expect(await screen.findByRole('link', { name: 'Tuyển thành viên' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Phân chia tiền' })).toBeNull()
+  })
+
+  it('stays on the page when the list it held was read before the split existed', { timeout: 20_000 }, async () => {
+    backend([card()], {
+      ...inEveryJob('MENTOR'),
+      'GET /api/v1/mentor/jobs/j1': () => json(mentorJob),
+    })
+    // The tab row read the list while the Job had no split; the to-do then leads here before that list is read again.
+    const client = createQueryClient()
+    client.setQueryData(['split', 'cards', 'j1'], [])
+    const router = createMemoryRouter(routes, { initialEntries: ['/cong-viec/j1/phan-chia/m1'] })
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Giai đoạn 2' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/cong-viec/j1/phan-chia/m1')
+  })
+
+  it('shows the failure, not an empty page, when the read over an empty list from the cache fails', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('MENTOR'),
+      'GET /api/v1/mentor/jobs/j1': () => json(mentorJob),
+      'GET /api/v1/jobs/j1/splits': () => json({ status: 500 }, 500),
+    })
+    const client = createQueryClient()
+    client.setQueryData(['split', 'cards', 'j1'], [])
+    const router = createMemoryRouter(routes, { initialEntries: ['/cong-viec/j1/phan-chia'] })
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/cong-viec/j1/phan-chia')
+    // The Mentor keeps the Job's header and tabs over the failure.
+    expect(await screen.findByRole('link', { name: 'Tổng quan' })).toHaveAttribute('href', '/cong-viec/j1')
   })
 
   const crewMe = (former: boolean) => ({

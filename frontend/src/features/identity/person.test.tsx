@@ -74,8 +74,8 @@ describe('PUB-4, one public profile (UX-DR96, Story 21.3)', () => {
     const facts = within(screen.getByRole('region', { name: 'Đã xác minh' })).getAllByRole('listitem')
     expect(facts.map((fact) => fact.textContent)).toEqual([
       expect.stringMatching(/^GitHub@hungdmXác minh qua GitHub · 10\/2026/),
-      expect.stringMatching(/^Sinh viên đã xác minhXác minh qua email trường · 09\/2026Đại học Bách khoa Hà Nội · Đỗ Mạnh Hùng · Phần mềm \(Khai khi xác minh\)/),
       'LinkedInChưa xác minh',
+      expect.stringMatching(/^Sinh viên đã xác minhXác minh qua email trường · 09\/2026Đại học Bách khoa Hà Nội · Đỗ Mạnh Hùng · Phần mềm \(Khai khi xác minh\)/),
     ])
     const typed = screen.getByRole('region', { name: 'Tự giới thiệu' })
     expect(within(typed).getByText('Tự khai')).toBeInTheDocument()
@@ -83,6 +83,8 @@ describe('PUB-4, one public profile (UX-DR96, Story 21.3)', () => {
     expect(within(typed).getByText('Kỹ sư phần mềm.')).toBeInTheDocument()
     expect(within(typed).getByRole('link', { name: 'https://hung.dev/gioi-thieu' })).toHaveAttribute('target', '_blank')
     expect(within(typed).getByRole('link', { name: 'hungdm/dat-ban' })).toHaveAttribute('href', 'https://github.com/hungdm/dat-ban')
+    // N-11 once for the typed links, never under a repository.
+    expect(within(typed).getAllByText(/Đừng nhập mật khẩu GitHub/)).toHaveLength(1)
     expect(screen.getByText('Giao diện web')).toBeInTheDocument()
     expect(screen.getByText('Tham gia nền tảng từ 06/2026')).toBeInTheDocument()
 
@@ -115,7 +117,7 @@ describe('PUB-4, one public profile (UX-DR96, Story 21.3)', () => {
     renderAt('/nguoi-dung/vy')
 
     const facts = within(await screen.findByRole('region', { name: 'Đã xác minh' })).getAllByRole('listitem')
-    expect(facts[1].textContent).toBe('Sinh viên đã xác minhXác minh qua email trường · 09/2026')
+    expect(facts[2].textContent).toBe('Sinh viên đã xác minhXác minh qua email trường · 09/2026')
     expect(screen.queryByText(/Khai khi xác minh/)).toBeNull()
     expect(screen.getByText('Kinh nghiệm: Chưa khai')).toBeInTheDocument()
     expect(within(await screen.findByRole('region', { name: 'Khi làm người hướng dẫn' })).getByText('Chưa có')).toBeInTheDocument()
