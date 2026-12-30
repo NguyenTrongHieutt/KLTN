@@ -170,7 +170,7 @@ export function AgreementContentView({
         {milestones.map((milestone, m) => (
           <MilestoneView key={milestone.id} milestone={milestone} index={m} count={milestones.length} review={review} />
         ))}
-        <p className="px-4 text-body-sm md:px-5">
+        <p className="text-body-sm">
           <span className="text-label font-semibold tabular-nums">{t('screen.agreement.total', { total: formatVnd(total) })}</span>{' '}
           <TestTag />
           {quotePrice !== undefined && (

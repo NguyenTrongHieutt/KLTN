@@ -72,9 +72,9 @@ function AdministratorTable({ rows }: { rows: AdministratorRow[] }) {
           <tr>
             <th className="px-4 py-2 font-semibold whitespace-nowrap">{t('screen.admin.administrators.name')}</th>
             <th className="px-4 py-2 font-semibold whitespace-nowrap">{t('screen.admin.administrators.email')}</th>
-            <th className="px-4 py-2 font-semibold whitespace-nowrap">{t('screen.admin.administrators.twoFactor')}</th>
+            <th className="px-4 py-2 font-semibold">{t('screen.admin.administrators.twoFactor')}</th>
             <th className="px-4 py-2 font-semibold whitespace-nowrap">{t('screen.admin.administrators.createdOn')}</th>
-            <th className="px-4 py-2 font-semibold whitespace-nowrap">{t('screen.admin.administrators.lastSignIn')}</th>
+            <th className="px-4 py-2 font-semibold">{t('screen.admin.administrators.lastSignIn')}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border max-md:block">
@@ -82,7 +82,7 @@ function AdministratorTable({ rows }: { rows: AdministratorRow[] }) {
             const status = STATUS[row.status] ?? STATUS.EXPIRED
             return (
               <tr key={row.id} className="max-md:flex max-md:flex-col max-md:gap-1 max-md:p-4">
-                <td className="px-4 py-3 font-semibold wrap-anywhere max-md:p-0 md:min-w-48 md:max-w-[14rem]">
+                <td className="px-4 py-3 font-semibold wrap-anywhere max-md:p-0 md:min-w-32 md:max-w-[14rem] xl:min-w-48">
                   {row.you ? t('screen.admin.administrators.you', { name: row.displayName }) : row.displayName}
                 </td>
                 <td className="px-4 py-3 wrap-anywhere max-md:p-0 md:min-w-48 md:max-w-[16rem]">{row.email}</td>

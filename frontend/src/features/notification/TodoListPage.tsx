@@ -95,12 +95,17 @@ function SectionTitle({
 
 /**
  * Nothing yet: no to-do, no Product, and no role in any Job. "Đăng công việc" then stands in the to-do region, which
- * comes first, and in no other (EXPERIENCE.md, the empty states of CUS-1).
+ * comes first, and in no other (EXPERIENCE.md, the empty states of CUS-1). `undefined` until all three reads have
+ * answered, so no region offers the posting and then gives it up to another; a failed read counts as something.
  */
-function useNothingYet(): boolean {
+function useNothingYet(): boolean | undefined {
   const todos = useTodos()
   const jobs = useMyJobs()
   const products = useProducts()
+  // `isFetched`, not `isPending`: a failed read that is tried again is pending once more, and has already answered.
+  if (!todos.isFetched || !jobs.isFetched || !products.isFetched) {
+    return undefined
+  }
   return todos.data?.items.length === 0 && jobs.data?.length === 0 && products.data?.length === 0
 }
 
@@ -194,7 +199,7 @@ function RunningJobs() {
             description={list.length > 0 ? t('screen.shared.overview.runningEmptyHint') : undefined}
             action={
               <div className="flex flex-wrap justify-center gap-2">
-                {!nothingYet && (
+                {nothingYet === false && (
                   <Link to={NEW_JOB_PATH} className={buttonVariants()}>
                     {t('screen.shared.overview.postJob')}
                   </Link>
@@ -282,7 +287,7 @@ function Products() {
             icon={Package}
             title={t('screen.shared.overview.productsEmpty')}
             action={
-              !nothingYet && (
+              nothingYet === false && (
                 <Link to={NEW_JOB_PATH} className={buttonVariants({ variant: 'secondary' })}>
                   {t('screen.shared.overview.postJob')}
                 </Link>

@@ -83,6 +83,8 @@ describe('PUB-4, one public profile (UX-DR96, Story 21.3)', () => {
     expect(within(typed).getByText('Kỹ sư phần mềm.')).toBeInTheDocument()
     expect(within(typed).getByRole('link', { name: 'https://hung.dev/gioi-thieu' })).toHaveAttribute('target', '_blank')
     expect(within(typed).getByRole('link', { name: 'hungdm/dat-ban' })).toHaveAttribute('href', 'https://github.com/hungdm/dat-ban')
+    // N-11 once for the typed links, never under a repository.
+    expect(within(typed).getAllByText(/Đừng nhập mật khẩu GitHub/)).toHaveLength(1)
     expect(screen.getByText('Giao diện web')).toBeInTheDocument()
     expect(screen.getByText('Tham gia nền tảng từ 06/2026')).toBeInTheDocument()
 

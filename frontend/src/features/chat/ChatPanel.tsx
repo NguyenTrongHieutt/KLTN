@@ -257,7 +257,8 @@ function Composer({ target, placeholder, archives }: { target: ChatTarget; place
     const most = line * MAX_LINES + padding
     const wanted = area.scrollHeight
     area.style.height = `${Math.min(wanted, most) + border}px`
-    area.style.overflowY = wanted > most ? 'auto' : 'hidden'
+    // Back to the default: a field that gets narrower later, as a phone turned upright, then scrolls to its last lines.
+    area.style.overflowY = ''
   }, [body])
 
   const submit = () => {

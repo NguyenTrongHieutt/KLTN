@@ -10,7 +10,7 @@ import { Card } from '@/components/ui/card'
 
 type Statistic = components['schemas']['StatisticView']
 
-/** A Job's life, in the order of the Job filter chips on ADM-5. */
+/** A Job's life in order: Draft, then the order of the Job filter chips on ADM-5. */
 const JOB_STATES = ['DRAFT', 'OPEN', 'SELECTING', 'AGREEMENT', 'STARTING', 'ACTIVE', 'CLOSING', 'CLOSED', 'CANCELLED']
 
 /**

@@ -244,6 +244,31 @@ describe('CUS-8 "Tìm người hướng dẫn" (FR-14)', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/cong-viec/j1'))
   })
 
+  it('says the Post was withdrawn with "Rút tin" here too, before the reloads answer', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let withdrawn = false
+    fakeBackend(signedInUser, {
+      // The role read that follows the withdrawal never answers: the toast must not wait for it.
+      'GET /api/v1/jobs/*/role': () => (withdrawn ? new Promise<Response>(() => {}) : json({ role: 'CUSTOMER' })),
+      'GET /api/v1/jobs/j1': () => json(withdrawn ? { ...openJob, state: 'DRAFT', version: 2 } : openJob),
+      'GET /api/v1/jobs/j1/applications': () => json([]),
+      'GET /api/v1/jobs/j1/invitations': () => json(quota(10)),
+      'GET /api/v1/jobs/j1/recommendations': () => json([]),
+      'POST /api/v1/jobs/j1/withdraw': () => {
+        withdrawn = true
+        return json({ ...openJob, state: 'DRAFT', version: 2 })
+      },
+    })
+    const router = renderAt('/cong-viec/j1/tim-nguoi')
+
+    await user.click(await screen.findByRole('button', { name: 'Rút tin' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Rút tin này?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Rút tin' }))
+
+    expect(await screen.findAllByText('Đã rút tin. Tin đã trở về bản nháp.')).not.toHaveLength(0)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/cong-viec/j1/sua'))
+  })
+
   it('marks an invited Mentor\'s Application with "Đã mời"', { timeout: 15_000 }, async () => {
     fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),

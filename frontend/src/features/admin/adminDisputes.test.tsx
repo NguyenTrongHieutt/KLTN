@@ -130,6 +130,24 @@ describe('ADM-4 Dispute decisions (FR-54, UX-DR58)', () => {
     expect(await screen.findByText(/Bước 4\/4 · Đã thực hiện xong/)).toBeInTheDocument()
   })
 
+  it('says what the two amounts must make while one is empty, and flags one already too large', { timeout: 30_000 }, async () => {
+    const user = userEvent.setup()
+    fakeBackend(administrator, {
+      'GET /api/v1/admin/overview': () => json(overview),
+      'GET /api/v1/admin/disputes': () => json([{ ...row, assigned: true, assignedToMe: true }]),
+      'GET /api/v1/admin/disputes/d1': () => json(detail({ assigned: true, assignedToMe: true })),
+    })
+    renderAt('/quan-tri/tranh-chap/d1')
+
+    const release = await screen.findByLabelText('Giải ngân cho nhóm thực hiện (VND)')
+    await user.type(release, '500000')
+    expect(screen.getByText(/Tổng hai khoản phải bằng 800\.000\sVND đang giữ\./)).toBeInTheDocument()
+    await user.clear(release)
+    await user.type(release, '900000')
+    expect(screen.queryByText(/Tổng hai khoản phải bằng/)).toBeNull()
+    expect(screen.getByText(/Chưa khớp số tiền đang giữ/)).toBeInTheDocument()
+  })
+
   it('shows the assignee the Evidence Package, one audited tab at a time', { timeout: 30_000 }, async () => {
     const user = userEvent.setup()
     const seen = fakeBackend(administrator, {

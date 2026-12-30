@@ -75,7 +75,7 @@ export function AdminJobsPage() {
       <div className={cn('flex flex-col gap-2', jobId && 'hidden lg:flex')}>
         <div role="group" aria-label={t('screen.admin.jobs.stateFilter')} className="flex flex-wrap gap-2">
           <button type="button" aria-pressed={state === undefined} onClick={() => update({ state: undefined })} className={chipClass(state === undefined)}>
-            {t('screen.admin.jobs.filterAll')}
+            {t('screen.admin.jobs.filterAllStates')}
           </button>
           {STATES.map((option) => (
             <button
@@ -90,6 +90,10 @@ export function AdminJobsPage() {
           ))}
         </div>
         <div role="group" aria-label={t('screen.admin.jobs.flagFilter')} className="flex flex-wrap gap-2">
+          {/* Each row has its own way back to everything: a flag stays on when only the state is cleared. */}
+          <button type="button" aria-pressed={flag === undefined} onClick={() => update({ flag: undefined })} className={chipClass(flag === undefined)}>
+            {t('screen.admin.jobs.filterAll')}
+          </button>
           {FLAGS.map((option) => (
             <button
               key={option}
@@ -125,7 +129,10 @@ export function AdminJobsPage() {
                           {job.title}
                         </span>
                         <span className="flex flex-wrap gap-1">
-                          <StatusBadge tone={jobTone(job.state)}>{t(`screen.admin.jobs.state.${job.state}` as MessageKey)}</StatusBadge>
+                          {/* On the chosen row's tint a badge of the same tint would lose its shape. */}
+                          <StatusBadge tone={jobTone(job.state)} className={job.id === jobId ? 'bg-card ring-1 ring-border' : undefined}>
+                            {t(`screen.admin.jobs.state.${job.state}` as MessageKey)}
+                          </StatusBadge>
                           {job.overdue && <StatusBadge tone="problem">{t('screen.admin.jobs.flag.OVERDUE')}</StatusBadge>}
                           {job.frozen && <StatusBadge tone="problem">{t('screen.admin.jobs.flag.FROZEN')}</StatusBadge>}
                         </span>
@@ -202,10 +209,11 @@ function JobDetail({ job }: { job: OversightJob }) {
       {job.milestones.length === 0 ? (
         <p className="text-muted-foreground">{t('screen.admin.jobs.noMilestones')}</p>
       ) : (
-        // From 768 px the state and the dates stand in columns of one width, so they line up from row to row.
+        // From 1280 px, where the card beside the sidebar and the list is wide enough, the state and the dates stand in
+        // columns of one width, so they line up from row to row; below it they wrap under the title.
         <ul className="flex flex-col divide-y divide-border">
           {job.milestones.map((milestone) => (
-            <li key={milestone.id} className="grid gap-x-3 gap-y-1 py-2 md:grid-cols-[minmax(0,1fr)_9rem_9rem] md:items-start">
+            <li key={milestone.id} className="grid gap-x-3 gap-y-1 py-2 xl:grid-cols-[minmax(0,1fr)_9rem_9rem] xl:items-start">
               <span className="min-w-0 text-label wrap-anywhere">{t('screen.admin.jobs.milestone', { n: milestone.number, title: milestone.title })}</span>
               <span>
                 <StatusBadge tone={milestoneStateTone(milestone.state)}>

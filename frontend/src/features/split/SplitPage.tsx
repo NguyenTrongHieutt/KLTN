@@ -80,8 +80,18 @@ export function SplitPage() {
     )
   }
   const noParts = notFound && role === 'CREW' && roleRead.data?.crewKind !== 'ASSIGNED'
-  if (noParts || (splits.isSuccess && cards.length === 0)) {
+  // An empty list from the cache is not an answer: the tab row read it before the first Milestone was accepted, and
+  // the to-do that leads here is raised by that acceptance. Only an empty list read on this visit sends the reader away.
+  if (noParts || (splits.isSuccess && splits.isFetchedAfterMount && cards.length === 0)) {
     return <Navigate to={`/cong-viec/${jobId ?? ''}`} replace />
+  }
+  if (splits.isSuccess && cards.length === 0) {
+    return (
+      <Page>
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-48 w-full" />
+      </Page>
+    )
   }
   if (notFound) {
     return <NotFoundScreen />
@@ -98,9 +108,12 @@ export function SplitPage() {
         <CrewJobHeader jobId={jobId ?? ''} current="split" formerNote={false} />
       ) : (
         <div className={jobHeaderCard}>
-          {/* The Job is gone, so it has no tabs: the page names itself, and the way back is "Công việc". */}
+          {/*
+            The Job is gone, so it has no tabs: the page names itself, and the way back is "Công việc". The same card
+            stands in when the reader's role or the Job could not be read; a live Job is then still one click away.
+          */}
           <Link
-            to="/cong-viec"
+            to={cards[0]?.jobLive ? `/cong-viec/${jobId ?? ''}` : '/cong-viec'}
             className="inline-flex min-h-tap-min w-fit items-center text-caption text-primary underline-offset-4 hover:underline md:min-h-6"
           >
             {t('screen.job.detail.breadcrumb')}

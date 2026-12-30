@@ -321,7 +321,8 @@ function Editor({ jobId, draft, alone }: { jobId: string; draft: AgreementDraft;
         content={content}
         onApplyOrder={(order) => {
           touch(setMilestones)(inOrder(milestones, order))
-          toasts.success(t('screen.agreement.review.orderApplied'))
+          // A change on the page only: an error of an earlier save still stands.
+          toasts.success(t('screen.agreement.review.orderApplied'), { keepErrors: true })
         }}
       />
       <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm text-muted-foreground">

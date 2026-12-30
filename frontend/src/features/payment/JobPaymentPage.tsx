@@ -41,6 +41,7 @@ import { TestColumn, TestTag } from '@/components/TestTag'
 import { TestModeBanner } from './TestModeBanner'
 import { hasStarted } from '@/features/job/jobState'
 import { Page } from '@/components/ui/page'
+import { asideBeforeStart } from '@/features/job/progress/asideBeforeStart'
 import { JobTabBody } from '@/features/job/progress/JobInfoAside'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -87,7 +88,8 @@ function CrewPayment({ jobId, left }: { jobId: string; left: boolean }) {
   return (
     <Page>
       <CrewJobHeader jobId={jobId} current="payment" />
-      <JobTabBody jobId={jobId} state={me.data?.state}>
+      {/* The parts table needs the page's width for its columns, so this tab has no side column beside it. */}
+      <JobTabBody jobId={jobId} state={me.data?.state} sideColumn={false}>
         <TestModeBanner />
         <section aria-labelledby="crew-parts-heading" className="flex flex-col gap-3">
           <h2 id="crew-parts-heading" className="text-h2">
@@ -358,7 +360,7 @@ function CustomerPayment({ jobId, selfMentored = false }: { jobId: string; selfM
       <RegionState query={job} skeleton={<Skeleton className="h-24 w-full" />}>
         {job.data && <Header job={job.data} />}
       </RegionState>
-      <JobTabBody jobId={jobId} state={job.data?.state}>
+      <JobTabBody jobId={jobId} state={job.data?.state} aside={asideBeforeStart(job.data)}>
         <TestModeBanner />
         <RegionState query={funding} skeleton={<Skeleton className="h-64 w-full" />}>
           {funding.data && <Funding funding={funding.data} selfMentored={selfMentored} />}
@@ -550,10 +552,11 @@ function Funding({ funding, selfMentored }: { funding: JobFunding; selfMentored:
                         </p>
                       )}
                     </td>
-                    {/* The button stands under the badge: a column of its own does not fit beside the amounts. */}
-                    <td className="px-2.5 py-3">
+                    {/* The button stands under the badge: a column of its own does not fit beside the amounts. The
+                        column keeps the width of two words, so a long status wraps once, as a box and not a blob. */}
+                    <td className="min-w-36 px-2.5 py-3">
                       <div className="flex flex-col items-start gap-2">
-                        <MilestoneBadge milestone={milestone} next={next} audience="customer" className="whitespace-normal" />
+                        <MilestoneBadge milestone={milestone} next={next} audience="customer" className="rounded-lg whitespace-normal" />
                         {milestone.milestoneId === next && payButton(milestone, 'compact')}
                       </div>
                     </td>

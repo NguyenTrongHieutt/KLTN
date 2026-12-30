@@ -41,7 +41,7 @@ export function MyDataPage() {
           {t('screen.myData.keptTitle')}
         </h2>
         <PrivacyCollected />
-        <p className="text-label font-semibold">{t('notice.privacy.purposeHeading')}</p>
+        <h3 className="text-label font-semibold">{t('notice.privacy.purposeHeading')}</h3>
         <p className="text-body-sm">{t('notice.privacy.purpose')}</p>
         <Link
           to="/quyen-rieng-tu"

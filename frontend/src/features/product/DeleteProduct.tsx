@@ -64,7 +64,7 @@ export function DeleteProduct({ product }: { product: Product }) {
       </h2>
       <p id={noteId} className="text-body-sm text-muted-foreground">
         {t(pinned ? 'screen.product.detail.deleteBlocked' : 'screen.product.detail.deleteBody')}
-        {product.repositoryFullName && ` ${t('screen.product.detail.deleteBodyGithub')}`}
+        {!pinned && product.repositoryFullName && ` ${t('screen.product.detail.deleteBodyGithub')}`}
       </p>
       <Button
         type="button"

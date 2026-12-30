@@ -3,7 +3,7 @@ import { useCrewChat } from '@/features/chat/chatApi'
 import { useJobSplits } from '@/features/split/splitApi'
 import { t } from '@/i18n/t'
 import { useJobRole } from './jobRoleApi'
-import { hasStarted } from './jobState'
+import { hasStarted, isRecruiting } from './jobState'
 
 /** One tab of a Job's tab row, as a route; an unread dot when something new waits there (UX-DR17). */
 export interface JobTab {
@@ -23,9 +23,6 @@ export function JobTabRow({ tabs, current }: { tabs: JobTab[]; current: string }
     />
   )
 }
-
-/** The states the Crew is recruited in: from Agreement until Closing (AD-41). */
-const RECRUITS = ['AGREEMENT', 'STARTING', 'ACTIVE']
 
 /**
  * The Job tabs of the Customer of a Self-mentored Job (FR-85, AD-47, UX-DR17), one row on every screen, whichever
@@ -73,7 +70,7 @@ export function SelfMentoredJobTabs({
         ...(state !== 'CANCELLED' || payment || current === 'agreement'
           ? [{ key: 'agreement', to: `/cong-viec/${jobId}/thoa-thuan`, label: t('screen.agreement.tab') }]
           : []),
-        ...(state !== undefined && RECRUITS.includes(state)
+        ...(state !== undefined && isRecruiting(state)
           ? [{ key: 'recruitment', to: `/cong-viec/${jobId}/tuyen-thanh-vien`, label: t('screen.recruitment.tab') }]
           : []),
         ...(payment ? [{ key: 'payment', to: `/cong-viec/${jobId}/thanh-toan`, label: t('screen.payment.tab') }] : []),

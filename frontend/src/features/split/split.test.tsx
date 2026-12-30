@@ -1002,6 +1002,25 @@ describe('The ways to JOB-10', () => {
     expect(screen.queryByRole('link', { name: 'Phân chia tiền' })).toBeNull()
   })
 
+  it('stays on the page when the list it held was read before the split existed', { timeout: 20_000 }, async () => {
+    backend([card()], {
+      ...inEveryJob('MENTOR'),
+      'GET /api/v1/mentor/jobs/j1': () => json(mentorJob),
+    })
+    // The tab row read the list while the Job had no split; the to-do then leads here before that list is read again.
+    const client = createQueryClient()
+    client.setQueryData(['split', 'cards', 'j1'], [])
+    const router = createMemoryRouter(routes, { initialEntries: ['/cong-viec/j1/phan-chia/m1'] })
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Giai đoạn 2' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/cong-viec/j1/phan-chia/m1')
+  })
+
   const crewMe = (former: boolean) => ({
     jobId: 'j1',
     title: 'Sửa sổ đặt bàn',

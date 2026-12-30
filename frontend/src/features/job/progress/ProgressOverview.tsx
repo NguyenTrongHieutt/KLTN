@@ -1,5 +1,5 @@
 import { Ban, ExternalLink, ShieldAlert, Users } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
@@ -41,8 +41,8 @@ export type ProgressAudience = 'customer' | 'mentor' | 'crew'
  * team's tasks (Story 24.2a), and the per-criterion detail the Customer decides on is in each Delivery Report.
  * The Mentor also sees the Crew with each member's state. On an Assessment Job the Mentor and the Crew get N-12
  * and, under it, their own link to the private read-only copy they may read (FR-10, UX-DR8, R6, Story 23.11b).
- * It polls every 30 s. A cancelled Job shows it when the Job answers at all (`optional`: nothing when it does
- * not).
+ * It polls every 30 s. A cancelled Job shows it when the Job answers at all (`optional`: when it does not, only the
+ * page's own cards, the `children`, are drawn).
  */
 export function ProgressOverview({
   jobId,
@@ -57,20 +57,26 @@ export function ProgressOverview({
   children?: ReactNode
 }) {
   const progress = useJobProgress(jobId)
-  if (optional && progress.isError && isNotFound(progress.error)) {
-    return <>{children}</>
+  // A read that has never answered is pending again at each 30 s poll, so what its last try said is kept: the page's
+  // own cards hold state of their own (an open gate, a dialog) and must not be unmounted by every poll.
+  const [last, setLast] = useState<'none' | 'failed' | 'gone'>('none')
+  const now = progress.data ? 'none' : progress.isError ? (isNotFound(progress.error) ? 'gone' : 'failed') : last
+  if (now !== last) {
+    setLast(now)
   }
   return (
     <>
-      <RegionState query={progress} skeleton={<Skeleton className="h-96 w-full" />}>
-        {progress.data && (
-          <Content jobId={jobId} audience={audience} progress={progress.data}>
-            {children}
-          </Content>
-        )}
-      </RegionState>
-      {/* A failed read keeps the page's own cards. While it is on its way they wait, so they are mounted once. */}
-      {progress.isError && !progress.data && children}
+      {!(optional && now === 'gone') && (
+        <RegionState query={progress} skeleton={<Skeleton className="h-96 w-full" />}>
+          {progress.data && (
+            <Content jobId={jobId} audience={audience} progress={progress.data}>
+              {children}
+            </Content>
+          )}
+        </RegionState>
+      )}
+      {/* A read that failed keeps the page's own cards. Before its first answer they wait, so they are mounted once. */}
+      {now !== 'none' && children}
     </>
   )
 }

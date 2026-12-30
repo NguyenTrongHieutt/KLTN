@@ -107,4 +107,43 @@ describe('ADM-5 and ADM-8 (FR-63, FR-68)', () => {
     expect(audited).toContain(jobId)
     expect(screen.getByText('Đỗ Mạnh Hùng')).toBeInTheDocument()
   })
+
+  it('filters the log by the actor or the Job clicked in a row, and the two fields follow', { timeout: 30_000 }, async () => {
+    const user = userEvent.setup()
+    const actorId = '0192b000-0000-7000-8000-0000000000b2'
+    const asked: URLSearchParams[] = []
+    fakeBackend(administrator, {
+      'GET /api/v1/admin/overview': () => json(overview),
+      'GET /api/v1/admin/audit': (request) => {
+        asked.push(new URL(request.url).searchParams)
+        return json({
+          items: [
+            {
+              id: 'e1',
+              occurredAt: '2026-10-21T03:00:00Z',
+              system: false,
+              actorAccountId: actorId,
+              actorName: 'Đỗ Mạnh Hùng',
+              action: 'job.milestone_submitted',
+              objects: [{ type: 'job.job', id: jobId }],
+            },
+          ],
+          total: 1,
+          page: 0,
+          size: 50,
+        })
+      },
+    })
+    renderAt('/quan-tri/nhat-ky')
+
+    await user.click(await screen.findByRole('link', { name: 'Đỗ Mạnh Hùng' }))
+    await waitFor(() => expect(asked.at(-1)?.get('accountId')).toBe(actorId))
+    expect(screen.getByLabelText('Mã tài khoản')).toHaveValue(actorId)
+    expect(screen.getByLabelText('Mã công việc')).toHaveValue('')
+    // The name of a raw key may break after "." and ":", so the pattern allows the space a break can leave.
+    await user.click(screen.getByRole('link', { name: /job\.\s*job:\s*0192b000/ }))
+    await waitFor(() => expect(asked.at(-1)?.get('jobId')).toBe(jobId))
+    expect(screen.getByLabelText('Mã công việc')).toHaveValue(jobId)
+    expect(screen.getByLabelText('Mã tài khoản')).toHaveValue('')
+  })
 })

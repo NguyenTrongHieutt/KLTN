@@ -921,6 +921,7 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
                     type={kind === 'date' ? 'date' : 'text'}
                     inputMode={kind === 'numeric' ? 'numeric' : undefined}
                     value={field === 'price' ? groupDigits(milestone.price) : milestone[field]}
+                    aria-describedby={kind === 'date' && milestone.dueOn ? `${ids}-${milestone.key}-shown` : undefined}
                     onChange={(event) =>
                       setAdded((current) =>
                         current.map((found) =>
@@ -934,7 +935,7 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
                   />
                 </label>
                 {kind === 'date' && milestone.dueOn && (
-                  <span className="text-caption text-muted-foreground">
+                  <span id={`${ids}-${milestone.key}-shown`} className="text-caption text-muted-foreground">
                     {t('screen.agreement.due', { date: formatCalendarDate(milestone.dueOn) })}
                   </span>
                 )}

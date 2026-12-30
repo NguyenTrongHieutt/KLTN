@@ -538,7 +538,7 @@ describe('CUS-4, a Product (FR-7)', () => {
     })
     renderAt('/san-pham/p1')
 
-    const reason = /Chưa xóa được vì công việc của sản phẩm đang thực hiện\./
+    const reason = /Chưa xóa được vì công việc của sản phẩm chưa kết thúc\./
     expect(await screen.findByText(reason)).toBeInTheDocument()
     const button = screen.getByRole('button', { name: 'Xóa sản phẩm' })
     expect(button).toBeDisabled()

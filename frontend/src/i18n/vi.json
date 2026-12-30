@@ -746,7 +746,7 @@
           "LOCKED": "Đã khóa",
           "VERIFIED": "Sinh viên đã xác minh",
           "LOW_FEEDBACK": "Đánh giá kín thấp",
-          "LOW_CUSTOMER_FEEDBACK": "Đánh giá kín thấp (khách hàng)"
+          "LOW_CUSTOMER_FEEDBACK": "Đánh giá kín thấp về khách hàng tự hướng dẫn"
         },
         "status": {
           "VERIFIED": "Sinh viên đã xác minh",
@@ -956,7 +956,8 @@
         "due": "Hạn {date}",
         "overdueSince": "Trễ hạn từ {date}",
         "auditLink": "Xem nhật ký của công việc",
-        "filterAll": "Tất cả"
+        "filterAll": "Tất cả",
+        "filterAllStates": "Mọi trạng thái"
       },
       "audit": {
         "title": "Nhật ký hệ thống",
@@ -1471,7 +1472,7 @@
         "codeClosing": "Công việc đang kết thúc. Bạn chọn cách nhận mã ngay trên trang của công việc.",
         "codeClosingLink": "Mở trang công việc",
         "openDemo": "Mở bản chạy",
-        "deleteBlocked": "Chưa xóa được vì công việc của sản phẩm đang thực hiện."
+        "deleteBlocked": "Chưa xóa được vì công việc của sản phẩm chưa kết thúc."
       },
       "status": {
         "prefix": "Ứng dụng GitHub của nền tảng và file workflow: ",
@@ -2141,7 +2142,7 @@
         "keep": "Giữ đơn",
         "withdrawn": "Đã rút đơn chào giá.",
         "readTitle": "Đơn chào giá của bạn",
-        "readRule": "Đơn đã gửi không sửa được. Bạn có thể rút đơn khi đơn còn chờ khách hàng chọn.",
+        "readRule": "Đơn đã gửi không sửa được. Bạn có thể rút đơn khi đơn chưa được chọn.",
         "readLead": "Chỉ bạn và khách hàng của công việc này xem được đơn chào giá này."
       },
       "list": {
@@ -2354,7 +2355,7 @@
       "empty": "Chưa có tin nhắn. Hãy chào hỏi và trao đổi về kế hoạch.",
       "attach": "Đính kèm tệp",
       "message": "Tin nhắn",
-      "placeholderMentor": "Nhắn cho người hướng dẫn…",
+      "placeholderMentor": "Nhắn người hướng dẫn…",
       "placeholderCustomer": "Nhắn cho khách hàng…",
       "send": "Gửi",
       "hintDesktop": "Enter để gửi, Shift + Enter để xuống dòng.",
@@ -3725,7 +3726,8 @@
       "statementSend": "Gửi trình bày",
       "statementSent": "Đã gửi trình bày.",
       "decidedRelease": "Giải ngân:",
-      "decidedRefund": "Hoàn lại:"
+      "decidedRefund": "Hoàn lại:",
+      "bannerLink": "Xem tranh chấp"
     },
     "report": {
       "item": "Báo cáo vi phạm",
@@ -3749,7 +3751,7 @@
     },
     "myData": {
       "title": "Dữ liệu của tôi",
-      "keptTitle": "Nền tảng lưu gì và vì sao",
+      "keptTitle": "Nền tảng thu thập gì và vì sao",
       "privacy": "Xem thông báo quyền riêng tư",
       "exportTitle": "Tải dữ liệu của bạn",
       "exportBody": "Một tệp JSON gồm mọi dữ liệu nền tảng lưu về bạn mà bạn được xem.",
@@ -3817,7 +3819,8 @@
       "selfMentoredJobs": "Tự hướng dẫn công việc của mình: {n}",
       "selfMentoredOfJobs": "Trong đó {n} công việc",
       "selfMentoredByType": "{k} tự hướng dẫn",
-      "privacy": "Hồ sơ công khai không hiện cách liên lạc, số dư hay email trường, và không nêu tên khách hàng hay thành viên khác của công việc nào."
+      "privacy": "Hồ sơ công khai không hiện cách liên lạc, số dư hay email trường, và không nêu tên khách hàng hay thành viên khác của công việc nào.",
+      "linksWarning": "Liên kết ở trên mở trang ngoài nền tảng. Đừng nhập mật khẩu GitHub hoặc mật khẩu của nền tảng ở đó."
     },
     "split": {
       "tab": "Phân chia tiền",

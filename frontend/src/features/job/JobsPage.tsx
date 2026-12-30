@@ -59,11 +59,6 @@ function besideMentored(jobs: MyJob[], bids: Application[]): Application[] {
   return bids.filter((bid) => !(bid.status === 'SELECTED' && mentored.has(bid.jobId)))
 }
 
-/** A narrow screen scrolls the segments sideways: the chosen one is brought into the row's view. */
-function showChosen(button: HTMLButtonElement | null) {
-  button?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-}
-
 /**
  * CUS-7 "Công việc" (`/cong-viec`, FR-9, UX-DR66, UX-DR86, Story 20.6), the one list of every Job the user holds a
  * role in, which MEN-4 and STU-4 merged into: the Toggle Group "Việc tôi đăng" · "Việc tôi hướng dẫn" · "Việc tôi
@@ -151,17 +146,17 @@ function Segments({ jobs, bids, crew }: { jobs: MyJob[]; bids: Application[]; cr
         <div
           role="group"
           aria-label={t('screen.job.segments.label')}
-          className="flex max-w-full gap-1 self-start overflow-x-auto rounded-lg bg-card p-1 shadow-card"
+          // The segments wrap on a narrow screen: all three stay in view, where one scrolling row hid the third.
+          className="flex flex-wrap gap-1 self-start rounded-lg bg-card p-1 shadow-card"
         >
           {shown.map((segment) => (
             <button
               key={segment}
               type="button"
-              ref={segment === current ? showChosen : undefined}
               aria-pressed={segment === current}
               onClick={() => setParams({ 'vai-tro': segment }, { replace: true })}
               className={cn(
-                'inline-flex min-h-tap-min md:min-h-control-compact shrink-0 items-center gap-2 rounded-md px-3 text-label whitespace-nowrap',
+                'inline-flex min-h-tap-min md:min-h-control-compact items-center gap-2 rounded-md px-3 text-label',
                 segment === current ? 'bg-primary-soft font-semibold text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
               )}
             >

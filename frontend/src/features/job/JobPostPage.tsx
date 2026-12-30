@@ -97,14 +97,17 @@ function JobPostDetail({ postId }: { postId: string | undefined }) {
   )
 }
 
-/** "Tìm việc / {title}": the way back to the list, at a touch height on the phone, beside a title that may wrap. */
-function Breadcrumb({ title }: { title?: string }) {
+/**
+ * "Tìm việc / {title}": the way back to the list, at a touch height on the phone, beside a title that may wrap. With
+ * `repeated`, the page's h1 says the same title right below, so the phone shows it there alone.
+ */
+function Breadcrumb({ title, repeated = false }: { title?: string; repeated?: boolean }) {
   return (
-    <nav aria-label={t('screen.jobPost.detail.breadcrumb')} className="flex items-center gap-1 text-caption text-muted-foreground">
+    <nav aria-label={t('screen.jobPost.detail.breadcrumb')} className="flex items-baseline gap-1 text-caption text-muted-foreground">
       <Link to="/tim-viec" className={cn(STANDALONE_LINK, 'shrink-0')}>
         {t('screen.jobPost.detail.breadcrumb')}
       </Link>
-      {title && <span className="min-w-0 wrap-anywhere">/ {title}</span>}
+      {title && <span className={cn('min-w-0 wrap-anywhere', repeated && 'hidden md:inline')}>/ {title}</span>}
     </nav>
   )
 }
@@ -183,7 +186,7 @@ function RoleOnly({ jobId, role }: { jobId: string; role: JobRoleView }) {
   return (
     <Page>
       <div className={jobHeaderCard}>
-        <Breadcrumb title={title} />
+        <Breadcrumb title={title} repeated />
         <PageHeading className={title ? 'text-h2 md:text-h1' : 'sr-only'}>{title ?? t('screen.jobPost.title')}</PageHeading>
       </div>
       {role.crewKind === 'ASSIGNED' ? <CommitmentPanel jobId={jobId} /> : <RoleNotice jobId={jobId} role={role} />}
@@ -246,7 +249,7 @@ function Post({ post, invitation }: { post: JobPost; invitation: MentorInvitatio
   return (
     <>
       <div className={jobHeaderCard}>
-        <Breadcrumb title={post.title} />
+        <Breadcrumb title={post.title} repeated />
         <div className="flex flex-wrap items-center gap-2">
           <PageHeading className="text-h2 md:text-h1">{post.title}</PageHeading>
           <PhaseBadge phase={post.phase} />
@@ -370,8 +373,9 @@ function ActionArea({ post }: { post: JobPost }) {
 /**
  * "Xin vào nhóm" while the Mentor recruits (UX-DR98, UX-DR103): the Mentor's name linked to their public profile, "Còn
  * {n} chỗ", the Skills sought and the Mentor's note; then the button to FND-2. A pending application comes first
- * instead, under "Đơn xin vào nhóm của bạn", with "Xem" and "Rút". Or one that ended with a new one possible, or the gate of a member who left this Job (R3) or is on
- * another running Crew (X8).
+ * instead, under "Đơn xin vào nhóm của bạn", with "Xem" and "Rút". An application that ended shows its state above the
+ * button when a new one is possible. A member who left this Job (R3) or is on another running Crew (X8) reads that
+ * gate in place of the button.
  */
 function CrewAction({
   post,

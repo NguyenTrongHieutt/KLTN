@@ -128,6 +128,41 @@ describe('ADM-9 statistics (FR-62)', () => {
   })
 })
 
+describe('ADM-9 rows (FR-62)', () => {
+  it('orders Job states as a Job lives and shows no locked account as 0', { timeout: 30_000 }, async () => {
+    fakeBackend(administrator, {
+      'GET /api/v1/admin/overview': () => json(overview),
+      'GET /api/v1/admin/statistics': () =>
+        json({
+          groups: [
+            {
+              group: 'jobsByState',
+              // The order the server sends: a group's keys by name.
+              counts: [
+                { key: 'ACTIVE', value: 1, unit: 'COUNT' },
+                { key: 'CLOSED', value: 2, unit: 'COUNT' },
+                { key: 'DRAFT', value: 3, unit: 'COUNT' },
+                { key: 'OPEN', value: 4, unit: 'COUNT' },
+              ],
+            },
+            { group: 'lockedAccounts', counts: [] },
+          ],
+        }),
+    })
+    renderAt('/quan-tri/thong-ke')
+
+    const states = await screen.findByRole('region', { name: 'Công việc theo trạng thái' })
+    expect(Array.from(states.querySelectorAll('dt'), (term) => term.textContent)).toEqual([
+      'Nháp',
+      'Đang tuyển',
+      'Đang làm',
+      'Đã kết thúc',
+    ])
+    const locked = screen.getByRole('region', { name: 'Tài khoản bị khóa' })
+    expect(within(locked).getByText('Đang khóa').nextElementSibling).toHaveTextContent('0')
+  })
+})
+
 describe('ADM-9 Self-mentored Jobs and handover returns (FR-62, Story 25.8)', () => {
   it('labels the mode group, the Self-mentoring Customers, the returns, and days with one decimal and no bar', { timeout: 30_000 }, async () => {
     fakeBackend(administrator, {

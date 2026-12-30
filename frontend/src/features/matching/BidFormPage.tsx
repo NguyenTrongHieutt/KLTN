@@ -263,7 +263,6 @@ function BidForm({ post }: { post: JobPost }) {
   const ids = useId()
   const navigate = useNavigate()
   const toasts = useToasts()
-  const apply = useApply(post.id)
   const capacity = useMentorCapacity()
   const uploads = useProofUploads(post.id)
   const add = useAddProofFile(post.id)
@@ -274,6 +273,10 @@ function BidForm({ post }: { post: JobPost }) {
   const unnamed = profile.data !== undefined && !profile.data.displayName
   const accountId = useSession().data?.account?.id
   const draftKey = `vibefix.bid.${accountId ?? ''}.${post.id}`
+  const apply = useApply(post.id, () => {
+    writeDraft(draftKey, undefined)
+    toasts.success(t('screen.matching.apply.sent'))
+  })
   const [kept] = useState(() => readDraft(draftKey))
   const [price, setPrice] = useState(kept.price)
   const [days, setDays] = useState(kept.days)
@@ -425,11 +428,7 @@ function BidForm({ post }: { post: JobPost }) {
     apply.mutate(
       { priceVnd, timelineDays, approach: approach.trim(), publicCodeAcknowledged: true, proof },
       {
-        onSuccess: () => {
-          writeDraft(draftKey, undefined)
-          toasts.success(t('screen.matching.apply.sent'))
-          void navigate(`/tim-viec/${post.id}`)
-        },
+        onSuccess: () => void navigate(`/tim-viec/${post.id}`),
         onError: (error) => setRefusal({ text: bidRefusal(error), link: bidRefusalLink(error) }),
       },
     )

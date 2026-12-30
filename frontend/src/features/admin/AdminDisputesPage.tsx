@@ -181,7 +181,10 @@ function Detail({ data, undecidedLong }: { data: AdminDispute; undecidedLong?: b
             {t(data.assignedToMe ? 'screen.admin.disputes.assignedToMe' : 'screen.admin.disputes.assigned')}
           </StatusBadge>
         )}
-        {undecidedLong && <StatusBadge tone="waiting">{t('screen.admin.disputes.filterLong')}</StatusBadge>}
+        {/* The flag comes from the list's row, which may be older than the decision just made. */}
+        {data.status === 'OPEN' && undecidedLong && (
+          <StatusBadge tone="waiting">{t('screen.admin.disputes.filterLong')}</StatusBadge>
+        )}
         {data.status === 'OPEN' && data.statements.length > 0 && (
           <StatusBadge tone="neutral">{t('screen.admin.disputes.hasStatement')}</StatusBadge>
         )}
@@ -357,8 +360,9 @@ function DecisionForm({
   const refundVnd = Number(refund || 0)
   const sum = releaseVnd + refundVnd
   const amountsOk = held === undefined || (Number.isInteger(releaseVnd) && Number.isInteger(refundVnd) && sum === held)
-  // While a field is still empty nothing has been entered wrong: the line says what the two must make.
-  const unfilled = !amountsOk && (release === '' || refund === '')
+  // While a field is still empty and the other is not above what is held, nothing has been entered wrong: the line says
+  // what the two must make.
+  const unfilled = !amountsOk && (release === '' || refund === '') && (held === undefined || sum <= held)
   const ready = amountsOk && reasoning.trim() !== ''
   const options: Next[] = data.plannedRemains ? ['CONTINUE', 'END', 'CANCEL'] : ['END', 'CANCEL']
   const reviewLine = t('screen.admin.disputes.summary', {

@@ -10,7 +10,7 @@ import { PageHeading } from '@/app/PageHeading'
 import { RegionState } from '@/components/RegionState'
 import { Skeleton } from '@/components/Skeleton'
 import { ReportUserMenu } from '@/features/abuse/ReportAbuseMenu'
-import { OutsideLink } from '@/features/delivery/OutsideLink'
+import { OutsideLink, OutsideWarning } from '@/features/delivery/OutsideLink'
 import { SkillChips } from '@/features/matching/SkillChips'
 import type { HeadingLevel } from '@/features/reputation/headingLevel'
 import { usePersonReputation } from '@/features/reputation/historyApi'
@@ -185,10 +185,13 @@ function Person({
                     url={link}
                     domain={domainOf(link)}
                     label={link.length > 60 ? `${link.slice(0, 59)}…` : link}
+                    warning={false}
                   />
                 </li>
               ))}
             </ul>
+            {/* N-11 once for the list, not once under every link; each link shows its domain. */}
+            <OutsideWarning>{t('screen.person.linksWarning')}</OutsideWarning>
           </div>
         )}
         {person.repositories.length > 0 && (
@@ -197,7 +200,7 @@ function Person({
             <ul className="flex flex-col gap-1.5">
               {person.repositories.map((repository) => (
                 <li key={repository} className="text-body-sm wrap-anywhere">
-                  <OutsideLink url={`https://github.com/${repository}`} domain="github.com" label={repository} />
+                  <OutsideLink url={`https://github.com/${repository}`} domain="github.com" label={repository} warning={false} />
                 </li>
               ))}
             </ul>

@@ -10,14 +10,15 @@ import { ShellSkeleton } from './ShellSkeleton'
 
 /**
  * Keeps signed-in routes for signed-in accounts (AD-19): anyone else goes to PUB-2, carrying the
- * route to return to; a Google sign-in that has not accepted N-10 yet goes to PUB-3 "Chào mừng".
+ * route to return to; a Google sign-in that has not accepted N-10 yet goes to PUB-3 "Chào mừng". While the session is
+ * read, `pending` stands in the frame the route will have.
  */
-export function RequireSignedIn({ children }: { children: ReactNode }) {
+export function RequireSignedIn({ children, pending = <ShellSkeleton /> }: { children: ReactNode; pending?: ReactNode }) {
   const session = useSession()
   const location = useLocation()
 
   if (session.isPending) {
-    return <ShellSkeleton />
+    return <>{pending}</>
   }
   // Only a first load that failed: a refresh that fails later keeps the app, and what was typed, on screen.
   if (session.isLoadingError) {

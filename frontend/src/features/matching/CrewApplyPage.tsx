@@ -238,11 +238,12 @@ function CrewApplyFields({
     (profile?.skills ?? []).filter((skill) => skill.active).map((skill) => skill.id).slice(0, MAX_CREW_SKILLS),
   )
   const [skillIds, setSkillIds] = useState(prefilled)
-  // The hint says the Skills came from the profile only when some did; an unread profile claims neither.
+  // The hint says the Skills came from the profile only when some did, and that the profile has none only when it
+  // holds none: one whose Skills are all inactive still shows them there. An unread profile claims neither.
   const skillsHint =
     prefilled.length > 0
       ? 'screen.crewApply.skillsHint'
-      : profile
+      : profile?.skills.length === 0
         ? 'screen.crewApply.skillsHintEmpty'
         : 'screen.crewApply.skillsHintMax'
   const [acknowledged, setAcknowledged] = useState(false)

@@ -10,6 +10,7 @@ import { FocusedFrame } from './focusedFrame'
 import { OfflineLine } from './OfflineLine'
 import { MAIN_ID } from './PublicLayout'
 import { RequireSignedIn } from './RequireSignedIn'
+import { FrameSkeleton } from './ShellSkeleton'
 import { useAccountTheme } from './useAccountTheme'
 import { useFocusHeadingOnNavigate } from './useFocusHeadingOnNavigate'
 import { usePollHealth } from './usePollHealth'
@@ -24,7 +25,7 @@ export function FocusedLayout({ title, closeTo }: { title: string; closeTo: stri
   useFocusHeadingOnNavigate(MAIN_ID)
   const params = useParams()
   return (
-    <RequireSignedIn>
+    <RequireSignedIn pending={<FrameSkeleton />}>
       <FocusedShell title={title} closeTo={typeof closeTo === 'string' ? closeTo : closeTo(params)} />
     </RequireSignedIn>
   )

@@ -26,21 +26,26 @@ export function JobTabBody({
   jobId,
   state,
   aside,
+  sideColumn = true,
   children,
 }: {
   jobId: string
   state?: JobState
   aside?: ReactNode
+  /** False on a tab that is two panes itself (the handover list and its report), which then keeps the whole width. */
+  sideColumn?: boolean
   children: ReactNode
 }) {
   const view = useJobRole(jobId).data
   const role = view?.role
   // A member who left reads no progress of the Job, so their tabs have no side column.
-  const reads = state !== undefined && (hasStarted(state) || state === 'CANCELLED') && view?.crewKind !== 'FORMER'
+  const reads =
+    sideColumn && state !== undefined && (hasStarted(state) || state === 'CANCELLED') && view?.crewKind !== 'FORMER'
   // Shared with Tổng quan, so it is cached.
   const progress = useJobProgress(reads ? jobId : undefined)
-  // The column's place is held while the first read is on its way, so the content does not jump when it answers.
-  const info = reads && (progress.data !== undefined || !progress.isError)
+  // The column's place is held while the first read is on its way, so the content does not jump when it answers. A
+  // read that failed is asked again every 30 s and is pending each time: the place is not held again for those.
+  const info = reads && (progress.data !== undefined || progress.errorUpdateCount === 0)
   return (
     <div className={cn(jobBody, (aside || info) && jobBodyWithAside)}>
       <div className="flex min-w-0 flex-col gap-6">{children}</div>
@@ -105,9 +110,11 @@ export function JobInfoCard({
             </span>
           ),
         }
-  // A Self-mentored Job's Customer may have no Mentor profile to name them by; then the card says nobody.
+  // A Self-mentored Job's Customer may have no Mentor profile to name them by; then the card says nobody. An ended
+  // Job has no deadline either: with nothing to say there is no card, only its place in the grid.
   const named = !selfMentored || progress.mentorName !== ''
-  return <SideCard items={[...(over ? [] : [deadline]), ...(named ? [people] : [])]} />
+  const items = [...(over ? [] : [deadline]), ...(named ? [people] : [])]
+  return items.length > 0 ? <SideCard items={items} /> : null
 }
 
 /**

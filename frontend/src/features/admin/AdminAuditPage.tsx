@@ -19,7 +19,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** The objects a filter of this page can ask for, and the filter that takes their ID. */
 const FILTER_OF: Record<string, 'jobId' | 'accountId'> = { 'job.job': 'jobId', 'identity.account': 'accountId' }
 
-const LINK_CLASS = 'inline-block py-1 text-primary underline underline-offset-4 max-md:py-3'
+/** 44 px tall on the phone, whatever the text size of its cell. */
+const LINK_CLASS = 'inline-block py-1 text-primary underline underline-offset-4 max-md:inline-flex max-md:min-h-tap-min max-md:items-center max-md:py-0'
 
 /** A raw key or ID that may break after '.', ':' and '_', so it is not broken inside a word. */
 function breakable(code: string) {
@@ -169,7 +170,8 @@ export function AdminAuditPage() {
                               <li key={`${object.type}:${object.id}`}>
                                 {filter ? (
                                   <Link to={`/quan-tri/nhat-ky?${filter}=${object.id}`} className={LINK_CLASS}>
-                                    {name}
+                                    {/* One box, so the flex link does not make each piece of the name an item. */}
+                                    <span className="min-w-0">{name}</span>
                                   </Link>
                                 ) : (
                                   name

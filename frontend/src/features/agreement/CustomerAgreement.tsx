@@ -38,6 +38,7 @@ import { draftDays, inOrder, moved } from './reviewTargets'
 import { hasStarted } from '@/features/job/jobState'
 import { Page } from '@/components/ui/page'
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog'
+import { asideBeforeStart } from '@/features/job/progress/asideBeforeStart'
 import { JobTabBody } from '@/features/job/progress/JobInfoAside'
 import { Card, CardHeader } from '@/components/ui/card'
 
@@ -64,7 +65,7 @@ export function CustomerAgreement({ jobId }: { jobId: string }) {
       <RegionState query={job} skeleton={<Skeleton className="h-44 w-full" />}>
         {job.data && <CustomerHeader job={job.data} />}
       </RegionState>
-      <JobTabBody jobId={jobId} state={job.data?.state}>
+      <JobTabBody jobId={jobId} state={job.data?.state} aside={asideBeforeStart(job.data)}>
         <div className="flex w-full max-w-reading-max flex-col gap-6">
           <RegionState query={agreement} skeleton={<Skeleton className="h-96 w-full" />}>
             {agreement.data && job.data && (

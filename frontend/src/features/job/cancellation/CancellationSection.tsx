@@ -135,8 +135,9 @@ function Content({ jobId, data }: { jobId: string; data: Cancellation }) {
   const party = data.audience !== 'CREW'
   // A counted member of a Self-mentored Job reads the proposal and answers it; a normal Job's Crew only reads.
   const member = selfMentored && !party
-  // The "Mở tranh chấp" anchor leads to the Dispute section on this page, which draws only while a Dispute is open or
-  // may be opened. A member opens one only while a Milestone holds money: once the read says they may not, no link.
+  // The "Mở tranh chấp" anchor (#tranh-chap) leads to the header's "Mở tranh chấp" while a Dispute may be opened, and to
+  // the Dispute section once one is open or decided. A member opens one only while a Milestone holds money: once the read
+  // says they may not, and there is no Dispute to read, no link.
   const dispute = useJobDispute(jobId)
   const disputeHere = !member || !dispute.data || !!(dispute.data.open || dispute.data.canOpen || dispute.data.decided)
   const lead = data.canCancelAlone

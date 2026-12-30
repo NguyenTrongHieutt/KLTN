@@ -103,8 +103,9 @@ function skillRefusal(error: unknown): string | undefined {
  * role it holds in a Job. "Bạn tự nhập" is the form, saved with no approval: the display name,
  * individual or business, the contact email and phone, the experience, the years, Skills from the
  * Skill picker (UX-DR75), links marked "Tự khai", and showcased repositories, shown as links only.
- * "Đã xác minh" below is read-only: GitHub, the student status with the details declared at
- * verification, and LinkedIn, each "Chưa xác minh" with a link to ACC-2 until it is verified.
+ * "Đã xác minh" below is read-only: GitHub, LinkedIn, and the student status with the details declared at
+ * verification. Until then GitHub reads "Chưa liên kết GitHub" with "Liên kết GitHub", and the other two read
+ * "Chưa xác minh", each leading to ACC-2.
  */
 export function ProfilePage() {
   usePageTitle(t('screen.profile.title'))
@@ -504,8 +505,9 @@ function SelfDeclared() {
 }
 
 /**
- * "Đã xác minh": one line per fact with its source, and "Chưa xác minh" linking to ACC-2 for each
- * verification not done or lapsed. Text only: no fact here is a control (AD-42).
+ * "Đã xác minh": one line per fact with its source. A GitHub account not linked reads "Chưa liên kết GitHub" with
+ * "Liên kết GitHub"; a student status or LinkedIn not verified, or lapsed, reads "Chưa xác minh"; each leads to ACC-2.
+ * Text only: no fact here is a control (AD-42).
  */
 function VerifiedZone({ profile }: { profile: Profile }) {
   const { github, student } = profile.verified
@@ -536,6 +538,9 @@ function VerifiedZone({ profile }: { profile: Profile }) {
             </div>
           )}
         </FactRow>
+        <FactRow label={t('screen.profile.verified.linkedin')}>
+          <Unverified />
+        </FactRow>
         <FactRow label={t('screen.profile.verified.student')}>
           <div className="flex flex-col gap-1.5">
             {student ? (
@@ -562,9 +567,6 @@ function VerifiedZone({ profile }: { profile: Profile }) {
               <Unverified />
             )}
           </div>
-        </FactRow>
-        <FactRow label={t('screen.profile.verified.linkedin')}>
-          <Unverified />
         </FactRow>
       </dl>
       <Link

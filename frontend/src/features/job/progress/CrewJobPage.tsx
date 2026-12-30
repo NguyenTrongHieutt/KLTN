@@ -93,11 +93,13 @@ function Content({ me }: { me: CrewMe }) {
 /**
  * A signed member while the Job is not started: what is still awaited before the start, who is in "Trao đổi nhóm", and
  * the way to the Agreement once there is one to read. A Self-mentored Job (FR-85) has no Mentor, so it names the
- * Customer and the other members alone.
+ * Customer and the other members alone. The card comes once the Agreement's read answered: until then, and when it
+ * failed, the page claims neither a confirmed nor an unconfirmed Agreement.
  */
 function CrewWaitingCard({ me }: { me: CrewMe }) {
   // The Agreement as this member may read it says whether it is in force, and whether there is one to read at all.
-  const versions = useCrewAgreement(me.jobId, undefined).data?.versions ?? []
+  const agreement = useCrewAgreement(me.jobId, undefined)
+  const versions = agreement.data?.versions ?? []
   const confirmed = versions.some((version) => version.confirmed)
   const body: MessageKey = confirmed
     ? me.selfMentored
@@ -107,21 +109,23 @@ function CrewWaitingCard({ me }: { me: CrewMe }) {
       ? 'screen.job.detail.crewWaitingSelfBody'
       : 'screen.job.detail.crewWaitingBody'
   return (
-    <Card as="section" className="flex flex-col gap-2">
-      <h2 className="text-h3">{t('screen.job.detail.crewWaitingTitle')}</h2>
-      <p className="text-body-sm text-muted-foreground">{t(body)}</p>
-      {versions.length > 0 && (
-        <>
-          {!confirmed && <p className="text-body-sm text-muted-foreground">{t('screen.job.detail.crewDraftReadable')}</p>}
-          <Link
-            to={`/cong-viec/${me.jobId}/thoa-thuan`}
-            className={cn(buttonVariants({ variant: 'secondary', size: 'compact' }), 'w-fit')}
-          >
-            {t(confirmed ? 'screen.job.detail.crewReadAgreement' : 'screen.job.detail.crewReadDraft')}
-          </Link>
-        </>
-      )}
-    </Card>
+    <RegionState query={agreement} skeleton={<Skeleton className="h-32 w-full" />}>
+      <Card as="section" className="flex flex-col gap-2">
+        <h2 className="text-h3">{t('screen.job.detail.crewWaitingTitle')}</h2>
+        <p className="text-body-sm text-muted-foreground">{t(body)}</p>
+        {versions.length > 0 && (
+          <>
+            {!confirmed && <p className="text-body-sm text-muted-foreground">{t('screen.job.detail.crewDraftReadable')}</p>}
+            <Link
+              to={`/cong-viec/${me.jobId}/thoa-thuan`}
+              className={cn(buttonVariants({ variant: 'secondary', size: 'compact' }), 'w-fit')}
+            >
+              {t(confirmed ? 'screen.job.detail.crewReadAgreement' : 'screen.job.detail.crewReadDraft')}
+            </Link>
+          </>
+        )}
+      </Card>
+    </RegionState>
   )
 }
 

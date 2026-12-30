@@ -43,6 +43,10 @@ export function PrivacyPage() {
           <h2 className="text-h2">{t('notice.privacy.rightsHeading')}</h2>
           <p className="text-body-sm">{t('notice.privacy.rights')}</p>
         </section>
+        {/* The line about this notice stands with it, before the consent notices, which carry versions of their own. */}
+        <Alert tone="info">
+          <p>{t('notice.privacy.changes')}</p>
+        </Alert>
         <section className="flex flex-col gap-2 text-body-sm">
           <h2 className="text-h2">{t('notice.github.title')}</h2>
           <p className="text-caption text-muted-foreground">
@@ -57,9 +61,6 @@ export function PrivacyPage() {
           </p>
           <StudentNoticeParagraphs />
         </section>
-        <Alert tone="info">
-          <p>{t('notice.privacy.changes')}</p>
-        </Alert>
       </article>
     </TermScope>
   )

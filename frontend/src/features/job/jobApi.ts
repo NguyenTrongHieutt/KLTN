@@ -151,6 +151,10 @@ export function useWithdrawJob() {
   return useMutation({
     mutationFn: (jobId: string) =>
       unwrap(apiClient.POST('/api/v1/jobs/{jobId}/withdraw', { params: { path: { jobId } } })),
-    onSuccess: changed,
+    // The reloads are not waited for: the actions leave the page as soon as the Job reads Draft, and TanStack Query
+    // skips what was given to `mutate` once its component is gone, the toast that says the Post was withdrawn included.
+    onSuccess: (job) => {
+      void changed(job)
+    },
   })
 }

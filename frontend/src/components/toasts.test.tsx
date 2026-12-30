@@ -14,6 +14,9 @@ function Form({ name }: { name: string }) {
       <button type="button" onClick={() => toasts.success(`${name} xong`)}>
         {name} được
       </button>
+      <button type="button" onClick={() => toasts.success(`${name} đã chép`, { keepErrors: true })}>
+        {name} chép
+      </button>
     </>
   )
 }
@@ -42,6 +45,18 @@ describe('toasts (UX-DR43)', () => {
     await user.click(screen.getByRole('button', { name: 'Một được' }))
     await waitFor(() => expect(toast('Một xong')).toHaveLength(1))
     await waitFor(() => expect(toast('Một hỏng')).toHaveLength(0))
+  })
+
+  it('keeps the error when the success is no retry of what failed', async () => {
+    const user = userEvent.setup()
+    show()
+
+    await user.click(screen.getByRole('button', { name: 'Một lỗi' }))
+    await waitFor(() => expect(toast('Một hỏng')).toHaveLength(1))
+
+    await user.click(screen.getByRole('button', { name: 'Một chép' }))
+    await waitFor(() => expect(toast('Một đã chép')).toHaveLength(1))
+    expect(toast('Một hỏng')).toHaveLength(1)
   })
 
   it("leaves another caller's error alone", async () => {

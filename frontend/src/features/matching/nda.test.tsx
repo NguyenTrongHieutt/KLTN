@@ -250,7 +250,10 @@ describe('JOB-1 while the Agreement is open: what comes next', () => {
 
     await screen.findByRole('heading', { level: 2, name: 'Bạn đã ký cam kết bảo mật' })
     const signed = card('Bạn đã ký cam kết bảo mật')
-    expect(signed.getByRole('link', { name: 'Soạn thỏa thuận' })).toHaveAttribute('href', '/cong-viec/j1/thoa-thuan')
+    // The buttons come once the Agreement's read answered: here NOT_FOUND, as there is no draft yet.
+    const draft = await signed.findByRole('link', { name: 'Soạn thỏa thuận' })
+    expect(draft).toHaveAttribute('href', '/cong-viec/j1/thoa-thuan')
+    expect(draft).toHaveClass('bg-primary')
     expect(signed.getByRole('link', { name: 'Tuyển thành viên' })).toHaveAttribute('href', '/cong-viec/j1/tuyen-thanh-vien')
 
     confirmed = true
@@ -274,7 +277,47 @@ describe('JOB-1 while the Agreement is open: what comes next', () => {
     expect(await screen.findByText(/Đã gửi bản nháp 1 cho khách hàng, đang chờ họ góp ý hoặc duyệt/)).toBeInTheDocument()
     const signed = card('Bạn đã ký cam kết bảo mật')
     expect(signed.getByRole('link', { name: 'Xem thỏa thuận' })).toHaveAttribute('href', '/cong-viec/j1/thoa-thuan')
+    expect(signed.getByRole('link', { name: 'Xem thỏa thuận' })).not.toHaveClass('bg-primary')
+    expect(signed.getByRole('link', { name: 'Tuyển thành viên' })).toHaveAttribute('href', '/cong-viec/j1/tuyen-thanh-vien')
+    expect(signed.getByRole('link', { name: 'Tuyển thành viên' })).toHaveClass('bg-primary')
     expect(signed.queryByRole('link', { name: 'Soạn thỏa thuận' })).toBeNull()
+  })
+
+  it.each([
+    [{ approvedAt: '2026-10-19T03:00:00Z' }, /Khách hàng đã duyệt bản nháp 1/, 'Xác nhận thỏa thuận'],
+    [
+      { changeRequest: { versionNo: 1, note: 'Đổi hạn giai đoạn 2.', createdAt: '2026-10-19T03:00:00Z' } },
+      /soạn thỏa thuận gửi khách hàng/,
+      'Soạn thỏa thuận',
+    ],
+  ])('puts the Agreement first for the Mentor when the draft is theirs to act on (%j)', { timeout: 20_000 }, async (extra, body, name) => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('MENTOR'),
+      'GET /api/v1/mentor/jobs/j1': () => json(mentorJob({ state: 'AGREEMENT', ndaDueAt: undefined })),
+      'GET /api/v1/mentor/jobs/j1/agreement': () =>
+        json({ review: { latestVersionNo: 1, draftMatchesShared: true, comments: [], ...extra } }),
+    })
+    renderAt('/cong-viec/j1')
+
+    expect(await screen.findByText(body)).toBeInTheDocument()
+    const signed = card('Bạn đã ký cam kết bảo mật')
+    expect(signed.getByRole('link', { name })).toHaveClass('bg-primary')
+    expect(signed.getByRole('link', { name: 'Tuyển thành viên' })).not.toHaveClass('bg-primary')
+  })
+
+  it('says nothing about the draft to the Mentor when the Agreement cannot be read', { timeout: 20_000 }, async () => {
+    fakeBackend(signedInUser, {
+      ...inEveryJob('MENTOR'),
+      'GET /api/v1/mentor/jobs/j1': () => json(mentorJob({ state: 'AGREEMENT', ndaDueAt: undefined })),
+      'GET /api/v1/mentor/jobs/j1/agreement': () => json({ status: 500, code: 'INTERNAL' }, 500),
+    })
+    renderAt('/cong-viec/j1')
+
+    await screen.findByRole('heading', { level: 2, name: 'Bạn đã ký cam kết bảo mật' })
+    const signed = card('Bạn đã ký cam kết bảo mật')
+    expect(await signed.findByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
+    expect(signed.queryByText(/soạn thỏa thuận gửi khách hàng/)).toBeNull()
+    expect(signed.queryByRole('link')).toBeNull()
   })
 
   it.each([

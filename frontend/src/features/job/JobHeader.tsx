@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { PageHeading } from '@/app/PageHeading'
-import { DisputeTrigger } from '@/features/dispute/DisputeSection'
+import { DisputeTrigger, FrozenBanner } from '@/features/dispute/DisputeSection'
 import { t } from '@/i18n/t'
 import { BusyBanner } from './BusyBanner'
 import { NoCrewBanner } from '@/features/crew/NoCrew'
@@ -104,7 +104,8 @@ export function JobHeaderCard({
 }
 
 /**
- * A Job tab's top (UX-DR17, UX-DR87): {@link JobHeaderCard}, and under it the Mentor's No-Crew banner (UX-DR104), the
+ * A Job tab's top (UX-DR17, UX-DR87): {@link JobHeaderCard}, and under it the Frozen line while a Dispute is open
+ * (the Dispute itself is on Tổng quan), the Mentor's No-Crew banner (UX-DR104), the
  * step tracker's one line while the Job is Starting (UX-DR23; the steps themselves are on Tổng quan since 2026-11-24),
  * the busy banner while a precondition operation holds the Job (UX-DR21), and the Drift Warning from the Customer's
  * confirmation on (Starting, J7 or not, Active and Closing; Story 24.6). A former member reads the card alone, as their
@@ -112,11 +113,16 @@ export function JobHeaderCard({
  */
 export function JobHeader(props: Omit<JobHeaderProps, 'namedStages'>) {
   const { jobId } = useParams()
-  const former = useJobRole(jobId).data?.crewKind === 'FORMER'
+  const view = useJobRole(jobId).data
+  const former = view?.crewKind === 'FORMER'
   const { state } = props
   return (
     <div className="flex flex-col gap-4">
       <JobHeaderCard {...props} />
+      {/* Frozen first, for whoever the header would offer "Mở tranh chấp" to: the same rule as the button's. */}
+      {jobId && view && !BEFORE_AGREEMENT.includes(state) && (
+        <FrozenBanner jobId={jobId} selfMentoredOnly={view.role === 'CREW' && (former || !hasStarted(state))} />
+      )}
       {jobId && !former && (
         <>
           <NoCrewBanner jobId={jobId} />

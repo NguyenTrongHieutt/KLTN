@@ -188,6 +188,21 @@ describe('the Admin shell (UX-DR13, SG-10)', () => {
     expect(within(sheet).getByRole('link', { name: 'Tổng quan' })).toBeInTheDocument()
   })
 
+  it('names the menu button with the number of cases waiting', async () => {
+    fakeBackend(administrator(), {
+      'GET /api/v1/admin/overview': () =>
+        json({
+          failedOperations: { count: 0 },
+          stalledEvents: { count: 0 },
+          failedExecutions: { count: 0 },
+          disputes: { count: 2, oldestAt: '2026-10-16T01:00:00Z' },
+        }),
+    })
+    renderAt('/quan-tri')
+
+    expect(await screen.findByRole('button', { name: 'Mở menu quản trị, 2 đang chờ' })).toBeInTheDocument()
+  })
+
   it('sends anyone not signed in to PUB-6, shows other roles nothing, and keeps Administrators out of the user shell', async () => {
     fakeBackend(anonymous)
     const router = renderAt('/quan-tri')
@@ -221,6 +236,7 @@ describe('the Admin shell (UX-DR13, SG-10)', () => {
     fakeBackend(signedInUser)
     renderAt('/quan-tri')
     expect(await screen.findByRole('heading', { level: 1, name: /Không tìm thấy/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Vào trang của bạn' })).toHaveAttribute('href', '/viec-can-lam')
   })
 
   it('warns 2 minutes before the idle limit, and "Tiếp tục phiên" extends it', async () => {

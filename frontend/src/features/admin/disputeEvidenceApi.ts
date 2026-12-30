@@ -58,7 +58,7 @@ export function useDriftEvidence(disputeId: string) {
   )
 }
 
-/** "Nhật ký kiểm toán": the Job's Audit Log, 50 entries a page. */
+/** "Nhật ký hệ thống": the Job's Audit Log, 50 entries a page. */
 export function useEvidenceAudit(disputeId: string, page: number) {
   return useQuery({
     queryKey: [...EVIDENCE_QUERY_KEY, disputeId, 'audit', page],

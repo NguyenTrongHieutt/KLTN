@@ -11,7 +11,7 @@ export function Switch({ className, ...props }: Omit<ComponentProps<'input'>, 't
       <input
         type="checkbox"
         role="switch"
-        className="peer size-full cursor-pointer appearance-none rounded-full bg-border-strong transition-colors checked:bg-primary disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+        className="peer size-full cursor-pointer appearance-none rounded-full bg-input transition-colors checked:bg-primary disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
         {...props}
       />
       <span

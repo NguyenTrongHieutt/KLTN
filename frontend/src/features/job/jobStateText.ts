@@ -9,7 +9,8 @@ export type JobAudience = 'customer' | 'mentor'
 
 /** The words a role in the Job reads (UX-DR87): the Customer's, or the Mentor's and the Crew's. */
 export function audienceOf(role: RoleInJob): JobAudience {
-  return role === 'CUSTOMER' || role === 'CUSTOMER_MENTOR' ? 'customer' : 'mentor'
+  // A Crew member neither drafts the Agreement nor recruits: they read the words everyone but the Mentor reads.
+  return role === 'MENTOR' ? 'mentor' : 'customer'
 }
 
 /**

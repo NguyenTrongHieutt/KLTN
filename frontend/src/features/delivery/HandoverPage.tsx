@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { PackageOpen } from 'lucide-react'
+import { ArrowLeft, PackageOpen } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 import { usePageTitle } from '@/app/usePageTitle'
@@ -152,7 +152,7 @@ function Content({
 }: {
   jobId: string
   handoverId: string | undefined
-  /** The Job's state, once read: from Active on the tab's body has the side column. */
+  /** The Job's state, once read. The tab is two panes itself, the list and the report, so it has no side column. */
   state?: JobState
   header: ReactNode
 }) {
@@ -168,13 +168,13 @@ function Content({
   return (
     <Page>
       {header}
-      <JobTabBody jobId={jobId} state={state}>
+      <JobTabBody jobId={jobId} state={state} sideColumn={false}>
         <RegionState query={list} skeleton={<Skeleton className="h-48 w-full" />}>
           {list.data && (
             // One tree for both shapes, so the copy's banner is not remounted when the first handover appears.
             <div
               className={cn(
-                empty ? 'flex min-w-0 flex-col gap-3' : 'grid grid-cols-1 gap-5 xl:grid-cols-[240px_minmax(0,1fr)]',
+                empty ? 'flex min-w-0 flex-col gap-3' : 'grid grid-cols-1 gap-5 lg:grid-cols-[320px_minmax(0,1fr)]',
               )}
             >
               <div className={empty ? 'contents' : 'flex min-w-0 flex-col gap-3'}>
@@ -194,8 +194,9 @@ function Content({
                     {/* Below 1024 px the opened report hides the list, so this leads back to it. */}
                     <Link
                       to={`/cong-viec/${jobId}/ban-giao`}
-                      className="mb-3 inline-flex min-h-tap-min items-center text-label text-muted-foreground underline-offset-4 hover:underline lg:hidden"
+                      className="mb-3 inline-flex min-h-tap-min items-center gap-1 text-label text-primary underline-offset-4 hover:underline lg:hidden"
                     >
+                      <ArrowLeft aria-hidden="true" className="size-4" />
                       {t('screen.handover.list')}
                     </Link>
                     <RegionState query={report} skeleton={<Skeleton className="h-96 w-full" />}>
@@ -203,7 +204,7 @@ function Content({
                     </RegionState>
                   </>
                 ) : (
-                  <p className="text-body-sm text-muted-foreground">{t('screen.handover.pick')}</p>
+                  <p className="text-body-sm text-muted-foreground max-lg:hidden">{t('screen.handover.pick')}</p>
                 )}
               </div>
             </div>

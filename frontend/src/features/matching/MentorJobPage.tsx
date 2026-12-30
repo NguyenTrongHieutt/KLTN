@@ -101,7 +101,7 @@ function Overview({ job }: { job: MentorJob }) {
         </>
       ) : (
         <JobTabBody jobId={job.id} state={job.state}>
-          {job.state === 'AGREEMENT' && <AgreementStep job={job} />}
+          {job.state === 'AGREEMENT' && <AgreementStep key={job.id} job={job} />}
           {/* The Mentor reads the same step tracker the Customer and the Crew do, and with it why a start is blocked. */}
           <SetupTracker jobId={job.id} required={job.state === 'STARTING'} />
           {(job.state === 'AGREEMENT' || job.state === 'STARTING') && (
@@ -125,7 +125,15 @@ function Overview({ job }: { job: MentorJob }) {
 function AgreementStep({ job }: { job: MentorJob }) {
   const confirmed = job.agreementConfirmed
   // Only the Agreement's own read says whether a draft was sent; the Thỏa thuận tab reads the same one.
-  const review = useMentorAgreement(job.id, !confirmed).data?.review
+  const agreement = useMentorAgreement(job.id, !confirmed)
+  // The read answers NOT_FOUND while there is no draft. It is remembered: reading it again starts over as pending.
+  const [noDraft, setNoDraft] = useState(false)
+  if (!noDraft && isNotFound(agreement.error)) {
+    setNoDraft(true)
+  }
+  // Until the read answered, the card says nothing about what was sent, and offers no step for it.
+  const known = confirmed || noDraft || agreement.data !== undefined
+  const review = agreement.data?.review
   const sent = !confirmed && review?.draftMatchesShared && !review.changeRequest ? review.latestVersionNo : undefined
   const approved = sent !== undefined && !!review?.approvedAt
   // Waiting on the Customer, the draft is no longer the step ahead.
@@ -133,29 +141,37 @@ function AgreementStep({ job }: { job: MentorJob }) {
   return (
     <Card as="section" className="flex flex-col gap-2">
       <h2 className="text-h3">{t(confirmed ? 'screen.nda.confirmedTitle' : 'screen.nda.signedTitle')}</h2>
-      <p className="text-body-sm text-muted-foreground">
-        {confirmed
-          ? t('screen.nda.confirmedBody')
-          : sent === undefined
-            ? t('screen.nda.signedBody')
-            : t(approved ? 'screen.nda.approvedBody' : 'screen.nda.sentBody', { n: sent })}
-      </p>
-      <div className="flex flex-wrap gap-2 pt-1">
-        {!confirmed && (
-          <Link
-            to={`/cong-viec/${job.id}/thoa-thuan`}
-            className={buttonVariants({ variant: waiting ? 'secondary' : 'primary', size: 'compact' })}
-          >
-            {t(approved ? 'screen.nda.confirmAgreement' : waiting ? 'screen.nda.openAgreement' : 'screen.nda.openDraft')}
-          </Link>
-        )}
-        <Link
-          to={`/cong-viec/${job.id}/tuyen-thanh-vien`}
-          className={buttonVariants({ variant: confirmed || waiting ? 'primary' : 'secondary', size: 'compact' })}
-        >
-          {t('screen.recruitment.tab')}
-        </Link>
-      </div>
+      {known ? (
+        <>
+          <p className="text-body-sm text-muted-foreground">
+            {confirmed
+              ? t('screen.nda.confirmedBody')
+              : sent === undefined
+                ? t('screen.nda.signedBody')
+                : t(approved ? 'screen.nda.approvedBody' : 'screen.nda.sentBody', { n: sent })}
+          </p>
+          <div className="flex flex-wrap gap-2 pt-1">
+            {!confirmed && (
+              <Link
+                to={`/cong-viec/${job.id}/thoa-thuan`}
+                className={buttonVariants({ variant: waiting ? 'secondary' : 'primary', size: 'compact' })}
+              >
+                {t(approved ? 'screen.nda.confirmAgreement' : waiting ? 'screen.nda.openAgreement' : 'screen.nda.openDraft')}
+              </Link>
+            )}
+            <Link
+              to={`/cong-viec/${job.id}/tuyen-thanh-vien`}
+              className={buttonVariants({ variant: confirmed || waiting ? 'primary' : 'secondary', size: 'compact' })}
+            >
+              {t('screen.recruitment.tab')}
+            </Link>
+          </div>
+        </>
+      ) : (
+        <RegionState query={agreement} skeleton={<Skeleton className="h-20 w-full" />}>
+          {null}
+        </RegionState>
+      )}
     </Card>
   )
 }

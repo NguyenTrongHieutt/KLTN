@@ -131,7 +131,7 @@ describe('ADM-2 users (FR-59, FR-78, AD-19)', () => {
       'Đã khóa',
       'Sinh viên đã xác minh',
       'Đánh giá kín thấp',
-      'Đánh giá kín thấp (khách hàng)',
+      'Đánh giá kín thấp về khách hàng tự hướng dẫn',
     ])
     // Story 20.3: no role on the account filters the list.
     expect(screen.queryByRole('group', { name: 'Vai trò' })).not.toBeInTheDocument()
@@ -146,6 +146,7 @@ describe('ADM-2 users (FR-59, FR-78, AD-19)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Khóa tài khoản' }))
     await waitFor(() => expect(sent).toEqual([{ reason: 'Gửi tin nhắn quấy rối' }]))
     expect(await screen.findByRole('button', { name: 'Mở khóa' })).toBeInTheDocument()
+    expect(screen.getByText(/^Mở khóa chỉ cho đăng nhập lại/)).toBeInTheDocument()
     expect(screen.getAllByText('Gửi tin nhắn quấy rối').length).toBeGreaterThan(0)
   })
 
@@ -198,6 +199,11 @@ describe('ADM-2 users (FR-59, FR-78, AD-19)', () => {
     expect(within(links).getAllByRole('link')).toHaveLength(2)
     const account = screen.getByRole('region', { name: 'Đỗ Mạnh Hùng' })
     expect(within(account).queryByRole('button', { name: /Thu hồi/ })).toBeNull()
+    expect(within(account).getByText(/^Khóa tài khoản: người này không đăng nhập được nữa/)).toBeInTheDocument()
+    expect(within(account).getByRole('link', { name: 'Xem nhật ký của tài khoản' })).toHaveAttribute(
+      'href',
+      '/quan-tri/nhat-ky?accountId=m1',
+    )
     expect(screen.queryByText('Phê duyệt người hướng dẫn')).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Lịch sử' })).toHaveTextContent('Thu hồi phê duyệt')
   })
@@ -272,7 +278,7 @@ describe('ADM-2 users (FR-59, FR-78, AD-19)', () => {
     const mentorBlock = screen.getByRole('region', { name: 'Đánh giá kín' })
     expect(within(mentorBlock).getByText('Chưa có đánh giá kín nào về người này khi hướng dẫn.')).toBeInTheDocument()
     expect(within(mentorBlock).queryByText('Khách hay đổi ý')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Đánh giá kín thấp (khách hàng)' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Đánh giá kín thấp về khách hàng tự hướng dẫn' })).toHaveAttribute('aria-pressed', 'true')
     expect(asked).toContain('LOW_CUSTOMER_FEEDBACK')
   })
 

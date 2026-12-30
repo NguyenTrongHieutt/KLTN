@@ -116,13 +116,23 @@ export function useJobApplications(jobId: string | undefined) {
   })
 }
 
-/** FND-1 "Gửi chào giá" (FR-13): the quote and the proof, in its order. */
-export function useApply(postId: string) {
+/**
+ * FND-1 "Gửi chào giá" (FR-13): the quote and the proof, in its order.
+ *
+ * @param onSent runs once the bid is in, even if the form has left the page by then; what is given to `mutate` does not
+ */
+export function useApply(postId: string, onSent: () => void) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body: ApplyRequest) =>
       unwrap(apiClient.POST('/api/v1/mentor/job-posts/{postId}/applications', { params: { path: { postId } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    onSuccess: () => {
+      onSent()
+      // The bid took the waiting uploads. Their reload is not waited for: answering after "my applications", it would
+      // keep the send pending while the sent bid already stands in the form's place, and the way on would be skipped.
+      void queryClient.invalidateQueries({ queryKey: [...KEY, 'proof-files'] })
+      return queryClient.invalidateQueries({ queryKey: KEY, predicate: (query) => query.queryKey[1] !== 'proof-files' })
+    },
   })
 }
 

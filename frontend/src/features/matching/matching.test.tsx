@@ -207,6 +207,30 @@ describe('"Việc tôi hướng dẫn" on CUS-7, and CUS-8 (UX-DR78, UX-DR66, UX
     expect(screen.getAllByRole('link', { name: /Sửa lỗi mất đơn hàng/ })).toHaveLength(1)
   })
 
+  it('says the Post was withdrawn with "Rút tin" on "Đơn chào giá" too, before the reloads answer', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let withdrawn = false
+    const draft = { ...openJob, state: 'DRAFT', version: 2, openedAt: undefined, lapsesAt: undefined }
+    fakeBackend(signedInUser, {
+      ...bidHandlers([]),
+      // The role read that follows the withdrawal never answers: the toast must not wait for it.
+      'GET /api/v1/jobs/*/role': () => (withdrawn ? new Promise<Response>(() => {}) : json({ role: 'CUSTOMER' })),
+      'GET /api/v1/jobs/j1': () => json(withdrawn ? draft : openJob),
+      'POST /api/v1/jobs/j1/withdraw': () => {
+        withdrawn = true
+        return json(draft)
+      },
+    })
+    const router = renderAt('/cong-viec/j1/ung-tuyen')
+
+    await user.click(await screen.findByRole('button', { name: 'Rút tin' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Rút tin này?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Rút tin' }))
+
+    expect(await screen.findAllByText('Đã rút tin. Tin đã trở về bản nháp.')).not.toHaveLength(0)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/cong-viec/j1/sua'))
+  })
+
   it('lists the Bid cards oldest first in the fixed order, with "Đã mời" only as a chip (UX-DR100)', { timeout: 20_000 }, async () => {
     const seen = fakeBackend(signedInUser, bidHandlers())
     renderAt('/cong-viec/j1/ung-tuyen')

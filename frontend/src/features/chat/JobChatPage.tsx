@@ -17,6 +17,7 @@ import { ChatPanel } from './ChatPanel'
 import { mayHaveChat, useJobChat } from './chatApi'
 import { hasStarted } from '@/features/job/jobState'
 import { Page } from '@/components/ui/page'
+import { asideBeforeStart } from '@/features/job/progress/asideBeforeStart'
 import { JobTabBody } from '@/features/job/progress/JobInfoAside'
 
 /**
@@ -61,7 +62,7 @@ function CustomerChat({ jobId }: { jobId: string }) {
       <RegionState query={job} skeleton={<Skeleton className="h-44 w-full" />}>
         {job.data && <CustomerHeader job={job.data} />}
       </RegionState>
-      <JobTabBody jobId={jobId} state={job.data?.state}>
+      <JobTabBody jobId={jobId} state={job.data?.state} aside={asideBeforeStart(job.data)}>
         <JobChatPanel jobId={jobId} side="customer" ended={job.data?.state === 'CANCELLED'} />
       </JobTabBody>
     </Frame>

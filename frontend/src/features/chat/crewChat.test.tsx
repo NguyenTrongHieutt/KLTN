@@ -128,7 +128,7 @@ describe('JOB-8 "Trao đổi nhóm" (FR-77, UX-DR80)', () => {
     expect(screen.queryByText(/Đã che/)).toBeNull()
   })
 
-  it('lets an active Crew member reach it from "Việc tôi tham gia"', { timeout: 20_000 }, async () => {
+  it('lets an active Crew member reach it through the Job’s tabs', { timeout: 20_000 }, async () => {
     const user = userEvent.setup()
     fakeBackend(signedInUser, {
       ...inEveryJob('CREW'),

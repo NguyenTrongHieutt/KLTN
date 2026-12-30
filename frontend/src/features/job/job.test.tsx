@@ -1167,6 +1167,8 @@ describe('Publishing a Job Post and JOB-1 (FR-9, J1, J2)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Rút tin' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Sửa công việc' })).toBeInTheDocument()
+    // Base UI may hold a second copy of a toast for screen readers.
+    expect(await screen.findAllByText('Đã rút tin. Tin đã trở về bản nháp.')).not.toHaveLength(0)
     expect(seen.map(call)).toContain('POST /api/v1/jobs/j1/withdraw')
   })
 

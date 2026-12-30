@@ -424,7 +424,7 @@ export function LinkStep({
               onClick={() => {
                 void navigator.clipboard
                   .writeText(message)
-                  .then(() => toasts.success(t('screen.job.link.copied')))
+                  .then(() => toasts.success(t('screen.job.link.copied'), { keepErrors: true }))
                   .catch(() => toasts.error(t('screen.product.wizard.copyFailed')))
               }}
             >
