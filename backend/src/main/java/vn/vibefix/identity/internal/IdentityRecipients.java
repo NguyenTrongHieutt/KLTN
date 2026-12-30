@@ -15,8 +15,8 @@ import vn.vibefix.notification.RecipientLookup;
 /**
  * {@code identity}'s answers to {@code notification} (AD-3 recipient lookup): who is an
  * Administrator, and where an account's notifications are emailed (FR-48): an Administrator's
- * sign-in email, otherwise the profile's contact email once saved (FR-3, Story 19.3), the verified
- * Google email, or the GitHub primary verified email.
+ * sign-in email, otherwise the first of the profile's contact email once saved (FR-3, Story 19.3),
+ * the verified Google email and the GitHub primary verified email that email can be written to.
  */
 @Component
 class IdentityRecipients implements RecipientLookup, RecipientAddresses {
@@ -50,10 +50,7 @@ class IdentityRecipients implements RecipientLookup, RecipientAddresses {
 				""").param("id", accountId).query(Long.class).single() > 0;
 	}
 
-	/**
-	 * An Administrator's sign-in email; otherwise {@code coalesce(profile.contact_email, google_email,
-	 * github_email)}.
-	 */
+	/** An Administrator's sign-in email; otherwise {@link Accounts#notificationAddress}. */
 	@Override
 	public Optional<String> emailAddress(UUID accountId) {
 		// An erasure deletes the profile and the credential, and clears the account's addresses, so an

@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import vn.vibefix.notification.EmailAddresses;
 import vn.vibefix.notification.EmailRequest;
 import vn.vibefix.notification.Emails;
 import vn.vibefix.notification.NotificationRequest;
@@ -29,7 +30,8 @@ import vn.vibefix.shared.IdGenerator;
 
 /**
  * Sends notifications (AD-27): every check first, then one in-app row per recipient and, for types
- * that email, one email per recipient with an address, all in the caller's transaction.
+ * that email, one email per recipient with an address email can be written to
+ * ({@link EmailAddresses}), all in the caller's transaction.
  */
 @Component
 class JdbcNotifications implements Notifications {
@@ -82,6 +84,7 @@ class JdbcNotifications implements Notifications {
 		Timestamp now = Timestamp.from(this.clock.instant());
 		String params = this.json.write(request.params());
 		int withoutAddress = 0;
+		int refused = 0;
 		for (UUID account : accounts) {
 			if (type.channel().inApp()) {
 				this.jdbc.sql("""
@@ -102,18 +105,29 @@ class JdbcNotifications implements Notifications {
 			}
 			if (type.channel().email()) {
 				Optional<String> address = address(account);
-				if (address.isPresent()) {
-					this.emails.send(new EmailRequest(type.key(), emailCause(type.key(), request.causingRecordId(), account),
-							account, address.get(), type.emailClass(), request.params(), request.link()));
+				if (address.isEmpty()) {
+					withoutAddress++;
+				}
+				else if (!EmailAddresses.accepted(address.get())) {
+					// A recipient's own data never fails the sender. Emails would refuse this address and, being
+					// transactional, mark the caller's transaction for rollback: a Job transition, or the IPN that books
+					// a payment. It counts as no address instead.
+					refused++;
 				}
 				else {
-					withoutAddress++;
+					this.emails.send(new EmailRequest(type.key(), emailCause(type.key(), request.causingRecordId(), account),
+							account, address.get(), type.emailClass(), request.params(), request.link()));
 				}
 			}
 		}
 		if (withoutAddress > 0) {
 			log.info("{}: {} recipient(s) have no email address and get the in-app item only", type.key(),
 					withoutAddress);
+		}
+		if (refused > 0) {
+			// The address itself is personal data and stays out of the log.
+			log.warn("{}: {} recipient(s) have an address email cannot be written to and are not emailed", type.key(),
+					refused);
 		}
 	}
 

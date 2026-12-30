@@ -86,7 +86,8 @@ import vn.vibefix.support.TestPeople;
  * is stored through {@code files}. The Job's Rating Window has ended with the Crew's Ratings published two days ago
  * (FR-49): the Mentor rated the active member ({@code {ratingId}}), the former member ({@code {formerRatingId}}, which
  * {@code rating=former} binds) and the cross-role member ({@code {crossRatingId}}, {@code rating=cross}), so each may
- * contest their own (FR-79). The Job holds the active member's Team Issue ({@code {teamIssueId}}) about theirs, waiting
+ * contest their own (FR-79), and the canary member, whose shown name ({@code CREW_NAME}) the Customer must never read
+ * on the Job's Ratings (AD-20). The Job holds the active member's Team Issue ({@code {teamIssueId}}) about theirs, waiting
  * for the Mentor's answer, and the Customer's open due-date Change Request ({@code {changeRequestId}}) without the
  * Mentor's impact. The Mentor's
  * earlier Job of the Product, Closed with its Milestone released to the former member and the hiding member, holds
@@ -347,7 +348,7 @@ final class CrewJobWorld {
 		// A row's job=crew binds {jobId} to it (MatrixRow.Binding.CREW_JOB).
 		world.put("crewJobId", job);
 		world.put("crewMilestoneId", milestone);
-		UUID activeRating = ratings(world, job, product, owner);
+		UUID activeRating = ratings(world, job, product, owner, canaryMember);
 		UUID teamIssue = ratingIssue(UUID.randomUUID(), job, product, this.active, activeRating);
 		world.put("teamIssueId", teamIssue);
 		// Another member's Team Issue, never escalated: its ID is for the Mentor only. A suite that seeds several
@@ -756,11 +757,12 @@ final class CrewJobWorld {
 
 	/**
 	 * The crew Job's Rating Window (FR-49), ended with the Crew's Ratings published two days before the fixed clock, so
-	 * each Rating may still be contested (FR-79): the Mentor rated the active member, the former member and the
-	 * cross-role member, none of them a canary. The canary member and the escalating member got none the Customer could
-	 * read. Returns the active member's Rating.
+	 * each Rating may still be contested (FR-79): the Mentor rated the active member, the former member, the cross-role
+	 * member and the canary member. The canary member's Rating carries their shown name (CREW_NAME), which the Customer
+	 * never reads (AD-20, FR-49): only its Mentor and that member read a Crew member's Rating. The escalating member got
+	 * none. Returns the active member's Rating.
 	 */
-	private UUID ratings(MatrixWorld world, UUID job, UUID product, UUID owner) {
+	private UUID ratings(MatrixWorld world, UUID job, UUID product, UUID owner, UUID canaryMember) {
 		Instant published = MutableClock.DEFAULT_INSTANT.minus(Duration.ofDays(2));
 		this.jdbc.sql("""
 				INSERT INTO reputation.rating_window (job_id, product_id, customer_account_id, mentor_account_id, job_title,
@@ -775,6 +777,7 @@ final class CrewJobWorld {
 		// A row's rating=former or rating=cross binds {ratingId} to the caller's own Rating (MatrixRow.Binding).
 		world.put("formerRatingId", rating(job, this.former, published));
 		world.put("crossRatingId", rating(job, this.crossRole, published));
+		rating(job, canaryMember, published);
 		return active;
 	}
 
@@ -791,8 +794,8 @@ final class CrewJobWorld {
 	}
 
 	/**
-	 * The escalating member's Team Issue about a Rating (FR-79, AD-40), answered and escalated. Its Rating is none the
-	 * Customer reads, as the member hides their student name. Returns its ID.
+	 * The escalating member's Team Issue about a Rating (FR-79, AD-40), answered and escalated. It names a Rating ID
+	 * with no Rating behind it: the escalating member, who hides their student name, has none. Returns its ID.
 	 */
 	private UUID escalatedIssue(UUID job, UUID product, UUID raiser) {
 		UUID id = UUID.randomUUID();

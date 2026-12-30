@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 import vn.vibefix.identity.internal.Profiles.Changes;
 import vn.vibefix.identity.internal.Profiles.Profile;
 import vn.vibefix.identity.internal.Profiles.ProfileKind;
+import vn.vibefix.notification.EmailAddresses;
 import vn.vibefix.shared.Access;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.CurrentCaller;
@@ -181,8 +182,14 @@ class ProfileController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void save(@Valid @RequestBody ProfileRequest request) {
 		Account account = requireUser();
+		String contactEmail = blankToNull(request.contactEmail());
+		if (contactEmail != null && !EmailAddresses.accepted(contactEmail)) {
+			// @Email lets through what the mailer refuses, such as an underscore in the domain. Notifications are
+			// written to this address before any verified one, so it is saved only when email can be written to it.
+			throw Profiles.invalid(Map.of("contactEmail", "Email"));
+		}
 		Changes changes = new Changes(request.displayName().strip(),
-				request.kind() == null ? ProfileKind.INDIVIDUAL : request.kind(), blankToNull(request.contactEmail()),
+				request.kind() == null ? ProfileKind.INDIVIDUAL : request.kind(), contactEmail,
 				blankToNull(request.phone()), blankToNull(request.experience()), request.yearsOfExperience(),
 				request.skillIds(), links(request.links()), repositories(request.repositories()),
 				request.hideStudentDetails());

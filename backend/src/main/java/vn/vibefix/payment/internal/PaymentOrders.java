@@ -45,8 +45,9 @@ import vn.vibefix.timers.Deadlines;
  * exact price at the confirmed Agreement version, voiding the Job's open one, and answers VNPay's
  * signed sandbox URL. Only the IPN changes state, classified in AD-14's order; a success is applied
  * through {@code job}'s non-throwing M1 cascade and booked as a FUND keyed by
- * {@code vnp_TransactionNo}. Money that cannot apply (a closed order, a wrong amount, a refused guard)
- * is booked in the unapplied bucket and never rejected; its refund is Story 4.7. A {@code TOP_UP} order pays
+ * {@code vnp_TransactionNo}. Money that cannot apply (a closed order, a wrong amount, a refused guard, a price
+ * a Change Request moved since the order was made) is booked in the unapplied bucket and never rejected; its refund
+ * is Story 4.7. A {@code TOP_UP} order pays
  * the difference a Change Request waits for (FR-36, Story 14.2): its success applies the request through
  * {@code job.tryTopUp} and is booked as a FUND in the Change Request bucket with a TOPUP_APPLIED on the
  * Milestone.
@@ -313,7 +314,7 @@ class PaymentOrders {
 		if (order.topUp()) {
 			return topUp(order, amount, applies, transactionNo, responseCode, transactionStatus, now);
 		}
-		Funded funded = applies ? this.funding.tryFund(order.jobId(), order.milestoneId(), order.id()).orElse(null) : null;
+		Funded funded = applies ? this.funding.tryFund(order.jobId(), order.milestoneId(), order.id(), amount).orElse(null) : null;
 		Refunds.Reason reason = !open ? Refunds.Reason.ORDER_CLOSED
 				: amount != order.amountVnd() ? Refunds.Reason.WRONG_AMOUNT : funded == null ? notFundable(order) : null;
 		lockAccount(order.milestoneId(), order.jobId(), order.productId(), now);
@@ -431,6 +432,40 @@ class PaymentOrders {
 		return IpnAnswer.CONFIRMED;
 	}
 
+	/**
+	 * AD-14: a Change Request that changed a Milestone's price voids that Milestone's open {@code FUNDING} order. Called
+	 * once a later Agreement version is in force, it voids the Job's open funding order when its amount is no longer its
+	 * Milestone's price, so the Customer's screens stop offering an order for a price that no longer stands. The order is
+	 * closed here only: VNPay's page stays payable until the order's 15 minutes pass, and money that still arrives on it
+	 * is refunded as on any closed order. A top-up order pays a difference, not a price, and is left alone. So is the
+	 * order of a Milestone the request removed, which is not this rule's case: M1 refuses its money by the Milestone's
+	 * state. This is a courtesy to the Customer and no guard: M1 compares the money with the price under the Job lock in
+	 * any case ({@code tryFund}), which also holds for an order made while the request was taking effect.
+	 * @return whether an order was voided
+	 */
+	@Transactional
+	boolean voidOutdated(UUID jobId) {
+		Order open = this.jdbc
+			.sql("SELECT " + COLUMNS + " FROM payment.payment_order WHERE job_id = :job AND status = 'OPEN' AND purpose = 'FUNDING'")
+			.param("job", jobId)
+			.query(PaymentOrders::order)
+			.optional()
+			.orElse(null);
+		if (open == null || !outdated(open)) {
+			return false;
+		}
+		int voided = this.jdbc
+			.sql("UPDATE payment.payment_order SET status = 'VOIDED', finished_at = :now WHERE id = :id AND status = 'OPEN'")
+			.param("id", open.id())
+			.param("now", Timestamp.from(this.clock.instant()))
+			.update();
+		if (voided == 1) {
+			this.auditLog.record(AuditEntry.of(AuditActor.system(), "payment.order_voided",
+					AuditObject.of("payment.payment_order", open.id())).forJob(jobId));
+		}
+		return voided == 1;
+	}
+
 	/** {@value #EXPIRY}: an order still open after 15 minutes expires (AD-14); S2 decides on {@code querydr}. */
 	@Transactional
 	boolean expire(UUID orderId) {
@@ -489,11 +524,26 @@ class PaymentOrders {
 			.single();
 	}
 
-	/** Why {@code job} refused the payment: J6's Crew guard, or anything else (FR-41, AD-41). */
+	/**
+	 * Why {@code job} refused the payment: J6's Crew guard, a price that moved since the order was made, or anything
+	 * else (FR-41, AD-14, AD-41). The price is read after {@code tryFund} took the Job lock, so it is the one M1
+	 * compared the payment with.
+	 */
 	private Refunds.Reason notFundable(Order order) {
 		ApiException refusal = this.funding.refusal(order.jobId(), order.milestoneId());
-		return refusal != null && refusal.reason().filter("NO_SIGNED_CREW"::equals).isPresent() ? Refunds.Reason.CREW_CHANGED
-				: Refunds.Reason.NOT_FUNDABLE;
+		if (refusal != null && refusal.reason().filter("NO_SIGNED_CREW"::equals).isPresent()) {
+			return Refunds.Reason.CREW_CHANGED;
+		}
+		return outdated(order) ? Refunds.Reason.WRONG_AMOUNT : Refunds.Reason.NOT_FUNDABLE;
+	}
+
+	/** Whether the order's Milestone still stands in its Job with another price than the order was made for. */
+	private boolean outdated(Order order) {
+		return this.funding.byId(order.jobId())
+			.stream()
+			.flatMap(job -> job.milestones().stream())
+			.anyMatch(milestone -> milestone.milestoneId().equals(order.milestoneId())
+					&& milestone.priceVnd() != order.amountVnd());
 	}
 
 	private boolean funded(String transactionNo) {

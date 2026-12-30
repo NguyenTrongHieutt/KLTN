@@ -62,7 +62,10 @@ public interface AccountAdministration {
 	record Verification(String method, Instant verifiedAt, LocalDate validUntil, boolean current) {
 	}
 
-	/** One account as ADM-2 shows it, with no account role (Story 20.3). */
+	/**
+	 * One account as ADM-2 shows it, with no account role (Story 20.3). Its email is the first address on file, the
+	 * contact email before a verified one; notifications skip an address email cannot be written to.
+	 */
 	record Account(UUID id, @Nullable String name, @Nullable String githubLogin, @Nullable String email,
 			Instant createdAt, @Nullable Instant signedInAt, @Nullable Instant lockedAt, @Nullable String lockReason,
 			@Nullable Verification verification, List<Action> history) {

@@ -122,7 +122,7 @@ class JobWithoutRepositoriesIT extends IntegrationTest {
 	@Test
 	void theJobStartsWithNoRepositoryAndClosesWithNoClosingChoice() throws Exception {
 		assertThat(this.funding.refusal(this.job, this.first)).as("nothing refuses the funding").isNull();
-		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID())).isPresent();
+		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID(), 800000)).isPresent();
 
 		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("ACTIVE");
 		assertThat(text("SELECT has_repositories::text FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("false");
@@ -148,7 +148,7 @@ class JobWithoutRepositoriesIT extends IntegrationTest {
 
 	@Test
 	void aChangeRequestGivesNoCodeToAJobThatStartedWithNoRepository() {
-		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID())).isPresent();
+		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID(), 800000)).isPresent();
 		long version = count("SELECT version FROM job.job WHERE id = '" + this.job + "'");
 		Changes changes = new Changes(null, List.of(new MilestoneChange(this.second, null, null, false,
 				java.util.Set.of(HandoverObject.CODE, HandoverObject.LINK))), List.of(), List.of(), List.of(), List.of());
@@ -202,7 +202,7 @@ class JobWithoutRepositoriesIT extends IntegrationTest {
 		assertThat(count("SELECT count(*) FROM notification.todo WHERE todo_key = 'job.answer_change_request'"
 				+ " AND closed_at IS NULL AND account_id = '" + this.lan + "'")).as("the Customer is asked").isOne();
 
-		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID())).isPresent();
+		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID(), 800000)).isPresent();
 		assertThat(text("SELECT has_repositories::text FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("false");
 
 		org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10))
@@ -231,7 +231,7 @@ class JobWithoutRepositoriesIT extends IntegrationTest {
 		this.requests.confirm(request.id(), this.hung, version());
 		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'")).isEqualTo(2);
 
-		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID())).isPresent();
+		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID(), 800000)).isPresent();
 
 		assertThat(text("SELECT has_repositories::text FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("true");
 		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).as("it waits for its repositories")

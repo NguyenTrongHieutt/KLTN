@@ -160,6 +160,13 @@ class RatingIT extends IntegrationTest {
 			.andExpect(jsonPath("$.hiddenUntil").doesNotExist());
 		assertThat(this.reputation.visibleSummary(vy, RatingRole.CREW)).isEqualTo(new RatingSummary(new BigDecimal("4.0"), 1));
 		assertThat(this.reputation.visibleSummary(vy, RatingRole.MENTOR)).isEqualTo(RatingSummary.NONE);
+		String customerView = read(lan, Role.CUSTOMER, job).andExpect(jsonPath("$.ratings.length()").value(2))
+			.andReturn()
+			.getResponse()
+			.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+		assertThat(customerView).as("with every Rating published, the Customer still reads none of a Crew member's")
+			.doesNotContain("Chăm chỉ")
+			.doesNotContain(vy.toString());
 		rate(hung, Role.MENTOR, job, lan, 3, "Muộn").andExpect(status().isUnprocessableEntity())
 			.andExpect(jsonPath("$.reason").value("RATING_WINDOW_CLOSED"));
 		assertThat(this.jdbc.sql("""
@@ -173,6 +180,39 @@ class RatingIT extends IntegrationTest {
 		assertThat(this.privateFeedback.statistics()).isEmpty();
 		assertThat(this.personalData.export(hung).orElseThrow().toString()).doesNotContain(CANARY);
 		assertThat(this.personalData.export(vy).orElseThrow().toString()).contains(CANARY);
+	}
+
+	/**
+	 * AD-20, FR-49: the Mentor's Rating of a Crew member is for that member, and for the Mentor who gave it. Once the
+	 * window's end published it, the Customer of a normal Job still reads none of it: not the comment, not the member's
+	 * account ID, not their name.
+	 */
+	@Test
+	void theCustomerNeverReadsTheMentorsRatingOfACrewMember() throws Exception {
+		UUID lan = IdentityTestSupport.insertAccount(this.jdbc, Role.CUSTOMER, null);
+		UUID hung = TestPeople.mentor(this.jdbc, "Đỗ Mạnh Hùng", List.of(TestPeople.REACT), "React");
+		UUID vy = student("Trần Thảo Vy");
+		UUID job = job(lan, hung);
+		crewRow(job, vy, true);
+		this.listeners.onJobTransitioned(new JobTransitioned(UUID.randomUUID(), UUID.randomUUID(), job, "J9", "SYSTEM",
+				"CLOSING", "CLOSED", 7, 1, Map.of("ratingWindowDays", "10")));
+		await().atMost(Duration.ofSeconds(10)).until(() -> openTodos() == 3);
+		rate(hung, Role.MENTOR, job, vy, 2, "Còn chậm việc").andExpect(status().isCreated());
+
+		this.clock.advance(Duration.ofDays(11));
+		this.poller.runDue();
+
+		String customerView = read(lan, Role.CUSTOMER, job).andExpect(status().isOk())
+			.andExpect(jsonPath("$.ratings.length()").value(0))
+			.andReturn()
+			.getResponse()
+			.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+		assertThat(customerView).doesNotContain("Còn chậm việc").doesNotContain(vy.toString()).doesNotContain("Trần Thảo Vy");
+		read(hung, Role.MENTOR, job).andExpect(jsonPath("$.ratings.length()").value(1))
+			.andExpect(jsonPath("$.ratings[0].mine").value(true))
+			.andExpect(jsonPath("$.ratings[0].rateeId").value(vy.toString()));
+		read(vy, Role.STUDENT, job).andExpect(jsonPath("$.ratings.length()").value(1))
+			.andExpect(jsonPath("$.ratings[0].comment").value("Còn chậm việc"));
 	}
 
 	/**

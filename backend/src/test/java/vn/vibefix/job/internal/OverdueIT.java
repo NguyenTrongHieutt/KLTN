@@ -547,10 +547,10 @@ class OverdueIT extends IntegrationTest {
 			.update();
 	}
 
-	/** M1 as the verified payment applies it, with a stand-in Payment Order. */
+	/** M1 as the verified payment applies it, with a stand-in Payment Order paid at the price every Milestone here has. */
 	private boolean fund(UUID job, UUID milestone) {
-		return Boolean.TRUE
-			.equals(this.transactions.execute(status -> this.funding.tryFund(job, milestone, UUID.randomUUID()).isPresent()));
+		return Boolean.TRUE.equals(
+				this.transactions.execute(status -> this.funding.tryFund(job, milestone, UUID.randomUUID(), 800000).isPresent()));
 	}
 
 	/** The world's Milestone handed over, as M2 leaves the Milestone row; returns the handover's ID. */

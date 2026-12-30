@@ -112,7 +112,7 @@ class JobStartsFromPlatformCommitIT extends IntegrationTest {
 	@Test
 	void j6GivesTheJobRepositoriesFromTheCodeItsAgreementNames() throws Exception {
 		assertThat(this.funding.refusal(this.job, this.first)).as("nothing refuses the funding").isNull();
-		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID())).isPresent();
+		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID(), 800000)).isPresent();
 
 		assertThat(text("SELECT has_repositories::text FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("true");
 		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).as("J7 waits for the repositories")
@@ -144,7 +144,7 @@ class JobStartsFromPlatformCommitIT extends IntegrationTest {
 	void anAssessmentJobWithNoLinkGetsNoRepositoriesWhateverItsAgreementNames() {
 		this.jdbc.sql("UPDATE job.job SET job_types = ARRAY['ASSESSMENT']::TEXT[] WHERE id = :id").param("id", this.job).update();
 
-		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID())).isPresent();
+		assertThat(this.funding.tryFund(this.job, this.first, UUID.randomUUID(), 800000)).isPresent();
 
 		assertThat(text("SELECT has_repositories::text FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("false");
 		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("ACTIVE");

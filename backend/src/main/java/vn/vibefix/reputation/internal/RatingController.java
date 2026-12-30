@@ -42,7 +42,8 @@ import vn.vibefix.shared.Gate;
  * JOB-1's Ratings and private feedback (FR-49, FR-78, AD-20, UX-DR27, UX-DR51, UX-DR82), under
  * {@code /api/v1/boards/{boardId}} like the Job's other closing-phase calls. The Customer, the Mentor,
  * and every Crew member who was ever active read what they may: their own Ratings and the published
- * ones; a Crew member also reads whether they gave feedback, never what. Nobody else finds anything, and
+ * ones, where a Crew member's Rating is read by that member and by whoever gave it, never by the Customer of a
+ * normal Job; a Crew member also reads whether they gave feedback, never what. Nobody else finds anything, and
  * no response holds a hidden Rating or anyone's private feedback (NFR-1).
  */
 @RestController
@@ -175,7 +176,9 @@ class RatingController {
 			this.mentors.cards(List.of(window.mentorId())).stream().findFirst()
 				.ifPresent(card -> names.put(window.mentorId(), card.displayName()));
 		}
-		List<UUID> crew = this.ratings.crew(viewer.jobId());
+		// AD-20: a Customer-side response resolves no Crew member's name, so none is read for it. The Customer of a
+		// Self-mentored Job is another viewer (CUSTOMER_MENTOR), who rates the members and reads their names.
+		List<UUID> crew = viewer.role() == ViewerRole.CUSTOMER ? List.of() : this.ratings.crew(viewer.jobId());
 		if (!crew.isEmpty()) {
 			for (PersonCard card : this.people.cards(crew)) {
 				names.put(card.accountId(), card.shownName());

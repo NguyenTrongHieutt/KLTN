@@ -123,18 +123,18 @@ class Fundings implements MilestoneFunding {
 		if (job == null) {
 			return new ApiException(ErrorCode.NOT_FOUND);
 		}
-		return this.lifecycle.refusal(jobId, Trigger.SYSTEM, cascade(job, milestoneId, DRY_RUN));
+		return this.lifecycle.refusal(jobId, Trigger.SYSTEM, cascade(job, milestoneId, DRY_RUN, null));
 	}
 
 	@Override
 	@Transactional
-	public Optional<Funded> tryFund(UUID jobId, UUID milestoneId, UUID paymentOrderId) {
+	public Optional<Funded> tryFund(UUID jobId, UUID milestoneId, UUID paymentOrderId, long paidVnd) {
 		Job job = job(jobId).orElse(null);
 		if (job == null) {
 			return Optional.empty();
 		}
 		Optional<List<Applied>> applied = this.lifecycle.tryApplyCascade(jobId, Trigger.SYSTEM,
-				cascade(job, milestoneId, paymentOrderId));
+				cascade(job, milestoneId, paymentOrderId, paidVnd));
 		if (applied.isEmpty()) {
 			return Optional.empty();
 		}
@@ -154,14 +154,17 @@ class Fundings implements MilestoneFunding {
 	 * AD-4: Milestone 1 of a Job in Agreement funds with J6 first. Only a Job with no repositories reaches J7 from here
 	 * (Story 26.3): since Story 23.11a an Assessment Job with repositories has a Setup of its own, which copies the Source Repository into one private read-only
 	 * repository on the Customer's GitHub Actions and applies J7 once that copy reads back (R6, FR-18).
+	 * @param paidVnd the verified payment M1 compares with the Milestone's price; {@code null} for the dry run, which
+	 * has no payment to compare
 	 */
-	private List<Planned> cascade(Job job, UUID milestoneId, UUID paymentOrderId) {
+	private List<Planned> cascade(Job job, UUID milestoneId, UUID paymentOrderId, @Nullable Long paidVnd) {
 		List<Planned> cascade = new ArrayList<>();
 		boolean starts = job.state() == JobState.AGREEMENT;
 		if (starts) {
 			cascade.add(Planned.job(Transition.J6));
 		}
-		cascade.add(Planned.milestone(Transition.M1, milestoneId, Map.of("paymentOrderId", paymentOrderId)));
+		cascade.add(Planned.milestone(Transition.M1, milestoneId, paidVnd == null ? Map.of("paymentOrderId", paymentOrderId)
+				: Map.of("paymentOrderId", paymentOrderId, M1Fund.PAID_VND, paidVnd)));
 		if (starts && !this.start.getObject().repositories(job)) {
 			// Story 26.3 (R86): no repository to set up, so the Job is Active at once, with no setup, invitation or wait.
 			cascade.add(new Planned(Transition.J7, null, Map.of(J7Activate.NO_REPOSITORIES, true), null));

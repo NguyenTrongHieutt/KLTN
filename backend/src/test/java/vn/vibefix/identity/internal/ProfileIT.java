@@ -180,6 +180,8 @@ class ProfileIT extends IntegrationTest {
 		// Each field's own format, as identity.profile checks it too: a field error, never a 500.
 		for (String[] refused : new String[][] {
 				{ "\"links\":[],\"repositories\":[],\"contactEmail\":\"not-an-email\"", "contactEmail" },
+				// What the mailer would refuse is refused here, so no saved address can fail a notification later.
+				{ "\"links\":[],\"repositories\":[],\"contactEmail\":\"lan@cong_ty.vn\"", "contactEmail" },
 				{ "\"links\":[],\"repositories\":[],\"phone\":\"1234567\"", "phone" },
 				{ "\"links\":[],\"repositories\":[],\"phone\":\"+8 4 9 1 2 3 4 5 6 7 8 9 0 1 2\"", "phone" },
 				{ "\"links\":[],\"repositories\":[],\"experience\":\"" + "x".repeat(2001) + "\"", "experience" },
