@@ -565,6 +565,50 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 		assertThat(count("SELECT count(*) FROM job.change_request")).isZero();
 	}
 
+	/**
+	 * R72: a request the members were asked about before a Dispute froze the Job takes effect no sooner than one proposed
+	 * under the freeze would. The last agreement is recorded while the Job is frozen, and the request takes effect once
+	 * the Job thaws.
+	 */
+	@Test
+	void anAgreementCompletedUnderADisputesFreezeTakesEffectAfterTheThaw() throws Exception {
+		String request = proposed(scope());
+		answer(this.vy, request, true).andExpect(status().isOk());
+		freeze(true);
+
+		answer(this.minh, request, true).andExpect(status().isOk())
+			.andExpect(jsonPath("$.open.status").value("OPEN"))
+			.andExpect(jsonPath("$.open.agreed").value(2));
+		this.poller.runDue();
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).as("frozen").isEqualTo("OPEN");
+		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'"))
+			.as("the Agreement of the freeze stands").isOne();
+
+		freeze(false);
+		this.clock.advance(Duration.ofMinutes(1));
+		this.poller.runDue();
+		awaitListeners();
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).isEqualTo("APPLIED");
+		assertThat(text("SELECT content ->> 'scope' FROM job.confirmed_agreement WHERE job_id = '" + this.job
+				+ "' AND version_no = 2")).isEqualTo("Đánh giá và sửa lỗi");
+	}
+
+	/** A Dispute's freeze of the Job and of its timers, or its thaw. */
+	private void freeze(boolean frozen) {
+		this.transactions.executeWithoutResult(status -> {
+			this.jdbc.sql("UPDATE job.job SET frozen_at = :at WHERE id = :job")
+				.param("at", frozen ? java.sql.Timestamp.from(this.clock.instant()) : null)
+				.param("job", this.job)
+				.update();
+			if (frozen) {
+				this.deadlines.freeze(this.job);
+			}
+			else {
+				this.deadlines.unfreeze(this.job);
+			}
+		});
+	}
+
 	@Test
 	void theCustomerWithdrawsARequestTheMembersAreAnswering() throws Exception {
 		String request = proposed(scope());

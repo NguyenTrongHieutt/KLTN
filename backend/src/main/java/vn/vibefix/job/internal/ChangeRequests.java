@@ -423,8 +423,8 @@ class ChangeRequests {
 	 * A member of a Self-mentored Job answers the Customer's Change Request (AD-47 exception 3, R56, B-04): once, and
 	 * only a member who was asked and still counts. A refusal makes the agreement impossible, so the request lapses
 	 * then. When every such member has agreed the request takes effect (or waits for the Customer's top-up); where it
-	 * cannot just then, as on a busy Job (AD-28), the agreement stays recorded and a Deadline due at once applies it as
-	 * soon as it can; where it never can, it lapses ({@link #readiness}).
+	 * cannot just then, as on a busy Job (AD-28) or one a Dispute freezes (R72), the agreement stays recorded and a
+	 * Deadline due at once applies it as soon as it can; where it never can, it lapses ({@link #readiness}).
 	 * @throws ApiException {@code NOT_FOUND} in a normal Job; {@code CONFLICT CHANGE_REQUEST_NOT_AWAITING};
 	 * {@code FORBIDDEN NOT_ASKED}; {@code CONFLICT PROPOSAL_ANSWERED}
 	 */
@@ -471,9 +471,9 @@ class ChangeRequests {
 	/**
 	 * Whether the request the members agreed to can take effect now, with no write. Never: the Job no longer runs, or a
 	 * Milestone the request touches ended or was funded since it was proposed, so the members answered about another
-	 * situation than the one it would now change (a removal that was free then would now refund Held money). Later: the
-	 * Job is busy (AD-28), a Milestone it touches is Submitted, or the lifecycle refuses a removal for now. The caller
-	 * holds the Job lock.
+	 * situation than the one it would now change (a removal that was free then would now refund Held money). Later: a
+	 * Dispute freezes the Job (R72), the Job is busy (AD-28), a Milestone it touches is Submitted, or the lifecycle
+	 * refuses a removal for now. The caller holds the Job lock.
 	 */
 	private Readiness readiness(Job job, ChangeRequest request) {
 		if (!RUNNING.contains(job.state()) || this.reviews.confirmed(job.id()).isEmpty()) {
@@ -496,6 +496,11 @@ class ChangeRequests {
 		ApiException noRepositories = codeWithoutRepositories(job, request.changes());
 		if (noRepositories != null) {
 			return new Readiness(When.NEVER, noRepositories);
+		}
+		// R72: under a Dispute's freeze only later dates that shorten nobody's time take effect, whenever the request was
+		// proposed. The agreement stays recorded: the request's Deadlines are paused with the Job and apply it after the thaw.
+		if (job.frozenAt() != null && !request.datesMovedAlone()) {
+			return new Readiness(When.LATER, new ApiException(ErrorCode.CONFLICT, JobReason.JOB_FROZEN));
 		}
 		if (JobBusyMarkers.isBusy(this.jdbc, job.id())) {
 			return new Readiness(When.LATER, new ApiException(ErrorCode.JOB_BUSY));
