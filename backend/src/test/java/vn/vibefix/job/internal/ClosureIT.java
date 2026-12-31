@@ -278,6 +278,72 @@ class ClosureIT extends IntegrationTest {
 	}
 
 	/**
+	 * A Dispute freezes the Job while the cancellation still waits, and its proposer then withdraws it. The System
+	 * proposes no closure during the Dispute: with nothing left to do its decision ends the Job, and a proposal opened
+	 * now would be left open on the ended Job.
+	 */
+	@Test
+	void noClosureIsProposedWhileADisputeFreezesTheJob() throws Exception {
+		removedBesideAnOpenCancellation();
+		this.clock.advance(Duration.ofHours(1));
+		this.jdbc.sql("UPDATE job.job SET frozen_at = :at WHERE id = :job")
+			.param("at", Timestamp.from(this.clock.instant())).param("job", this.job).update();
+
+		cancellation(this.lan, Role.CUSTOMER, "/withdraw", "{}").andExpect(status().is2xxSuccessful());
+
+		assertThat(closures()).containsExactly("AUTOMATIC:DECLINED");
+		assertThat(count("SELECT count(*) FROM notification.todo WHERE todo_key = 'job.answer_closure' AND closed_at IS NULL"))
+			.isZero();
+	}
+
+	/**
+	 * A side proposed closure by hand, a request then removed what was left to do, and the other side declined the
+	 * closure. That refusal came after the removal, on purpose: a cancellation proposed and withdrawn afterwards does not
+	 * bring closure back over it.
+	 */
+	@Test
+	void aClosureDeclinedAfterTheRemovalIsNotBroughtBackByALaterCancellation() throws Exception {
+		world("FUNDED", true);
+		accept(handOver());
+		this.clock.advance(Duration.ofHours(1));
+		command(this.lan, Role.CUSTOMER, "", version()).andExpect(status().is2xxSuccessful());
+		this.clock.advance(Duration.ofHours(1));
+		agreed("\"milestones\":[{\"milestoneId\":\"" + this.second + "\",\"remove\":true}]");
+		this.clock.advance(Duration.ofHours(1));
+		command(this.hung, Role.MENTOR, "decline", version()).andExpect(status().isOk());
+		this.clock.advance(Duration.ofHours(1));
+		proposeCancellation();
+		this.clock.advance(Duration.ofHours(1));
+
+		cancellation(this.lan, Role.CUSTOMER, "/withdraw", "{}").andExpect(status().is2xxSuccessful());
+
+		assertThat(closures()).containsExactly("PROPOSED:DECLINED");
+	}
+
+	/**
+	 * The removal came while the cancellation waited, but so did a side's own closure proposal, which the other side
+	 * declined after the removal. That refusal was on purpose: withdrawing the cancellation does not propose closure again.
+	 */
+	@Test
+	void aClosureDeclinedWhileTheCancellationWaitedIsNotProposedAgainWhenItIsWithdrawn() throws Exception {
+		world("FUNDED", true);
+		accept(handOver());
+		this.clock.advance(Duration.ofHours(1));
+		proposeCancellation();
+		this.clock.advance(Duration.ofHours(1));
+		command(this.lan, Role.CUSTOMER, "", version()).andExpect(status().is2xxSuccessful());
+		this.clock.advance(Duration.ofHours(1));
+		agreed("\"milestones\":[{\"milestoneId\":\"" + this.second + "\",\"remove\":true}]");
+		this.clock.advance(Duration.ofHours(1));
+		command(this.hung, Role.MENTOR, "decline", version()).andExpect(status().isOk());
+		this.clock.advance(Duration.ofHours(1));
+
+		cancellation(this.lan, Role.CUSTOMER, "/withdraw", "{}").andExpect(status().is2xxSuccessful());
+
+		assertThat(closures()).containsExactly("PROPOSED:DECLINED");
+	}
+
+	/**
 	 * A side declined the System's proposal, and a later request changes the Agreement without removing anything: the
 	 * System does not propose closure again over that side's refusal.
 	 */

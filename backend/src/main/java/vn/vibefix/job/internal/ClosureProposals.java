@@ -228,14 +228,20 @@ class ClosureProposals {
 	/**
 	 * FR-67: a cancellation ended and left the Job running, because its proposer withdrew it or a member refused it. A
 	 * removal that left nothing to do while it was open proposed no closure ({@link #proposeAfterRemoval}), and nothing
-	 * else will, so the System proposes it now. Nothing when closure was proposed since the last removal: the System's
-	 * proposal was made then, and a side that declined it did so on purpose. The caller holds the Job row lock and has
-	 * ended the cancellation.
+	 * else will, so the System proposes it now. Closure counts as held back where no closure proposal was made or
+	 * decided since a Milestone was removed: a side that proposed closure itself, or declined it, after the removal has
+	 * had its say, and the System's own proposal at a removal is such a proposal. Nothing while a Dispute freezes the
+	 * Job: with nothing left to do its decision ends the Job, and a proposal opened now would be left open on it. The
+	 * caller holds the Job row lock and has ended the cancellation.
 	 */
 	void proposeHeldBack(Job job, UUID causeId) {
+		if (job.frozenAt() != null) {
+			return;
+		}
 		boolean heldBack = this.jdbc.sql("""
-				SELECT coalesce((SELECT max(removed_at) FROM job.milestone WHERE job_id = :job)
-				    > coalesce((SELECT max(created_at) FROM job.closure_proposal WHERE job_id = :job), '-infinity'), FALSE)
+				SELECT EXISTS (SELECT 1 FROM job.milestone m WHERE m.job_id = :job AND m.removed_at IS NOT NULL
+				    AND NOT EXISTS (SELECT 1 FROM job.closure_proposal p WHERE p.job_id = :job
+				        AND coalesce(p.decided_at, p.created_at) >= m.removed_at))
 				""").param("job", job.id()).query(Boolean.class).single();
 		if (heldBack) {
 			proposeAfterRemoval(job, causeId);

@@ -717,9 +717,10 @@ after the first):
     `VNPAY_NOT_CONFIGURED`, `VNPAY_UNSIGNED_ANSWER`, or `VNPAY_PAYMENT_PENDING` for a query that
     was still hearing "not completed"): the last attempt did not decide. Read the order's status
     first. The failed queue does not show it and the order's page opens only for its Customer, so
-    read it in the database ("Connecting to the database" above), with the operation's id from the
-    queue:
-    `SELECT o.status FROM payment.payment_order o JOIN operations.external_operation e ON e.operation_key = 'payment.order_reconcile:' || o.id WHERE e.id = '<operation id>';`
+    read it in the database ("Connecting to the database" above). The queue shows the failure's
+    code, its time and a link to the Job, whose address ends in the Job's id; this lists every
+    failed query with the same three, and its order's status:
+    `SELECT o.job_id, e.error_code, e.completed_at, o.status FROM operations.external_operation e JOIN payment.payment_order o ON e.operation_key = 'payment.order_reconcile:' || o.id WHERE e.type = 'payment.order_reconcile' AND e.status = 'FAILED' ORDER BY e.completed_at;`
     An order still `OPEN` can have its payment applied by a retry; left alone, it expires two
     hours after the query was first asked for. An order an earlier attempt already expired has a
     payment found by a retry refunded.
