@@ -719,8 +719,9 @@ after the first):
     first. The failed queue does not show it and the order's page opens only for its Customer, so
     read it in the database ("Connecting to the database" above). The queue shows the failure's
     code, its time and a link to the Job, whose address ends in the Job's id; this lists every
-    failed query with the same three, and its order's status:
-    `SELECT o.job_id, e.error_code, e.completed_at, o.status FROM operations.external_operation e JOIN payment.payment_order o ON e.operation_key = 'payment.order_reconcile:' || o.id WHERE e.type = 'payment.order_reconcile' AND e.status = 'FAILED' ORDER BY e.completed_at;`
+    failed query with the same three, the time in Vietnam's zone as the queue shows it, and its
+    order's status:
+    `SELECT o.job_id, e.error_code, e.completed_at AT TIME ZONE 'Asia/Ho_Chi_Minh' AS failed_at, o.status FROM operations.external_operation e JOIN payment.payment_order o ON e.operation_key = 'payment.order_reconcile:' || o.id WHERE e.type = 'payment.order_reconcile' AND e.status = 'FAILED' ORDER BY e.completed_at;`
     An order still `OPEN` can have its payment applied by a retry; left alone, it expires two
     hours after the query was first asked for. An order an earlier attempt already expired has a
     payment found by a retry refunded.
