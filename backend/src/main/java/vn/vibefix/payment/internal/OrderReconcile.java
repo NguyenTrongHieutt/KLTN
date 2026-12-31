@@ -29,9 +29,11 @@ import vn.vibefix.shared.IdGenerator;
  * <li><b>Not paid.</b> A signed answer that the payment failed or was reversed, or that VNPay knows no such payment
  * ({@code 91}), expires an open order and tells the Customer, as an IPN of that status marks it failed.</li>
  * <li><b>Not completed yet.</b> Status {@code 01} is no final answer: the Customer may be confirming with the bank as
- * the order's time ends. VNPay is asked again every {@link #PENDING_RETRY} until {@link #PENDING_GRACE} after the
- * order's expiry, and then the order expires as not paid. Those queries use up no attempt. An unsigned {@code 91} is
- * treated the same way: it books nothing, and nobody paid an order VNPay still does not know then.</li>
+ * the order's time ends. An unsigned {@code 91} is none either: it is not VNPay's signed word. For both, VNPay is asked
+ * again every {@link #PENDING_RETRY} until {@link #PENDING_GRACE} after the order's expiry, and those queries use up
+ * no attempt. Then the order expires, so that nobody waits on, but the query is not closed on such an answer: it goes
+ * on through its attempts, and a payment a later one finds is refunded. Only when the last attempt still hears the
+ * same does the query end, with nothing for an Administrator, since an order nobody paid is no failure.</li>
  * <li><b>No answer.</b> An unreachable API, an unsigned answer, {@code 94} "Request is duplicated" (Spike S2), or a
  * merchant setting missing here, is asked again later; the order waits meanwhile, open to its IPN.</li>
  * <li><b>For an Administrator (FR-64).</b> The last attempt without an answer, a signed refusal of the query, an
@@ -41,8 +43,8 @@ import vn.vibefix.shared.IdGenerator;
  * refunded.</li>
  * </ul>
  * Each attempt is a request of its own. It runs outside any transaction; the orders are looked up on use, since
- * {@code operations} collects its handlers first. An order whose query dies is expired by its second Deadline
- * ({@link PaymentOrders#unsettled}).
+ * {@code operations} collects its handlers first. An order whose query ends without settling it, as when its last
+ * attempt dies with the process, is expired by its second Deadline ({@link PaymentOrders#unsettled}).
  */
 @Component
 class OrderReconcile implements OperationHandler {
@@ -55,8 +57,11 @@ class OrderReconcile implements OperationHandler {
 	/** How long after its expiry an order is still asked about while VNPay calls its payment not completed. */
 	static final Duration PENDING_GRACE = Duration.ofMinutes(10);
 
-	/** The wait between two such queries. */
-	static final Duration PENDING_RETRY = Duration.ofMinutes(2);
+	/**
+	 * The wait between two such queries. A query repeated "within a few minutes" got an unsigned {@code 94} in Spike S2,
+	 * which did not measure that window; five minutes is taken to be past it.
+	 */
+	static final Duration PENDING_RETRY = Duration.ofMinutes(5);
 
 	private final ObjectProvider<PaymentOrders> orders;
 
@@ -116,7 +121,8 @@ class OrderReconcile implements OperationHandler {
 		Map<String, String> fields = answer.fields();
 		String code = String.valueOf(fields.get("vnp_ResponseCode"));
 		if (!answer.hashVerified()) {
-			return "91".equals(code) ? notYet(orders, order) : unanswered(run, orders, order, "VNPAY_UNSIGNED_ANSWER");
+			return "91".equals(code) ? notYet(run, orders, order, "VNPAY_UNSIGNED_ANSWER")
+					: unanswered(run, orders, order, "VNPAY_UNSIGNED_ANSWER");
 		}
 		if ("94".equals(code)) {
 			return unanswered(run, orders, order, "VNPAY_QUERY_DUPLICATE");
@@ -135,7 +141,7 @@ class OrderReconcile implements OperationHandler {
 		}
 		String status = fields.get("vnp_TransactionStatus");
 		if ("01".equals(status)) {
-			return notYet(orders, order);
+			return notYet(run, orders, order, "VNPAY_PAYMENT_PENDING");
 		}
 		if (!"00".equals(status)) {
 			return unpaid(orders, order);
@@ -158,13 +164,17 @@ class OrderReconcile implements OperationHandler {
 		return Outcome.succeeded();
 	}
 
-	/** Not paid so far: asked again soon without counting an attempt, and taken as not paid once the grace is over. */
-	private Outcome notYet(PaymentOrders orders, Order order) {
+	/**
+	 * Not paid so far, by an answer that is not final: asked again soon without counting an attempt. Once the grace is
+	 * over the order stops waiting, and the query goes on through its attempts; the last of them ends it quietly.
+	 */
+	private Outcome notYet(OperationRun run, PaymentOrders orders, Order order, String code) {
 		Instant now = this.clock.instant();
 		if (now.isBefore(order.expiresAt().plus(PENDING_GRACE))) {
 			return new Outcome.Deferred(now.plus(PENDING_RETRY));
 		}
-		return unpaid(orders, order);
+		orders.expire(order.id());
+		return run.attempt() < POLICY.maxAttempts() ? new Outcome.Transient(code) : Outcome.succeeded();
 	}
 
 	/** No answer about the payment: asked again later, and at the last attempt the order stops waiting. */

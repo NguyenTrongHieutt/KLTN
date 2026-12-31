@@ -40,6 +40,7 @@ import vn.vibefix.payment.internal.VnpaySandbox.PayRequest;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
 import vn.vibefix.shared.IdGenerator;
+import vn.vibefix.timers.DeadlineOutcome;
 import vn.vibefix.timers.DeadlineRequest;
 import vn.vibefix.timers.Deadlines;
 
@@ -78,8 +79,9 @@ class PaymentOrders {
 	static final String UNSETTLED = "UNSETTLED";
 
 	/**
-	 * How long after its expiry an order may wait for VNPay's answer: longer than every attempt of {@link OrderReconcile}
-	 * takes together, so this only ends the wait of an order whose query died or never ran.
+	 * How long after the query was asked for the order's second Deadline comes: longer than every attempt of
+	 * {@link OrderReconcile} takes together, so it normally finds the order settled. It is counted from the request, not
+	 * from the order's expiry, which may lie hours back when the backend was down.
 	 */
 	static final Duration UNSETTLED_AFTER = Duration.ofHours(2);
 
@@ -538,7 +540,7 @@ class PaymentOrders {
 	 * transaction. Where VNPay's API is in use, an order still open, or one a later order voided, is asked about with
 	 * {@code querydr} ({@link OrderReconcile}) and stays as it is until VNPay answers: the Customer may have paid it and
 	 * its IPN may never have come. The query runs behind the refunds in the VNPay lane. An open order also gets a second
-	 * Deadline, {@link #UNSETTLED_AFTER} later, which expires it if the query has not settled it by then
+	 * Deadline, {@link #UNSETTLED_AFTER} from now, which expires it if the query ended without settling it
 	 * ({@link #unsettled}). Where refunds are recorded on the platform alone (AD-15) that API is not in use, and an open
 	 * order expires at once.
 	 * @return whether there was anything to do
@@ -556,20 +558,34 @@ class PaymentOrders {
 				Map.of("orderId", order.id().toString(), "jobId", order.jobId().toString()), null, null, 1));
 		if ("OPEN".equals(order.status())) {
 			this.deadlines.schedule(new DeadlineRequest(EXPIRY, order.id(), UNSETTLED, order.jobId(),
-					order.expiresAt().plus(UNSETTLED_AFTER)));
+					this.clock.instant().plus(UNSETTLED_AFTER)));
 		}
 		return true;
 	}
 
 	/**
-	 * {@value #EXPIRY}, generation {@value #UNSETTLED}: the query at the order's expiry has not settled it, because its
-	 * last attempt died with the process, failed in an unforeseen way, or never ran. The order expires all the same, so
-	 * that none waits for good. A payment the query finds afterwards is booked on the expired order and refunded.
-	 * @return whether the order expired here
+	 * {@value #EXPIRY}, generation {@value #UNSETTLED}: the order is still open long after VNPay was to be asked about
+	 * it. While the query is still under way, as after a backend that was down for hours, the order goes on waiting for
+	 * its answer and this comes again at the next poll: expiring it now would have a payment refunded that the query is
+	 * about to apply. Once the query has ended and left the order open, because its last attempt died with the process
+	 * or failed in an unforeseen way, the order expires here, so that none waits for good. A payment found afterwards,
+	 * by an Administrator's retry or a late IPN, is booked on the expired order and refunded.
+	 * @return {@code FIRED} when the order expired here, {@code REARM} while its query is under way, {@code OBSOLETE}
+	 * for an order no longer open
 	 */
 	@Transactional
-	boolean unsettled(UUID orderId) {
-		return expire(orderId);
+	DeadlineOutcome unsettled(UUID orderId) {
+		Order order = byId(orderId).orElse(null);
+		if (order == null || !"OPEN".equals(order.status())) {
+			return DeadlineOutcome.OBSOLETE;
+		}
+		boolean underWay = this.operations.find(OrderReconcile.TYPE + ":" + orderId)
+			.filter(query -> !query.status().isCompleted())
+			.isPresent();
+		if (underWay) {
+			return DeadlineOutcome.REARM;
+		}
+		return expire(orderId) ? DeadlineOutcome.FIRED : DeadlineOutcome.OBSOLETE;
 	}
 
 	/** An order still open expires and its Customer is told (AD-14); any other is left as it is. */

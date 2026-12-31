@@ -691,31 +691,42 @@ after the first):
 - **VNPay says it failed or was reversed, or knows no such payment (`91`)**: an open order expires
   and the Customer is told.
 - **VNPay says it is not completed yet (status `01`)**, or answers `91` without a signature: asked
-  again every two minutes until ten minutes after the order's expiry, then the order expires. These
-  queries use up no attempt.
+  again every five minutes until ten minutes after the order's expiry, without using up an attempt.
+  Then the order expires, so that the Customer does not wait on, and the query goes on through its
+  six attempts: a payment one of them finds is refunded, and if the last still hears the same the
+  query ends with nothing in the failed queue.
 - **No answer** (unreachable, unsigned, `94`, or the merchant setting missing on the backend) is
   asked again; the order stays open meanwhile.
 - **The failed queue (ADM-7)** gets the query after the last attempt without an answer, or at once
-  for an answer that cannot be acted on. The order has expired by then.
-  - `VNPAY_UNREACHABLE`, `VNPAY_UNSIGNED_ANSWER`, `VNPAY_QUERY_DUPLICATE`, `VNPAY_NOT_CONFIGURED`:
-    VNPay gave no answer. A retry asks again, and a payment it then finds is refunded, since the
-    order is closed.
+  for an answer that cannot be acted on.
+  - `VNPAY_UNREACHABLE`, `VNPAY_QUERY_DUPLICATE`, `VNPAY_NOT_CONFIGURED`: VNPay gave no answer.
+    The order has expired. A retry asks again, and a payment it then finds is refunded.
+  - `VNPAY_UNSIGNED_ANSWER`: an answer came whose signature the backend could not check. A wrong
+    hash secret or terminal code on the backend looks like this, since VNPay's answer is then
+    signed with another secret or not at all: check the merchant setting first, then retry.
   - `VNPAY_QUERY_AMOUNT` (paid, with another amount than the order's), `VNPAY_QUERY_MISMATCH`
     (an answer about another payment) and `VNPAY_QUERY_UNREADABLE` (paid, with no transaction
-    number): nothing is booked, and a retry gets the same answer. Look the transaction up on VNPay's
-    merchant portal and refund it there; the platform has no record of this money.
-  - `VNPAY_QUERY_<code>`: VNPay refused the query itself (`97` is a wrong checksum, `02` a wrong
-    terminal code). Correct the merchant setting, then retry.
-- **An order whose query never ends** (the backend stopped during its last attempt) expires two
-  hours after its expiry all the same.
+    number): the order has expired, nothing is booked, and a retry gets the same answer. Look the
+    transaction up on VNPay's merchant portal and refund it there; the platform has no record of
+    this money.
+  - `VNPAY_QUERY_<code>`: VNPay refused the query itself, with a signed answer. The order has
+    expired.
+  - `UNEXPECTED` or `LEASE_EXPIRED`, or any code above when the backend stopped during the last
+    attempt: the query ended without touching the order, which is still open. A retry can still
+    apply its payment. Left alone, the order expires two hours after the query was first asked
+    for, and a payment found after that is refunded.
 
 With the `ledger` gateway VNPay's API is not in use, and an open order expires at once.
 
-Not probed on the sandbox yet: what `querydr` answers for a payment page that was opened and left
-(the code handles `91`, signed or not, and status `01`), and whether its `vnp_Amount` is in
-hundredths of a VND as everywhere else. If it is not, every paid order found by the query lands in
-the failed queue as `VNPAY_QUERY_AMOUNT` and nothing wrong is booked. `spike-s2 --step=query` on a
-reference that was never paid, and on one that was, settles both.
+Not probed on the sandbox yet, each with one `spike-s2 --step=query`:
+
+- What `querydr` answers for a payment page that was opened and left, and whether a `91` is
+  signed. The code handles `91` signed or not, and status `01`.
+- Whether `vnp_Amount` in the answer is in hundredths of a VND, as everywhere else. If it is not,
+  every paid order the query finds lands in the failed queue as `VNPAY_QUERY_AMOUNT`, and nothing
+  wrong is booked.
+- How long the window is in which a repeated query gets `94`. The code takes five minutes to be
+  past it.
 
 ## Spike S5: Verified on LinkedIn access and retention
 
