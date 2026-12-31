@@ -485,6 +485,10 @@ class FundingIT extends IntegrationTest {
 		new LedgerCheck.Scheduler(this.ledgerCheck).run();
 
 		assertThat(count("SELECT count(*) FROM operations.external_operation WHERE type = 'payment.ledger_mismatch'")).isOne();
+		// The tests run with scheduling off, so the bean is absent here: what makes it one in a running backend is read.
+		assertThat(LedgerCheck.Scheduler.class).hasAnnotation(org.springframework.stereotype.Component.class);
+		assertThat(LedgerCheck.Scheduler.class.getDeclaredMethod("run")
+			.isAnnotationPresent(org.springframework.scheduling.annotation.Scheduled.class)).isTrue();
 	}
 
 	@Test

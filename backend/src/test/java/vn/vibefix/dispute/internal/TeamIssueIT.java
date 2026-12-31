@@ -240,6 +240,10 @@ class TeamIssueIT extends IntegrationTest {
 		new TeamIssueCheck.Scheduler(this.check).run();
 
 		assertThat(count("SELECT count(*) FROM operations.external_operation WHERE type = 'dispute.team_issue_overdue'")).isOne();
+		// The tests run with scheduling off, so the bean is absent here: what makes it one in a running backend is read.
+		assertThat(TeamIssueCheck.Scheduler.class).hasAnnotation(org.springframework.stereotype.Component.class);
+		assertThat(TeamIssueCheck.Scheduler.class.getDeclaredMethod("run")
+			.isAnnotationPresent(org.springframework.scheduling.annotation.Scheduled.class)).isTrue();
 	}
 
 	/**
