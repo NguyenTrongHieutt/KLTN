@@ -1,6 +1,8 @@
 package vn.vibefix.payment.internal;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
@@ -21,19 +23,26 @@ import vn.vibefix.shared.IdGenerator;
  * payment whose IPN never came is not lost. The order's Deadline requests it ({@link PaymentOrders#atExpiry}) for an
  * order still open or voided; an order its IPN settled meanwhile is not asked about.
  * <ul>
- * <li>A signed answer that the payment succeeded, for this order's own amount, is booked as the IPN would have booked
- * it ({@link PaymentOrders#settle}): applied when the order is still open, and otherwise unapplied and refunded.</li>
- * <li>A signed answer that it did not succeed, or that VNPay knows no such payment ({@code 91}), expires an open order
- * and tells the Customer.</li>
- * <li>No answer about the payment, which is an unreachable API, an unsigned answer, or {@code 94} "Request is
- * duplicated" (Spike S2), is asked again later; the order waits meanwhile, open to its IPN.</li>
- * <li>Anything else waits for an Administrator (FR-64), and the order expires so that it does not wait for good: the
- * last attempt without an answer, a signed refusal of the query, an answer about another payment, or a paid answer
- * whose amount is not the order's. That amount is not booked on VNPay's word, since a refund would return it. A retry
- * from the Administrator's queue asks VNPay again, and a payment it then finds on the expired order is refunded.</li>
+ * <li><b>Paid.</b> A signed answer that the payment succeeded, for this order's own amount, is booked as the IPN would
+ * have booked it ({@link PaymentOrders#settle}): applied when the order is still open, and otherwise unapplied and
+ * refunded.</li>
+ * <li><b>Not paid.</b> A signed answer that the payment failed or was reversed, or that VNPay knows no such payment
+ * ({@code 91}), expires an open order and tells the Customer, as an IPN of that status marks it failed.</li>
+ * <li><b>Not completed yet.</b> Status {@code 01} is no final answer: the Customer may be confirming with the bank as
+ * the order's time ends. VNPay is asked again every {@link #PENDING_RETRY} until {@link #PENDING_GRACE} after the
+ * order's expiry, and then the order expires as not paid. Those queries use up no attempt. An unsigned {@code 91} is
+ * treated the same way: it books nothing, and nobody paid an order VNPay still does not know then.</li>
+ * <li><b>No answer.</b> An unreachable API, an unsigned answer, {@code 94} "Request is duplicated" (Spike S2), or a
+ * merchant setting missing here, is asked again later; the order waits meanwhile, open to its IPN.</li>
+ * <li><b>For an Administrator (FR-64).</b> The last attempt without an answer, a signed refusal of the query, an
+ * answer about another payment, or a paid answer whose amount is not the order's: the order expires, so that it does
+ * not wait, and the query fails into the queue. That amount is not booked on VNPay's word, since a refund would
+ * return it. A retry from the queue asks VNPay again, and a payment it then finds on the expired order is
+ * refunded.</li>
  * </ul>
  * Each attempt is a request of its own. It runs outside any transaction; the orders are looked up on use, since
- * {@code operations} collects its handlers first.
+ * {@code operations} collects its handlers first. An order whose query dies is expired by its second Deadline
+ * ({@link PaymentOrders#unsettled}).
  */
 @Component
 class OrderReconcile implements OperationHandler {
@@ -43,16 +52,25 @@ class OrderReconcile implements OperationHandler {
 	/** Six attempts, the second two minutes after the first: a query repeated within minutes gets no answer (Spike S2). */
 	static final OperationPolicy POLICY = new OperationPolicy(6, Duration.ofMinutes(2));
 
+	/** How long after its expiry an order is still asked about while VNPay calls its payment not completed. */
+	static final Duration PENDING_GRACE = Duration.ofMinutes(10);
+
+	/** The wait between two such queries. */
+	static final Duration PENDING_RETRY = Duration.ofMinutes(2);
+
 	private final ObjectProvider<PaymentOrders> orders;
 
 	private final VnpaySandbox sandbox;
 
 	private final IdGenerator ids;
 
-	OrderReconcile(ObjectProvider<PaymentOrders> orders, VnpaySandbox sandbox, IdGenerator ids) {
+	private final Clock clock;
+
+	OrderReconcile(ObjectProvider<PaymentOrders> orders, VnpaySandbox sandbox, IdGenerator ids, Clock clock) {
 		this.orders = orders;
 		this.sandbox = sandbox;
 		this.ids = ids;
+		this.clock = clock;
 	}
 
 	@Override
@@ -81,8 +99,7 @@ class OrderReconcile implements OperationHandler {
 			return new Outcome.Obsolete("ORDER_SETTLED");
 		}
 		if (this.sandbox.missingSetting() != null) {
-			orders.expire(order.id());
-			return new Outcome.Aborted("PAYMENT_NOT_CONFIGURED");
+			return unanswered(run, orders, order, "VNPAY_NOT_CONFIGURED");
 		}
 		Answer answer;
 		try {
@@ -96,11 +113,11 @@ class OrderReconcile implements OperationHandler {
 		if (answer.status() == 0) {
 			return unanswered(run, orders, order, "VNPAY_UNREACHABLE");
 		}
-		if (!answer.hashVerified()) {
-			return unanswered(run, orders, order, "VNPAY_UNSIGNED_ANSWER");
-		}
 		Map<String, String> fields = answer.fields();
 		String code = String.valueOf(fields.get("vnp_ResponseCode"));
+		if (!answer.hashVerified()) {
+			return "91".equals(code) ? notYet(orders, order) : unanswered(run, orders, order, "VNPAY_UNSIGNED_ANSWER");
+		}
 		if ("94".equals(code)) {
 			return unanswered(run, orders, order, "VNPAY_QUERY_DUPLICATE");
 		}
@@ -116,7 +133,11 @@ class OrderReconcile implements OperationHandler {
 				|| (type != null && !type.isEmpty() && !"01".equals(type))) {
 			return refused(orders, order, "VNPAY_QUERY_MISMATCH");
 		}
-		if (!"00".equals(fields.get("vnp_TransactionStatus"))) {
+		String status = fields.get("vnp_TransactionStatus");
+		if ("01".equals(status)) {
+			return notYet(orders, order);
+		}
+		if (!"00".equals(status)) {
 			return unpaid(orders, order);
 		}
 		String transactionNo = fields.get("vnp_TransactionNo");
@@ -135,6 +156,15 @@ class OrderReconcile implements OperationHandler {
 	private static Outcome unpaid(PaymentOrders orders, Order order) {
 		orders.expire(order.id());
 		return Outcome.succeeded();
+	}
+
+	/** Not paid so far: asked again soon without counting an attempt, and taken as not paid once the grace is over. */
+	private Outcome notYet(PaymentOrders orders, Order order) {
+		Instant now = this.clock.instant();
+		if (now.isBefore(order.expiresAt().plus(PENDING_GRACE))) {
+			return new Outcome.Deferred(now.plus(PENDING_RETRY));
+		}
+		return unpaid(orders, order);
 	}
 
 	/** No answer about the payment: asked again later, and at the last attempt the order stops waiting. */

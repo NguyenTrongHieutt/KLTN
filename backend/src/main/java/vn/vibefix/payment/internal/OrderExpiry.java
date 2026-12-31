@@ -12,7 +12,9 @@ import vn.vibefix.timers.DueDeadline;
  * {@value PaymentOrders#EXPIRY} (AD-14): 15 minutes after its creation, an order is reconciled with VNPay
  * ({@link PaymentOrders#atExpiry}): one still open, or voided by a later order, is asked about with
  * {@code querydr} and expires once VNPay says nobody paid it. An order settled already leaves the Deadline
- * {@code OBSOLETE}. Not pausable: a Dispute freezes new orders, not this one.
+ * {@code OBSOLETE}. A second Deadline of this kind, generation {@value PaymentOrders#UNSETTLED}, expires an
+ * order that the query has not settled two hours later ({@link PaymentOrders#unsettled}). Not pausable: a
+ * Dispute freezes new orders, not this one.
  */
 @Component
 class OrderExpiry implements DeadlineHandler {
@@ -32,7 +34,10 @@ class OrderExpiry implements DeadlineHandler {
 
 	@Override
 	public DeadlineOutcome handle(DueDeadline deadline) {
-		return this.orders.getObject().atExpiry(deadline.subjectId()) ? DeadlineOutcome.FIRED : DeadlineOutcome.OBSOLETE;
+		PaymentOrders orders = this.orders.getObject();
+		boolean done = PaymentOrders.UNSETTLED.equals(deadline.generation()) ? orders.unsettled(deadline.subjectId())
+				: orders.atExpiry(deadline.subjectId());
+		return done ? DeadlineOutcome.FIRED : DeadlineOutcome.OBSOLETE;
 	}
 
 }

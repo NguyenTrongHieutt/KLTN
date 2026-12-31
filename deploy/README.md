@@ -193,8 +193,10 @@ author action): `docker compose -f deploy/compose.yaml -f deploy/compose.integra
    ```
 
    Pass both files to every later `up` too; `up` with `compose.yaml` alone drops the accounts again.
-2. **Relay each VNPay IPN by hand.** VNPay cannot reach localhost, and the IPN is the only request that
-   changes a Payment Order (AD-14). After paying, VNPay sends the browser to
+2. **Relay each VNPay IPN by hand.** VNPay cannot reach localhost, and the IPN is the only request from
+   outside that changes a Payment Order (AD-14). A payment whose IPN is not relayed is still found: at
+   the order's expiry the backend asks VNPay itself (see "An order at its expiry" under Spike S2), so
+   the order is applied about 16 minutes after it was made. After paying, VNPay sends the browser to
    `http://localhost:5173/thanh-toan/<order>?vnp_…`; the return carries the same signed fields as the IPN.
    Within 15 minutes of creating the order, open the same query on the backend, which answers
    `{"RspCode":"00",…}`:
@@ -681,20 +683,39 @@ refunds are off.
 
 **An order at its expiry (AD-14).** With the `vnpay` gateway, an order still open after its 15
 minutes, or one a later order voided, is asked about with `querydr` before it expires
-(`payment.order_reconcile`, VNPay lane, six attempts, the second two minutes after the first):
+(`payment.order_reconcile`, VNPay lane, behind the refunds, six attempts, the second two minutes
+after the first):
 
 - **VNPay says it is paid**, for the order's own amount: the payment is booked as its IPN would have
   booked it. An open order is applied; a voided or expired one is refunded.
-- **VNPay says it is not paid, or knows no such payment (`91`)**: an open order expires and the
-  Customer is told.
-- **No answer** (unreachable, unsigned, `94`) is asked again; the order stays open meanwhile.
-- **The failed queue (ADM-7)** gets the query after the last attempt without an answer, a signed
-  refusal of the query, an answer about another payment, or a paid answer whose amount is not the
-  order's (`VNPAY_QUERY_AMOUNT`: nothing is booked). The order has expired by then. Check the
-  transaction on VNPay's merchant portal; a retry asks VNPay again, and a payment it then finds is
-  refunded.
+- **VNPay says it failed or was reversed, or knows no such payment (`91`)**: an open order expires
+  and the Customer is told.
+- **VNPay says it is not completed yet (status `01`)**, or answers `91` without a signature: asked
+  again every two minutes until ten minutes after the order's expiry, then the order expires. These
+  queries use up no attempt.
+- **No answer** (unreachable, unsigned, `94`, or the merchant setting missing on the backend) is
+  asked again; the order stays open meanwhile.
+- **The failed queue (ADM-7)** gets the query after the last attempt without an answer, or at once
+  for an answer that cannot be acted on. The order has expired by then.
+  - `VNPAY_UNREACHABLE`, `VNPAY_UNSIGNED_ANSWER`, `VNPAY_QUERY_DUPLICATE`, `VNPAY_NOT_CONFIGURED`:
+    VNPay gave no answer. A retry asks again, and a payment it then finds is refunded, since the
+    order is closed.
+  - `VNPAY_QUERY_AMOUNT` (paid, with another amount than the order's), `VNPAY_QUERY_MISMATCH`
+    (an answer about another payment) and `VNPAY_QUERY_UNREADABLE` (paid, with no transaction
+    number): nothing is booked, and a retry gets the same answer. Look the transaction up on VNPay's
+    merchant portal and refund it there; the platform has no record of this money.
+  - `VNPAY_QUERY_<code>`: VNPay refused the query itself (`97` is a wrong checksum, `02` a wrong
+    terminal code). Correct the merchant setting, then retry.
+- **An order whose query never ends** (the backend stopped during its last attempt) expires two
+  hours after its expiry all the same.
 
 With the `ledger` gateway VNPay's API is not in use, and an open order expires at once.
+
+Not probed on the sandbox yet: what `querydr` answers for a payment page that was opened and left
+(the code handles `91`, signed or not, and status `01`), and whether its `vnp_Amount` is in
+hundredths of a VND as everywhere else. If it is not, every paid order found by the query lands in
+the failed queue as `VNPAY_QUERY_AMOUNT` and nothing wrong is booked. `spike-s2 --step=query` on a
+reference that was never paid, and on one that was, settles both.
 
 ## Spike S5: Verified on LinkedIn access and retention
 

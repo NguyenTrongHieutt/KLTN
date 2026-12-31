@@ -278,9 +278,11 @@ vibefix:
         timeout: 15m
       github-short:
         concurrency: 4
-        # Longer than an attempt takes: one request may need 10 s to connect and 30 s to answer, and an attempt
-        # makes several in a row (a token, the call, the token's revocation, and often more calls). At 30 s the
-        # next poll claimed an attempt that was still waiting, ran it a second time and lost its retry delay.
+        # Longer than an ordinary attempt takes: one request may need 10 s to connect and 30 s to answer, and an
+        # attempt makes several in a row (a token, the call, the token's revocation, and often more calls). At 30 s
+        # the next poll claimed an attempt that was still waiting, ran it a second time and lost its retry delay.
+        # It is no bound: an attempt whose every request is slow can still outlast it, and nothing renews a lease.
+        # An attempt cut off by a restart is claimed again only after this time.
         timeout: 5m
       email:
         concurrency: 2

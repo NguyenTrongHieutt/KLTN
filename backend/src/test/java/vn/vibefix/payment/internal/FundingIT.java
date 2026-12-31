@@ -304,6 +304,29 @@ class FundingIT extends IntegrationTest {
 	}
 
 	/**
+	 * AD-14: a payment VNPay confirms in its answer to a query, with no IPN, funds the Milestone as the IPN would have:
+	 * M1 with J6 for Milestone 1, a FUND in the Milestone's bucket under the transaction's own key, and the order paid.
+	 * The IPN that comes after all, or the same answer once more, books nothing twice.
+	 */
+	@Test
+	void aPaymentVnpayConfirmsOnAQueryFundsTheMilestoneAsItsIpnWould() throws Exception {
+		confirmedAgreement("BUG_FIX");
+		UUID order = created();
+
+		assertThat(this.orders.settle(order, "14000050", 800000)).isTrue();
+
+		assertThat(orderStatus(order)).isEqualTo("PAID");
+		assertThat(this.jdbc.sql("SELECT state FROM job.milestone WHERE id = :id").param("id", MILESTONE).query(String.class).single())
+			.isEqualTo("FUNDED");
+		assertThat(count("SELECT count(*) FROM payment.ledger_entry WHERE entry_type = 'FUND' AND bucket = 'MILESTONE'"
+				+ " AND amount_vnd = 800000 AND operation_key = 'FUND:14000050'")).isOne();
+		assertThat(notifications("payment.payment_received", this.lan)).isOne();
+		ipn(paid(txnRef(order), "14000050", 800000), null).andExpect(jsonPath("$.RspCode").value("02"));
+		assertThat(this.orders.settle(order, "14000050", 800000)).isFalse();
+		assertThat(count("SELECT count(*) FROM payment.ledger_entry WHERE entry_type = 'FUND'")).isOne();
+	}
+
+	/**
 	 * AD-4, AD-14: an order is made under the Job lock. A Change Request that changes the Milestone's price holds that
 	 * lock while it takes effect; "Thanh toán" pressed at that moment waits for it, and then answers that the screen is
 	 * out of date. No order is made for the price that just stopped standing, which nothing would void afterwards.

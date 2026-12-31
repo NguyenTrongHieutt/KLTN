@@ -56,10 +56,11 @@ import vn.vibefix.timers.internal.DeadlinePoller;
 /**
  * AD-14 (audit M2): an order still open after its 15 minutes is reconciled with VNPay's {@code querydr} before it
  * expires, against a local stub that signs its answers as the sandbox does. A payment VNPay took whose IPN never came
- * is booked as the IPN would have booked it; an order nobody paid expires and the Customer is told; an answer that is
- * none (unsigned, {@code 94}) is asked again later, and the order waits meanwhile; when VNPay never answers, or answers
- * what cannot be booked, the order expires and the query waits for an Administrator (FR-64). The hash secret is fake,
- * built at run time.
+ * is booked as the IPN would have booked it; an order nobody paid expires and the Customer is told; a payment VNPay
+ * calls not completed yet is asked about again for ten minutes; an answer that is none (unsigned, {@code 94}) is asked
+ * again later, and the order waits meanwhile; when VNPay never answers, or answers what cannot be booked, the order
+ * expires and the query waits for an Administrator (FR-64); and an order whose query never ends still expires. The hash
+ * secret is fake, built at run time.
  */
 class OrderReconcileIT extends IntegrationTest {
 
@@ -162,8 +163,12 @@ class OrderReconcileIT extends IntegrationTest {
 
 		assertThat(orderStatus(order)).as("it waits for VNPay's answer").isEqualTo("OPEN");
 		assertThat(reconcile(order)).isEqualTo("PENDING ");
-		assertThat(text("SELECT status FROM timers.deadline WHERE kind = 'payment.order_expiry' AND subject_id = '" + order + "'"))
-			.isEqualTo("FIRED");
+		assertThat(count("SELECT priority FROM operations.external_operation WHERE type = 'payment.order_reconcile'"))
+			.as("refunds, at priority 0, go first in the VNPay lane").isOne();
+		assertThat(this.jdbc.sql("""
+				SELECT generation || ' ' || status FROM timers.deadline WHERE kind = 'payment.order_expiry' AND subject_id = :id
+				ORDER BY generation
+				""").param("id", order).query(String.class).list()).containsExactly("OPEN FIRED", "UNSETTLED PENDING");
 		assertThat(notifications("payment.payment_failed")).isZero();
 		assertThat(QUERIES).as("VNPay is asked outside the Deadline's transaction").isEmpty();
 
@@ -198,11 +203,11 @@ class OrderReconcileIT extends IntegrationTest {
 	}
 
 	/**
-	 * Nobody paid: VNPay says the payment is not completed, or failed, or that it knows no such payment. The order
-	 * expires, the Customer is told, and the request goes on waiting for its top-up.
+	 * Nobody paid: VNPay says the payment failed or was reversed, or that it knows no such payment. The order expires,
+	 * the Customer is told, and the request goes on waiting for its top-up.
 	 */
 	@ParameterizedTest
-	@CsvSource({ "00,01", "00,02", "91,''" })
+	@CsvSource({ "00,02", "00,04", "91,''" })
 	void anOrderNobodyPaidExpiresOnceVnpaySaysSo(String code, String status) throws Exception {
 		UUID order = topUpOrder();
 		DEFAULT.set(new Reply(code, status, true, "20000000", "0"));
@@ -216,6 +221,132 @@ class OrderReconcileIT extends IntegrationTest {
 		assertThat(notifications("payment.payment_failed")).isOne();
 		assertThat(requestStatus()).isEqualTo("AWAITING_TOP_UP");
 		assertThat(count("SELECT count(*) FROM payment.ledger_entry WHERE payment_order_id = '" + order + "'")).isZero();
+	}
+
+	/**
+	 * The Customer is still paying when the order's 15 minutes end: VNPay calls the payment not completed yet. That is
+	 * no final answer. The order waits, nobody is told it failed, and VNPay is asked again two minutes later, when the
+	 * payment has gone through: it is booked.
+	 */
+	@Test
+	void aPaymentNotCompletedYetIsAskedAboutAgainAndBookedOnceItIs() throws Exception {
+		UUID order = topUpOrder();
+		this.clock.advance(Duration.ofMinutes(16));
+		this.poller.runDue();
+		this.worker.runDue(Lane.VNPAY);
+
+		assertThat(orderStatus(order)).isEqualTo("OPEN");
+		assertThat(text("SELECT status || ' ' || attempt_count FROM operations.external_operation WHERE type = 'payment.order_reconcile'"
+				+ " AND payload ->> 'orderId' = '" + order + "'")).as("asking while it is not completed uses up no attempt")
+			.isEqualTo("PENDING 0");
+		assertThat(notifications("payment.payment_failed")).isZero();
+		this.worker.runDue(Lane.VNPAY);
+		assertThat(QUERIES).as("not asked again at once").hasSize(1);
+
+		REPLIES.put(txnRef(order), Reply.paid("15720008"));
+		this.clock.advance(Duration.ofMinutes(2));
+		this.worker.runDue(Lane.VNPAY);
+
+		assertThat(QUERIES).hasSize(2);
+		assertThat(orderStatus(order)).isEqualTo("PAID");
+		assertThat(requestStatus()).isEqualTo("APPLIED");
+	}
+
+	/**
+	 * Ten minutes after the order's expiry VNPay still calls its payment not completed, or still answers, unsigned,
+	 * that it knows no such payment: nobody paid. The order expires and the Customer is told. Nothing waits for an
+	 * Administrator, since an order nobody paid is no failure.
+	 */
+	@ParameterizedTest
+	@CsvSource({ "00,01,true", "91,'',false" })
+	void anOrderStillNotPaidTenMinutesAfterItsExpiryExpires(String code, String status, boolean signed) throws Exception {
+		UUID order = topUpOrder();
+		DEFAULT.set(new Reply(code, status, signed, "20000000", "0"));
+		this.clock.advance(Duration.ofMinutes(16));
+		this.poller.runDue();
+
+		for (int asked = 0; asked < 12 && "OPEN".equals(orderStatus(order)); asked++) {
+			this.worker.runDue(Lane.VNPAY);
+			this.clock.advance(Duration.ofMinutes(2));
+		}
+
+		assertThat(orderStatus(order)).isEqualTo("EXPIRED");
+		assertThat(QUERIES).as("at minutes 16 to 24 it waits, at minute 26 it gives up").hasSize(6);
+		assertThat(reconcile(order)).isEqualTo("SUCCEEDED ");
+		assertThat(notifications("payment.payment_failed")).isOne();
+		assertThat(requestStatus()).isEqualTo("AWAITING_TOP_UP");
+	}
+
+	/**
+	 * The merchant's setting is missing when the order is asked about, as after a start without the integrations. That
+	 * is no answer: the order waits, and once the setting is back VNPay is asked and the payment is booked.
+	 */
+	@Test
+	void aMerchantSettingMissingAtTheQueryIsNoAnswerAndIsAskedOnceItIsBack() throws Exception {
+		UUID order = topUpOrder();
+		REPLIES.put(txnRef(order), Reply.paid("15720009"));
+		this.clock.advance(Duration.ofMinutes(16));
+		this.poller.runDue();
+		Path away = SECRET_FILE.resolveSibling(SECRET_FILE.getFileName() + ".away");
+		Files.move(SECRET_FILE, away);
+		try {
+			this.worker.runDue(Lane.VNPAY);
+
+			assertThat(orderStatus(order)).isEqualTo("OPEN");
+			assertThat(reconcile(order)).isEqualTo("PENDING VNPAY_NOT_CONFIGURED");
+			assertThat(QUERIES).isEmpty();
+		}
+		finally {
+			Files.move(away, SECRET_FILE);
+		}
+		this.clock.advance(Duration.ofMinutes(2));
+		this.worker.runDue(Lane.VNPAY);
+
+		assertThat(orderStatus(order)).isEqualTo("PAID");
+		assertThat(reconcile(order)).isEqualTo("SUCCEEDED ");
+	}
+
+	/** An answer that is no JSON, as a gateway's error page, is no answer either. */
+	@Test
+	void anAnswerThatIsNotVnpaysIsNoAnswer() throws Exception {
+		UUID order = topUpOrder();
+		DEFAULT.set(new Reply("BAD_GATEWAY", "", false, "", ""));
+
+		this.clock.advance(Duration.ofMinutes(16));
+		this.poller.runDue();
+		this.worker.runDue(Lane.VNPAY);
+
+		assertThat(orderStatus(order)).isEqualTo("OPEN");
+		assertThat(reconcile(order)).isEqualTo("PENDING VNPAY_UNSIGNED_ANSWER");
+		assertThat(notifications("payment.payment_failed")).isZero();
+	}
+
+	/**
+	 * The query never ends: its attempt died with the process, or nothing ran it. Two hours after its expiry the order
+	 * expires all the same and the Customer is told, so that no order waits for good. A payment the query finds after
+	 * that is refunded.
+	 */
+	@Test
+	void anOrderWhoseQueryNeverEndsStillExpires() throws Exception {
+		UUID order = topUpOrder();
+		this.clock.advance(Duration.ofMinutes(16));
+		this.poller.runDue();
+		assertThat(orderStatus(order)).isEqualTo("OPEN");
+
+		this.clock.advance(Duration.ofHours(2));
+		this.poller.runDue();
+
+		assertThat(orderStatus(order)).isEqualTo("EXPIRED");
+		assertThat(notifications("payment.payment_failed")).isOne();
+		assertThat(QUERIES).isEmpty();
+
+		REPLIES.put(txnRef(order), Reply.paid("15720010"));
+		this.worker.runDue(Lane.VNPAY);
+		assertThat(orderStatus(order)).isEqualTo("UNAPPLIED");
+		assertThat(this.jdbc.sql("SELECT reason || ' ' || amount_vnd FROM payment.refund WHERE payment_order_id = :id")
+			.param("id", order)
+			.query(String.class)
+			.list()).containsExactly("ORDER_CLOSED 200000");
 	}
 
 	/**
@@ -305,6 +436,7 @@ class OrderReconcileIT extends IntegrationTest {
 		UUID second = topUpOrder();
 		assertThat(orderStatus(first)).isEqualTo("VOIDED");
 		REPLIES.put(txnRef(first), Reply.paid("15720005"));
+		DEFAULT.set(new Reply("00", "02", true, "20000000", "0"));
 
 		this.clock.advance(Duration.ofMinutes(16));
 		this.poller.runDue();
@@ -472,10 +604,12 @@ class OrderReconcileIT extends IntegrationTest {
 				JsonNode request = JSON.readTree(exchange.getRequestBody().readAllBytes());
 				Map<String, String> fields = new LinkedHashMap<>();
 				request.properties().forEach(entry -> fields.put(entry.getKey(), entry.getValue().asString("")));
-				Map<String, String> answer = "refund".equals(fields.get("vnp_Command")) ? refunded(fields) : queried(fields);
-				byte[] body = JSON.writeValueAsBytes(answer);
-				exchange.getResponseHeaders().add("Content-Type", "application/json");
-				exchange.sendResponseHeaders(200, body.length);
+				boolean refund = "refund".equals(fields.get("vnp_Command"));
+				boolean gateway = !refund && "BAD_GATEWAY".equals(REPLIES.getOrDefault(fields.get("vnp_TxnRef"), DEFAULT.get()).code());
+				byte[] body = gateway ? "<html>502 Bad Gateway</html>".getBytes(java.nio.charset.StandardCharsets.UTF_8)
+						: JSON.writeValueAsBytes(refund ? refunded(fields) : queried(fields));
+				exchange.getResponseHeaders().add("Content-Type", gateway ? "text/html" : "application/json");
+				exchange.sendResponseHeaders(gateway ? 502 : 200, body.length);
 				try (OutputStream stream = exchange.getResponseBody()) {
 					stream.write(body);
 				}

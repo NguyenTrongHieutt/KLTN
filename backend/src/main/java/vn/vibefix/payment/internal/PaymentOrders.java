@@ -3,6 +3,7 @@ package vn.vibefix.payment.internal;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -69,6 +70,18 @@ class PaymentOrders {
 	static final String UNKNOWN = "payment.unknown_payment";
 
 	static final String EXPIRY = "payment.order_expiry";
+
+	/** The generation of the Deadline at an order's expiry, which asks VNPay about it ({@link #atExpiry}). */
+	static final String AT_EXPIRY = "OPEN";
+
+	/** The generation of the Deadline that expires an order whose query has not settled it ({@link #UNSETTLED_AFTER}). */
+	static final String UNSETTLED = "UNSETTLED";
+
+	/**
+	 * How long after its expiry an order may wait for VNPay's answer: longer than every attempt of {@link OrderReconcile}
+	 * takes together, so this only ends the wait of an order whose query died or never ran.
+	 */
+	static final Duration UNSETTLED_AFTER = Duration.ofHours(2);
 
 	/** One order as the screens and the IPN read it. */
 	record Order(UUID id, UUID jobId, UUID productId, UUID milestoneId, @Nullable UUID customerId, long amountVnd, String txnRef,
@@ -206,7 +219,7 @@ class PaymentOrders {
 		catch (DuplicateKeyException concurrent) {
 			throw new ApiException(ErrorCode.STALE);
 		}
-		this.deadlines.schedule(new DeadlineRequest(EXPIRY, id, "OPEN", jobId, pay.expiresAt()));
+		this.deadlines.schedule(new DeadlineRequest(EXPIRY, id, AT_EXPIRY, jobId, pay.expiresAt()));
 		this.auditLog.record(AuditEntry.of(AuditActor.user(customerId), "payment.order_created",
 				AuditObject.of("payment.payment_order", id)).forJob(jobId));
 		return new Created(id, pay.url(), pay.expiresAt());
@@ -267,7 +280,7 @@ class PaymentOrders {
 		catch (DuplicateKeyException concurrent) {
 			throw new ApiException(ErrorCode.STALE);
 		}
-		this.deadlines.schedule(new DeadlineRequest(EXPIRY, id, "OPEN", jobId, pay.expiresAt()));
+		this.deadlines.schedule(new DeadlineRequest(EXPIRY, id, AT_EXPIRY, jobId, pay.expiresAt()));
 		this.auditLog.record(AuditEntry.of(AuditActor.user(customerId), "payment.top_up_order_created",
 				AuditObject.of("payment.payment_order", id)).forJob(jobId));
 		return new Created(id, pay.url(), pay.expiresAt());
@@ -524,8 +537,10 @@ class PaymentOrders {
 	 * {@value #EXPIRY} (AD-14): 15 minutes after its creation an order is reconciled with VNPay, in the Deadline's
 	 * transaction. Where VNPay's API is in use, an order still open, or one a later order voided, is asked about with
 	 * {@code querydr} ({@link OrderReconcile}) and stays as it is until VNPay answers: the Customer may have paid it and
-	 * its IPN may never have come. Where refunds are recorded on the platform alone (AD-15) that API is not in use, and
-	 * an open order expires at once.
+	 * its IPN may never have come. The query runs behind the refunds in the VNPay lane. An open order also gets a second
+	 * Deadline, {@link #UNSETTLED_AFTER} later, which expires it if the query has not settled it by then
+	 * ({@link #unsettled}). Where refunds are recorded on the platform alone (AD-15) that API is not in use, and an open
+	 * order expires at once.
 	 * @return whether there was anything to do
 	 */
 	@Transactional
@@ -538,8 +553,23 @@ class PaymentOrders {
 			return false;
 		}
 		this.operations.request(new OperationRequest(OrderReconcile.TYPE, order.id(),
-				Map.of("orderId", order.id().toString(), "jobId", order.jobId().toString()), null, null, 0));
+				Map.of("orderId", order.id().toString(), "jobId", order.jobId().toString()), null, null, 1));
+		if ("OPEN".equals(order.status())) {
+			this.deadlines.schedule(new DeadlineRequest(EXPIRY, order.id(), UNSETTLED, order.jobId(),
+					order.expiresAt().plus(UNSETTLED_AFTER)));
+		}
 		return true;
+	}
+
+	/**
+	 * {@value #EXPIRY}, generation {@value #UNSETTLED}: the query at the order's expiry has not settled it, because its
+	 * last attempt died with the process, failed in an unforeseen way, or never ran. The order expires all the same, so
+	 * that none waits for good. A payment the query finds afterwards is booked on the expired order and refunded.
+	 * @return whether the order expired here
+	 */
+	@Transactional
+	boolean unsettled(UUID orderId) {
+		return expire(orderId);
 	}
 
 	/** An order still open expires and its Customer is told (AD-14); any other is left as it is. */

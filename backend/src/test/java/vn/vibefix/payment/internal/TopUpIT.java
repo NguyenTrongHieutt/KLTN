@@ -269,6 +269,47 @@ class TopUpIT extends IntegrationTest {
 	}
 
 	/**
+	 * The IPN settles the order at the moment it expires: the expiry waits for it, then changes nothing, and nobody is
+	 * told that a payment which went through has failed.
+	 */
+	@Test
+	void anOrderItsIpnSettlesAtTheMomentItExpiresIsNotToldFailed() throws Exception {
+		agree(1_200_000);
+		UUID order = topUpOrder();
+		CountDownLatch settling = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> ipn = executor.submit(() -> this.transactions.executeWithoutResult(status -> {
+				this.jdbc.sql("UPDATE payment.payment_order SET status = 'PAID', finished_at = now() WHERE id = :id")
+					.param("id", order).update();
+				settling.countDown();
+				try {
+					release.await(20, TimeUnit.SECONDS);
+				}
+				catch (InterruptedException ex) {
+					Thread.currentThread().interrupt();
+				}
+			}));
+			assertThat(settling.await(10, TimeUnit.SECONDS)).isTrue();
+			Future<Boolean> expired = executor.submit(() -> this.orders.expire(order));
+			assertThatThrownBy(() -> expired.get(700, TimeUnit.MILLISECONDS)).as("it waits for the order's row")
+				.isInstanceOf(TimeoutException.class);
+			release.countDown();
+			ipn.get(10, TimeUnit.SECONDS);
+
+			assertThat(expired.get(10, TimeUnit.SECONDS)).isFalse();
+			assertThat(text("SELECT status FROM payment.payment_order WHERE id = '" + order + "'")).isEqualTo("PAID");
+			assertThat(count("SELECT count(*) FROM notification.notification WHERE type = 'payment.payment_failed' AND account_id = '"
+					+ this.world.lan() + "'")).isZero();
+		}
+		finally {
+			release.countDown();
+			executor.shutdownNow();
+		}
+	}
+
+	/**
 	 * Where refunds are recorded on the platform alone, VNPay's API is not in use, so an order is not asked about either:
 	 * it expires at its 15 minutes and the Customer is told.
 	 */
