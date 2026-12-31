@@ -392,6 +392,22 @@ class FundingIT extends IntegrationTest {
 			.as("once a day").isOne();
 	}
 
+	/**
+	 * The run the scheduler starts at 03:00 has no transaction around it, and the failed queue takes a request only
+	 * inside one: the scheduled run must reach the queue as a direct call of the check does.
+	 */
+	@Test
+	void theScheduledRunOfTheDailyCheckReachesTheFailedQueue() throws Exception {
+		confirmedAgreement("BUG_FIX");
+		UUID orderId = created();
+		ipn(paid(txnRef(orderId), "14000031", 800000), null).andExpect(jsonPath("$.RspCode").value("00"));
+		this.jdbc.sql("UPDATE job.milestone SET state = 'CANCELLED' WHERE id = :id").param("id", MILESTONE).update();
+
+		new LedgerCheck.Scheduler(this.ledgerCheck).run();
+
+		assertThat(count("SELECT count(*) FROM operations.external_operation WHERE type = 'payment.ledger_mismatch'")).isOne();
+	}
+
 	@Test
 	void theHistoryCountsAConfirmedRefundOfALiveJob() throws Exception {
 		confirmedAgreement("BUG_FIX");
