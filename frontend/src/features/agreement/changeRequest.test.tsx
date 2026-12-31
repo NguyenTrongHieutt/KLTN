@@ -472,6 +472,89 @@ describe('JOB-6 top-ups (FR-36, Story 14.2)', () => {
     await waitFor(() => expect(redirectTo).toHaveBeenCalledWith('https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_TxnRef=TU'))
     expect(sent).toEqual([{ version: 7 }])
   })
+
+  /** A request both sides agreed to, waiting for the top-up of 200,000. */
+  const awaiting = (overrides: object = {}) =>
+    open({
+      status: 'AWAITING_TOP_UP',
+      impact: 'Thêm 200.000 VND',
+      customerApprovedAt: '2026-10-21T03:00:00Z',
+      mentorConfirmedAt: '2026-10-21T04:00:00Z',
+      topUpVnd: 200000,
+      items: [],
+      changes: {
+        milestones: [{ milestoneId: 'm1', number: 1, oldTitle: 'Sửa lỗi trùng giờ', oldPriceVnd: 800000, priceVnd: 1000000, remove: false }],
+        addedMilestones: [],
+        criteria: [],
+      },
+      ...overrides,
+    })
+
+  it('lets the proposer withdraw the waiting request once they confirm, and says it was withdrawn', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let withdrawn = 0
+    backend({
+      'GET /api/v1/boards/j1/change-requests': () => json(view({ canPropose: false, open: awaiting() })),
+      'POST /api/v1/change-requests/cr1/withdraw': () => {
+        withdrawn += 1
+        return json(view({ history: [awaiting({ status: 'WITHDRAWN', closedAt: '2026-10-21T05:00:00Z' })] }))
+      },
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
+    expect(await within(section).findByRole('button', { name: 'Thanh toán thêm' })).toBeInTheDocument()
+    await user.click(within(section).getByRole('button', { name: 'Rút đề nghị' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Rút đề nghị này?' })
+    expect(within(dialog).getByText(/Cả hai bên đã đồng ý với thay đổi này\..*thỏa thuận giữ nguyên/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/sẽ được hoàn lại/)).toBeInTheDocument()
+    expect(withdrawn).toBe(0)
+    await user.click(within(dialog).getByRole('button', { name: 'Rút đề nghị' }))
+
+    await waitFor(() => expect(withdrawn).toBe(1))
+    expect(await screen.findByText('Đã rút đề nghị.')).toBeInTheDocument()
+    expect(screen.queryByText('Đã gửi đề nghị.')).toBeNull()
+    expect(await within(section).findByText('Đã rút')).toBeInTheDocument()
+    expect(within(section).queryByRole('button', { name: 'Thanh toán thêm' })).toBeNull()
+  })
+
+  it('keeps the withdrawal from the side that did not propose', { timeout: 20_000 }, async () => {
+    backend({
+      'GET /api/v1/boards/j1/change-requests': () =>
+        json(view({ canPropose: false, open: awaiting({ proposer: 'MENTOR', mine: false }) })),
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
+    expect(await within(section).findByRole('button', { name: 'Thanh toán thêm' })).toBeInTheDocument()
+    expect(within(section).queryByRole('button', { name: 'Rút đề nghị' })).toBeNull()
+  })
+
+  it('shows the Mentor who proposed it the wait and the withdrawal, and no payment', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    fakeBackend(signedInUser, {
+      ...inEveryJob('MENTOR'),
+      'GET /api/v1/boards/j1/agreement-versions': () => json({ jobId: 'j1', versions: [] }),
+      'GET /api/v1/boards/j1/change-requests': () =>
+        json(view({ audience: 'MENTOR', canPropose: false, open: awaiting({ proposer: 'MENTOR', mine: true }) })),
+    })
+    const router = createMemoryRouter([{ path: '/', element: <ChangeRequestSection jobId="j1" /> }])
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Toaster>
+          <RouterProvider router={router} />
+        </Toaster>
+      </QueryClientProvider>,
+    )
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
+    expect(
+      await within(section).findByText('Thay đổi có hiệu lực khi khách hàng thanh toán thêm 200.000 VND THỬ NGHIỆM.'),
+    ).toBeInTheDocument()
+    expect(within(section).queryByRole('button', { name: 'Thanh toán thêm' })).toBeNull()
+    await user.click(within(section).getByRole('button', { name: 'Rút đề nghị' }))
+    expect(await screen.findByRole('dialog', { name: 'Rút đề nghị này?' })).toBeInTheDocument()
+  })
 })
 
 describe('JOB-6 due-date Change Requests (FR-36, UX-DR57)', () => {
@@ -533,6 +616,26 @@ describe('JOB-6 due-date Change Requests (FR-36, UX-DR57)', () => {
     expect(
       await within(section).findByText('Khách hàng đã duyệt. Đang chờ người hướng dẫn xác nhận.'),
     ).toBeInTheDocument()
+  })
+
+  it('says an open request was withdrawn, not sent', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let withdrawn = 0
+    backend({
+      'GET /api/v1/boards/j1/change-requests': () => json(view({ canPropose: false, open: open() })),
+      'POST /api/v1/change-requests/cr1/withdraw': () => {
+        withdrawn += 1
+        return json(view({ history: [open({ status: 'WITHDRAWN', closedAt: '2026-10-21T05:00:00Z' })] }))
+      },
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
+    await user.click(await within(section).findByRole('button', { name: 'Rút đề nghị' }))
+
+    await waitFor(() => expect(withdrawn).toBe(1))
+    expect(await screen.findByText('Đã rút đề nghị.')).toBeInTheDocument()
+    expect(screen.queryByText('Đã gửi đề nghị.')).toBeNull()
   })
 })
 

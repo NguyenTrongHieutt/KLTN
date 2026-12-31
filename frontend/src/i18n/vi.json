@@ -3507,6 +3507,7 @@
       "confirm": "Xác nhận hạn mới",
       "waitingCustomer": "Đang chờ khách hàng duyệt.",
       "withdraw": "Rút đề nghị",
+      "withdrawn": "Đã rút đề nghị.",
       "confirmTitle": "Đổi hạn các giai đoạn?",
       "confirmBody": "Khi cả hai bên đã đồng ý, hạn mới có hiệu lực ngay và thỏa thuận có phiên bản mới. Không hoàn tác được.",
       "stale": "Công việc vừa thay đổi. Hãy xem lại rồi thử lại.",
@@ -3579,6 +3580,8 @@
         "topUpNeeded": "Bạn cần thanh toán thêm {amount} THỬ NGHIỆM trước khi thay đổi có hiệu lực",
         "topUpMentor": "Thay đổi có hiệu lực khi khách hàng thanh toán thêm {amount} THỬ NGHIỆM.",
         "payTopUp": "Thanh toán thêm",
+        "withdrawTitle": "Rút đề nghị này?",
+        "withdrawBody": "Cả hai bên đã đồng ý với thay đổi này. Nếu bạn rút, thay đổi không có hiệu lực và thỏa thuận giữ nguyên. Nếu khoản thanh toán thêm vẫn được trả sau đó, tiền sẽ được hoàn lại.",
         "cut": "Giai đoạn {n} giảm còn {price} THỬ NGHIỆM. Phần chênh lệch {amount} THỬ NGHIỆM vẫn được giữ và sẽ tự động hoàn lại cho bạn khi giai đoạn kết thúc.",
         "rise": "Giai đoạn {n} tăng lên {price} THỬ NGHIỆM. Bạn cần thanh toán thêm {amount} THỬ NGHIỆM trước khi thay đổi có hiệu lực.",
         "openBy": {

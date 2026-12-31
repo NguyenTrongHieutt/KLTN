@@ -336,7 +336,7 @@ function OpenRequest({ jobId, data, request }: { jobId: string; data: ChangeRequ
             type="button"
             variant="ghost"
             disabled={command.isPending}
-            onClick={() => run({ action: 'withdraw', requestId: request.id })}
+            onClick={() => run({ action: 'withdraw', requestId: request.id }, 'screen.changeRequest.withdrawn')}
           >
             {t('screen.changeRequest.withdraw')}
           </Button>
@@ -610,12 +610,21 @@ function changesOf(data: ChangeRequests, scope: string, drafts: Record<string, M
   }
 }
 
-/** Both sides agreed to a raised Held price: it takes effect once the Customer pays the difference (Story 14.2). */
+/**
+ * Both sides agreed to a raised Held price: it takes effect once the Customer pays the difference (Story 14.2). Until
+ * then its proposer may still withdraw it, as while it was open; they confirm first, since the other side had agreed.
+ */
 function AwaitingTopUp({ jobId, data, request }: { jobId: string; data: ChangeRequests; request: ChangeRequest }) {
+  const toasts = useToasts()
   const topUp = useTopUpOrder(jobId)
+  const command = useChangeRequestCommand(jobId)
+  const [withdrawing, setWithdrawing] = useState(false)
   const [error, setError] = useState<string>()
   const amount = formatVnd(request.topUpVnd ?? 0)
   const customer = data.audience === 'CUSTOMER'
+  // A member of a Self-mentored Job never proposes, so never withdraws.
+  const mayWithdraw = request.mine && data.audience !== 'CREW'
+  const busy = topUp.isPending || command.isPending
   return (
     <Alert tone="warning">
       <Changes request={request} />
@@ -627,21 +636,56 @@ function AwaitingTopUp({ jobId, data, request }: { jobId: string; data: ChangeRe
           {error}
         </p>
       )}
-      {customer && (
-        <div>
-          <Button
-            type="button"
-            disabled={topUp.isPending}
-            onClick={() =>
-              topUp.mutate(data.version, {
-                onSuccess: (created) => redirectTo(created.payUrl),
-                onError: (failed) => setError(failure(failed)),
-              })
-            }
-          >
-            {t('screen.changeRequest.full.payTopUp')}
-          </Button>
+      {(customer || mayWithdraw) && (
+        <div className="flex flex-wrap gap-3">
+          {customer && (
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setError(undefined)
+                topUp.mutate(data.version, {
+                  onSuccess: (created) => redirectTo(created.payUrl),
+                  onError: (failed) => setError(failure(failed)),
+                })
+              }}
+            >
+              {t('screen.changeRequest.full.payTopUp')}
+            </Button>
+          )}
+          {mayWithdraw && (
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => setWithdrawing(true)}>
+              {t('screen.changeRequest.withdraw')}
+            </Button>
+          )}
         </div>
+      )}
+      {mayWithdraw && (
+        <ConfirmDialog
+          open={withdrawing}
+          title={t('screen.changeRequest.full.withdrawTitle')}
+          body={t('screen.changeRequest.full.withdrawBody')}
+          confirmLabel={t('screen.changeRequest.withdraw')}
+          destructive
+          pending={command.isPending}
+          onConfirm={() => {
+            setError(undefined)
+            command.mutate(
+              { action: 'withdraw', requestId: request.id },
+              {
+                onSuccess: () => {
+                  setWithdrawing(false)
+                  toasts.success(t('screen.changeRequest.withdrawn'))
+                },
+                onError: (failed) => {
+                  setWithdrawing(false)
+                  setError(failure(failed))
+                },
+              },
+            )
+          }}
+          onClose={() => setWithdrawing(false)}
+        />
       )}
     </Alert>
   )
