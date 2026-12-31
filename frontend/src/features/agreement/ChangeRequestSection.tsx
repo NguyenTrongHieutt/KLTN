@@ -4,6 +4,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { inputClass } from '@/components/formField-props'
 import { RegionState } from '@/components/RegionState'
 import { TestTag } from '@/components/TestTag'
+import { sessionExpiry } from '@/features/identity/sessionExpiry'
 import { useToasts } from '@/components/toasts'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -294,7 +295,7 @@ function OpenRequest({
   // A command whose answer takes the request off the section takes this part with it: a withdrawal, a confirmation
   // that applies the request, a last answer. TanStack then skips the callbacks handed to `mutate`, so every outcome
   // here is told from the command's promise.
-  const run = (action: Parameters<typeof command.mutate>[0], success: MessageKey = 'screen.changeRequest.sent') => {
+  const run = (action: Parameters<typeof command.mutate>[0], success: MessageKey) => {
     setError(undefined)
     void command.mutateAsync(action).then(
       () => {
@@ -350,7 +351,9 @@ function OpenRequest({
               <Button
                 type="button"
                 disabled={impact.trim() === '' || command.isPending}
-                onClick={() => run({ action: 'impact', requestId: request.id, impact: impact.trim() })}
+                onClick={() =>
+                  run({ action: 'impact', requestId: request.id, impact: impact.trim() }, 'screen.changeRequest.impactToast')
+                }
               >
                 {t('screen.changeRequest.addImpact')}
               </Button>
@@ -411,7 +414,13 @@ function OpenRequest({
           body={t(dates ? 'screen.changeRequest.confirmBody' : 'screen.changeRequest.full.confirmBody')}
           confirmLabel={asking === 'confirm' ? confirmLabel : approveLabel}
           pending={command.isPending}
-          onConfirm={() => asking && run({ action: asking, requestId: request.id, version: data.version })}
+          onConfirm={() =>
+            asking &&
+            run(
+              { action: asking, requestId: request.id, version: data.version },
+              asking === 'confirm' ? 'screen.changeRequest.confirmedToast' : 'screen.changeRequest.approvedToast',
+            )
+          }
           onClose={() => setAsking(undefined)}
         />
       )}
@@ -673,6 +682,20 @@ function AwaitingTopUp({
   // A member of a Self-mentored Job never proposes, so never withdraws.
   const mayWithdraw = request.mine && data.audience !== 'CREW'
   const busy = topUp.isPending || command.isPending
+  // A refusal is told in the block, where the person pressed, and the section reads the request again: it may have
+  // changed meanwhile, as when its top-up was just paid, it was withdrawn, or its Milestone was handed over. Where the
+  // request is gone, and the block with what it said, a toast tells it again, and the keyboard goes on once the section
+  // has drawn what it read.
+  const refused = (failed: unknown) => {
+    const text = failure(failed)
+    setError(text)
+    void refresh().then((now) => {
+      if (now?.open?.id !== request.id) {
+        toasts.error(text)
+        requestAnimationFrame(() => resumeAt(proposeButton))
+      }
+    })
+  }
   // As in OpenRequest: told from the promise, since the withdrawn request takes this part away.
   const withdraw = () => {
     setError(undefined)
@@ -682,23 +705,11 @@ function AwaitingTopUp({
         resumeAt(proposeButton)
       },
       (failed: unknown) => {
-        // A lost session is told by its own dialog, over this one: the screen keeps what was asked (UX-DR26).
-        if (failed instanceof ApiError && failed.status === 401) {
-          return
-        }
         setWithdrawing(false)
-        const text = failure(failed)
-        // The request may have changed meanwhile, as when its top-up was just paid, so the section reads it again.
-        // Where it still waits, the failure is told in the block, where the person pressed. Where it is gone, and
-        // this part with it, a toast tells it, and the keyboard goes on once the section has drawn what it read.
-        void refresh().then((now) => {
-          if (now?.open?.id === request.id) {
-            setError(text)
-            return
-          }
-          toasts.error(text)
-          requestAnimationFrame(() => resumeAt(proposeButton))
-        })
+        // A lost session is told by its own dialog, which then holds the screen and the focus.
+        if (!(failed instanceof ApiError && failed.status === 401)) {
+          refused(failed)
+        }
       },
     )
   }
@@ -721,13 +732,10 @@ function AwaitingTopUp({
               disabled={busy}
               onClick={() => {
                 setError(undefined)
+                // A refusal reads the Job again: after a handover it has a new version, which the next press sends.
                 topUp.mutate(data.version, {
                   onSuccess: (created) => redirectTo(created.payUrl),
-                  // Read again: after a handover the Job has a new version, and the next press must send that one.
-                  onError: (failed) => {
-                    setError(failure(failed))
-                    void refresh()
-                  },
+                  onError: refused,
                 })
               }}
             >
@@ -752,8 +760,11 @@ function AwaitingTopUp({
           // A withdrawal that is out cannot be taken back, so the dialog stays until the server answers.
           locked={command.isPending}
           // Back to "Rút đề nghị" while it stands. Once the request is gone the dialog moves no focus (`resumeAt`
-          // does): left to its own rule it would hand it to whatever opened an earlier dialog on the page.
-          finalFocus={() => (withdrawButton.current?.isConnected ? withdrawButton.current : false)}
+          // does): left to its own rule it would hand it to whatever opened an earlier dialog on the page. Nor does it
+          // take the focus from the lost session's dialog.
+          finalFocus={() =>
+            !sessionExpiry.isExpired() && withdrawButton.current?.isConnected ? withdrawButton.current : false
+          }
           onConfirm={withdraw}
           onClose={() => setWithdrawing(false)}
         />
