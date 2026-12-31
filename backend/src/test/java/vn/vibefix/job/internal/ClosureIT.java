@@ -218,6 +218,35 @@ class ClosureIT extends IntegrationTest {
 	}
 
 	/**
+	 * AD-28: the System's proposal comes due while an operation holds the Job busy. Its date comes again at the next
+	 * poll until the Job is free, and then the closure applies; it is not dropped, which left the proposal open with no
+	 * timer for good.
+	 */
+	@Test
+	void aBusyJobDelaysTheAutomaticClosureUntilItIsFree() throws Exception {
+		world("FUNDED", false);
+		accept(handOver());
+		this.jdbc.sql("""
+				UPDATE job.job SET busy_operation_key = 'test:busy', busy_purpose = 'ACCEPTANCE', busy_subject = 'test',
+				    busy_since = now() WHERE id = :id
+				""").param("id", this.job).update();
+		this.clock.advance(Duration.ofDays(7));
+		this.poller.runDue();
+		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("ACTIVE");
+		assertThat(text("SELECT status FROM timers.deadline WHERE kind = 'job.closure_auto_confirm'")).isEqualTo("PENDING");
+
+		this.jdbc.sql("""
+				UPDATE job.job SET busy_operation_key = NULL, busy_purpose = NULL, busy_subject = NULL, busy_since = NULL
+				WHERE id = :id
+				""").param("id", this.job).update();
+		this.clock.advance(Duration.ofMinutes(1));
+		this.poller.runDue();
+
+		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("CLOSED");
+		assertThat(text("SELECT status FROM job.closure_proposal")).isEqualTo("CONFIRMED");
+	}
+
+	/**
 	 * FR-37: a person's proposal stands when a Change Request adds a Milestone. Closing with Milestones still Planned is
 	 * theirs to ask, and the other side answers it knowing the Agreement in force.
 	 */

@@ -25,6 +25,7 @@ import vn.vibefix.notification.Notifications;
 import vn.vibefix.notification.Todos;
 import vn.vibefix.shared.ApiException;
 import vn.vibefix.shared.ErrorCode;
+import vn.vibefix.timers.DeadlineOutcome;
 
 /**
  * Answering a closure (FR-37, FR-67, AD-4, AD-23): the Customer or the Mentor proposes, confirms, or
@@ -160,22 +161,31 @@ class Closures {
 
 	/**
 	 * The System's proposal confirmed by its Deadline (FR-67). One left open beside a Milestone still to be done is
-	 * withdrawn here, never confirmed: its closure would cancel work the sides agreed to after it was made.
-	 * @return whether the closure applied; otherwise nothing is written but such a withdrawal
+	 * withdrawn here, never confirmed: its closure would cancel work the sides agreed to after it was made. While an
+	 * operation holds the Job busy (AD-28) the date comes again at the next poll, since nothing else would bring it
+	 * back and the proposal would stay open with no timer.
+	 * @return {@code FIRED} when the closure applied or the proposal was withdrawn, {@code REARM} for a busy Job, and
+	 * {@code OBSOLETE} when the proposal is decided already or the closure is refused for another reason
 	 */
 	@Transactional
-	boolean autoConfirm(UUID proposalId) {
+	DeadlineOutcome autoConfirm(UUID proposalId) {
 		Proposal proposal = this.proposals.find(proposalId).filter(found -> "OPEN".equals(found.status())).orElse(null);
 		if (proposal == null || !proposal.automatic()) {
-			return false;
+			return DeadlineOutcome.OBSOLETE;
 		}
 		Job job = this.jobs.lock(proposal.jobId()).orElse(null);
-		if (job == null || this.proposals.withdrawOutdated(job.id())
-				|| this.lifecycle.refusal(job.id(), Trigger.AUTO, cascade(job, Trigger.AUTO)) != null) {
-			return false;
+		if (job == null) {
+			return DeadlineOutcome.OBSOLETE;
+		}
+		if (this.proposals.withdrawOutdated(job.id())) {
+			return DeadlineOutcome.FIRED;
+		}
+		ApiException refusal = this.lifecycle.refusal(job.id(), Trigger.AUTO, cascade(job, Trigger.AUTO));
+		if (refusal != null) {
+			return refusal.code() == ErrorCode.JOB_BUSY ? DeadlineOutcome.REARM : DeadlineOutcome.OBSOLETE;
 		}
 		close(job, proposal, Trigger.AUTO);
-		return true;
+		return DeadlineOutcome.FIRED;
 	}
 
 	/** Whether a Milestone of the Job is held: Funded, Revision Requested, or Submitted (FR-37). */

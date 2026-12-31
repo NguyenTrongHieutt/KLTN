@@ -10,7 +10,8 @@ import vn.vibefix.timers.DueDeadline;
 
 /**
  * {@value #KEY} (FR-67, AD-7): the System's closure proposal is confirmed when nobody declined it within
- * the Job's copied days, applying the closure with J8 as {@code AUTO}. Pausable: a frozen Job pauses it.
+ * the Job's copied days, applying the closure with J8 as {@code AUTO}. Pausable: a frozen Job pauses it, and
+ * a busy one (AD-28) makes it due again at the next poll.
  * The generation is the proposal; a decided proposal leaves it {@code OBSOLETE}. Collaborators are looked
  * up on use, since {@code timers} collects its handlers first.
  */
@@ -41,7 +42,7 @@ class ClosureAutoConfirm implements DeadlineHandler {
 			.orElse(false)) {
 			return DeadlineOutcome.REPAUSE;
 		}
-		return this.closures.getObject().autoConfirm(deadline.subjectId()) ? DeadlineOutcome.FIRED : DeadlineOutcome.OBSOLETE;
+		return this.closures.getObject().autoConfirm(deadline.subjectId());
 	}
 
 }
