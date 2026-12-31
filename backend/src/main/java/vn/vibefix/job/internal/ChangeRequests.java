@@ -212,10 +212,13 @@ class ChangeRequests {
 
 	private final Deadlines deadlines;
 
+	private final ClosureProposals closures;
+
 	ChangeRequests(JdbcClient jdbc, Jobs jobs, AgreementReviews reviews, Notifications notifications, Todos todos,
 			AuditLog auditLog, IdGenerator ids, Clock clock, DueDates dueDates, Agreements agreements, JobLifecycle lifecycle,
 			ApplicationEventPublisher events, CrewService crews, AgreementReads reads, ProposalAnswers answers,
-			Deadlines deadlines) {
+			Deadlines deadlines, ClosureProposals closures) {
+		this.closures = closures;
 		this.answers = answers;
 		this.deadlines = deadlines;
 		this.reads = reads;
@@ -947,6 +950,8 @@ class ChangeRequests {
 			this.dueDates.rescheduled(job.id(), item.milestoneId());
 		}
 		applyLive(job.id(), changes, now, Agreements.assessment(job));
+		// FR-67: the System proposed closure because nothing was left to do. A Milestone added here makes that untrue.
+		this.closures.withdrawOutdated(job.id());
 		this.jdbc.sql("""
 				UPDATE job.job SET agreement_version_no = :next, version = version + 1, updated_at = :now WHERE id = :id
 				""").param("id", job.id()).param("next", next).param("now", Timestamp.from(now)).update();

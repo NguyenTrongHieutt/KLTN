@@ -153,6 +153,93 @@ class ClosureIT extends IntegrationTest {
 		assertThat(count("SELECT count(*) FROM audit.audit_entry WHERE action = 'job.transition_j8'")).isOne();
 	}
 
+	/**
+	 * FR-67: the System proposes closure because nothing is left to do. On day 3 both sides agree a Change Request that
+	 * adds a Milestone: the proposal no longer holds and the System withdraws it. Nobody is asked to answer it any more,
+	 * and when its seven days end the Job is not closed and the Milestone both sides just agreed to is not cancelled.
+	 */
+	@Test
+	void aChangeRequestThatAddsAMilestoneWithdrawsTheSystemsProposal() throws Exception {
+		world("FUNDED", false);
+		accept(handOver());
+		this.clock.advance(Duration.ofDays(3));
+		this.mvc.perform(post("/api/v1/boards/" + this.job + "/change-requests").with(as(this.hung, Role.MENTOR)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"description":"Thêm báo cáo tuần","impact":"Thêm 300.000 VND và 5 ngày","items":[],"version":%d,
+					 "addedMilestones":[{"title":"Báo cáo tuần","priceVnd":300000,"dueOn":"2026-12-15","revisionRounds":1,
+					   "criteria":[{"statement":"Có báo cáo số bàn","checkSteps":"1. Mở báo cáo."}]}]}
+					""".formatted(version()))).andExpect(status().isCreated());
+		String request = text("SELECT id::text FROM job.change_request WHERE job_id = '" + this.job + "'");
+		answer(this.lan, Role.CUSTOMER, request, "approve").andExpect(status().isOk());
+		answer(this.hung, Role.MENTOR, request, "confirm").andExpect(status().isOk());
+
+		assertThat(text("SELECT status || ':' || (declined_by IS NULL) FROM job.closure_proposal")).isEqualTo("DECLINED:true");
+		assertThat(count("SELECT count(*) FROM notification.todo WHERE todo_key = 'job.answer_closure' AND closed_at IS NULL"))
+			.isZero();
+		assertThat(count("SELECT count(*) FROM audit.audit_entry WHERE action = 'job.closure_withdrawn'")).isOne();
+		assertThat(notifications("job.closure_declined")).as("nobody declined anything").isZero();
+		this.mvc.perform(get("/api/v1/boards/" + this.job + "/closure").with(as(this.lan, Role.CUSTOMER)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.state").value("ACTIVE"))
+			.andExpect(jsonPath("$.proposal").doesNotExist())
+			.andExpect(jsonPath("$.disputable").value(false));
+
+		this.clock.advance(Duration.ofDays(4));
+		this.poller.runDue();
+
+		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("ACTIVE");
+		assertThat(text("SELECT state FROM job.milestone WHERE job_id = '" + this.job + "' AND title = 'Báo cáo tuần'"))
+			.isEqualTo("PLANNED");
+		assertThat(text("SELECT status FROM timers.deadline WHERE kind = 'job.closure_auto_confirm'")).isEqualTo("OBSOLETE");
+	}
+
+	/**
+	 * A proposal of the System's that was left open beside a Milestone still to be done, as an earlier version of the
+	 * rule above left it: at its date the System withdraws it. The Job is not closed and the Milestone not cancelled.
+	 */
+	@Test
+	void theSystemsProposalLeftOpenBesideWorkStillToDoIsWithdrawnAtItsDate() throws Exception {
+		world("FUNDED", false);
+		accept(handOver());
+		this.jdbc.sql("""
+				INSERT INTO job.milestone (id, job_id, position, title, price_vnd, revision_rounds, created_at)
+				VALUES (:id, :job, 1, 'Kế hoạch', 500000, 1, now())
+				""").param("id", this.second).param("job", this.job).update();
+
+		this.clock.advance(Duration.ofDays(7));
+		this.poller.runDue();
+
+		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("ACTIVE");
+		assertThat(text("SELECT state FROM job.milestone WHERE id = '" + this.second + "'")).isEqualTo("PLANNED");
+		assertThat(text("SELECT status || ':' || (declined_by IS NULL) FROM job.closure_proposal")).isEqualTo("DECLINED:true");
+		assertThat(count("SELECT count(*) FROM notification.todo WHERE todo_key = 'job.answer_closure' AND closed_at IS NULL"))
+			.isZero();
+	}
+
+	/**
+	 * FR-37: a person's proposal stands when a Change Request adds a Milestone. Closing with Milestones still Planned is
+	 * theirs to ask, and the other side answers it knowing the Agreement in force.
+	 */
+	@Test
+	void aPersonsProposalStandsWhenAChangeRequestAddsAMilestone() throws Exception {
+		world("ACCEPTED", false);
+		command(this.lan, Role.CUSTOMER, "", 5).andExpect(status().isCreated());
+		this.mvc.perform(post("/api/v1/boards/" + this.job + "/change-requests").with(as(this.hung, Role.MENTOR)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"description":"Thêm báo cáo tuần","impact":"Thêm 300.000 VND và 5 ngày","items":[],"version":%d,
+					 "addedMilestones":[{"title":"Báo cáo tuần","priceVnd":300000,"dueOn":"2026-12-15","revisionRounds":1,
+					   "criteria":[{"statement":"Có báo cáo số bàn","checkSteps":"1. Mở báo cáo."}]}]}
+					""".formatted(version()))).andExpect(status().isCreated());
+		String request = text("SELECT id::text FROM job.change_request WHERE job_id = '" + this.job + "'");
+		answer(this.lan, Role.CUSTOMER, request, "approve").andExpect(status().isOk());
+		answer(this.hung, Role.MENTOR, request, "confirm").andExpect(status().isOk());
+
+		assertThat(text("SELECT kind || ':' || status FROM job.closure_proposal")).isEqualTo("PROPOSED:OPEN");
+		assertThat(count("SELECT count(*) FROM audit.audit_entry WHERE action = 'job.closure_withdrawn'")).isZero();
+	}
+
 	@Test
 	void aPersonsProposalWaitsForTheOtherSideWhoMayDeclineThenCloseWithTheRestCancelled() throws Exception {
 		world("ACCEPTED", true);
@@ -298,6 +385,17 @@ class ClosureIT extends IntegrationTest {
 		return this.mvc.perform(post(path).with(as(account, role)).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"version\":" + version + "}"));
+	}
+
+	/** A side's answer to a Change Request, on the Job version in force. */
+	private ResultActions answer(UUID account, Role role, String request, String action) throws Exception {
+		return this.mvc.perform(post("/api/v1/change-requests/" + request + "/" + action).with(as(account, role)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"version\":" + version() + "}"));
+	}
+
+	private long version() {
+		return this.jdbc.sql("SELECT version FROM job.job WHERE id = :id").param("id", this.job).query(Long.class).single();
 	}
 
 	private long count(String sql) {

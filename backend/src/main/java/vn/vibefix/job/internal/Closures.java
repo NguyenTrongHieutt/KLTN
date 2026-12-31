@@ -31,7 +31,9 @@ import vn.vibefix.shared.ErrorCode;
  * declines, on the Job version they loaded, under the Job row lock. A closure is confirmed when the
  * other side confirms a person's proposal, when both confirm the System's, or when its Deadline is due;
  * then J8, M6 for every Planned Milestone, and for an Assessment Job J9 apply as one cascade. A decline
- * keeps the Job Active and tells the proposer, or for the System's the other side.
+ * keeps the Job Active and tells the proposer, or for the System's the other side. The System's proposal
+ * never closes a Job that has a Milestone still to be done: it is withdrawn instead
+ * ({@link ClosureProposals#withdrawOutdated}).
  */
 @Component
 class Closures {
@@ -157,8 +159,9 @@ class Closures {
 	}
 
 	/**
-	 * The System's proposal confirmed by its Deadline (FR-67).
-	 * @return whether the closure applied; nothing is written otherwise
+	 * The System's proposal confirmed by its Deadline (FR-67). One left open beside a Milestone still to be done is
+	 * withdrawn here, never confirmed: its closure would cancel work the sides agreed to after it was made.
+	 * @return whether the closure applied; otherwise nothing is written but such a withdrawal
 	 */
 	@Transactional
 	boolean autoConfirm(UUID proposalId) {
@@ -167,7 +170,8 @@ class Closures {
 			return false;
 		}
 		Job job = this.jobs.lock(proposal.jobId()).orElse(null);
-		if (job == null || this.lifecycle.refusal(job.id(), Trigger.AUTO, cascade(job, Trigger.AUTO)) != null) {
+		if (job == null || this.proposals.withdrawOutdated(job.id())
+				|| this.lifecycle.refusal(job.id(), Trigger.AUTO, cascade(job, Trigger.AUTO)) != null) {
 			return false;
 		}
 		close(job, proposal, Trigger.AUTO);
