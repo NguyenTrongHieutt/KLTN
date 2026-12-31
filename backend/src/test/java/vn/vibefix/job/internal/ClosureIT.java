@@ -232,6 +232,33 @@ class ClosureIT extends IntegrationTest {
 	}
 
 	/**
+	 * A cancellation is being answered when a request removes what was left to do. The System does not open its closure
+	 * beside it: two open ways to end the Job would leave one of them open, with its to-dos, once the other ends it.
+	 */
+	@Test
+	void noClosureIsProposedBesideAnOpenCancellation() throws Exception {
+		world("FUNDED", false);
+		accept(handOver());
+		agreed("""
+				"addedMilestones":[{"title":"Báo cáo tuần","priceVnd":300000,"dueOn":"2026-12-15","revisionRounds":1,
+				   "criteria":[{"statement":"Có báo cáo số bàn","checkSteps":"1. Mở báo cáo."}]}]""");
+		String added = text("SELECT id::text FROM job.milestone WHERE job_id = '" + this.job + "' AND title = 'Báo cáo tuần'");
+		this.jdbc.sql("""
+				INSERT INTO job.cancellation_proposal (id, job_id, scope, reason, proposer, proposer_account_id, status, answer_by,
+				    created_at)
+				VALUES (:id, :job, 'REMAINING', 'Không làm tiếp phần còn lại', 'CUSTOMER', :lan, 'OPEN', now() + INTERVAL '5 days',
+				    now())
+				""").param("id", UUID.randomUUID()).param("job", this.job).param("lan", this.lan).update();
+
+		agreed("\"milestones\":[{\"milestoneId\":\"" + added + "\",\"remove\":true}]");
+
+		assertThat(this.jdbc.sql("SELECT kind || ':' || status FROM job.closure_proposal").query(String.class).list())
+			.containsExactly("AUTOMATIC:DECLINED");
+		assertThat(count("SELECT count(*) FROM notification.todo WHERE todo_key = 'job.answer_closure' AND closed_at IS NULL"))
+			.isZero();
+	}
+
+	/**
 	 * A side declined the System's proposal, and a later request changes the Agreement without removing anything: the
 	 * System does not propose closure again over that side's refusal.
 	 */

@@ -447,6 +447,7 @@ class ChangeRequests {
 			lapseNow(job, request);
 		}
 		else if (this.answers.tally(job.id(), requestId).agreedByAll()) {
+			agreementComplete(requestId);
 			switch (readiness(job, request).when()) {
 				case NOW -> applyAgreed(job, request);
 				case NEVER -> lapseNow(job, request);
@@ -617,9 +618,22 @@ class ChangeRequests {
 		}
 		this.todos.close(ANSWER, memberId, request.id());
 		if (this.answers.tally(jobId, request.id()).agreedByAll()) {
+			agreementComplete(request.id());
 			this.deadlines.schedule(new DeadlineRequest(ChangeRequestAnswer.KEY, request.id(),
 					request.id() + ":agreed:" + memberId, jobId, this.clock.instant()));
 		}
+	}
+
+	/**
+	 * FR-87: the agreement of the members became complete now, by the last answer or by the leave of the member who had
+	 * not answered. The request may take effect later (a busy Job, a Dispute's freeze), and its dates were stated now:
+	 * {@link DueDates} counts late funding from this moment. Kept once set.
+	 */
+	private void agreementComplete(UUID requestId) {
+		this.jdbc.sql("UPDATE job.change_request SET agreed_at = :now WHERE id = :id AND agreed_at IS NULL")
+			.param("id", requestId)
+			.param("now", Timestamp.from(this.clock.instant()))
+			.update();
 	}
 
 	/** The Job's own period for a cancellation's confirmation, which the members' answer to a request shares (R57). */
@@ -839,8 +853,8 @@ class ChangeRequests {
 
 	/**
 	 * What keeps the waiting request from taking effect on its top-up now, read with no write (AD-14: no order is made,
-	 * and no payment applied, for a transition that would be refused). An order's creation asks it without the Job lock,
-	 * the IPN under it. It reads every refusal {@link #apply} throws for but a removal's: there the lifecycle refuses
+	 * and no payment applied, for a transition that would be refused). An order's creation and the IPN both ask it under
+	 * the Job lock. It reads every refusal {@link #apply} throws for but a removal's: there the lifecycle refuses
 	 * for the freeze or a busy Job, both read here, and M6 and M7 have no guard of their own. A guard given to either
 	 * must be read here too.
 	 * @return the refusal, or {@code null} when a top-up paid now would apply the request: {@code STALE STATE_CHANGED}

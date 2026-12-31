@@ -52,7 +52,8 @@ public interface MilestoneFunding {
 	List<FundingJob> ofMentor(UUID mentorId);
 
 	/**
-	 * Why the Milestone cannot be funded now, read without a lock: M1's guards and the freeze, and for
+	 * Why the Milestone cannot be funded now, read without taking a lock (an order is made under the caller's
+	 * {@link #lockForOrder}; a screen reads it with none): M1's guards and the freeze, and for
 	 * Milestone 1 before J6 the Agreement and Crew guards of J6 (FR-17, FR-75).
 	 * @return the refusal, or {@code null} when funding it now would apply
 	 */
@@ -78,7 +79,8 @@ public interface MilestoneFunding {
 	Optional<TopUp> topUpOf(UUID jobId);
 
 	/**
-	 * Why a top-up cannot be paid now, read without a lock: no request waits, the freeze (FR-52), or what would keep
+	 * Why a top-up cannot be paid now, read without taking a lock (an order is made under the caller's
+	 * {@link #lockForOrder}): no request waits, the freeze (FR-52), or what would keep
 	 * its payment from applying the request (AD-14), such as a busy Job or a Milestone handed over and not yet decided.
 	 * @return the refusal, or {@code null}
 	 */

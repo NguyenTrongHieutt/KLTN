@@ -209,13 +209,15 @@ class ClosureProposals {
 	 * FR-67: a Change Request removed a Milestone. Where that leaves an Active Job with accepted or settled work and
 	 * nothing still to be done, no acceptance will follow to propose closure, so the System proposes it now, as after a
 	 * last acceptance. Nothing when a proposal is open, when a Milestone remains, or when no work was accepted yet. A
-	 * request that removes nothing proposes nothing: a side may have declined the System's proposal on purpose. The
-	 * caller holds the Job row lock.
+	 * request that removes nothing proposes nothing: a side may have declined the System's proposal on purpose. Nothing
+	 * either while a cancellation is being answered: two open ways to end the Job would leave one of them open, with
+	 * its to-dos, once the other ends it. The caller holds the Job row lock.
 	 */
 	void proposeAfterRemoval(Job job, UUID causeId) {
 		boolean accepted = this.jdbc.sql("""
 				SELECT EXISTS (SELECT 1 FROM job.milestone WHERE job_id = :job AND removed_at IS NULL
 				    AND state IN ('ACCEPTED', 'SETTLED'))
+				  AND NOT EXISTS (SELECT 1 FROM job.cancellation_proposal WHERE job_id = :job AND status = 'OPEN')
 				""").param("job", job.id()).query(Boolean.class).single();
 		if (job.state() == JobState.ACTIVE && accepted) {
 			proposeAutomatically(job, causeId);

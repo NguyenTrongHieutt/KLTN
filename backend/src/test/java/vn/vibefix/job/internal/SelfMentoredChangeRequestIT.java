@@ -626,6 +626,35 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 		assertThat(text("SELECT due_on::text FROM job.milestone WHERE id = '" + second + "'")).isEqualTo("2026-12-17");
 	}
 
+	/**
+	 * FR-87: the agreement of a request is complete when the last member who counts has agreed, or when the one who had
+	 * not answered leaves. Late funding counts from that day, not from an earlier answer: the days the request still
+	 * waited for a member are not the Customer's late funding.
+	 */
+	@Test
+	void anAgreementCompletedByAMembersLeaveCountsLateFundingFromTheLeave() throws Exception {
+		UUID second = second("2026-12-05");
+		accepted();
+		this.clock.setInstant(Instant.parse("2026-11-21T03:00:00Z"));
+		String request = proposed(scope());
+		answer(this.vy, request, true).andExpect(status().isOk());
+
+		this.clock.setInstant(Instant.parse("2026-11-24T03:00:00Z"));
+		leave(this.minh);
+		awaitListeners();
+		this.poller.runDue();
+		awaitListeners();
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).isEqualTo("APPLIED");
+
+		this.clock.setInstant(Instant.parse("2026-11-25T03:00:00Z"));
+		Boolean funded = this.transactions
+			.execute(status -> this.funding.tryFund(this.job, second, UUID.randomUUID(), 500000).isPresent());
+		assertThat(funded).isTrue();
+
+		// Complete on 24/11 and funded on 25/11: one day late on top of 05/12. From Vy's answer, 21/11, it would be 09/12.
+		assertThat(text("SELECT due_on::text FROM job.milestone WHERE id = '" + second + "'")).isEqualTo("2026-12-06");
+	}
+
 	/** A Dispute's freeze of the Job and of its timers, or its thaw. */
 	private void freeze(boolean frozen) {
 		this.transactions.executeWithoutResult(status -> {

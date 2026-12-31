@@ -287,12 +287,13 @@ describe('CUS-9: the payment result, read from the server only (AD-14)', () => {
     expect(screen.queryByText(/hết hạn lúc/)).not.toBeInTheDocument()
   })
 
-  it('says money paid on an expired order is refunded', { timeout: 15_000 }, async () => {
+  it('promises a refund of an expired order only for money that reaches the platform', { timeout: 15_000 }, async () => {
     backend({ 'GET /api/v1/payment-orders/o1': () => json(order('EXPIRED')) })
     renderAt('/thanh-toan/o1')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Lệnh thanh toán đã hết hạn' })).toBeInTheDocument()
-    expect(screen.getByText(/Nếu bạn đã trả tiền theo lệnh này, tiền sẽ được hoàn lại/)).toBeInTheDocument()
+    expect(screen.getByText(/Nếu sau đó nền tảng nhận được tiền của lệnh này, tiền sẽ được hoàn lại\./)).toBeInTheDocument()
+    expect(screen.queryByText(/Nếu bạn đã trả tiền theo lệnh này/)).not.toBeInTheDocument()
   })
 
   it('says a failed payment moved no money', { timeout: 15_000 }, async () => {
