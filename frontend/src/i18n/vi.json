@@ -3530,7 +3530,7 @@
         "leadMember": "Công việc này do khách hàng tự hướng dẫn. Đề nghị chỉ dời hạn muộn hơn, không làm ngắn thời gian của giai đoạn nào, có hiệu lực ngay. Thay đổi khác chỉ có hiệu lực khi mọi thành viên được hỏi đều đồng ý.",
         "appliedToast": "Đã có hiệu lực: các hạn mới được áp dụng ngay.",
         "waiting": "Chờ thành viên đồng ý: {agreed}/{asked}",
-        "allAgreed": "Mọi thành viên được hỏi đã đồng ý. Thay đổi sẽ có hiệu lực ngay khi công việc không còn bận hoặc tạm dừng và giai đoạn bị thay đổi không còn chờ nghiệm thu. Nếu giai đoạn đó được nghiệm thu trước, đề nghị sẽ hết hiệu lực.",
+        "allAgreed": "Mọi thành viên được hỏi đã đồng ý. Thay đổi sẽ có hiệu lực ngay khi công việc không còn bận hoặc tạm dừng và giai đoạn bị thay đổi không còn chờ nghiệm thu. Đề nghị sẽ hết hiệu lực nếu giai đoạn đó được nghiệm thu, hoặc vẫn chờ nghiệm thu khi đến hạn trả lời.",
         "answerBy": "Hạn trả lời: {date}",
         "nobody": "Không còn thành viên nào được hỏi. Đề nghị sẽ hết hiệu lực khi đến hạn trả lời, trừ khi bạn rút lại.",
         "memberAsk": "Khách hàng đề nghị thay đổi này. Hãy trả lời trước hạn.",

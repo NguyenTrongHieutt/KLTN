@@ -655,6 +655,42 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 		assertThat(text("SELECT due_on::text FROM job.milestone WHERE id = '" + second + "'")).isEqualTo("2026-12-06");
 	}
 
+	/**
+	 * FR-87: under a Dispute's freeze the member who had not answered leaves, which completes the agreement; the request
+	 * takes effect at the thaw, days later. Late funding counts from the leave, so the frozen days still move the due
+	 * date.
+	 */
+	@Test
+	void anAgreementCompletedByALeaveUnderAFreezeCountsLateFundingFromTheLeave() throws Exception {
+		UUID second = second("2026-11-30");
+		accepted();
+		this.clock.setInstant(Instant.parse("2026-11-21T03:00:00Z"));
+		String request = proposed(scope());
+		answer(this.vy, request, true).andExpect(status().isOk());
+		this.clock.setInstant(Instant.parse("2026-11-22T03:00:00Z"));
+		freeze(true);
+		this.clock.setInstant(Instant.parse("2026-11-23T03:00:00Z"));
+		leave(this.minh);
+		awaitListeners();
+		this.poller.runDue();
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).as("frozen").isEqualTo("OPEN");
+
+		this.clock.setInstant(Instant.parse("2026-12-08T03:00:00Z"));
+		freeze(false);
+		this.clock.advance(Duration.ofMinutes(1));
+		this.poller.runDue();
+		awaitListeners();
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).isEqualTo("APPLIED");
+
+		this.clock.setInstant(Instant.parse("2026-12-10T03:00:00Z"));
+		Boolean funded = this.transactions
+			.execute(status -> this.funding.tryFund(this.job, second, UUID.randomUUID(), 500000).isPresent());
+		assertThat(funded).isTrue();
+
+		// Complete on 23/11 by the leave and funded on 10/12: 17 days late on top of 30/11. From the thaw it would be 02/12.
+		assertThat(text("SELECT due_on::text FROM job.milestone WHERE id = '" + second + "'")).isEqualTo("2026-12-17");
+	}
+
 	/** A Dispute's freeze of the Job and of its timers, or its thaw. */
 	private void freeze(boolean frozen) {
 		this.transactions.executeWithoutResult(status -> {

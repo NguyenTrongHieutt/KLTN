@@ -701,8 +701,9 @@ after the first):
   for an answer that cannot be acted on.
   - `VNPAY_UNREACHABLE`, `VNPAY_QUERY_DUPLICATE`, `VNPAY_NOT_CONFIGURED`: VNPay gave no answer.
     The order has expired. A retry asks again, and a payment it then finds is refunded.
-  - `VNPAY_UNSIGNED_ANSWER`: an answer came whose signature the backend could not check. A wrong
-    hash secret or terminal code on the backend looks like this, since VNPay's answer is then
+  - `VNPAY_UNSIGNED_ANSWER`: an answer came whose signature the backend could not check, such as
+    the unsigned `94` of a repeated query or a gateway's error page. The order has expired. A wrong
+    hash secret or terminal code on the backend looks like this too, since VNPay's answer is then
     signed with another secret or not at all: check the merchant setting first, then retry.
   - `VNPAY_QUERY_AMOUNT` (paid, with another amount than the order's), `VNPAY_QUERY_MISMATCH`
     (an answer about another payment) and `VNPAY_QUERY_UNREADABLE` (paid, with no transaction
@@ -711,10 +712,12 @@ after the first):
     this money.
   - `VNPAY_QUERY_<code>`: VNPay refused the query itself, with a signed answer. The order has
     expired.
-  - `UNEXPECTED` or `LEASE_EXPIRED`, or any code above when the backend stopped during the last
-    attempt: the query ended without touching the order, which is still open. A retry can still
-    apply its payment. Left alone, the order expires two hours after the query was first asked
-    for, and a payment found after that is refunded.
+  - `UNEXPECTED` or `LEASE_EXPIRED`, or the last attempt's code (any code above, or
+    `VNPAY_PAYMENT_PENDING` for a query that was still hearing "not completed") when the backend
+    stopped during the last attempt: the last attempt did not decide. Read the order's status on
+    its payment page first. An order still open can have its payment applied by a retry; left
+    alone, it expires two hours after the query was first asked for. An order an earlier attempt
+    already expired has a payment found by a retry refunded.
 
 With the `ledger` gateway VNPay's API is not in use, and an open order expires at once.
 
@@ -725,8 +728,9 @@ Not probed on the sandbox yet, each with one `spike-s2 --step=query`:
 - Whether `vnp_Amount` in the answer is in hundredths of a VND, as everywhere else. If it is not,
   every paid order the query finds lands in the failed queue as `VNPAY_QUERY_AMOUNT`, and nothing
   wrong is booked.
-- How long the window is in which a repeated query gets `94`. The code takes five minutes to be
-  past it.
+- How long the window is in which a repeated query gets `94`. While a payment is not completed the
+  code waits five minutes between two queries, taking that to be past the window; after an attempt
+  that got no answer the next comes two minutes later, then four, and so on.
 
 ## Spike S5: Verified on LinkedIn access and retention
 

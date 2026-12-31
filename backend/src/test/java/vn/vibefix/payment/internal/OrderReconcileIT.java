@@ -59,8 +59,8 @@ import vn.vibefix.timers.internal.DeadlinePoller;
  * is booked as the IPN would have booked it; an order nobody paid expires and the Customer is told; a payment VNPay
  * calls not completed yet is asked about again for ten minutes; an answer that is none (unsigned, {@code 94}) is asked
  * again later, and the order waits meanwhile; when VNPay never answers, or answers what cannot be booked, the order
- * expires and the query waits for an Administrator (FR-64); and an order whose query never ends still expires. The hash
- * secret is fake, built at run time.
+ * expires and the query waits for an Administrator (FR-64); and an order whose query ended without settling it still
+ * expires, while one whose query is still under way goes on waiting. The hash secret is fake, built at run time.
  */
 class OrderReconcileIT extends IntegrationTest {
 
@@ -405,6 +405,12 @@ class OrderReconcileIT extends IntegrationTest {
 		this.poller.runDue();
 
 		assertThat(orderStatus(order)).as("it waits for VNPay's answer").isEqualTo("OPEN");
+		assertThat(this.jdbc.sql("""
+				SELECT due_at FROM timers.deadline WHERE kind = 'payment.order_expiry' AND generation = 'UNSETTLED'
+				    AND subject_id = :id AND status = 'PENDING'
+				""").param("id", order).query(java.sql.Timestamp.class).single().toInstant())
+			.as("the second Deadline is counted from now, when VNPay is asked, not from an expiry hours back")
+			.isEqualTo(this.clock.instant().plus(Duration.ofHours(2)));
 		this.worker.runDue(Lane.VNPAY);
 
 		assertThat(orderStatus(order)).isEqualTo("PAID");

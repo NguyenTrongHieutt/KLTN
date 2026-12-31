@@ -232,11 +232,12 @@ class ClosureIT extends IntegrationTest {
 	}
 
 	/**
-	 * A cancellation is being answered when a request removes what was left to do. The System does not open its closure
-	 * beside it: two open ways to end the Job would leave one of them open, with its to-dos, once the other ends it.
+	 * A cancellation is being answered when a request removes what was left to do. The System proposes closure all the
+	 * same, as it does after a last acceptance: the cancellation may be withdrawn, since the removal did what it asked
+	 * for, and nothing would then be left to propose closure. The cancellation stays open beside it.
 	 */
 	@Test
-	void noClosureIsProposedBesideAnOpenCancellation() throws Exception {
+	void aRemovalProposesClosureBesideAnOpenCancellationAsAnAcceptanceDoes() throws Exception {
 		world("FUNDED", false);
 		accept(handOver());
 		agreed("""
@@ -252,10 +253,13 @@ class ClosureIT extends IntegrationTest {
 
 		agreed("\"milestones\":[{\"milestoneId\":\"" + added + "\",\"remove\":true}]");
 
-		assertThat(this.jdbc.sql("SELECT kind || ':' || status FROM job.closure_proposal").query(String.class).list())
-			.containsExactly("AUTOMATIC:DECLINED");
-		assertThat(count("SELECT count(*) FROM notification.todo WHERE todo_key = 'job.answer_closure' AND closed_at IS NULL"))
-			.isZero();
+		assertThat(this.jdbc.sql("SELECT kind || ':' || status FROM job.closure_proposal ORDER BY created_at").query(String.class)
+			.list()).containsExactly("AUTOMATIC:DECLINED", "AUTOMATIC:OPEN");
+		assertThat(text("SELECT status FROM job.cancellation_proposal WHERE job_id = '" + this.job + "'")).isEqualTo("OPEN");
+		assertThat(count("""
+				SELECT count(*) FROM timers.deadline d JOIN job.closure_proposal p ON p.id = d.subject_id
+				WHERE d.kind = 'job.closure_auto_confirm' AND d.status = 'PENDING' AND p.status = 'OPEN'
+				""")).isOne();
 	}
 
 	/**
