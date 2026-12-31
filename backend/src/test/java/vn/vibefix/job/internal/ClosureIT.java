@@ -232,34 +232,49 @@ class ClosureIT extends IntegrationTest {
 	}
 
 	/**
-	 * A cancellation is being answered when a request removes what was left to do. The System proposes closure all the
-	 * same, as it does after a last acceptance: the cancellation may be withdrawn, since the removal did what it asked
-	 * for, and nothing would then be left to propose closure. The cancellation stays open beside it.
+	 * A cancellation is being answered when a request removes what was left to do. The System does not open its closure
+	 * beside it: whichever of the two ended the Job would leave the other open, with to-dos nobody can clear. Once the
+	 * cancellation is withdrawn nothing else would propose closure, so the System proposes it then.
 	 */
 	@Test
-	void aRemovalProposesClosureBesideAnOpenCancellationAsAnAcceptanceDoes() throws Exception {
-		world("FUNDED", false);
-		accept(handOver());
-		agreed("""
-				"addedMilestones":[{"title":"Báo cáo tuần","priceVnd":300000,"dueOn":"2026-12-15","revisionRounds":1,
-				   "criteria":[{"statement":"Có báo cáo số bàn","checkSteps":"1. Mở báo cáo."}]}]""");
-		String added = text("SELECT id::text FROM job.milestone WHERE job_id = '" + this.job + "' AND title = 'Báo cáo tuần'");
-		this.jdbc.sql("""
-				INSERT INTO job.cancellation_proposal (id, job_id, scope, reason, proposer, proposer_account_id, status, answer_by,
-				    created_at)
-				VALUES (:id, :job, 'REMAINING', 'Không làm tiếp phần còn lại', 'CUSTOMER', :lan, 'OPEN', now() + INTERVAL '5 days',
-				    now())
-				""").param("id", UUID.randomUUID()).param("job", this.job).param("lan", this.lan).update();
-
-		agreed("\"milestones\":[{\"milestoneId\":\"" + added + "\",\"remove\":true}]");
-
-		assertThat(this.jdbc.sql("SELECT kind || ':' || status FROM job.closure_proposal ORDER BY created_at").query(String.class)
-			.list()).containsExactly("AUTOMATIC:DECLINED", "AUTOMATIC:OPEN");
+	void aClosureHeldBackByAnOpenCancellationIsProposedOnceItIsWithdrawn() throws Exception {
+		removedBesideAnOpenCancellation();
+		assertThat(closures()).containsExactly("AUTOMATIC:DECLINED");
 		assertThat(text("SELECT status FROM job.cancellation_proposal WHERE job_id = '" + this.job + "'")).isEqualTo("OPEN");
+		assertThat(count("SELECT count(*) FROM notification.todo WHERE todo_key = 'job.answer_closure' AND closed_at IS NULL"))
+			.isZero();
+
+		this.clock.advance(Duration.ofHours(1));
+		cancellation(this.lan, Role.CUSTOMER, "/withdraw", "{}").andExpect(status().is2xxSuccessful());
+
+		assertThat(closures()).containsExactly("AUTOMATIC:DECLINED", "AUTOMATIC:OPEN");
+		assertThat(count("SELECT count(*) FROM notification.todo WHERE todo_key = 'job.answer_closure' AND closed_at IS NULL"))
+			.isEqualTo(2);
 		assertThat(count("""
 				SELECT count(*) FROM timers.deadline d JOIN job.closure_proposal p ON p.id = d.subject_id
 				WHERE d.kind = 'job.closure_auto_confirm' AND d.status = 'PENDING' AND p.status = 'OPEN'
 				""")).isOne();
+	}
+
+	/**
+	 * The proposal that came once the cancellation was withdrawn is declined by a side. A later cancellation that is
+	 * withdrawn does not bring it back: closure was proposed since the removal, and a side said no on purpose.
+	 */
+	@Test
+	void aClosureDeclinedOnPurposeStaysDeclinedWhenALaterCancellationIsWithdrawn() throws Exception {
+		removedBesideAnOpenCancellation();
+		this.clock.advance(Duration.ofHours(1));
+		cancellation(this.lan, Role.CUSTOMER, "/withdraw", "{}").andExpect(status().is2xxSuccessful());
+		command(this.hung, Role.MENTOR, "decline", version()).andExpect(status().isOk());
+
+		this.clock.advance(Duration.ofHours(1));
+		proposeCancellation();
+		this.clock.advance(Duration.ofHours(1));
+		cancellation(this.lan, Role.CUSTOMER, "/withdraw", "{}").andExpect(status().is2xxSuccessful());
+
+		assertThat(closures()).containsExactly("AUTOMATIC:DECLINED", "AUTOMATIC:DECLINED");
+		assertThat(count("SELECT count(*) FROM notification.todo WHERE todo_key = 'job.answer_closure' AND closed_at IS NULL"))
+			.isZero();
 	}
 
 	/**
@@ -491,6 +506,40 @@ class ClosureIT extends IntegrationTest {
 		this.mvc.perform(post("/api/v1/handovers/" + handover + "/accept").with(as(this.lan, Role.CUSTOMER)).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON).content("{\"version\":6}"))
 			.andExpect(status().isOk());
+	}
+
+	/**
+	 * The last Milestone is accepted, a request adds one, the Customer proposes to cancel what is left, and a second
+	 * request removes the added Milestone while that cancellation waits for the Mentor.
+	 */
+	private void removedBesideAnOpenCancellation() throws Exception {
+		world("FUNDED", false);
+		accept(handOver());
+		this.clock.advance(Duration.ofDays(1));
+		agreed("""
+				"addedMilestones":[{"title":"Báo cáo tuần","priceVnd":300000,"dueOn":"2026-12-15","revisionRounds":1,
+				   "criteria":[{"statement":"Có báo cáo số bàn","checkSteps":"1. Mở báo cáo."}]}]""");
+		String added = text("SELECT id::text FROM job.milestone WHERE job_id = '" + this.job + "' AND title = 'Báo cáo tuần'");
+		proposeCancellation();
+		this.clock.advance(Duration.ofDays(1));
+		agreed("\"milestones\":[{\"milestoneId\":\"" + added + "\",\"remove\":true}]");
+	}
+
+	private void proposeCancellation() throws Exception {
+		cancellation(this.lan, Role.CUSTOMER, "",
+				"{\"scope\":\"REMAINING\",\"reason\":\"Không làm tiếp phần còn lại\",\"version\":" + version() + "}")
+			.andExpect(status().is2xxSuccessful());
+	}
+
+	private ResultActions cancellation(UUID account, Role role, String action, String body) throws Exception {
+		return this.mvc.perform(post("/api/v1/boards/" + this.job + "/cancellation" + action).with(as(account, role))
+			.with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body));
+	}
+
+	/** Every closure proposal of the Job, oldest first, as kind and status. */
+	private List<String> closures() {
+		return this.jdbc.sql("SELECT kind || ':' || status FROM job.closure_proposal ORDER BY created_at").query(String.class)
+			.list();
 	}
 
 	private ResultActions command(UUID account, Role role, String action, long version) throws Exception {

@@ -712,12 +712,17 @@ after the first):
     this money.
   - `VNPAY_QUERY_<code>`: VNPay refused the query itself, with a signed answer. The order has
     expired.
-  - `UNEXPECTED` or `LEASE_EXPIRED`, or the last attempt's code (any code above, or
-    `VNPAY_PAYMENT_PENDING` for a query that was still hearing "not completed") when the backend
-    stopped during the last attempt: the last attempt did not decide. Read the order's status on
-    its payment page first. An order still open can have its payment applied by a retry; left
-    alone, it expires two hours after the query was first asked for. An order an earlier attempt
-    already expired has a payment found by a retry refunded.
+  - `UNEXPECTED` or `LEASE_EXPIRED`, or, when the backend stopped during the last attempt, the
+    code of the attempt before it (`VNPAY_UNREACHABLE`, `VNPAY_QUERY_DUPLICATE`,
+    `VNPAY_NOT_CONFIGURED`, `VNPAY_UNSIGNED_ANSWER`, or `VNPAY_PAYMENT_PENDING` for a query that
+    was still hearing "not completed"): the last attempt did not decide. Read the order's status
+    first. The failed queue does not show it and the order's page opens only for its Customer, so
+    read it in the database ("Connecting to the database" above), with the operation's id from the
+    queue:
+    `SELECT o.status FROM payment.payment_order o JOIN operations.external_operation e ON e.operation_key = 'payment.order_reconcile:' || o.id WHERE e.id = '<operation id>';`
+    An order still `OPEN` can have its payment applied by a retry; left alone, it expires two
+    hours after the query was first asked for. An order an earlier attempt already expired has a
+    payment found by a retry refunded.
 
 With the `ledger` gateway VNPay's API is not in use, and an open order expires at once.
 
@@ -728,9 +733,11 @@ Not probed on the sandbox yet, each with one `spike-s2 --step=query`:
 - Whether `vnp_Amount` in the answer is in hundredths of a VND, as everywhere else. If it is not,
   every paid order the query finds lands in the failed queue as `VNPAY_QUERY_AMOUNT`, and nothing
   wrong is booked.
-- How long the window is in which a repeated query gets `94`. While a payment is not completed the
-  code waits five minutes between two queries, taking that to be past the window; after an attempt
-  that got no answer the next comes two minutes later, then four, and so on.
+- How long the window is in which a repeated query gets `94`. Until ten minutes after the order's
+  expiry the code waits five minutes between two queries of a payment that is not completed,
+  taking that to be past the window. After that, and after any attempt that got no answer, the
+  next query comes two minutes later, then four, and so on, also while VNPay still answers "not
+  completed".
 
 ## Spike S5: Verified on LinkedIn access and retention
 

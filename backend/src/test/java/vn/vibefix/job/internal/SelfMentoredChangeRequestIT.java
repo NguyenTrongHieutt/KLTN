@@ -691,6 +691,41 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 		assertThat(text("SELECT due_on::text FROM job.milestone WHERE id = '" + second + "'")).isEqualTo("2026-12-17");
 	}
 
+	/**
+	 * FR-67 in a Self-mentored Job: the members were being asked about a cancellation when a request removed the Held
+	 * Milestone, the last work left, so the System proposed no closure beside it. A member then refuses the cancellation,
+	 * which ends it and leaves the Job running with nothing to do: the System proposes closure now.
+	 */
+	@Test
+	void aClosureHeldBackByTheMembersCancellationIsProposedWhenAMemberRefusesIt() throws Exception {
+		UUID second = second("2026-12-05");
+		accepted();
+		funded(second);
+		this.mvc.perform(post("/api/v1/boards/" + this.job + "/cancellation").with(as(this.lan)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"scope\":\"REMAINING\",\"reason\":\"Không làm tiếp phần còn lại\",\"version\":" + version() + "}"))
+			.andExpect(status().is2xxSuccessful());
+		String cancellation = text("SELECT id::text FROM job.cancellation_proposal WHERE job_id = '" + this.job
+				+ "' AND status = 'OPEN'");
+		this.clock.advance(Duration.ofHours(1));
+		String request = proposed("\"items\":[],\"milestones\":[{\"milestoneId\":\"" + second + "\",\"remove\":true}]");
+		answer(this.vy, request, true).andExpect(status().isOk());
+		answer(this.minh, request, true).andExpect(status().isOk());
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).isEqualTo("APPLIED");
+		assertThat(text("SELECT status FROM job.cancellation_proposal WHERE id = '" + cancellation + "'")).isEqualTo("OPEN");
+		assertThat(count("SELECT count(*) FROM job.closure_proposal WHERE job_id = '" + this.job + "'"))
+			.as("none beside the cancellation").isZero();
+
+		this.clock.advance(Duration.ofHours(1));
+		this.mvc.perform(post("/api/v1/boards/" + this.job + "/cancellation/answer").with(as(this.vy)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"proposalId\":\"" + cancellation + "\",\"agree\":false}"))
+			.andExpect(status().is2xxSuccessful());
+
+		assertThat(text("SELECT status FROM job.cancellation_proposal WHERE id = '" + cancellation + "'")).isEqualTo("REFUSED");
+		assertThat(text("SELECT kind || ':' || status FROM job.closure_proposal WHERE job_id = '" + this.job + "'"))
+			.isEqualTo("AUTOMATIC:OPEN");
+	}
+
 	/** A Dispute's freeze of the Job and of its timers, or its thaw. */
 	private void freeze(boolean frozen) {
 		this.transactions.executeWithoutResult(status -> {

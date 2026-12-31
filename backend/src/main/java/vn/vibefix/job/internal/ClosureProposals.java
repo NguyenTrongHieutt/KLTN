@@ -209,17 +209,36 @@ class ClosureProposals {
 	 * FR-67: a Change Request removed a Milestone. Where that leaves an Active Job with accepted or settled work and
 	 * nothing still to be done, no acceptance will follow to propose closure, so the System proposes it now, as after a
 	 * last acceptance. Nothing when a proposal is open, when a Milestone remains, or when no work was accepted yet. A
-	 * request that removes nothing proposes nothing: a side may have declined the System's proposal on purpose. A
-	 * cancellation that is being answered does not hold it back, as it does not hold back the proposal after a last
-	 * acceptance: were it withdrawn later, nothing would be left to propose closure. The caller holds the Job row lock.
+	 * request that removes nothing proposes nothing: a side may have declined the System's proposal on purpose. Nothing
+	 * either while a cancellation is being answered: whichever of the two ended the Job would leave the other open, with
+	 * to-dos nobody can clear. The closure held back so is proposed when that cancellation ends and leaves the Job
+	 * running ({@link #proposeHeldBack}). The caller holds the Job row lock.
 	 */
 	void proposeAfterRemoval(Job job, UUID causeId) {
 		boolean accepted = this.jdbc.sql("""
 				SELECT EXISTS (SELECT 1 FROM job.milestone WHERE job_id = :job AND removed_at IS NULL
 				    AND state IN ('ACCEPTED', 'SETTLED'))
+				  AND NOT EXISTS (SELECT 1 FROM job.cancellation_proposal WHERE job_id = :job AND status = 'OPEN')
 				""").param("job", job.id()).query(Boolean.class).single();
 		if (job.state() == JobState.ACTIVE && accepted) {
 			proposeAutomatically(job, causeId);
+		}
+	}
+
+	/**
+	 * FR-67: a cancellation ended and left the Job running, because its proposer withdrew it or a member refused it. A
+	 * removal that left nothing to do while it was open proposed no closure ({@link #proposeAfterRemoval}), and nothing
+	 * else will, so the System proposes it now. Nothing when closure was proposed since the last removal: the System's
+	 * proposal was made then, and a side that declined it did so on purpose. The caller holds the Job row lock and has
+	 * ended the cancellation.
+	 */
+	void proposeHeldBack(Job job, UUID causeId) {
+		boolean heldBack = this.jdbc.sql("""
+				SELECT coalesce((SELECT max(removed_at) FROM job.milestone WHERE job_id = :job)
+				    > coalesce((SELECT max(created_at) FROM job.closure_proposal WHERE job_id = :job), '-infinity'), FALSE)
+				""").param("job", job.id()).query(Boolean.class).single();
+		if (heldBack) {
+			proposeAfterRemoval(job, causeId);
 		}
 	}
 
