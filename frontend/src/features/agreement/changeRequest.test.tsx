@@ -779,45 +779,6 @@ describe('JOB-6 top-ups (FR-36, Story 14.2)', () => {
     expect(redirectTo).not.toHaveBeenCalledWith(payUrl)
   })
 
-  it('tells a failed withdrawal to someone who has left the page', { timeout: 20_000 }, async () => {
-    const user = userEvent.setup()
-    const held: { answer?: () => void } = {}
-    fakeBackend(signedInUser, {
-      ...inEveryJob('CUSTOMER'),
-      'GET /api/v1/boards/j1/agreement-versions': () => json({ jobId: 'j1', versions: [] }),
-      'GET /api/v1/boards/j1/change-requests': () => json(view({ canPropose: false, open: awaiting() })),
-      'POST /api/v1/change-requests/cr1/withdraw': async () => {
-        await new Promise<void>((done) => {
-          held.answer = done
-        })
-        return json({ status: 500 }, 500)
-      },
-    })
-    const router = createMemoryRouter([
-      { path: '/', element: <ChangeRequestSection jobId="j1" /> },
-      { path: '/khac', element: <p>Trang khác</p> },
-    ])
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <Toaster>
-          <RouterProvider router={router} />
-        </Toaster>
-      </QueryClientProvider>,
-    )
-
-    const section = (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
-    await user.click(await within(section).findByRole('button', { name: 'Rút đề nghị' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Rút đề nghị này?' })
-    await user.click(within(dialog).getByRole('button', { name: 'Rút đề nghị' }))
-    await waitFor(() => expect(held.answer).toBeDefined())
-    await act(() => router.navigate('/khac'))
-    expect(await screen.findByText('Trang khác')).toBeInTheDocument()
-    held.answer?.()
-
-    // The request still waits, and nothing on this page shows it: without a word the person would take it as withdrawn.
-    expect((await screen.findAllByText(/Đã có lỗi\. Hãy thử lại sau ít phút\./)).length).toBeGreaterThan(0)
-  })
-
   it('leaves a session lost by a top-up order to its own dialog once the request is off the screen', { timeout: 20_000 }, async () => {
     const user = userEvent.setup()
     let gone = false

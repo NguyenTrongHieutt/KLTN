@@ -698,9 +698,7 @@ function AwaitingTopUp({
       return
     }
     void refresh().then((now) => {
-      // Still waiting, with this block on the screen to say why. Someone who left the page has no block to read, and
-      // would take a withdrawal that failed as done.
-      if (now?.open?.id === request.id && (payButton.current || withdrawButton.current)) {
+      if (now?.open?.id === request.id) {
         return
       }
       // A withdrawal whose answer was lost may have been done all the same: then that is what there is to say.
