@@ -70,7 +70,8 @@ public interface MilestoneFunding {
 	Optional<TopUp> topUpOf(UUID jobId);
 
 	/**
-	 * Why a top-up cannot be paid now, read without a lock: no request waits, or the freeze (FR-52).
+	 * Why a top-up cannot be paid now, read without a lock: no request waits, the freeze (FR-52), or what would keep
+	 * its payment from applying the request (AD-14), such as a busy Job or a Milestone handed over and not yet decided.
 	 * @return the refusal, or {@code null}
 	 */
 	@Nullable ApiException topUpRefusal(UUID jobId);

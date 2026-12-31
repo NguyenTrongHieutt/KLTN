@@ -272,7 +272,7 @@ class FullChangeRequestIT extends IntegrationTest {
 
 		command(this.hung, Role.MENTOR, request, "confirm", "{\"version\":" + version() + "}")
 			.andExpect(status().isUnprocessableEntity())
-			.andExpect(jsonPath("$.reason").value("MILESTONE_HELD"));
+			.andExpect(jsonPath("$.reason").value("MILESTONE_OBJECTS_FIXED"));
 		assertThat(text("SELECT array_to_string(handover_objects, ',') FROM job.milestone WHERE id = '" + this.second + "'"))
 			.isEqualTo("CODE");
 		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'"))
@@ -302,7 +302,7 @@ class FullChangeRequestIT extends IntegrationTest {
 
 		command(this.hung, Role.MENTOR, request, "confirm", "{\"version\":" + version() + "}")
 			.andExpect(status().isUnprocessableEntity())
-			.andExpect(jsonPath("$.reason").value("MILESTONE_HELD"));
+			.andExpect(jsonPath("$.reason").value("MILESTONE_OBJECTS_FIXED"));
 
 		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'"))
 			.as("it does not wait for a top-up").isEqualTo("OPEN");
