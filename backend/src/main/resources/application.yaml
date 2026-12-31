@@ -277,7 +277,10 @@ vibefix:
         timeout: 15m
       github-short:
         concurrency: 4
-        timeout: 30s
+        # Longer than an attempt takes: one request may need 10 s to connect and 30 s to answer, and an attempt
+        # makes several in a row (a token, the call, the token's revocation, and often more calls). At 30 s the
+        # next poll claimed an attempt that was still waiting, ran it a second time and lost its retry delay.
+        timeout: 5m
       email:
         concurrency: 2
         # Longer than a slow SMTP exchange (a 10 s connect, then several replies of up to 30 s each),
@@ -285,7 +288,9 @@ vibefix:
         timeout: 3m
       vnpay:
         concurrency: 2
-        timeout: 30s
+        # Longer than one VNPay request (10 s to connect, 30 s to answer), which is all an attempt makes, so a
+        # refund still waiting for its answer is never sent a second time beside itself.
+        timeout: 3m
   # AD-27, AD-34: email over SMTP. The username and password are the secret files smtp-username and
   # smtp-password (AD-22); the provider (Resend or Brevo) is chosen at deployment.
   email:

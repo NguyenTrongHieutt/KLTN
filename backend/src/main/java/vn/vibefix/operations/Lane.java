@@ -12,7 +12,7 @@ public enum Lane {
 	 */
 	GITHUB_LONG,
 
-	/** Every other GitHub call: 4 at a time, 30 s. */
+	/** Every other GitHub call: 4 at a time, leased for 5 min, which is longer than an attempt's requests take. */
 	GITHUB_SHORT,
 
 	/** Email over SMTP: 2 at a time (AD-27, AD-34). */
