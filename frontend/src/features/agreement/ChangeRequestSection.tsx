@@ -85,9 +85,12 @@ function resumeAt(button: RefObject<HTMLButtonElement | null>) {
 }
 
 function failure(error: unknown): string {
-  return error instanceof ApiError && error.problem.code === 'STALE'
-    ? t('screen.changeRequest.stale')
-    : (codeRefusal(error) ?? problemMessage(error, { module: 'job', operation: t('screen.changeRequest.busyOperation') }).text)
+  if (error instanceof ApiError && error.problem.code === 'STALE') {
+    return t('screen.changeRequest.stale')
+  }
+  // A top-up order may be refused for the payment module's own reason, which is worded there, as on the payment page.
+  const module = error instanceof ApiError && error.problem.reason === 'PAYMENT_NOT_CONFIGURED' ? 'payment' : 'job'
+  return codeRefusal(error) ?? problemMessage(error, { module, operation: t('screen.changeRequest.busyOperation') }).text
 }
 
 function Content({ jobId, data }: { jobId: string; data: ChangeRequests }) {
@@ -656,8 +659,8 @@ function changesOf(data: ChangeRequests, scope: string, drafts: Record<string, M
 }
 
 /**
- * A raised Held price that only waits for the Customer to pay the difference (Story 14.2). Until then its proposer may
- * still withdraw it, as while it was open; they confirm first, since nothing else is left before it takes effect.
+ * A raised Held price that waits for the Customer to pay the difference (Story 14.2). Until then its proposer may still
+ * withdraw it, as while it was open; they confirm first, since a withdrawal cannot be taken back.
  */
 function AwaitingTopUp({
   jobId,
@@ -674,6 +677,7 @@ function AwaitingTopUp({
   const topUp = useTopUpOrder(jobId)
   const command = useChangeRequestCommand(jobId)
   const refresh = useRefreshChangeRequests(jobId)
+  const payButton = useRef<HTMLButtonElement>(null)
   const withdrawButton = useRef<HTMLButtonElement>(null)
   const [withdrawing, setWithdrawing] = useState(false)
   const [error, setError] = useState<string>()
@@ -686,14 +690,20 @@ function AwaitingTopUp({
   // changed meanwhile, as when its top-up was just paid, it was withdrawn, or its Milestone was handed over. Where the
   // request is gone, and the block with what it said, a toast tells it again, and the keyboard goes on once the section
   // has drawn what it read.
-  const refused = (failed: unknown) => {
+  const refused = (failed: unknown, withdrawal = false) => {
     const text = failure(failed)
     setError(text)
     void refresh().then((now) => {
-      if (now?.open?.id !== request.id) {
-        toasts.error(text)
-        requestAnimationFrame(() => resumeAt(proposeButton))
+      if (now?.open?.id === request.id) {
+        return
       }
+      // A withdrawal whose answer was lost may have been done all the same: then that is what there is to say.
+      if (withdrawal && now?.history.some((past) => past.id === request.id && past.status === 'WITHDRAWN')) {
+        toasts.success(t('screen.changeRequest.withdrawn'))
+      } else {
+        toasts.error(text)
+      }
+      requestAnimationFrame(() => resumeAt(proposeButton))
     })
   }
   // As in OpenRequest: told from the promise, since the withdrawn request takes this part away.
@@ -708,7 +718,7 @@ function AwaitingTopUp({
         setWithdrawing(false)
         // A lost session is told by its own dialog, which then holds the screen and the focus.
         if (!(failed instanceof ApiError && failed.status === 401)) {
-          refused(failed)
+          refused(failed, true)
         }
       },
     )
@@ -728,15 +738,19 @@ function AwaitingTopUp({
         <div className="flex flex-wrap gap-3">
           {customer && (
             <Button
+              ref={payButton}
               type="button"
               disabled={busy}
               onClick={() => {
                 setError(undefined)
-                // A refusal reads the Job again: after a handover it has a new version, which the next press sends.
-                topUp.mutate(data.version, {
-                  onSuccess: (created) => redirectTo(created.payUrl),
-                  onError: refused,
-                })
+                // Told from the promise, as the withdrawal is: another read may take this part away before the order
+                // answers. Someone who left the page meanwhile is not sent to VNPay. A refusal reads the Job again:
+                // after a handover it has a new version, which the next press sends.
+                void topUp.mutateAsync(data.version).then((created) => {
+                  if (payButton.current) {
+                    redirectTo(created.payUrl)
+                  }
+                }, refused)
               }}
             >
               {t('screen.changeRequest.full.payTopUp')}
