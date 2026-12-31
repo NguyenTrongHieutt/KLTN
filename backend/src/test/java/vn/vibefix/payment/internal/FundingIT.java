@@ -1,6 +1,7 @@
 package vn.vibefix.payment.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -24,7 +25,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -294,6 +301,55 @@ class FundingIT extends IntegrationTest {
 			.andExpect(jsonPath("$.refund.reason").value("WRONG_AMOUNT"))
 			.andExpect(jsonPath("$.refund.simulated").value(true))
 			.andExpect(jsonPath("$.refund.status").value("CONFIRMED"));
+	}
+
+	/**
+	 * AD-4, AD-14: an order is made under the Job lock. A Change Request that changes the Milestone's price holds that
+	 * lock while it takes effect; "Thanh toán" pressed at that moment waits for it, and then answers that the screen is
+	 * out of date. No order is made for the price that just stopped standing, which nothing would void afterwards.
+	 */
+	@Test
+	void noOrderIsMadeForAPriceAChangeRequestIsChangingAtThatMoment() throws Exception {
+		confirmedAgreement("BUG_FIX");
+		long version = jobVersion();
+		CountDownLatch locked = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> request = executor.submit(() -> new TransactionTemplate(this.transactions).executeWithoutResult(status -> {
+				this.jdbc.sql("SELECT id FROM job.job WHERE id = :id FOR UPDATE").param("id", this.job).query(UUID.class).single();
+				this.jdbc.sql("UPDATE job.milestone SET price_vnd = 900000 WHERE id = :id").param("id", MILESTONE).update();
+				this.jdbc.sql("UPDATE job.job SET version = version + 1 WHERE id = :id").param("id", this.job).update();
+				locked.countDown();
+				try {
+					release.await(20, TimeUnit.SECONDS);
+				}
+				catch (InterruptedException ex) {
+					Thread.currentThread().interrupt();
+				}
+			}));
+			assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+			Future<Object> order = executor.submit(() -> {
+				try {
+					return this.orders.create(this.lan, this.job, MILESTONE, version, "127.0.0.1");
+				}
+				catch (vn.vibefix.shared.ApiException refused) {
+					return refused;
+				}
+			});
+			assertThatThrownBy(() -> order.get(700, TimeUnit.MILLISECONDS)).as("it waits for the Job lock")
+				.isInstanceOf(TimeoutException.class);
+			release.countDown();
+			request.get(10, TimeUnit.SECONDS);
+
+			assertThat(order.get(10, TimeUnit.SECONDS)).isInstanceOfSatisfying(vn.vibefix.shared.ApiException.class,
+					refused -> assertThat(refused.code()).isEqualTo(vn.vibefix.shared.ErrorCode.STALE));
+			assertThat(count("SELECT count(*) FROM payment.payment_order WHERE job_id = '" + this.job + "'")).isZero();
+		}
+		finally {
+			release.countDown();
+			executor.shutdownNow();
+		}
 	}
 
 	/**

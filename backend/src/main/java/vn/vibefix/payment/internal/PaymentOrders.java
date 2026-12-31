@@ -152,13 +152,14 @@ class PaymentOrders {
 
 	/**
 	 * "Thanh toán" (FR-41): an order for the Milestone's exact price, at the {@code Job.version} the
-	 * screen loaded; the Job's open order, if any, is voided first.
+	 * screen loaded; the Job's open order, if any, is voided first. It is made under the Job lock (AD-4), taken once the
+	 * Job is known to be the Customer's, so the price and the version are the ones in force when the order is written.
 	 * @throws ApiException {@code NOT_FOUND}; {@code STALE}; {@code CONFLICT JOB_FROZEN};
 	 * {@code GUARD_FAILED} with {@code job}'s refusal or {@code PAYMENT_NOT_CONFIGURED}
 	 */
 	@Transactional
 	Created create(UUID customerId, UUID jobId, UUID milestoneId, long version, String ipAddr) {
-		FundingJob job = this.funding.forCustomer(customerId, jobId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+		FundingJob job = locked(customerId, jobId);
 		FundingMilestone milestone = job.milestones()
 			.stream()
 			.filter(found -> found.milestoneId().equals(milestoneId))
@@ -214,13 +215,14 @@ class PaymentOrders {
 	/**
 	 * "Thanh toán thêm" (FR-36, Story 14.2): an order for the difference the Job's waiting Change Request
 	 * names, at the {@code Job.version} the screen loaded; the Job's open order, if any, is voided first. No order is
-	 * made while its payment would not apply the request (AD-14).
+	 * made while its payment would not apply the request (AD-14). It is made under the Job lock (AD-4), so the request
+	 * it pays for still waits when the order is written.
 	 * @throws ApiException {@code NOT_FOUND}; {@code STALE}; {@code CONFLICT JOB_FROZEN}; {@code GUARD_FAILED
 	 * NO_TOP_UP} or {@code PAYMENT_NOT_CONFIGURED}; what {@link MilestoneFunding#topUpRefusal} answers
 	 */
 	@Transactional
 	Created createTopUp(UUID customerId, UUID jobId, long version, String ipAddr) {
-		FundingJob job = this.funding.forCustomer(customerId, jobId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+		FundingJob job = locked(customerId, jobId);
 		if (job.version() != version) {
 			throw new ApiException(ErrorCode.STALE);
 		}
@@ -269,6 +271,17 @@ class PaymentOrders {
 		this.auditLog.record(AuditEntry.of(AuditActor.user(customerId), "payment.top_up_order_created",
 				AuditObject.of("payment.payment_order", id)).forJob(jobId));
 		return new Created(id, pay.url(), pay.expiresAt());
+	}
+
+	/**
+	 * The Customer's Job, read under its row lock. Ownership is checked first, so that nobody locks a Job that is not
+	 * theirs, and the Job is read again once the lock is held.
+	 * @throws ApiException {@code NOT_FOUND}
+	 */
+	private FundingJob locked(UUID customerId, UUID jobId) {
+		this.funding.forCustomer(customerId, jobId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+		this.funding.lockForOrder(jobId);
+		return this.funding.forCustomer(customerId, jobId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 	}
 
 	/**

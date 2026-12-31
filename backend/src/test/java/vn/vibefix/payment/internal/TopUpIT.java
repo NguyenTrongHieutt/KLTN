@@ -1,6 +1,7 @@
 package vn.vibefix.payment.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -14,6 +15,12 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +48,7 @@ import vn.vibefix.notification.TodoRequest;
 import vn.vibefix.notification.Todos;
 import vn.vibefix.payment.Ledger;
 import vn.vibefix.payment.Releases;
+import vn.vibefix.shared.ApiException;
 import vn.vibefix.support.HeldCrewJob;
 import vn.vibefix.support.IntegrationTest;
 import vn.vibefix.timers.internal.DeadlinePoller;
@@ -207,6 +215,57 @@ class TopUpIT extends IntegrationTest {
 				+ this.world.lan() + "'")).isZero();
 		assertThat(text("SELECT status FROM job.change_request WHERE job_id = '" + this.world.job() + "'"))
 			.isEqualTo("AWAITING_TOP_UP");
+	}
+
+	/**
+	 * AD-4, AD-14: a top-up order is made under the Job lock. The waiting request ends at the moment the Customer presses
+	 * "Thanh toán thêm": the order waits for that to finish and is then refused, since no request waits any more. It is
+	 * not made for a request that just ended, and the answer is never a server error.
+	 */
+	@Test
+	void noTopUpOrderIsMadeForARequestThatEndsAtThatMoment() throws Exception {
+		agree(1_200_000);
+		long version = version();
+		CountDownLatch locked = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> ending = executor.submit(() -> this.transactions.executeWithoutResult(status -> {
+				this.jdbc.sql("SELECT id FROM job.job WHERE id = :id FOR UPDATE").param("id", this.world.job()).query(UUID.class)
+					.single();
+				this.jdbc.sql("UPDATE job.change_request SET status = 'LAPSED', closed_at = now() WHERE job_id = :job")
+					.param("job", this.world.job()).update();
+				locked.countDown();
+				try {
+					release.await(20, TimeUnit.SECONDS);
+				}
+				catch (InterruptedException ex) {
+					Thread.currentThread().interrupt();
+				}
+			}));
+			assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+			Future<Object> order = executor.submit(() -> {
+				try {
+					return this.orders.createTopUp(this.world.lan(), this.world.job(), version, "127.0.0.1");
+				}
+				catch (ApiException refused) {
+					return refused;
+				}
+			});
+			assertThatThrownBy(() -> order.get(700, TimeUnit.MILLISECONDS)).as("it waits for the Job lock")
+				.isInstanceOf(TimeoutException.class);
+			release.countDown();
+			ending.get(10, TimeUnit.SECONDS);
+
+			assertThat(order.get(10, TimeUnit.SECONDS)).isInstanceOfSatisfying(ApiException.class,
+					refused -> assertThat(refused.reason()).contains("NO_TOP_UP"));
+			assertThat(count("SELECT count(*) FROM payment.payment_order WHERE job_id = '" + this.world.job()
+					+ "' AND purpose = 'TOP_UP'")).isZero();
+		}
+		finally {
+			release.countDown();
+			executor.shutdownNow();
+		}
 	}
 
 	/**

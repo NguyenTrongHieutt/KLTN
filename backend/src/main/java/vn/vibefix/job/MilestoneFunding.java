@@ -38,6 +38,14 @@ public interface MilestoneFunding {
 	Optional<FundingJob> byId(UUID jobId);
 
 	/**
+	 * Locks the Job row for the caller's transaction (AD-4: the Job row comes first in the lock order), so that what the
+	 * caller then reads of the Job stands until it commits. A Payment Order is made under it: a Change Request that
+	 * takes effect or ends at that moment then comes wholly before the order or wholly after it, never in between its
+	 * reads. An unknown Job locks nothing.
+	 */
+	void lockForOrder(UUID jobId);
+
+	/**
 	 * The Mentor's Jobs with a confirmed Agreement, newest first (MEN-7's held money). A Self-mentored Job is left out:
 	 * its Mentor is its Customer, whose own payment is not money held for them (AD-47 exception 10).
 	 */
