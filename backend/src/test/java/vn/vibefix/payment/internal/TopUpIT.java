@@ -17,6 +17,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -41,6 +43,7 @@ import vn.vibefix.payment.Ledger;
 import vn.vibefix.payment.Releases;
 import vn.vibefix.support.HeldCrewJob;
 import vn.vibefix.support.IntegrationTest;
+import vn.vibefix.timers.internal.DeadlinePoller;
 
 /**
  * Story 14.2 (FR-36, FR-43, AD-14, AD-15, NFR-4): a Change Request that raises the Held Milestone's price
@@ -82,6 +85,9 @@ class TopUpIT extends IntegrationTest {
 
 	@Autowired
 	private Todos todos;
+
+	@Autowired
+	private DeadlinePoller poller;
 
 	private HeldCrewJob world;
 
@@ -166,6 +172,59 @@ class TopUpIT extends IntegrationTest {
 		assertThat(this.jdbc.sql("SELECT reason || ' ' || amount_vnd FROM payment.refund").query(String.class).list())
 			.containsExactly("NOT_FUNDABLE 200000");
 		assertThat(this.ledger.releasable(this.world.milestone())).isEqualTo(HeldCrewJob.PRICE);
+	}
+
+	/**
+	 * AD-14: a signed success that cannot be booked, because it names no usable amount (none, no number, nothing, less
+	 * than nothing, a fraction of a VND) or no transaction, is answered as an error and records nothing. The order stays
+	 * open, so that its reconciliation at expiry can still settle it; it is not marked failed on a message that says paid.
+	 */
+	@ParameterizedTest
+	@CsvSource({ "NONE,14009001", "abc,14009002", "0,14009003", "-20000000,14009004", "20000050,14009005", "20000000,NONE" })
+	void aSignedSuccessThatCannotBeBookedRecordsNothingAndIsAnsweredAsAnError(String amount, String transactionNo)
+			throws Exception {
+		agree(1_200_000);
+		UUID order = topUpOrder();
+		Map<String, String> fields = paid(txnRef(order), transactionNo, 200_000);
+		if ("NONE".equals(amount)) {
+			fields.remove("vnp_Amount");
+		}
+		else {
+			fields.put("vnp_Amount", amount);
+		}
+		if ("NONE".equals(transactionNo)) {
+			fields.remove("vnp_TransactionNo");
+		}
+		MockHttpServletRequestBuilder request = get("/webhooks/vnpay/ipn");
+		fields.forEach(request::param);
+		request.param("vnp_SecureHash", VnpaySigner.hmacSha512(SECRET, VnpaySigner.queryHashData(fields)));
+
+		this.mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.RspCode").value("99"));
+
+		assertThat(text("SELECT status FROM payment.payment_order WHERE id = '" + order + "'")).isEqualTo("OPEN");
+		assertThat(count("SELECT count(*) FROM payment.ledger_entry WHERE payment_order_id = '" + order + "'")).isZero();
+		assertThat(count("SELECT count(*) FROM notification.notification WHERE type = 'payment.payment_failed' AND account_id = '"
+				+ this.world.lan() + "'")).isZero();
+		assertThat(text("SELECT status FROM job.change_request WHERE job_id = '" + this.world.job() + "'"))
+			.isEqualTo("AWAITING_TOP_UP");
+	}
+
+	/**
+	 * Where refunds are recorded on the platform alone, VNPay's API is not in use, so an order is not asked about either:
+	 * it expires at its 15 minutes and the Customer is told.
+	 */
+	@Test
+	void anOrderExpiresAtItsFifteenMinutesWhereVnpayIsNotAsked() throws Exception {
+		agree(1_200_000);
+		UUID order = topUpOrder();
+
+		this.clock.advance(java.time.Duration.ofMinutes(16));
+		this.poller.runDue();
+
+		assertThat(text("SELECT status FROM payment.payment_order WHERE id = '" + order + "'")).isEqualTo("EXPIRED");
+		assertThat(count("SELECT count(*) FROM operations.external_operation WHERE type = 'payment.order_reconcile'")).isZero();
+		assertThat(count("SELECT count(*) FROM notification.notification WHERE type = 'payment.payment_failed' AND account_id = '"
+				+ this.world.lan() + "'")).isOne();
 	}
 
 	/**

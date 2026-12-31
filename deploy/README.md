@@ -679,6 +679,23 @@ returns: type `02` for the full paid amount and `03` for less.
 vibefix only, labelled "Hoàn tiền mô phỏng". The tests use it, and it is the fallback when VNPay
 refunds are off.
 
+**An order at its expiry (AD-14).** With the `vnpay` gateway, an order still open after its 15
+minutes, or one a later order voided, is asked about with `querydr` before it expires
+(`payment.order_reconcile`, VNPay lane, six attempts, the second two minutes after the first):
+
+- **VNPay says it is paid**, for the order's own amount: the payment is booked as its IPN would have
+  booked it. An open order is applied; a voided or expired one is refunded.
+- **VNPay says it is not paid, or knows no such payment (`91`)**: an open order expires and the
+  Customer is told.
+- **No answer** (unreachable, unsigned, `94`) is asked again; the order stays open meanwhile.
+- **The failed queue (ADM-7)** gets the query after the last attempt without an answer, a signed
+  refusal of the query, an answer about another payment, or a paid answer whose amount is not the
+  order's (`VNPAY_QUERY_AMOUNT`: nothing is booked). The order has expired by then. Check the
+  transaction on VNPay's merchant portal; a retry asks VNPay again, and a payment it then finds is
+  refunded.
+
+With the `ledger` gateway VNPay's API is not in use, and an open order expires at once.
+
 ## Spike S5: Verified on LinkedIn access and retention
 
 Story 19.5 asks what Verified on LinkedIn gives the dev LinkedIn app before Story 19.6 builds on it

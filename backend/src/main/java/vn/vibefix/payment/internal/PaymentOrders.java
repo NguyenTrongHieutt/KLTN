@@ -32,6 +32,8 @@ import vn.vibefix.notification.NotificationRequest;
 import vn.vibefix.notification.Notifications;
 import vn.vibefix.notification.Recipient;
 import vn.vibefix.notification.Todos;
+import vn.vibefix.operations.ExternalOperations;
+import vn.vibefix.operations.OperationRequest;
 import vn.vibefix.payment.internal.VnpaySandbox.Answer;
 import vn.vibefix.payment.internal.VnpaySandbox.PayRequest;
 import vn.vibefix.shared.ApiException;
@@ -43,9 +45,10 @@ import vn.vibefix.timers.Deadlines;
 /**
  * Payment Orders and the IPN (FR-41, AD-14, AD-15). "Thanh toán" creates an order for one Milestone's
  * exact price at the confirmed Agreement version, voiding the Job's open one, and answers VNPay's
- * signed sandbox URL. Only the IPN changes state, classified in AD-14's order; a success is applied
- * through {@code job}'s non-throwing M1 cascade and booked as a FUND keyed by
- * {@code vnp_TransactionNo}. Money that cannot apply (a closed order, a wrong amount, a refused guard, a price
+ * signed sandbox URL. Only VNPay's own word changes state: the IPN, classified in AD-14's order, or
+ * VNPay's signed answer to the query at the order's expiry ({@link #atExpiry}, {@link OrderReconcile}).
+ * Either way a success is applied through {@code job}'s non-throwing M1 cascade and booked as a FUND
+ * keyed by {@code vnp_TransactionNo}, so the two never book one payment twice. Money that cannot apply (a closed order, a wrong amount, a refused guard, a price
  * a Change Request moved since the order was made) is booked in the unapplied bucket and never rejected; its refund
  * is Story 4.7. A {@code TOP_UP} order pays
  * the difference a Change Request waits for (FR-36, Story 14.2): its success applies the request through
@@ -93,6 +96,9 @@ class PaymentOrders {
 
 		static final IpnAnswer BAD_CHECKSUM = new IpnAnswer("97", "Invalid Checksum");
 
+		/** A signed success that names no usable amount or no transaction: VNPay sends it again. */
+		static final IpnAnswer UNREADABLE = new IpnAnswer("99", "Unknown error");
+
 	}
 
 	private static final String COLUMNS = """
@@ -124,10 +130,13 @@ class PaymentOrders {
 
 	private final Refunds refunds;
 
+	private final ExternalOperations operations;
+
 	PaymentOrders(JdbcClient jdbc, MilestoneFunding funding, JobRoles roles, VnpaySandbox sandbox, Deadlines deadlines,
 			Notifications notifications, Todos todos, Administrators administrators, AuditLog auditLog, IdGenerator ids,
-			Clock clock, Refunds refunds) {
+			Clock clock, Refunds refunds, ExternalOperations operations) {
 		this.roles = roles;
+		this.operations = operations;
 		this.refunds = refunds;
 		this.jdbc = jdbc;
 		this.funding = funding;
@@ -266,7 +275,10 @@ class PaymentOrders {
 	 * The IPN (AD-14), classified in order: a bad hash, a foreign terminal, or a currency other than
 	 * VND answers {@code 97} and records nothing; an unknown reference {@code 01} and alerts; a
 	 * transaction number already booked {@code 02}; a failure marks the open order failed; a success is
-	 * applied or booked unapplied. Both answer {@code 00}.
+	 * applied or booked unapplied. Both answer {@code 00}. A success that cannot be booked, because it names
+	 * no transaction or no whole, positive amount, answers {@code 99} and records nothing: the order stays
+	 * open for VNPay to send it again and for its reconciliation at expiry, and is never marked failed on a
+	 * message that says paid.
 	 */
 	@Transactional
 	IpnAnswer ipn(Map<String, String> params) {
@@ -294,7 +306,7 @@ class PaymentOrders {
 		Instant now = this.clock.instant();
 		String responseCode = params.get("vnp_ResponseCode");
 		String transactionStatus = params.get("vnp_TransactionStatus");
-		if (!"00".equals(responseCode) || !"00".equals(transactionStatus) || transactionNo == null) {
+		if (!"00".equals(responseCode) || !"00".equals(transactionStatus)) {
 			int failed = this.jdbc.sql("""
 					UPDATE payment.payment_order SET status = 'FAILED', finished_at = :now, response_code = :code,
 					    transaction_status = :status WHERE id = :id AND status = 'OPEN'
@@ -309,11 +321,41 @@ class PaymentOrders {
 			}
 			return IpnAnswer.CONFIRMED;
 		}
-		long amount = parseAmount(params.get("vnp_Amount"));
+		Long amount = wholeVnd(params.get("vnp_Amount"));
+		if (amount == null || transactionNo == null || transactionNo.isBlank()) {
+			return IpnAnswer.UNREADABLE;
+		}
+		book(order, amount, transactionNo, responseCode, transactionStatus, now);
+		return IpnAnswer.CONFIRMED;
+	}
+
+	/**
+	 * A payment VNPay confirms in its signed answer to a query (AD-14, {@link OrderReconcile}): booked as its IPN would
+	 * have booked it, under the same key. An order still open that the amount pays is applied; any other is booked
+	 * unapplied and refunded.
+	 * @return whether it was booked here; {@code false} when the payment is booked already
+	 */
+	@Transactional
+	boolean settle(UUID orderId, String transactionNo, long amountVnd) {
+		Order order = byId(orderId).orElseThrow();
+		if (funded(transactionNo)) {
+			return false;
+		}
+		book(order, amountVnd, transactionNo, "00", "00", this.clock.instant());
+		return true;
+	}
+
+	/**
+	 * Books a verified success: applied through {@code job} when the order is open and the amount is its own, and
+	 * otherwise in the unapplied bucket with its refund. The caller checked that the transaction is not booked yet.
+	 */
+	private void book(Order order, long amount, String transactionNo, String responseCode, String transactionStatus,
+			Instant now) {
 		boolean open = "OPEN".equals(order.status());
 		boolean applies = open && amount == order.amountVnd();
 		if (order.topUp()) {
-			return topUp(order, amount, applies, transactionNo, responseCode, transactionStatus, now);
+			bookTopUp(order, amount, applies, transactionNo, responseCode, transactionStatus, now);
+			return;
 		}
 		Funded funded = applies ? this.funding.tryFund(order.jobId(), order.milestoneId(), order.id(), amount).orElse(null) : null;
 		Refunds.Reason reason = !open ? Refunds.Reason.ORDER_CLOSED
@@ -360,14 +402,13 @@ class PaymentOrders {
 					Map.of("job", title, "amount", vnd(amount), "n", String.valueOf(funded.number())),
 					"/thanh-toan/" + order.id(), order.jobId(), null));
 		}
-		return IpnAnswer.CONFIRMED;
 	}
 
 	/**
 	 * A verified top-up: applied with its Change Request, booked as a FUND in the Change Request bucket and a
 	 * TOPUP_APPLIED on the Milestone; otherwise booked unapplied and refunded (FR-36, AD-15).
 	 */
-	private IpnAnswer topUp(Order order, long amount, boolean applies, String transactionNo, String responseCode,
+	private void bookTopUp(Order order, long amount, boolean applies, String transactionNo, String responseCode,
 			String transactionStatus, Instant now) {
 		UUID request = Objects.requireNonNull(order.changeRequestId());
 		MilestoneFunding.TopUp applied = applies ? this.funding.tryTopUp(order.jobId(), request, order.id()).orElse(null) : null;
@@ -430,7 +471,6 @@ class PaymentOrders {
 					Map.of("job", title, "amount", vnd(amount), "n", String.valueOf(applied.number())), "/thanh-toan/" + order.id(),
 					order.jobId(), null));
 		}
-		return IpnAnswer.CONFIRMED;
 	}
 
 	/**
@@ -467,17 +507,43 @@ class PaymentOrders {
 		return voided == 1;
 	}
 
-	/** {@value #EXPIRY}: an order still open after 15 minutes expires (AD-14); S2 decides on {@code querydr}. */
+	/**
+	 * {@value #EXPIRY} (AD-14): 15 minutes after its creation an order is reconciled with VNPay, in the Deadline's
+	 * transaction. Where VNPay's API is in use, an order still open, or one a later order voided, is asked about with
+	 * {@code querydr} ({@link OrderReconcile}) and stays as it is until VNPay answers: the Customer may have paid it and
+	 * its IPN may never have come. Where refunds are recorded on the platform alone (AD-15) that API is not in use, and
+	 * an open order expires at once.
+	 * @return whether there was anything to do
+	 */
+	@Transactional
+	boolean atExpiry(UUID orderId) {
+		if (!this.refunds.throughVnpay()) {
+			return expire(orderId);
+		}
+		Order order = byId(orderId).orElse(null);
+		if (order == null || !("OPEN".equals(order.status()) || "VOIDED".equals(order.status()))) {
+			return false;
+		}
+		this.operations.request(new OperationRequest(OrderReconcile.TYPE, order.id(),
+				Map.of("orderId", order.id().toString(), "jobId", order.jobId().toString()), null, null, 0));
+		return true;
+	}
+
+	/** An order still open expires and its Customer is told (AD-14); any other is left as it is. */
 	@Transactional
 	boolean expire(UUID orderId) {
 		Order order = byId(orderId).orElse(null);
 		if (order == null || !"OPEN".equals(order.status())) {
 			return false;
 		}
-		this.jdbc.sql("UPDATE payment.payment_order SET status = 'EXPIRED', finished_at = :now WHERE id = :id AND status = 'OPEN'")
+		int expired = this.jdbc
+			.sql("UPDATE payment.payment_order SET status = 'EXPIRED', finished_at = :now WHERE id = :id AND status = 'OPEN'")
 			.param("id", orderId)
 			.param("now", Timestamp.from(this.clock.instant()))
 			.update();
+		if (expired == 0) {
+			return false;
+		}
 		notifyFailed(order);
 		return true;
 	}
@@ -572,12 +638,17 @@ class PaymentOrders {
 				order.jobId(), null));
 	}
 
-	private static long parseAmount(@Nullable String hundredths) {
+	/**
+	 * VNPay's amount, sent in hundredths of a VND, as whole VND.
+	 * @return {@code null} when it is missing, no number, not positive, or not a whole number of VND
+	 */
+	static @Nullable Long wholeVnd(@Nullable String hundredths) {
 		try {
-			return hundredths == null ? -1 : Long.parseLong(hundredths) / 100;
+			long value = hundredths == null ? 0 : Long.parseLong(hundredths);
+			return value > 0 && value % 100 == 0 ? value / 100 : null;
 		}
 		catch (NumberFormatException ex) {
-			return -1;
+			return null;
 		}
 	}
 

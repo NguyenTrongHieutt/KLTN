@@ -1,0 +1,553 @@
+package vn.vibefix.payment.internal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.net.InetSocketAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.session.Session;
+import org.springframework.session.SessionRepository;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+import com.jayway.jsonpath.JsonPath;
+import com.sun.net.httpserver.HttpServer;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import vn.vibefix.identity.internal.IdentityTestSupport;
+import vn.vibefix.identity.internal.Role;
+import vn.vibefix.operations.FailedOperations;
+import vn.vibefix.operations.Lane;
+import vn.vibefix.operations.internal.OperationWorker;
+import vn.vibefix.support.HeldCrewJob;
+import vn.vibefix.support.IntegrationTest;
+import vn.vibefix.timers.internal.DeadlinePoller;
+
+/**
+ * AD-14 (audit M2): an order still open after its 15 minutes is reconciled with VNPay's {@code querydr} before it
+ * expires, against a local stub that signs its answers as the sandbox does. A payment VNPay took whose IPN never came
+ * is booked as the IPN would have booked it; an order nobody paid expires and the Customer is told; an answer that is
+ * none (unsigned, {@code 94}) is asked again later, and the order waits meanwhile; when VNPay never answers, or answers
+ * what cannot be booked, the order expires and the query waits for an Administrator (FR-64). The hash secret is fake,
+ * built at run time.
+ */
+class OrderReconcileIT extends IntegrationTest {
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	private static final String TMN = "RECONTMN";
+
+	private static final String SECRET = "order-reconcile-it-" + UUID.randomUUID();
+
+	private static final Path SECRET_FILE = secretFile();
+
+	/** What the stub says of one payment. */
+	private record Reply(String code, String status, boolean signed, String amount, String transactionNo) {
+
+		static final Reply NOT_COMPLETED = new Reply("00", "01", true, "20000000", "0");
+
+		static Reply paid(String transactionNo) {
+			return new Reply("00", "00", true, "20000000", transactionNo);
+		}
+
+	}
+
+	/** The stub's answer by payment reference; any other reference gets {@link #DEFAULT}. */
+	private static final Map<String, Reply> REPLIES = new ConcurrentHashMap<>();
+
+	private static final AtomicReference<Reply> DEFAULT = new AtomicReference<>(Reply.NOT_COMPLETED);
+
+	/** Each {@code querydr} request as VNPay received it, with {@code verified} when its hash checked out. */
+	private static final List<Map<String, String>> QUERIES = Collections.synchronizedList(new ArrayList<>());
+
+	private static final HttpServer VNPAY = start();
+
+	@Autowired
+	private MockMvc mvc;
+
+	@Autowired
+	private JdbcClient jdbc;
+
+	@Autowired
+	private SessionRepository<? extends Session> sessions;
+
+	@Autowired
+	private DeadlinePoller poller;
+
+	@Autowired
+	private OperationWorker worker;
+
+	@Autowired
+	private FailedOperations failedOperations;
+
+	private HeldCrewJob world;
+
+	@DynamicPropertySource
+	static void merchant(DynamicPropertyRegistry registry) {
+		registry.add("vibefix.payment.refund-gateway", () -> "vnpay");
+		registry.add("vibefix.payment.vnpay.tmn-code", () -> TMN);
+		registry.add("vibefix.payment.vnpay.hash-secret-file", SECRET_FILE::toString);
+		registry.add("vibefix.payment.vnpay.return-url", () -> "http://localhost:5173/thanh-toan");
+		registry.add("vibefix.payment.vnpay.api-url",
+				() -> "http://127.0.0.1:" + VNPAY.getAddress().getPort() + "/merchant_webapi/api/transaction");
+		registry.add("vibefix.payment.vnpay.allow-local-stub", () -> "true");
+	}
+
+	@AfterAll
+	static void stop() {
+		VNPAY.stop(0);
+	}
+
+	/** A Held Milestone of one million whose Change Request to 1,200,000 waits for a top-up of 200,000. */
+	@BeforeEach
+	void aRequestThatWaitsForItsTopUp() throws Exception {
+		REPLIES.clear();
+		DEFAULT.set(Reply.NOT_COMPLETED);
+		QUERIES.clear();
+		this.world = HeldCrewJob.create(this.jdbc, this.clock.instant());
+		this.mvc.perform(post("/api/v1/boards/" + this.world.job() + "/change-requests").with(as(this.world.hung(), Role.MENTOR))
+			.with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"impact\":\"Đổi giá giai đoạn 1\",\"items\":[],\"version\":" + version() + ",\"milestones\":[{\"milestoneId\":\""
+					+ this.world.milestone() + "\",\"priceVnd\":1200000,\"remove\":false}]}"))
+			.andExpect(status().isCreated());
+		String request = text("SELECT id::text FROM job.change_request WHERE job_id = '" + this.world.job() + "'");
+		command(this.world.lan(), Role.CUSTOMER, request, "approve");
+		command(this.world.hung(), Role.MENTOR, request, "confirm");
+		assertThat(requestStatus()).isEqualTo("AWAITING_TOP_UP");
+	}
+
+	/**
+	 * The Customer paid, and the IPN never came. At the order's expiry the System asks VNPay, which says it is paid: the
+	 * payment is booked and applies the request, as its IPN would have. The order was not told failed meanwhile, and an
+	 * IPN that comes after all is a replay.
+	 */
+	@Test
+	void anOrderPaidAtVnpayWhoseIpnNeverCameIsAppliedAtItsExpiry() throws Exception {
+		UUID order = topUpOrder();
+		REPLIES.put(txnRef(order), Reply.paid("15720001"));
+
+		this.clock.advance(Duration.ofMinutes(16));
+		this.poller.runDue();
+
+		assertThat(orderStatus(order)).as("it waits for VNPay's answer").isEqualTo("OPEN");
+		assertThat(reconcile(order)).isEqualTo("PENDING ");
+		assertThat(text("SELECT status FROM timers.deadline WHERE kind = 'payment.order_expiry' AND subject_id = '" + order + "'"))
+			.isEqualTo("FIRED");
+		assertThat(notifications("payment.payment_failed")).isZero();
+		assertThat(QUERIES).as("VNPay is asked outside the Deadline's transaction").isEmpty();
+
+		this.worker.runDue(Lane.VNPAY);
+
+		assertThat(orderStatus(order)).isEqualTo("PAID");
+		assertThat(reconcile(order)).isEqualTo("SUCCEEDED ");
+		assertThat(requestStatus()).isEqualTo("APPLIED");
+		assertThat(count("SELECT price_vnd FROM job.milestone WHERE id = '" + this.world.milestone() + "'")).isEqualTo(1_200_000);
+		assertThat(text("""
+				SELECT amount_vnd || ' ' || vnp_transaction_no FROM payment.ledger_entry
+				WHERE entry_type = 'FUND' AND bucket = 'CHANGE_REQUEST' AND payment_order_id = '%s'
+				""".formatted(order))).isEqualTo("200000 15720001");
+		assertThat(count("SELECT amount_vnd FROM payment.ledger_entry WHERE entry_type = 'TOPUP_APPLIED' AND payment_order_id = '"
+				+ order + "'")).isEqualTo(200_000);
+		assertThat(notifications("payment.payment_received")).isOne();
+		assertThat(notifications("payment.payment_failed")).isZero();
+		assertThat(QUERIES).hasSize(1);
+		assertThat(QUERIES.get(0)).containsEntry("verified", "true")
+			.containsEntry("vnp_Command", "querydr")
+			.containsEntry("vnp_TxnRef", txnRef(order))
+			.containsEntry("vnp_TransactionDate", VnpaySandbox.TIME.format(this.jdbc
+				.sql("SELECT created_at FROM payment.payment_order WHERE id = :id")
+				.param("id", order)
+				.query(java.sql.Timestamp.class)
+				.single()
+				.toInstant()));
+
+		assertThat(ipn(paid(txnRef(order), "15720001", 200_000))).as("the IPN after all").isEqualTo("02");
+		assertThat(count("SELECT count(*) FROM payment.ledger_entry WHERE entry_type = 'FUND' AND payment_order_id = '" + order
+				+ "'")).isOne();
+	}
+
+	/**
+	 * Nobody paid: VNPay says the payment is not completed, or failed, or that it knows no such payment. The order
+	 * expires, the Customer is told, and the request goes on waiting for its top-up.
+	 */
+	@ParameterizedTest
+	@CsvSource({ "00,01", "00,02", "91,''" })
+	void anOrderNobodyPaidExpiresOnceVnpaySaysSo(String code, String status) throws Exception {
+		UUID order = topUpOrder();
+		DEFAULT.set(new Reply(code, status, true, "20000000", "0"));
+
+		this.clock.advance(Duration.ofMinutes(16));
+		this.poller.runDue();
+		this.worker.runDue(Lane.VNPAY);
+
+		assertThat(orderStatus(order)).isEqualTo("EXPIRED");
+		assertThat(reconcile(order)).isEqualTo("SUCCEEDED ");
+		assertThat(notifications("payment.payment_failed")).isOne();
+		assertThat(requestStatus()).isEqualTo("AWAITING_TOP_UP");
+		assertThat(count("SELECT count(*) FROM payment.ledger_entry WHERE payment_order_id = '" + order + "'")).isZero();
+	}
+
+	/**
+	 * Spike S2: an unsigned {@code 94} "Request is duplicated" is no answer about the payment. The order waits, nobody
+	 * is told anything, and VNPay is asked again after a while; its answer then settles the order.
+	 */
+	@Test
+	void anAnswerThatIsNoneIsAskedAgainLaterAndTheOrderWaits() throws Exception {
+		UUID order = topUpOrder();
+		DEFAULT.set(new Reply("94", "", false, "", ""));
+
+		this.clock.advance(Duration.ofMinutes(16));
+		this.poller.runDue();
+		this.worker.runDue(Lane.VNPAY);
+
+		assertThat(orderStatus(order)).isEqualTo("OPEN");
+		assertThat(text("SELECT status || ' ' || attempt_count FROM operations.external_operation WHERE type = 'payment.order_reconcile'"
+				+ " AND payload ->> 'orderId' = '" + order + "'")).isEqualTo("PENDING 1");
+		assertThat(notifications("payment.payment_failed")).isZero();
+		this.worker.runDue(Lane.VNPAY);
+		assertThat(QUERIES).as("not asked again at once").hasSize(1);
+
+		REPLIES.put(txnRef(order), Reply.paid("15720003"));
+		this.clock.advance(Duration.ofMinutes(2));
+		this.worker.runDue(Lane.VNPAY);
+
+		assertThat(QUERIES).hasSize(2);
+		assertThat(QUERIES.get(0).get("vnp_RequestId")).as("each query is a request of its own")
+			.isNotEqualTo(QUERIES.get(1).get("vnp_RequestId"));
+		assertThat(orderStatus(order)).isEqualTo("PAID");
+		assertThat(requestStatus()).isEqualTo("APPLIED");
+	}
+
+	/**
+	 * VNPay never gives an answer. After the last attempt the order expires, so that it does not wait for good, and the
+	 * query waits in the Administrator's queue. Retried there once VNPay answers, it finds the payment: the order is
+	 * closed by then, so the money is booked unapplied and refunded.
+	 */
+	@Test
+	void anOrderVnpayNeverAnswersForExpiresAndItsQueryWaitsForAnAdministrator() throws Exception {
+		UUID order = topUpOrder();
+		DEFAULT.set(new Reply("94", "", false, "", ""));
+		this.clock.advance(Duration.ofMinutes(16));
+		this.poller.runDue();
+
+		for (int attempt = 0; attempt < 12 && !reconcile(order).startsWith("FAILED"); attempt++) {
+			assertThat(orderStatus(order)).as("it waits while attempts are left").isEqualTo("OPEN");
+			this.worker.runDue(Lane.VNPAY);
+			this.clock.advance(Duration.ofHours(2));
+		}
+
+		assertThat(reconcile(order)).isEqualTo("FAILED VNPAY_UNSIGNED_ANSWER");
+		assertThat(QUERIES).hasSize(6);
+		assertThat(orderStatus(order)).isEqualTo("EXPIRED");
+		assertThat(notifications("payment.payment_failed")).isOne();
+		settled();
+
+		REPLIES.put(txnRef(order), Reply.paid("15720004"));
+		UUID operation = this.jdbc
+			.sql("SELECT id FROM operations.external_operation WHERE type = 'payment.order_reconcile' AND payload ->> 'orderId' = :id")
+			.param("id", order.toString())
+			.query(UUID.class)
+			.single();
+		assertThat(this.failedOperations.retry(operation)).isTrue();
+		this.worker.runDue(Lane.VNPAY);
+
+		assertThat(reconcile(order)).isEqualTo("SUCCEEDED ");
+		assertThat(orderStatus(order)).isEqualTo("UNAPPLIED");
+		assertThat(text("""
+				SELECT amount_vnd || ' ' || vnp_transaction_no FROM payment.ledger_entry
+				WHERE entry_type = 'FUND' AND bucket = 'UNAPPLIED' AND payment_order_id = '%s'
+				""".formatted(order))).isEqualTo("200000 15720004");
+		assertThat(this.jdbc.sql("SELECT reason || ' ' || amount_vnd FROM payment.refund WHERE payment_order_id = :id")
+			.param("id", order)
+			.query(String.class)
+			.list()).containsExactly("ORDER_CLOSED 200000");
+		assertThat(requestStatus()).isEqualTo("AWAITING_TOP_UP");
+	}
+
+	/**
+	 * A new order voided the first, which the Customer then paid all the same, and its IPN never came. Both are asked
+	 * about at their expiry: the voided one's money is booked unapplied and refunded, and the open one expires.
+	 */
+	@Test
+	void aVoidedOrderFoundPaidIsBookedUnappliedAndRefunded() throws Exception {
+		UUID first = topUpOrder();
+		UUID second = topUpOrder();
+		assertThat(orderStatus(first)).isEqualTo("VOIDED");
+		REPLIES.put(txnRef(first), Reply.paid("15720005"));
+
+		this.clock.advance(Duration.ofMinutes(16));
+		this.poller.runDue();
+		this.worker.runDue(Lane.VNPAY);
+
+		assertThat(orderStatus(first)).isEqualTo("UNAPPLIED");
+		assertThat(this.jdbc.sql("SELECT reason || ' ' || amount_vnd FROM payment.refund WHERE payment_order_id = :id")
+			.param("id", first)
+			.query(String.class)
+			.list()).containsExactly("ORDER_CLOSED 200000");
+		assertThat(orderStatus(second)).isEqualTo("EXPIRED");
+		assertThat(notifications("payment.payment_failed")).as("only the open order is told failed").isOne();
+		assertThat(requestStatus()).isEqualTo("AWAITING_TOP_UP");
+	}
+
+	/**
+	 * VNPay says the payment is paid, with an amount that is not the order's. The answer's amount is not booked on its
+	 * word, since a refund would return that amount: nothing is booked, the order expires, and an Administrator is asked
+	 * to look.
+	 */
+	@Test
+	void aPaidAnswerWithAnotherAmountBooksNothingAndWaitsForAnAdministrator() throws Exception {
+		UUID order = topUpOrder();
+		REPLIES.put(txnRef(order), new Reply("00", "00", true, "200000", "15720006"));
+
+		this.clock.advance(Duration.ofMinutes(16));
+		this.poller.runDue();
+		this.worker.runDue(Lane.VNPAY);
+
+		assertThat(reconcile(order)).isEqualTo("FAILED VNPAY_QUERY_AMOUNT");
+		assertThat(QUERIES).as("failed at once, without retries").hasSize(1);
+		assertThat(orderStatus(order)).isEqualTo("EXPIRED");
+		assertThat(count("SELECT count(*) FROM payment.ledger_entry WHERE payment_order_id = '" + order + "'")).isZero();
+		assertThat(count("SELECT count(*) FROM payment.refund WHERE payment_order_id = '" + order + "'")).isZero();
+		settled();
+	}
+
+	/** A signed answer that refuses the query itself, such as a wrong checksum, is not asked again. */
+	@Test
+	void aSignedRefusalOfTheQueryExpiresTheOrderAndWaitsForAnAdministrator() throws Exception {
+		UUID order = topUpOrder();
+		DEFAULT.set(new Reply("97", "", true, "", ""));
+
+		this.clock.advance(Duration.ofMinutes(16));
+		this.poller.runDue();
+		this.worker.runDue(Lane.VNPAY);
+
+		assertThat(reconcile(order)).isEqualTo("FAILED VNPAY_QUERY_97");
+		assertThat(QUERIES).hasSize(1);
+		assertThat(orderStatus(order)).isEqualTo("EXPIRED");
+		assertThat(notifications("payment.payment_failed")).isOne();
+		settled();
+	}
+
+	/** The IPN came between the expiry and the query: there is nothing left to ask VNPay about. */
+	@Test
+	void anOrderItsIpnSettledMeanwhileIsNotAskedAbout() throws Exception {
+		UUID order = topUpOrder();
+		this.clock.advance(Duration.ofMinutes(16));
+		this.poller.runDue();
+
+		assertThat(ipn(paid(txnRef(order), "15720007", 200_000))).isEqualTo("00");
+		assertThat(orderStatus(order)).as("an order that waits for VNPay's answer is still open to its IPN").isEqualTo("PAID");
+		this.worker.runDue(Lane.VNPAY);
+
+		assertThat(reconcile(order)).isEqualTo("OBSOLETE ORDER_SETTLED");
+		assertThat(QUERIES).isEmpty();
+		assertThat(notifications("payment.payment_failed")).isZero();
+	}
+
+	/** The reconciliation of an order: its status and error code. */
+	private String reconcile(UUID order) {
+		return this.jdbc.sql("""
+				SELECT status || ' ' || coalesce(error_code, '') FROM operations.external_operation
+				WHERE type = 'payment.order_reconcile' AND payload ->> 'orderId' = :id
+				""").param("id", order.toString()).query(String.class).single();
+	}
+
+	/** Waits until the listeners of a failed operation are done, so that none runs into the next test. */
+	private void settled() {
+		await().atMost(Duration.ofSeconds(15))
+			.until(() -> this.jdbc.sql("SELECT count(*) FROM platform.event_publication WHERE completion_date IS NULL")
+				.query(Long.class)
+				.single() == 0);
+	}
+
+	private void command(UUID account, Role role, String request, String action) throws Exception {
+		this.mvc.perform(post("/api/v1/change-requests/" + request + "/" + action).with(as(account, role)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"version\":" + version() + "}"))
+			.andExpect(status().isOk());
+	}
+
+	/** "Thanh toán thêm" on the Job version in force. */
+	private UUID topUpOrder() throws Exception {
+		String body = this.mvc.perform(post("/api/v1/jobs/" + this.world.job() + "/top-up-orders")
+			.with(as(this.world.lan(), Role.CUSTOMER))
+			.with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"version\":" + version() + "}")).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+		return UUID.fromString(JsonPath.read(body, "$.id"));
+	}
+
+	/** What VNPay sends for a paid order. */
+	private static Map<String, String> paid(String txnRef, String transactionNo, long amountVnd) {
+		Map<String, String> fields = new LinkedHashMap<>();
+		fields.put("vnp_Amount", Long.toString(amountVnd * 100));
+		fields.put("vnp_BankCode", "NCB");
+		fields.put("vnp_OrderInfo", "Thanh toan them Giai doan 1");
+		fields.put("vnp_PayDate", "20261023100500");
+		fields.put("vnp_ResponseCode", "00");
+		fields.put("vnp_TmnCode", TMN);
+		fields.put("vnp_TransactionNo", transactionNo);
+		fields.put("vnp_TransactionStatus", "00");
+		fields.put("vnp_TxnRef", txnRef);
+		return fields;
+	}
+
+	/** Sends the IPN, signed, and returns the platform's {@code RspCode}. */
+	private String ipn(Map<String, String> fields) throws Exception {
+		MockHttpServletRequestBuilder request = get("/webhooks/vnpay/ipn");
+		fields.forEach(request::param);
+		request.param("vnp_SecureHash", VnpaySigner.hmacSha512(SECRET, VnpaySigner.queryHashData(fields)));
+		return JsonPath.read(this.mvc.perform(request).andExpect(status().isOk()).andReturn().getResponse().getContentAsString(),
+				"$.RspCode");
+	}
+
+	private String txnRef(UUID order) {
+		return text("SELECT txn_ref FROM payment.payment_order WHERE id = '" + order + "'");
+	}
+
+	private String orderStatus(UUID order) {
+		return text("SELECT status FROM payment.payment_order WHERE id = '" + order + "'");
+	}
+
+	private String requestStatus() {
+		return text("SELECT status FROM job.change_request WHERE job_id = '" + this.world.job() + "'");
+	}
+
+	private long version() {
+		return count("SELECT version FROM job.job WHERE id = '" + this.world.job() + "'");
+	}
+
+	private long notifications(String type) {
+		return count("SELECT count(*) FROM notification.notification WHERE type = '" + type + "' AND account_id = '"
+				+ this.world.lan() + "'");
+	}
+
+	private long count(String sql) {
+		return this.jdbc.sql(sql).query(Long.class).single();
+	}
+
+	private String text(String sql) {
+		return this.jdbc.sql(sql).query(String.class).single();
+	}
+
+	private RequestPostProcessor as(UUID account, Role role) {
+		return IdentityTestSupport.signedIn(this.sessions, account, role, this.clock.instant());
+	}
+
+	private static HttpServer start() {
+		try {
+			HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+			server.createContext("/merchant_webapi/api/transaction", exchange -> {
+				JsonNode request = JSON.readTree(exchange.getRequestBody().readAllBytes());
+				Map<String, String> fields = new LinkedHashMap<>();
+				request.properties().forEach(entry -> fields.put(entry.getKey(), entry.getValue().asString("")));
+				Map<String, String> answer = "refund".equals(fields.get("vnp_Command")) ? refunded(fields) : queried(fields);
+				byte[] body = JSON.writeValueAsBytes(answer);
+				exchange.getResponseHeaders().add("Content-Type", "application/json");
+				exchange.sendResponseHeaders(200, body.length);
+				try (OutputStream stream = exchange.getResponseBody()) {
+					stream.write(body);
+				}
+			});
+			server.start();
+			return server;
+		}
+		catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
+	}
+
+	/** The stub's {@code querydr} answer for the payment the request names. */
+	private static Map<String, String> queried(Map<String, String> fields) {
+		String data = VnpaySigner.pipe(fields, "vnp_RequestId", "vnp_Version", "vnp_Command", "vnp_TmnCode", "vnp_TxnRef",
+				"vnp_TransactionDate", "vnp_CreateDate", "vnp_IpAddr", "vnp_OrderInfo");
+		Map<String, String> seen = new LinkedHashMap<>(fields);
+		seen.put("verified", String.valueOf(VnpaySigner.matches(VnpaySigner.hmacSha512(SECRET, data), fields.get("vnp_SecureHash"))));
+		QUERIES.add(seen);
+		Reply reply = REPLIES.getOrDefault(fields.get("vnp_TxnRef"), DEFAULT.get());
+		Map<String, String> answer = new LinkedHashMap<>();
+		answer.put("vnp_ResponseId", UUID.randomUUID().toString().replace("-", ""));
+		answer.put("vnp_Command", "querydr");
+		answer.put("vnp_ResponseCode", reply.code());
+		answer.put("vnp_Message", "00".equals(reply.code()) ? "QueryDR success" : "Request is duplicated");
+		answer.put("vnp_TmnCode", fields.get("vnp_TmnCode"));
+		answer.put("vnp_TxnRef", fields.get("vnp_TxnRef"));
+		if ("00".equals(reply.code())) {
+			answer.put("vnp_Amount", reply.amount());
+			answer.put("vnp_BankCode", "NCB");
+			answer.put("vnp_PayDate", fields.get("vnp_CreateDate"));
+			answer.put("vnp_TransactionNo", reply.transactionNo());
+			answer.put("vnp_TransactionType", "01");
+			answer.put("vnp_TransactionStatus", reply.status());
+			answer.put("vnp_OrderInfo", fields.get("vnp_OrderInfo"));
+		}
+		if (reply.signed()) {
+			answer.put("vnp_SecureHash", VnpaySigner.hmacSha512(SECRET, VnpaySigner.pipe(answer, VnpaySandbox.QUERY_ANSWER)));
+		}
+		return answer;
+	}
+
+	/** The stub accepts every refund, as the sandbox does a first one. */
+	private static Map<String, String> refunded(Map<String, String> fields) {
+		Map<String, String> answer = new LinkedHashMap<>();
+		answer.put("vnp_ResponseId", UUID.randomUUID().toString().replace("-", ""));
+		answer.put("vnp_Command", "refund");
+		answer.put("vnp_ResponseCode", "00");
+		answer.put("vnp_Message", "Refund success");
+		answer.put("vnp_TmnCode", fields.get("vnp_TmnCode"));
+		answer.put("vnp_TxnRef", fields.get("vnp_TxnRef"));
+		answer.put("vnp_Amount", fields.get("vnp_Amount"));
+		answer.put("vnp_BankCode", "NCB");
+		answer.put("vnp_PayDate", fields.get("vnp_CreateDate"));
+		answer.put("vnp_TransactionNo", "15729999");
+		answer.put("vnp_TransactionType", fields.get("vnp_TransactionType"));
+		answer.put("vnp_TransactionStatus", "05");
+		answer.put("vnp_OrderInfo", fields.get("vnp_OrderInfo"));
+		answer.put("vnp_SecureHash", VnpaySigner.hmacSha512(SECRET, VnpaySigner.pipe(answer, VnpaySandbox.REFUND_ANSWER)));
+		return answer;
+	}
+
+	private static Path secretFile() {
+		try {
+			Path file = Files.createTempFile("vnpay-hash-secret-", ".txt");
+			Files.writeString(file, SECRET);
+			file.toFile().deleteOnExit();
+			return file;
+		}
+		catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
+	}
+
+}

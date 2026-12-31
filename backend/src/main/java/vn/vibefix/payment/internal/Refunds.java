@@ -108,6 +108,11 @@ class Refunds {
 		this.clock = clock;
 	}
 
+	/** Whether VNPay's API is in use here, and not the platform's own record alone (AD-15). */
+	boolean throughVnpay() {
+		return VnpayRefund.KEY.equals(this.gateway);
+	}
+
 	/**
 	 * Requests the refund of an unapplied FUND, in the transaction that booked it: the refund row,
 	 * REFUND_REQUESTED in the FUND's bucket, the operation, and the Customer's notice. A FUND already
