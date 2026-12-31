@@ -693,8 +693,14 @@ function AwaitingTopUp({
   const refused = (failed: unknown, withdrawal = false) => {
     const text = failure(failed)
     setError(text)
+    // A lost session is told by its own dialog, and reading again would only be refused the same way.
+    if (failed instanceof ApiError && failed.status === 401) {
+      return
+    }
     void refresh().then((now) => {
-      if (now?.open?.id === request.id) {
+      // Still waiting, with this block on the screen to say why. Someone who left the page has no block to read, and
+      // would take a withdrawal that failed as done.
+      if (now?.open?.id === request.id && (payButton.current || withdrawButton.current)) {
         return
       }
       // A withdrawal whose answer was lost may have been done all the same: then that is what there is to say.
