@@ -955,8 +955,11 @@ class ChangeRequests {
 			this.dueDates.rescheduled(job.id(), item.milestoneId());
 		}
 		applyLive(job.id(), changes, now, Agreements.assessment(job));
-		// FR-67: the System proposed closure because nothing was left to do. A Milestone added here makes that untrue.
-		this.closures.withdrawOutdated(job.id());
+		// FR-67: the System proposed closure because nothing was left to do. A Milestone added here makes that untrue,
+		// and one removed here may leave nothing to do with no acceptance to follow.
+		if (!this.closures.withdrawOutdated(job.id()) && !cascade.isEmpty()) {
+			this.closures.proposeAfterRemoval(job, requestId);
+		}
 		this.jdbc.sql("""
 				UPDATE job.job SET agreement_version_no = :next, version = version + 1, updated_at = :now WHERE id = :id
 				""").param("id", job.id()).param("next", next).param("now", Timestamp.from(now)).update();

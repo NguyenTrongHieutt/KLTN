@@ -195,6 +195,59 @@ class ClosureIT extends IntegrationTest {
 	}
 
 	/**
+	 * FR-67: the Milestone a request added, which withdrew the System's proposal, is removed again by a second request
+	 * before anyone paid for it. Nothing is left to do and no acceptance will follow, so the System proposes closure
+	 * again, with a new date, and closes the Job at it.
+	 */
+	@Test
+	void removingWhatWasLeftToDoBringsTheSystemsProposalBack() throws Exception {
+		world("FUNDED", false);
+		accept(handOver());
+		this.clock.advance(Duration.ofDays(3));
+		agreed("""
+				"addedMilestones":[{"title":"Báo cáo tuần","priceVnd":300000,"dueOn":"2026-12-15","revisionRounds":1,
+				   "criteria":[{"statement":"Có báo cáo số bàn","checkSteps":"1. Mở báo cáo."}]}]""");
+		assertThat(count("SELECT count(*) FROM job.closure_proposal WHERE status = 'OPEN'")).isZero();
+		String added = text("SELECT id::text FROM job.milestone WHERE job_id = '" + this.job + "' AND title = 'Báo cáo tuần'");
+
+		this.clock.advance(Duration.ofDays(1));
+		agreed("\"milestones\":[{\"milestoneId\":\"" + added + "\",\"remove\":true}]");
+
+		assertThat(this.jdbc.sql("SELECT kind || ':' || status FROM job.closure_proposal ORDER BY created_at").query(String.class)
+			.list()).containsExactly("AUTOMATIC:DECLINED", "AUTOMATIC:OPEN");
+		assertThat(count("SELECT count(*) FROM notification.todo WHERE todo_key = 'job.answer_closure' AND closed_at IS NULL"))
+			.isEqualTo(2);
+		assertThat(count("""
+				SELECT count(*) FROM timers.deadline d JOIN job.closure_proposal p ON p.id = d.subject_id
+				WHERE d.kind = 'job.closure_auto_confirm' AND d.status = 'PENDING' AND p.status = 'OPEN'
+				""")).as("the new proposal has its own date").isOne();
+
+		this.clock.advance(Duration.ofDays(3));
+		this.poller.runDue();
+		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).as("the withdrawn proposal's date changes nothing")
+			.isEqualTo("ACTIVE");
+		this.clock.advance(Duration.ofDays(4));
+		this.poller.runDue();
+		assertThat(text("SELECT state FROM job.job WHERE id = '" + this.job + "'")).isEqualTo("CLOSED");
+	}
+
+	/**
+	 * A side declined the System's proposal, and a later request changes the Agreement without removing anything: the
+	 * System does not propose closure again over that side's refusal.
+	 */
+	@Test
+	void aRequestThatRemovesNothingDoesNotProposeClosureAgain() throws Exception {
+		world("FUNDED", false);
+		accept(handOver());
+		command(this.lan, Role.CUSTOMER, "decline", 7).andExpect(status().isOk());
+
+		agreed("\"scope\":\"Đánh giá và viết hướng dẫn\"");
+
+		assertThat(this.jdbc.sql("SELECT kind || ':' || status FROM job.closure_proposal").query(String.class).list())
+			.containsExactly("AUTOMATIC:DECLINED");
+	}
+
+	/**
 	 * A proposal of the System's that was left open beside a Milestone still to be done, as an earlier version of the
 	 * rule above left it: at its date the System withdraws it. The Job is not closed and the Milestone not cancelled.
 	 */
@@ -414,6 +467,18 @@ class ClosureIT extends IntegrationTest {
 		return this.mvc.perform(post(path).with(as(account, role)).with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"version\":" + version + "}"));
+	}
+
+	/** The Mentor proposes the changes with their impact, the Customer approves, and the Mentor confirms. */
+	private void agreed(String changes) throws Exception {
+		this.mvc.perform(post("/api/v1/boards/" + this.job + "/change-requests").with(as(this.hung, Role.MENTOR)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"description\":\"Đổi thỏa thuận\",\"impact\":\"Đổi phạm vi và giá\",\"items\":[],\"version\":" + version()
+					+ "," + changes + "}"))
+			.andExpect(status().isCreated());
+		String request = text("SELECT id::text FROM job.change_request WHERE job_id = '" + this.job + "' AND status = 'OPEN'");
+		answer(this.lan, Role.CUSTOMER, request, "approve").andExpect(status().isOk());
+		answer(this.hung, Role.MENTOR, request, "confirm").andExpect(status().isOk());
 	}
 
 	/** A side's answer to a Change Request, on the Job version in force. */

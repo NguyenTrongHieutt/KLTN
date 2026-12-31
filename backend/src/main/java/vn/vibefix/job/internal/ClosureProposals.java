@@ -206,11 +206,28 @@ class ClosureProposals {
 	}
 
 	/**
+	 * FR-67: a Change Request removed a Milestone. Where that leaves an Active Job with accepted or settled work and
+	 * nothing still to be done, no acceptance will follow to propose closure, so the System proposes it now, as after a
+	 * last acceptance. Nothing when a proposal is open, when a Milestone remains, or when no work was accepted yet. A
+	 * request that removes nothing proposes nothing: a side may have declined the System's proposal on purpose. The
+	 * caller holds the Job row lock.
+	 */
+	void proposeAfterRemoval(Job job, UUID causeId) {
+		boolean accepted = this.jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM job.milestone WHERE job_id = :job AND removed_at IS NULL
+				    AND state IN ('ACCEPTED', 'SETTLED'))
+				""").param("job", job.id()).query(Boolean.class).single();
+		if (job.state() == JobState.ACTIVE && accepted) {
+			proposeAutomatically(job, causeId);
+		}
+	}
+
+	/**
 	 * FR-67: the System proposes closure because nothing is left to do, so its open proposal no longer holds once a
 	 * Milestone is to be done again, as when a Change Request that adds one takes effect. The System then withdraws it:
 	 * its to-dos close, its Deadline ends {@code OBSOLETE}, and {@code repo} ends the Final Merge authorization it opened.
-	 * Nobody is told: both sides just agreed to the work it would have cancelled, and the next last acceptance proposes
-	 * closure again. The row reads {@code DECLINED} with nobody as the one who declined, which no screen shows for the
+	 * Nobody is told: both sides just agreed to the work it would have cancelled. Closure is proposed again by the next
+	 * last acceptance, or by a request that removes what was added ({@link #proposeAfterRemoval}). The row reads {@code DECLINED} with nobody as the one who declined, which no screen shows for the
 	 * System's proposal and which opens no Dispute. A person's proposal stands: closing with Milestones still Planned is
 	 * theirs to ask (FR-37). The caller holds the Job row lock.
 	 * @return whether a proposal was withdrawn

@@ -593,6 +593,39 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 				+ "' AND version_no = 2")).isEqualTo("Đánh giá và sửa lỗi");
 	}
 
+	/**
+	 * FR-87: a request agreed under a freeze takes effect at the thaw, but the parties stated its dates when the last of
+	 * them agreed. A Milestone funded after the thaw is late from that day, so the frozen days, in which nobody could
+	 * pay, still move its due date; counted from the thaw it would be due before it was even funded.
+	 */
+	@Test
+	void aRequestAgreedUnderAFreezeCountsLateFundingFromTheLastAgreement() throws Exception {
+		UUID second = second("2026-11-30");
+		accepted();
+		this.clock.setInstant(Instant.parse("2026-11-21T03:00:00Z"));
+		String request = proposed(scope());
+		answer(this.vy, request, true).andExpect(status().isOk());
+		this.clock.setInstant(Instant.parse("2026-11-22T03:00:00Z"));
+		freeze(true);
+		this.clock.setInstant(Instant.parse("2026-11-23T03:00:00Z"));
+		answer(this.minh, request, true).andExpect(status().isOk()).andExpect(jsonPath("$.open.status").value("OPEN"));
+
+		this.clock.setInstant(Instant.parse("2026-12-08T03:00:00Z"));
+		freeze(false);
+		this.clock.advance(Duration.ofMinutes(1));
+		this.poller.runDue();
+		awaitListeners();
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).isEqualTo("APPLIED");
+
+		this.clock.setInstant(Instant.parse("2026-12-10T03:00:00Z"));
+		Boolean funded = this.transactions
+			.execute(status -> this.funding.tryFund(this.job, second, UUID.randomUUID(), 500000).isPresent());
+		assertThat(funded).isTrue();
+
+		// Agreed on 23/11 and funded on 10/12: 17 days late on top of 30/11. From the thaw, 08/12, it would be 02/12.
+		assertThat(text("SELECT due_on::text FROM job.milestone WHERE id = '" + second + "'")).isEqualTo("2026-12-17");
+	}
+
 	/** A Dispute's freeze of the Job and of its timers, or its thaw. */
 	private void freeze(boolean frozen) {
 		this.transactions.executeWithoutResult(status -> {
