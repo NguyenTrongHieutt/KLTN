@@ -34,6 +34,9 @@ import com.jayway.jsonpath.JsonPath;
 
 import vn.vibefix.identity.internal.IdentityTestSupport;
 import vn.vibefix.identity.internal.Role;
+import vn.vibefix.notification.Audience;
+import vn.vibefix.notification.TodoRequest;
+import vn.vibefix.notification.Todos;
 import vn.vibefix.payment.Ledger;
 import vn.vibefix.payment.Releases;
 import vn.vibefix.support.HeldCrewJob;
@@ -76,6 +79,9 @@ class TopUpIT extends IntegrationTest {
 
 	@Autowired
 	private PaymentOrders orders;
+
+	@Autowired
+	private Todos todos;
 
 	private HeldCrewJob world;
 
@@ -162,6 +168,189 @@ class TopUpIT extends IntegrationTest {
 		assertThat(this.ledger.releasable(this.world.milestone())).isEqualTo(HeldCrewJob.PRICE);
 	}
 
+	/**
+	 * AD-14: no order is made while its payment would not apply. The waiting request's Milestone is handed over, then the
+	 * Job is busy, then the Job is closing: "Thanh toán thêm" is refused with the reason, and nothing is made for the
+	 * Customer to pay and have refunded. Once the Milestone is sent back and the Job runs free, the order is made.
+	 */
+	@Test
+	void noTopUpOrderIsMadeWhileItsPaymentWouldNotApply() throws Exception {
+		agree(1_200_000);
+
+		submitted(true);
+		topUp().andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.reason").value("MILESTONE_SUBMITTED"));
+		submitted(false);
+		busy(true);
+		topUp().andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("JOB_BUSY"));
+		busy(false);
+		// Closing, before its listener has lapsed the request.
+		this.jdbc.sql("UPDATE job.job SET state = 'CLOSING' WHERE id = :id").param("id", this.world.job()).update();
+		topUp().andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE"));
+		assertThat(count("SELECT count(*) FROM payment.payment_order WHERE purpose = 'TOP_UP'")).isZero();
+
+		this.jdbc.sql("UPDATE job.job SET state = 'ACTIVE' WHERE id = :id").param("id", this.world.job()).update();
+		topUpOrder();
+		assertThat(count("SELECT count(*) FROM payment.payment_order WHERE purpose = 'TOP_UP' AND status = 'OPEN'")).isOne();
+	}
+
+	/**
+	 * An order made before the Milestone was handed over is paid while it is Submitted: the money is booked unapplied
+	 * and refunded, and the request goes on waiting, since it applies once the Milestone is sent back.
+	 */
+	@Test
+	void aTopUpPaidWhileItsMilestoneIsSubmittedIsRefundedAndTheRequestGoesOnWaiting() throws Exception {
+		agree(1_200_000);
+		UUID order = topUpOrder();
+		submitted(true);
+
+		ipn(paid(txnRef(order), "TU-" + order.toString().substring(0, 8), 200_000));
+
+		assertThat(text("SELECT status FROM payment.payment_order WHERE id = '" + order + "'")).isEqualTo("UNAPPLIED");
+		assertThat(this.jdbc.sql("SELECT reason || ' ' || amount_vnd FROM payment.refund").query(String.class).list())
+			.containsExactly("NOT_FUNDABLE 200000");
+		assertThat(text("SELECT status FROM job.change_request WHERE job_id = '" + this.world.job() + "'"))
+			.isEqualTo("AWAITING_TOP_UP");
+		assertThat(openTodos("payment.fund_top_up")).isOne();
+		assertThat(count("SELECT price_vnd FROM job.milestone WHERE id = '" + this.world.milestone() + "'"))
+			.isEqualTo(HeldCrewJob.PRICE);
+	}
+
+	/**
+	 * R94, AD-14: a waiting request that also changes the objects of the Milestone it raises, funded since it was
+	 * proposed, can never take effect. No order is made for it: the Customer reads why, and the request stays for its
+	 * proposer to withdraw.
+	 */
+	@Test
+	void noTopUpOrderIsMadeForARequestThatCanNeverTakeEffect() throws Exception {
+		aWaitingRequestThatChangesTheObjectsOfItsFundedMilestone();
+
+		topUp().andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.reason").value("MILESTONE_OBJECTS_FIXED"));
+
+		assertThat(count("SELECT count(*) FROM payment.payment_order WHERE purpose = 'TOP_UP'")).isZero();
+		assertThat(text("SELECT status FROM job.change_request WHERE job_id = '" + this.world.job() + "'"))
+			.isEqualTo("AWAITING_TOP_UP");
+	}
+
+	/**
+	 * AD-14: a success is never rejected after money has moved. An order made for such a request before orders read R94
+	 * is paid: the top-up is booked unapplied and refunded, VNPay is answered, and the request lapses with its to-do, so
+	 * the Customer is not asked to pay it again.
+	 */
+	@Test
+	void aTopUpPaidForARequestThatCanNeverTakeEffectIsRefundedAndTheRequestLapses() throws Exception {
+		UUID request = aWaitingRequestThatChangesTheObjectsOfItsFundedMilestone();
+		UUID order = anOrderMadeEarlier(request);
+		assertThat(openTodos("payment.fund_top_up")).isOne();
+
+		ipn(paid(txnRef(order), "TU-" + order.toString().substring(0, 8), 200_000));
+
+		assertThat(text("SELECT status FROM payment.payment_order WHERE id = '" + order + "'")).isEqualTo("UNAPPLIED");
+		assertThat(count("SELECT count(*) FROM payment.ledger_entry WHERE entry_type = 'FUND' AND bucket = 'UNAPPLIED'")).isOne();
+		assertThat(count("SELECT count(*) FROM payment.ledger_entry WHERE entry_type = 'TOPUP_APPLIED'")).isZero();
+		assertThat(this.jdbc.sql("SELECT reason || ' ' || amount_vnd FROM payment.refund").query(String.class).list())
+			.containsExactly("NOT_FUNDABLE 200000");
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'"))
+			.as("it can never take effect, so it does not go on waiting").isEqualTo("LAPSED");
+		assertThat(openTodos("payment.fund_top_up")).as("nothing is left to pay").isZero();
+		assertThat(count("SELECT count(*) FROM notification.notification WHERE type = 'job.change_request_lapsed'"))
+			.as("both sides are told").isEqualTo(2);
+		assertThat(count("SELECT price_vnd FROM job.milestone WHERE id = '" + this.world.milestone() + "'"))
+			.isEqualTo(HeldCrewJob.PRICE);
+		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.world.job() + "'"))
+			.as("no version follows").isOne();
+		assertThat(this.ledger.releasable(this.world.milestone())).isEqualTo(HeldCrewJob.PRICE);
+		topUp().andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.reason").value("NO_TOP_UP"));
+	}
+
+	/**
+	 * R94 holds for good, whatever else keeps the request from applying just then: such a request lapses at its top-up
+	 * also while its Milestone is handed over, where a request that could still apply goes on waiting.
+	 */
+	@Test
+	void aRequestThatCanNeverTakeEffectLapsesAtItsTopUpAlsoWhileItsMilestoneIsSubmitted() throws Exception {
+		UUID request = aWaitingRequestThatChangesTheObjectsOfItsFundedMilestone();
+		UUID order = anOrderMadeEarlier(request);
+		submitted(true);
+
+		ipn(paid(txnRef(order), "TU-" + order.toString().substring(0, 8), 200_000));
+
+		assertThat(text("SELECT status FROM payment.payment_order WHERE id = '" + order + "'")).isEqualTo("UNAPPLIED");
+		assertThat(this.jdbc.sql("SELECT reason || ' ' || amount_vnd FROM payment.refund").query(String.class).list())
+			.containsExactly("NOT_FUNDABLE 200000");
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).isEqualTo("LAPSED");
+		assertThat(openTodos("payment.fund_top_up")).isZero();
+	}
+
+	/**
+	 * A request proposed while the Milestone was Planned, which raises its price and changes its objects; the Milestone
+	 * was funded since (R94), and the request waits for the top-up with its to-do, as a confirmation left it before the
+	 * confirmation read R94.
+	 */
+	private UUID aWaitingRequestThatChangesTheObjectsOfItsFundedMilestone() throws Exception {
+		this.jdbc.sql("UPDATE job.milestone SET state = 'PLANNED', funded_at = NULL WHERE id = :id")
+			.param("id", this.world.milestone()).update();
+		this.mvc.perform(post("/api/v1/boards/" + this.world.job() + "/change-requests").with(as(this.world.hung(), Role.MENTOR))
+			.with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"impact\":\"Đổi giá và thêm tệp\",\"items\":[],\"version\":" + version() + ",\"milestones\":[{\"milestoneId\":\""
+					+ this.world.milestone() + "\",\"priceVnd\":1200000,\"remove\":false,\"objects\":[\"LINK\",\"FILE\"]}]}"))
+			.andExpect(status().isCreated());
+		String request = text("SELECT id::text FROM job.change_request WHERE job_id = '" + this.world.job() + "'");
+		command(this.world.lan(), Role.CUSTOMER, request, "approve");
+		this.jdbc.sql("UPDATE job.milestone SET state = 'FUNDED', funded_at = now() WHERE id = :id")
+			.param("id", this.world.milestone()).update();
+		this.jdbc.sql("""
+				UPDATE job.change_request SET status = 'AWAITING_TOP_UP', mentor_confirmed_at = now(), mentor_account_id = :mentor,
+				    top_up_vnd = 200000, top_up_milestone_id = :milestone
+				WHERE job_id = :job
+				""").param("mentor", this.world.hung()).param("milestone", this.world.milestone()).param("job", this.world.job())
+			.update();
+		UUID id = UUID.fromString(request);
+		this.transactions.executeWithoutResult(status -> this.todos.open(new TodoRequest("payment.fund_top_up", this.world.lan(),
+				Audience.CUSTOMER, id, Map.of("amount", "200.000 VND"), "/cong-viec/" + this.world.job() + "/thoa-thuan", null,
+				this.world.job())));
+		return id;
+	}
+
+	/** The request's open top-up order of 200,000, as {@code createTopUp} writes it. */
+	private UUID anOrderMadeEarlier(UUID request) {
+		UUID order = UUID.randomUUID();
+		this.jdbc.sql("""
+				INSERT INTO payment.payment_order (id, job_id, product_id, milestone_id, customer_account_id, purpose, amount_vnd,
+				    agreement_version_no, txn_ref, status, created_at, expires_at, change_request_id)
+				VALUES (:id, :job, :product, :milestone, :customer, 'TOP_UP', 200000, 1, :ref, 'OPEN', now(),
+				    now() + INTERVAL '15 minutes', :request)
+				""")
+			.param("id", order).param("job", this.world.job()).param("product", this.world.product())
+			.param("milestone", this.world.milestone()).param("customer", this.world.lan())
+			.param("ref", order.toString().replace("-", "").toUpperCase(java.util.Locale.ROOT)).param("request", request)
+			.update();
+		return order;
+	}
+
+	/** The Held Milestone handed over, or sent back for a revision. */
+	private void submitted(boolean submitted) {
+		if (submitted) {
+			this.jdbc.sql("UPDATE job.milestone SET state = 'SUBMITTED', submitted_at = now(), handover_id = :handover WHERE id = :id")
+				.param("handover", UUID.randomUUID()).param("id", this.world.milestone()).update();
+		}
+		else {
+			this.jdbc.sql("UPDATE job.milestone SET state = 'REVISION_REQUESTED' WHERE id = :id")
+				.param("id", this.world.milestone()).update();
+		}
+	}
+
+	/** The Job's busy marker, as a precondition operation holds it (AD-28). */
+	private void busy(boolean busy) {
+		this.jdbc.sql(busy ? """
+				UPDATE job.job SET busy_operation_key = 'test:busy', busy_purpose = 'ACCEPTANCE', busy_subject = 'test',
+				    busy_since = now() WHERE id = :id
+				""" : """
+				UPDATE job.job SET busy_operation_key = NULL, busy_purpose = NULL, busy_subject = NULL, busy_since = NULL
+				WHERE id = :id
+				""").param("id", this.world.job()).update();
+	}
+
 	/** The Mentor proposes the new price with its impact, the Customer approves, and the Mentor confirms. */
 	private void agree(long price) throws Exception {
 		this.mvc.perform(post("/api/v1/boards/" + this.world.job() + "/change-requests").with(as(this.world.hung(), Role.MENTOR))
@@ -183,16 +372,17 @@ class TopUpIT extends IntegrationTest {
 	}
 
 	private UUID topUpOrder() throws Exception {
-		String body = this.mvc.perform(post("/api/v1/jobs/" + this.world.job() + "/top-up-orders")
+		String body = topUp().andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+		return UUID.fromString(JsonPath.read(body, "$.id"));
+	}
+
+	/** "Thanh toán thêm" on the Job version in force. */
+	private ResultActions topUp() throws Exception {
+		return this.mvc.perform(post("/api/v1/jobs/" + this.world.job() + "/top-up-orders")
 			.with(as(this.world.lan(), Role.CUSTOMER))
 			.with(csrf())
 			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"version\":" + version() + "}"))
-			.andExpect(status().isCreated())
-			.andReturn()
-			.getResponse()
-			.getContentAsString();
-		return UUID.fromString(JsonPath.read(body, "$.id"));
+			.content("{\"version\":" + version() + "}"));
 	}
 
 	private void release() {

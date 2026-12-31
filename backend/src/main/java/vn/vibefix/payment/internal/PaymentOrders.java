@@ -204,9 +204,10 @@ class PaymentOrders {
 
 	/**
 	 * "Thanh toán thêm" (FR-36, Story 14.2): an order for the difference the Job's waiting Change Request
-	 * names, at the {@code Job.version} the screen loaded; the Job's open order, if any, is voided first.
+	 * names, at the {@code Job.version} the screen loaded; the Job's open order, if any, is voided first. No order is
+	 * made while its payment would not apply the request (AD-14).
 	 * @throws ApiException {@code NOT_FOUND}; {@code STALE}; {@code CONFLICT JOB_FROZEN}; {@code GUARD_FAILED
-	 * NO_TOP_UP} or {@code PAYMENT_NOT_CONFIGURED}
+	 * NO_TOP_UP} or {@code PAYMENT_NOT_CONFIGURED}; what {@link MilestoneFunding#topUpRefusal} answers
 	 */
 	@Transactional
 	Created createTopUp(UUID customerId, UUID jobId, long version, String ipAddr) {

@@ -67,8 +67,9 @@ import vn.vibefix.timers.Deadlines;
  * their Stories. A raised Held Milestone price (Story 14.2) waits after the confirmation for the Customer's
  * top-up ({@code AWAITING_TOP_UP}) and takes effect in the top-up's IPN transaction; a cut takes effect at
  * once and is refunded when the Milestone ends. One is open per Job, waiting or not; it lapses when a
- * touched Milestone is accepted or settled, or the Job enters Closing or Cancelled. Every command takes
- * the Job row lock first (AD-4).
+ * touched Milestone is accepted or settled, or the Job enters Closing or Cancelled, and a waiting one at its
+ * top-up when R94 keeps it from ever taking effect ({@link #applyTopUp}). Every command takes the Job row lock
+ * first (AD-4).
  */
 @Component
 class ChangeRequests {
@@ -715,9 +716,12 @@ class ChangeRequests {
 	}
 
 	/**
-	 * The Mentor's confirmation on the loaded Job version: the request takes effect.
+	 * The Mentor's confirmation on the loaded Job version: the request takes effect, or waits for the Customer's top-up
+	 * when it raises a Held Milestone's price. R94 is read before that wait too: a request that also changes the objects
+	 * of a Milestone funded since it was proposed can never take effect, so it never waits for money that could only be
+	 * refunded.
 	 * @throws ApiException as {@link #approve}; {@code CONFLICT CHANGE_REQUEST_NOT_AWAITING} before the
-	 * Customer's approval; {@code JOB_BUSY} while the Job is busy (AD-28)
+	 * Customer's approval; {@code JOB_BUSY} while the Job is busy (AD-28); {@code GUARD_FAILED MILESTONE_OBJECTS_FIXED}
 	 */
 	@Transactional
 	ChangeRequest confirm(UUID requestId, UUID mentor, long version) {
@@ -734,6 +738,7 @@ class ChangeRequests {
 		}
 		notSubmitted(request);
 		requireRepositoriesForCode(job, request.changes());
+		requireStillPlanned(job.id(), request.changes());
 		Confirmed confirmed = this.reviews.confirmed(job.id())
 			.orElseThrow(() -> new ApiException(ErrorCode.GUARD_FAILED, JobReason.NO_CONFIRMED_AGREEMENT));
 		TopUpNeed need = topUpNeed(job.id(), confirmed.content(), request.changes());
@@ -795,35 +800,68 @@ class ChangeRequests {
 	}
 
 	/**
-	 * The top-up's verified payment applies the waiting request, in the IPN's transaction (Story 14.2).
-	 * @return whether it applied; {@code false} when the request no longer waits or cannot apply now (a
-	 * Submitted Milestone, a busy or frozen Job), so the money is booked unapplied and refunded
+	 * The top-up's verified payment applies the waiting request, in the IPN's transaction (Story 14.2). A refusal is
+	 * answered and never thrown there (AD-14: a success is never rejected after money has moved): what {@link #apply}
+	 * would throw for is read first, in {@link #topUpRefusal}.
+	 * @return whether it applied; {@code false} when the request no longer waits or {@link #topUpRefusal} refuses, so
+	 * the money is booked unapplied and refunded. Of those refusals only R94 lapses the request here: it holds for good,
+	 * and left waiting the request would ask the Customer for the same money again. The others pass (a Submitted
+	 * Milestone, a busy or frozen Job), or their own listener ends the request (an ended Milestone or Job, J6 for R88)
 	 */
 	@Transactional
 	boolean applyTopUp(UUID jobId, UUID requestId) {
 		Job job = this.jobs.lock(jobId).orElse(null);
 		ChangeRequest request = find(requestId).orElse(null);
-		if (job == null || request == null || !"AWAITING_TOP_UP".equals(request.status()) || !request.jobId().equals(jobId)
-				|| !RUNNING.contains(job.state()) || job.frozenAt() != null || JobBusyMarkers.isBusy(this.jdbc, jobId)) {
+		if (job == null || request == null || !"AWAITING_TOP_UP".equals(request.status()) || !request.jobId().equals(jobId)) {
 			return false;
 		}
-		Confirmed confirmed = this.reviews.confirmed(jobId).orElse(null);
-		if (confirmed == null) {
+		if (objectsOfAFundedMilestone(jobId, request.changes()) != null) {
+			// A funded Milestone is never Planned again: the request lapses, as one does that J6 left with code and no
+			// repositories (startedWithoutRepositories).
+			lapseNow(job, request);
 			return false;
+		}
+		if (topUpRefusal(job, request) != null) {
+			return false;
+		}
+		this.todos.closeAll(FUND_TOP_UP, requestId);
+		apply(job, request, Objects.requireNonNull(job.mentorId()), this.reviews.confirmed(jobId).orElseThrow());
+		return true;
+	}
+
+	/**
+	 * What keeps the waiting request from taking effect on its top-up now, read with no write (AD-14: no order is made,
+	 * and no payment applied, for a transition that would be refused). An order's creation asks it without the Job lock,
+	 * the IPN under it. It reads every refusal {@link #apply} throws for but a removal's: there the lifecycle refuses
+	 * for the freeze or a busy Job, both read here, and M6 and M7 have no guard of their own. A guard given to either
+	 * must be read here too.
+	 * @return the refusal, or {@code null} when a top-up paid now would apply the request: {@code STALE STATE_CHANGED}
+	 * for a Job or a touched Milestone that ended; {@code CONFLICT JOB_FROZEN}; {@code JOB_BUSY}; {@code GUARD_FAILED
+	 * MILESTONE_OBJECTS_FIXED} (R94) or {@code MILESTONE_SUBMITTED}; {@code VALIDATION JOB_HAS_NO_REPOSITORIES} (R88)
+	 */
+	@Nullable ApiException topUpRefusal(Job job, ChangeRequest request) {
+		if (!RUNNING.contains(job.state()) || this.reviews.confirmed(job.id()).isEmpty()) {
+			return new ApiException(ErrorCode.STALE, JobReason.STATE_CHANGED);
+		}
+		if (job.frozenAt() != null) {
+			return new ApiException(ErrorCode.CONFLICT, JobReason.JOB_FROZEN);
+		}
+		if (JobBusyMarkers.isBusy(this.jdbc, job.id())) {
+			return new ApiException(ErrorCode.JOB_BUSY);
+		}
+		ApiException fixed = objectsOfAFundedMilestone(job.id(), request.changes());
+		if (fixed != null) {
+			return fixed;
 		}
 		try {
 			notSubmitted(request);
 		}
-		catch (ApiException submitted) {
-			return false;
+		catch (ApiException refused) {
+			// A Submitted Milestone passes. One that ended lapses the request by its listener, which may not have run yet.
+			return refused.code() == ErrorCode.GUARD_FAILED ? refused
+					: new ApiException(ErrorCode.STALE, JobReason.STATE_CHANGED);
 		}
-		if (codeWithoutRepositories(job, request.changes()) != null) {
-			// R88: never thrown inside the IPN's transaction; the money is booked unapplied and refunded.
-			return false;
-		}
-		this.todos.closeAll(FUND_TOP_UP, requestId);
-		apply(job, request, Objects.requireNonNull(job.mentorId()), confirmed);
-		return true;
+		return codeWithoutRepositories(job, request.changes());
 	}
 
 	/**
@@ -1277,19 +1315,31 @@ class ChangeRequests {
 	}
 
 	/**
-	 * R94 at the moment a request takes effect: a Milestone whose objects it changes must still be Planned. One funded
-	 * since the proposal keeps what it was funded for, and the request is refused; the parties withdraw it or propose
-	 * again (Story 26.2, review A1).
-	 * @throws ApiException {@code GUARD_FAILED MILESTONE_HELD}
+	 * R94 where a request takes effect or starts to wait for its top-up: a Milestone whose objects it changes must still
+	 * be Planned. One funded since the proposal keeps what it was funded for, and the request is refused; its proposer
+	 * withdraws it, and either side may then propose again (Story 26.2, review A1).
+	 * @throws ApiException {@code GUARD_FAILED MILESTONE_OBJECTS_FIXED}
 	 */
 	private void requireStillPlanned(UUID jobId, Changes changes) {
+		ApiException refusal = objectsOfAFundedMilestone(jobId, changes);
+		if (refusal != null) {
+			throw refusal;
+		}
+	}
+
+	/**
+	 * {@link #requireStillPlanned} for a caller that must not throw: the top-up's order and its IPN.
+	 * @return the refusal, or {@code null} when every Milestone whose objects the request changes is still Planned
+	 */
+	private @Nullable ApiException objectsOfAFundedMilestone(UUID jobId, Changes changes) {
 		Map<UUID, String> states = new HashMap<>();
 		milestones(jobId).forEach(milestone -> states.put(milestone.id(), milestone.state()));
 		for (MilestoneChange change : changes.milestones()) {
 			if (!change.remove() && change.objects() != null && !"PLANNED".equals(states.get(change.milestoneId()))) {
-				throw new ApiException(ErrorCode.GUARD_FAILED, JobReason.MILESTONE_HELD);
+				return new ApiException(ErrorCode.GUARD_FAILED, JobReason.MILESTONE_OBJECTS_FIXED);
 			}
 		}
+		return null;
 	}
 
 	/** The removed Milestones' cancellations: M6 for a Planned one, M7 with the full refund for a Held one. */

@@ -49,9 +49,7 @@ class Fundings implements MilestoneFunding {
 	@Transactional(readOnly = true)
 	public Optional<TopUp> topUpOf(UUID jobId) {
 		ChangeRequests requests = this.requests.getObject();
-		return requests.open(jobId)
-			.filter(request -> "AWAITING_TOP_UP".equals(request.status()) && request.topUpVnd() != null
-					&& request.topUpMilestoneId() != null)
+		return waiting(requests, jobId)
 			.map(request -> new TopUp(request.id(), request.topUpMilestoneId(),
 					requests.milestones(jobId)
 						.stream()
@@ -72,7 +70,18 @@ class Fundings implements MilestoneFunding {
 		if (job.frozenAt() != null) {
 			return new ApiException(ErrorCode.CONFLICT, JobReason.JOB_FROZEN);
 		}
-		return topUpOf(jobId).isPresent() ? null : new ApiException(ErrorCode.GUARD_FAILED, JobReason.NO_TOP_UP);
+		ChangeRequests requests = this.requests.getObject();
+		ChangeRequests.ChangeRequest waiting = waiting(requests, jobId).orElse(null);
+		// AD-14: no order for a payment that would not apply the request.
+		return waiting == null ? new ApiException(ErrorCode.GUARD_FAILED, JobReason.NO_TOP_UP)
+				: requests.topUpRefusal(job, waiting);
+	}
+
+	/** The Job's Change Request that waits for its top-up, with the amount and the Milestone it names. */
+	private static Optional<ChangeRequests.ChangeRequest> waiting(ChangeRequests requests, UUID jobId) {
+		return requests.open(jobId)
+			.filter(request -> "AWAITING_TOP_UP".equals(request.status()) && request.topUpVnd() != null
+					&& request.topUpMilestoneId() != null);
 	}
 
 	@Override

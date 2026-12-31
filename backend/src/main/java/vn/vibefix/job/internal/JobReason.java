@@ -198,6 +198,12 @@ enum JobReason {
 	/** The Change Request is not at that step any more. */
 	CHANGE_REQUEST_NOT_AWAITING,
 
+	/**
+	 * The Change Request changes the objects of a Milestone that was funded since it was proposed. A funded Milestone
+	 * keeps what it was funded for (R94), so the request can never take effect; its proposer withdraws it.
+	 */
+	MILESTONE_OBJECTS_FIXED,
+
 	/** A cancellation proposal is already open on the Job (FR-40). */
 	CANCELLATION_OPEN,
 
