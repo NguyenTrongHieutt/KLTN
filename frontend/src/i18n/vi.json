@@ -3581,7 +3581,7 @@
         "topUpMentor": "Thay đổi có hiệu lực khi khách hàng thanh toán thêm {amount} THỬ NGHIỆM.",
         "payTopUp": "Thanh toán thêm",
         "withdrawTitle": "Rút đề nghị này?",
-        "withdrawBody": "Đề nghị này đã được đồng ý và chỉ còn chờ thanh toán thêm. Nếu bạn rút, thay đổi không có hiệu lực và thỏa thuận giữ nguyên. Nếu khoản thanh toán thêm vẫn được trả sau đó, tiền sẽ được hoàn lại.",
+        "withdrawBody": "Đề nghị này chỉ còn chờ thanh toán thêm để có hiệu lực. Nếu bạn rút, thay đổi không có hiệu lực và thỏa thuận giữ nguyên. Nếu khoản thanh toán thêm vẫn được trả sau đó, tiền sẽ được hoàn lại.",
         "cut": "Giai đoạn {n} giảm còn {price} THỬ NGHIỆM. Phần chênh lệch {amount} THỬ NGHIỆM vẫn được giữ và sẽ tự động hoàn lại cho bạn khi giai đoạn kết thúc.",
         "rise": "Giai đoạn {n} tăng lên {price} THỬ NGHIỆM. Bạn cần thanh toán thêm {amount} THỬ NGHIỆM trước khi thay đổi có hiệu lực.",
         "openBy": {

@@ -170,8 +170,8 @@ class TopUpIT extends IntegrationTest {
 
 	/**
 	 * AD-14: no order is made while its payment would not apply. The waiting request's Milestone is handed over, then the
-	 * Job is busy: "Thanh toán thêm" is refused with the reason, and nothing is made for the Customer to pay and have
-	 * refunded. Once the Milestone is sent back and the Job is free, the order is made.
+	 * Job is busy, then the Job is closing: "Thanh toán thêm" is refused with the reason, and nothing is made for the
+	 * Customer to pay and have refunded. Once the Milestone is sent back and the Job runs free, the order is made.
 	 */
 	@Test
 	void noTopUpOrderIsMadeWhileItsPaymentWouldNotApply() throws Exception {
@@ -182,9 +182,13 @@ class TopUpIT extends IntegrationTest {
 		submitted(false);
 		busy(true);
 		topUp().andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("JOB_BUSY"));
+		busy(false);
+		// Closing, before its listener has lapsed the request.
+		this.jdbc.sql("UPDATE job.job SET state = 'CLOSING' WHERE id = :id").param("id", this.world.job()).update();
+		topUp().andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE"));
 		assertThat(count("SELECT count(*) FROM payment.payment_order WHERE purpose = 'TOP_UP'")).isZero();
 
-		busy(false);
+		this.jdbc.sql("UPDATE job.job SET state = 'ACTIVE' WHERE id = :id").param("id", this.world.job()).update();
 		topUpOrder();
 		assertThat(count("SELECT count(*) FROM payment.payment_order WHERE purpose = 'TOP_UP' AND status = 'OPEN'")).isOne();
 	}
@@ -256,6 +260,25 @@ class TopUpIT extends IntegrationTest {
 			.as("no version follows").isOne();
 		assertThat(this.ledger.releasable(this.world.milestone())).isEqualTo(HeldCrewJob.PRICE);
 		topUp().andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.reason").value("NO_TOP_UP"));
+	}
+
+	/**
+	 * R94 holds for good, whatever else keeps the request from applying just then: such a request lapses at its top-up
+	 * also while its Milestone is handed over, where a request that could still apply goes on waiting.
+	 */
+	@Test
+	void aRequestThatCanNeverTakeEffectLapsesAtItsTopUpAlsoWhileItsMilestoneIsSubmitted() throws Exception {
+		UUID request = aWaitingRequestThatChangesTheObjectsOfItsFundedMilestone();
+		UUID order = anOrderMadeEarlier(request);
+		submitted(true);
+
+		ipn(paid(txnRef(order), "TU-" + order.toString().substring(0, 8), 200_000));
+
+		assertThat(text("SELECT status FROM payment.payment_order WHERE id = '" + order + "'")).isEqualTo("UNAPPLIED");
+		assertThat(this.jdbc.sql("SELECT reason || ' ' || amount_vnd FROM payment.refund").query(String.class).list())
+			.containsExactly("NOT_FUNDABLE 200000");
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).isEqualTo("LAPSED");
+		assertThat(openTodos("payment.fund_top_up")).isZero();
 	}
 
 	/**

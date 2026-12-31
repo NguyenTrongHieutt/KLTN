@@ -47,10 +47,21 @@ export function useTopUpOrder(jobId: string) {
   })
 }
 
-/** Reads the Job's Change Requests again, after a command the server refused because they had changed. */
+/**
+ * Reads again what a command of the section refreshes, after one the server refused: the Job may have moved on, as
+ * when a top-up was paid or a Milestone handed over.
+ * @returns the Job's Change Requests as just read
+ */
 export function useRefreshChangeRequests(jobId: string) {
   const queryClient = useQueryClient()
-  return () => queryClient.invalidateQueries({ queryKey: ['change-requests', jobId] })
+  return async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['change-requests', jobId] }),
+      queryClient.invalidateQueries({ queryKey: ['agreement-versions', jobId] }),
+      queryClient.invalidateQueries({ queryKey: NOTIFICATION_QUERY_KEY }),
+    ])
+    return queryClient.getQueryData<ChangeRequests>(['change-requests', jobId])
+  }
 }
 
 /** Every Change Request command; each answers the section and refreshes the versions and the Job. */

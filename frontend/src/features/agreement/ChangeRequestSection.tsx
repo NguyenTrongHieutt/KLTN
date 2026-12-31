@@ -79,7 +79,7 @@ function due(date: string | null | undefined): string {
  */
 function resumeAt(button: RefObject<HTMLButtonElement | null>) {
   if (document.activeElement === document.body) {
-    button.current?.focus()
+    button.current?.focus({ preventScroll: true })
   }
 }
 
@@ -291,23 +291,24 @@ function OpenRequest({
   // Self-mentored: no impact, approval or confirmation exist; the members answer, and the Customer withdraws.
   const alone = data.selfMentored
   const member = data.audience === 'CREW'
+  // A command whose answer takes the request off the section takes this part with it: a withdrawal, a confirmation
+  // that applies the request, a last answer. TanStack then skips the callbacks handed to `mutate`, so every outcome
+  // here is told from the command's promise.
   const run = (action: Parameters<typeof command.mutate>[0], success: MessageKey = 'screen.changeRequest.sent') => {
     setError(undefined)
-    command.mutate(action, {
-      onSuccess: () => {
+    void command.mutateAsync(action).then(
+      () => {
         setAsking(undefined)
         setRefusing(false)
         toasts.success(t(success))
       },
-      onError: (error) => {
+      (failed: unknown) => {
         setAsking(undefined)
         setRefusing(false)
-        setError(failure(error))
+        setError(failure(failed))
       },
-    })
+    )
   }
-  // The withdrawn request leaves the section, and this part with it. TanStack then skips the callbacks handed to
-  // `mutate`, so the outcome is told from the command's promise.
   const withdraw = () => {
     setError(undefined)
     void command.mutateAsync({ action: 'withdraw', requestId: request.id }).then(
@@ -646,8 +647,8 @@ function changesOf(data: ChangeRequests, scope: string, drafts: Record<string, M
 }
 
 /**
- * A raised Held price that was agreed: it takes effect once the Customer pays the difference (Story 14.2). Until then
- * its proposer may still withdraw it, as while it was open; they confirm first, since others had agreed to it.
+ * A raised Held price that only waits for the Customer to pay the difference (Story 14.2). Until then its proposer may
+ * still withdraw it, as while it was open; they confirm first, since nothing else is left before it takes effect.
  */
 function AwaitingTopUp({
   jobId,
@@ -672,9 +673,7 @@ function AwaitingTopUp({
   // A member of a Self-mentored Job never proposes, so never withdraws.
   const mayWithdraw = request.mine && data.audience !== 'CREW'
   const busy = topUp.isPending || command.isPending
-  // As in OpenRequest: told from the promise, since the withdrawn request takes this part away. A refusal means the
-  // request changed meanwhile, as when its top-up was just paid: the section reads it again, which may take this part
-  // away too, so the refusal is told in a toast and not in the block.
+  // As in OpenRequest: told from the promise, since the withdrawn request takes this part away.
   const withdraw = () => {
     setError(undefined)
     void command.mutateAsync({ action: 'withdraw', requestId: request.id }).then(
@@ -683,9 +682,23 @@ function AwaitingTopUp({
         resumeAt(proposeButton)
       },
       (failed: unknown) => {
+        // A lost session is told by its own dialog, over this one: the screen keeps what was asked (UX-DR26).
+        if (failed instanceof ApiError && failed.status === 401) {
+          return
+        }
         setWithdrawing(false)
-        toasts.error(failure(failed))
-        void refresh()
+        const text = failure(failed)
+        // The request may have changed meanwhile, as when its top-up was just paid, so the section reads it again.
+        // Where it still waits, the failure is told in the block, where the person pressed. Where it is gone, and
+        // this part with it, a toast tells it, and the keyboard goes on once the section has drawn what it read.
+        void refresh().then((now) => {
+          if (now?.open?.id === request.id) {
+            setError(text)
+            return
+          }
+          toasts.error(text)
+          requestAnimationFrame(() => resumeAt(proposeButton))
+        })
       },
     )
   }
@@ -710,7 +723,11 @@ function AwaitingTopUp({
                 setError(undefined)
                 topUp.mutate(data.version, {
                   onSuccess: (created) => redirectTo(created.payUrl),
-                  onError: (failed) => setError(failure(failed)),
+                  // Read again: after a handover the Job has a new version, and the next press must send that one.
+                  onError: (failed) => {
+                    setError(failure(failed))
+                    void refresh()
+                  },
                 })
               }}
             >
@@ -781,8 +798,11 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
     })
   const send = () => {
     setError(undefined)
-    command.mutate(
-      {
+    // Told from the promise: the sent request takes this form off the section before the command settles, and
+    // TanStack then skips the callbacks handed to `mutate`. The form must still be closed, or it would come back
+    // unasked when the request ends.
+    void command
+      .mutateAsync({
         action: 'propose',
         body: {
           items,
@@ -790,16 +810,15 @@ function ProposalForm({ jobId, data, onDone }: { jobId: string; data: ChangeRequ
           ...changes,
           ...(customer ? { description: description.trim() } : { impact: impact.trim() }),
         },
-      },
-      {
-        onSuccess: (sent) => {
+      })
+      .then(
+        (sent) => {
           // A Self-mentored Job's request that only moves due dates later is in force at once: nothing is left open.
           toasts.success(t(data.selfMentored && !sent.open ? 'screen.changeRequest.self.appliedToast' : 'screen.changeRequest.sent'))
           onDone()
         },
-        onError: (error) => setError(failure(error)),
-      },
-    )
+        (failed: unknown) => setError(failure(failed)),
+      )
   }
   return (
     <fieldset className="flex min-w-0 flex-col gap-3 rounded-md border border-border bg-background p-3 text-body-sm">

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/queryClient'
 import { routes } from '@/app/routes'
 import { Toaster } from '@/components/Toaster'
+import { sessionExpiry } from '@/features/identity/sessionExpiry'
 import { redirectTo } from '@/lib/redirect'
 import { fakeBackend, json, signedInUser, inEveryJob } from '@/test/fakeBackend'
 import { ChangeRequestSection } from './ChangeRequestSection'
@@ -24,6 +25,7 @@ function renderAt(path: string) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  sessionExpiry.dismiss()
 })
 
 const job = {
@@ -517,7 +519,7 @@ describe('JOB-6 top-ups (FR-36, Story 14.2)', () => {
     await user.click(within(section).getByRole('button', { name: 'Rút đề nghị' }))
     const dialog = await screen.findByRole('dialog', { name: 'Rút đề nghị này?' })
     expect(
-      within(dialog).getByText(/Đề nghị này đã được đồng ý và chỉ còn chờ thanh toán thêm\..*thỏa thuận giữ nguyên/),
+      within(dialog).getByText(/Đề nghị này chỉ còn chờ thanh toán thêm để có hiệu lực\..*thỏa thuận giữ nguyên/),
     ).toBeInTheDocument()
     expect(within(dialog).getByText(/sẽ được hoàn lại/)).toBeInTheDocument()
     expect(withdrawn).toBe(0)
@@ -599,6 +601,77 @@ describe('JOB-6 top-ups (FR-36, Story 14.2)', () => {
     expect(within(section).queryByRole('button', { name: 'Rút đề nghị' })).toBeNull()
     expect(within(section).queryByRole('button', { name: 'Thanh toán thêm' })).toBeNull()
     expect(screen.queryByText('Đã rút đề nghị.')).toBeNull()
+    // The block and its button are gone: the keyboard goes on from what the section now offers.
+    await waitFor(() => expect(within(section).getByRole('button', { name: 'Đề nghị thay đổi' })).toHaveFocus())
+  })
+
+  it('shows a failed withdrawal in the block while the request still waits', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    backend({
+      'GET /api/v1/boards/j1/change-requests': () => json(view({ canPropose: false, open: awaiting() })),
+      'POST /api/v1/change-requests/cr1/withdraw': () => json({ status: 500 }, 500),
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
+    await user.click(await within(section).findByRole('button', { name: 'Rút đề nghị' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Rút đề nghị này?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Rút đề nghị' }))
+
+    // The request still stands, so the page says what failed where the person pressed, not in a toast alone.
+    expect(await within(section).findByText(/Đã có lỗi\. Hãy thử lại sau ít phút\./)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(within(section).getByRole('button', { name: 'Rút đề nghị' })).toBeInTheDocument()
+    expect(within(section).getByRole('button', { name: 'Thanh toán thêm' })).toBeInTheDocument()
+  })
+
+  it('leaves a lost session to its own dialog, with the withdrawal still asked behind it', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    backend({
+      'GET /api/v1/boards/j1/change-requests': () => json(view({ canPropose: false, open: awaiting() })),
+      'POST /api/v1/change-requests/cr1/withdraw': () => json({ status: 401 }, 401),
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
+    await user.click(await within(section).findByRole('button', { name: 'Rút đề nghị' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Rút đề nghị này?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Rút đề nghị' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Phiên đăng nhập đã hết' })).toBeInTheDocument()
+    // The screen keeps what was asked (UX-DR26): the person signs in again and confirms.
+    expect(screen.getByRole('dialog', { name: 'Rút đề nghị này?', hidden: true })).toBeInTheDocument()
+    expect(screen.queryByText('Phiên đăng nhập đã hết.')).toBeNull()
+  })
+
+  it('reads the Job again after a refused top-up, so the next press sends the version in force', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    const sent: unknown[] = []
+    backend({
+      // The Job moved on since the page was read: its version, and here the impact's wording to wait on.
+      'GET /api/v1/boards/j1/change-requests': () =>
+        json(
+          sent.length > 0
+            ? view({ canPropose: false, version: 8, open: awaiting({ impact: 'Thêm 200.000 VND, đã bàn giao' }) })
+            : view({ canPropose: false, open: awaiting() }),
+        ),
+      'POST /api/v1/jobs/j1/top-up-orders': async (request) => {
+        sent.push(await request.json())
+        return sent.length === 1
+          ? json({ status: 409, code: 'STALE' }, 409)
+          : json({ id: 'o3', payUrl: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_TxnRef=TU3', expiresAt: '2026-10-21T04:15:00Z' }, 201)
+      },
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
+    await user.click(await within(section).findByRole('button', { name: 'Thanh toán thêm' }))
+    expect(await within(section).findByText('Công việc vừa thay đổi. Hãy xem lại rồi thử lại.')).toBeInTheDocument()
+    expect(await within(section).findByText('Ảnh hưởng: Thêm 200.000 VND, đã bàn giao')).toBeInTheDocument()
+    await user.click(within(section).getByRole('button', { name: 'Thanh toán thêm' }))
+
+    await waitFor(() => expect(redirectTo).toHaveBeenCalledWith('https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_TxnRef=TU3'))
+    expect(sent).toEqual([{ version: 7 }, { version: 8 }])
   })
 
   it('keeps the withdrawal from the side that did not propose', { timeout: 20_000 }, async () => {
@@ -699,6 +772,41 @@ describe('JOB-6 due-date Change Requests (FR-36, UX-DR57)', () => {
     expect(
       await within(section).findByText('Khách hàng đã duyệt. Đang chờ người hướng dẫn xác nhận.'),
     ).toBeInTheDocument()
+  })
+
+  it('says a proposal was sent although its form left the screen first, and offers the button again after a withdrawal', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let proposed = false
+    backend({
+      'GET /api/v1/boards/j1/change-requests': () => json(view()),
+      // The sent proposal takes its form off the screen while the re-reads are still out, as over a network.
+      'GET /api/v1/boards/j1/agreement-versions': async () => {
+        if (proposed) {
+          await new Promise((done) => setTimeout(done, 50))
+        }
+        return json({ jobId: 'j1', versions: [] })
+      },
+      'POST /api/v1/boards/j1/change-requests': () => {
+        proposed = true
+        return json(view({ canPropose: false, open: open() }), 201)
+      },
+      'POST /api/v1/change-requests/cr1/withdraw': () =>
+        json(view({ history: [open({ status: 'WITHDRAWN', closedAt: '2026-10-21T05:00:00Z' })] })),
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
+    await user.click(await within(section).findByRole('button', { name: 'Đề nghị thay đổi' }))
+    fireEvent.change(within(section).getByLabelText('Hạn mới 1'), { target: { value: '2027-01-20' } })
+    await user.type(within(section).getByLabelText(/Bạn muốn thay đổi gì/), 'Khách cần thêm thời gian kiểm tra')
+    await user.click(within(section).getByRole('button', { name: 'Gửi đề nghị' }))
+    expect(await screen.findByText('Đã gửi đề nghị.')).toBeInTheDocument()
+
+    await user.click(await within(section).findByRole('button', { name: 'Rút đề nghị' }))
+    expect(await screen.findByText('Đã rút đề nghị.')).toBeInTheDocument()
+    // The form closed when the proposal was sent: the section offers its button again, and no empty form.
+    await waitFor(() => expect(within(section).getByRole('button', { name: 'Đề nghị thay đổi' })).toHaveFocus())
+    expect(within(section).queryByLabelText(/Bạn muốn thay đổi gì/)).toBeNull()
   })
 
   it('says an open request was withdrawn, not sent', { timeout: 20_000 }, async () => {
