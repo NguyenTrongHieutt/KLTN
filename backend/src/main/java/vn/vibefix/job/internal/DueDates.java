@@ -131,8 +131,10 @@ class DueDates {
 	 * FR-68, AD-48: when the Milestone's due date in force really ends. It is the end of {@code dueOn} in Vietnam time,
 	 * or later when a freeze pushed the Milestone's overdue Deadline back by the time it was paused: the pending
 	 * Deadline's due time, or, once that Deadline has run, the due time it left in {@code overdueSince}, which a later
-	 * freeze pushes back too ({@code JobFreezing#unfreeze}). A Deadline of an earlier due date adds nothing: the flag is
-	 * cleared whenever the due date moves.
+	 * freeze pushes back too ({@code JobFreezing#unfreeze}). Only the Deadline of {@code dueOn} is read, by its
+	 * generation: the Deadline of a date that a Change Request or a rework replaced still waits to end {@code OBSOLETE},
+	 * and a later one would otherwise pass for a time a freeze gave back. The flag is cleared whenever the due date
+	 * moves.
 	 * <p>
 	 * One limit: {@code timers} keeps no original due time for a Deadline whose run failed, and makes it due again
 	 * seconds later. While the overdue check keeps failing, this reads that retry time, so a handover in those hours
@@ -140,7 +142,9 @@ class DueDates {
 	 */
 	Instant effectiveDueAt(UUID milestoneId, LocalDate dueOn, @Nullable Instant overdueSince) {
 		Instant plain = dueAt(dueOn);
-		Instant due = this.deadlines.dueAt(MilestoneOverdue.KEY, milestoneId).filter(pending -> pending.isAfter(plain)).orElse(plain);
+		Instant due = this.deadlines.dueAt(MilestoneOverdue.KEY, milestoneId, dueOn.toString())
+			.filter(pending -> pending.isAfter(plain))
+			.orElse(plain);
 		return overdueSince != null && overdueSince.isAfter(due) ? overdueSince : due;
 	}
 
@@ -371,7 +375,7 @@ class DueDates {
 		this.deadlines.schedule(new DeadlineRequest(MilestoneOverdue.KEY, milestoneId, generation, jobId, due));
 	}
 
-	/** A Change Request gave the Milestone a later due date: a held one loses its flag and gets a new pair. */
+	/** A Change Request gave the Milestone another due date, later or earlier: a held one loses its flag and gets a new pair. */
 	@Transactional
 	void rescheduled(UUID jobId, UUID milestoneId) {
 		int held = this.jdbc.sql("""

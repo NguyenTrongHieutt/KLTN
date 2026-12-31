@@ -249,6 +249,41 @@ class OverdueIT extends IntegrationTest {
 			.isEqualTo("1 1");
 	}
 
+	/**
+	 * FR-48, FR-87: a Change Request moves the held Milestone's due date earlier, from 20/01 to 15/01. The check of 15/01
+	 * has run, and the check of 20/01 that the request replaced still waits to end obsolete. A handover on 18/01 is 3 days
+	 * late: lateness counts from the date in force, never from a date a request replaced.
+	 */
+	@Test
+	void aHandoverAfterAnEarlierDateInForceIsLateFromThatDate() throws Exception {
+		UUID job = world();
+		this.dueDates.schedule(job, this.milestone);
+		String body = """
+				{"description":"Cần xong sớm hơn","impact":"Sớm hơn năm ngày","items":[{"milestoneId":"%s","newDueOn":"2026-01-15"}],
+				 "version":%d}
+				""".formatted(this.milestone, version(job));
+		this.mvc.perform(post("/api/v1/boards/" + job + "/change-requests").with(as(this.hung, Role.MENTOR)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(body)).andExpect(status().isCreated());
+		String request = JsonPath.read(this.mvc.perform(get("/api/v1/boards/" + job + "/change-requests")
+			.with(as(this.lan, Role.CUSTOMER))).andReturn().getResponse().getContentAsString(), "$.open.id");
+		command(this.lan, Role.CUSTOMER, request, "approve", job).andExpect(status().isOk());
+		command(this.hung, Role.MENTOR, request, "confirm", job).andExpect(status().isOk());
+		this.clock.setInstant(Instant.parse("2026-01-16T03:00:00Z"));
+		this.poller.runDue();
+		assertThat(text("SELECT to_char(overdue_since AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM job.milestone"
+				+ " WHERE id = '" + this.milestone + "'")).isEqualTo("2026-01-15T17:00:00Z");
+		assertThat(count("SELECT count(*) FROM timers.deadline WHERE kind = 'job.milestone_overdue' AND subject_id = '"
+				+ this.milestone + "' AND generation = '2026-01-20' AND status = 'PENDING'")).as("the replaced check still waits")
+			.isEqualTo(1);
+		this.clock.setInstant(Instant.parse("2026-01-18T03:00:00Z"));
+
+		assertThat(handOver(job).daysLate()).isEqualTo(3);
+
+		assertThat(text("SELECT days_late || ' ' || first_days_late FROM job.milestone WHERE id = '" + this.milestone + "'"))
+			.isEqualTo("3 3");
+	}
+
 	/** A freeze's effect on the world's Milestone: its pending overdue check is due at {@code due} instead. */
 	private void pushOverdueCheckTo(Instant due) {
 		this.jdbc.sql("UPDATE timers.deadline SET due_at = :due WHERE kind = 'job.milestone_overdue' AND subject_id = :id")

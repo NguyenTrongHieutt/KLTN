@@ -33,6 +33,13 @@ public interface Deadlines {
 	Optional<Instant> dueAt(String kind, UUID subjectId);
 
 	/**
+	 * When the pending Deadline of {@code kind} for {@code subjectId} that serves {@code generation} is due now; empty
+	 * when it is paused or finished. For a subject whose state moves on while an earlier Deadline still waits to end
+	 * {@code OBSOLETE}: that one is due at another time, and says nothing about the state in force.
+	 */
+	Optional<Instant> dueAt(String kind, UUID subjectId, String generation);
+
+	/**
 	 * Resumes the Job's paused Deadlines: each is due {@code now + remaining}. Unfreezing a Job that is not
 	 * frozen resumes any it has paused. The caller holds the Job row lock, so no handler is deciding
 	 * "frozen" meanwhile.
