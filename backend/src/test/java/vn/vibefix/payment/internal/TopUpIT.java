@@ -162,6 +162,52 @@ class TopUpIT extends IntegrationTest {
 		assertThat(this.ledger.releasable(this.world.milestone())).isEqualTo(HeldCrewJob.PRICE);
 	}
 
+	/**
+	 * AD-14: a success is never rejected after money has moved. The waiting request also changes the objects of the
+	 * Milestone it raises, and the Milestone was funded after it was proposed (R94), so it can never take effect; it
+	 * waits as a confirmation left it before the confirmation checked R94. Its top-up is booked unapplied and refunded,
+	 * VNPay is answered, and the request lapses, so the Customer is not asked to pay it again.
+	 */
+	@Test
+	void aTopUpWhoseRequestCanNeverTakeEffectIsRefundedAndTheRequestLapses() throws Exception {
+		this.jdbc.sql("UPDATE job.milestone SET state = 'PLANNED', funded_at = NULL WHERE id = :id")
+			.param("id", this.world.milestone()).update();
+		this.mvc.perform(post("/api/v1/boards/" + this.world.job() + "/change-requests").with(as(this.world.hung(), Role.MENTOR))
+			.with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"impact\":\"Đổi giá và thêm tệp\",\"items\":[],\"version\":" + version() + ",\"milestones\":[{\"milestoneId\":\""
+					+ this.world.milestone() + "\",\"priceVnd\":1200000,\"remove\":false,\"objects\":[\"LINK\",\"FILE\"]}]}"))
+			.andExpect(status().isCreated());
+		String request = text("SELECT id::text FROM job.change_request WHERE job_id = '" + this.world.job() + "'");
+		command(this.world.lan(), Role.CUSTOMER, request, "approve");
+		this.jdbc.sql("UPDATE job.milestone SET state = 'FUNDED', funded_at = now() WHERE id = :id")
+			.param("id", this.world.milestone()).update();
+		this.jdbc.sql("""
+				UPDATE job.change_request SET status = 'AWAITING_TOP_UP', mentor_confirmed_at = now(), mentor_account_id = :mentor,
+				    top_up_vnd = 200000, top_up_milestone_id = :milestone
+				WHERE job_id = :job
+				""").param("mentor", this.world.hung()).param("milestone", this.world.milestone()).param("job", this.world.job())
+			.update();
+		UUID order = topUpOrder();
+
+		ipn(paid(txnRef(order), "TU-" + order.toString().substring(0, 8), 200_000));
+
+		assertThat(text("SELECT status FROM payment.payment_order WHERE id = '" + order + "'")).isEqualTo("UNAPPLIED");
+		assertThat(count("SELECT count(*) FROM payment.ledger_entry WHERE entry_type = 'FUND' AND bucket = 'UNAPPLIED'")).isOne();
+		assertThat(count("SELECT count(*) FROM payment.ledger_entry WHERE entry_type = 'TOPUP_APPLIED'")).isZero();
+		assertThat(this.jdbc.sql("SELECT reason || ' ' || amount_vnd FROM payment.refund").query(String.class).list())
+			.containsExactly("NOT_FUNDABLE 200000");
+		assertThat(text("SELECT status FROM job.change_request WHERE job_id = '" + this.world.job() + "'"))
+			.as("it can never take effect, so it does not go on waiting").isEqualTo("LAPSED");
+		assertThat(count("SELECT count(*) FROM notification.notification WHERE type = 'job.change_request_lapsed'"))
+			.as("both sides are told").isEqualTo(2);
+		assertThat(count("SELECT price_vnd FROM job.milestone WHERE id = '" + this.world.milestone() + "'"))
+			.isEqualTo(HeldCrewJob.PRICE);
+		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.world.job() + "'"))
+			.as("no version follows").isOne();
+		assertThat(this.ledger.releasable(this.world.milestone())).isEqualTo(HeldCrewJob.PRICE);
+	}
+
 	/** The Mentor proposes the new price with its impact, the Customer approves, and the Mentor confirms. */
 	private void agree(long price) throws Exception {
 		this.mvc.perform(post("/api/v1/boards/" + this.world.job() + "/change-requests").with(as(this.world.hung(), Role.MENTOR))

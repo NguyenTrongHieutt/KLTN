@@ -27,6 +27,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import vn.vibefix.identity.internal.IdentityTestSupport;
 import vn.vibefix.identity.internal.Role;
+import vn.vibefix.job.MilestoneFunding;
 import vn.vibefix.support.IntegrationTest;
 import vn.vibefix.support.TestPeople;
 
@@ -46,6 +47,9 @@ class FullChangeRequestIT extends IntegrationTest {
 
 	@Autowired
 	private SessionRepository<? extends Session> sessions;
+
+	@Autowired
+	private MilestoneFunding funding;
 
 	private UUID lan;
 
@@ -273,6 +277,40 @@ class FullChangeRequestIT extends IntegrationTest {
 			.isEqualTo("CODE");
 		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'"))
 			.as("no version follows the refused request").isEqualTo(2);
+	}
+
+	/**
+	 * R94 where the request would wait for a top-up (Story 14.2, AD-14): the request raises the price of a Planned
+	 * Milestone and changes its objects, and the Customer funds the Milestone at the price in force before the Mentor
+	 * confirms. The raise alone would now wait for the top-up; with the objects the request can never take effect, so
+	 * the confirmation is refused as it is without a raise, and nobody is asked for money that could only be refunded.
+	 */
+	@Test
+	void aRaiseOnAMilestoneFundedSinceItsObjectsWereToChangeNeverWaitsForATopUp() throws Exception {
+		codeJob();
+		// M1 funds one Milestone at a time: the first is Accepted, so the second is the next to fund.
+		this.jdbc.sql("UPDATE job.milestone SET state = 'ACCEPTED', accepted_at = now() WHERE id = :id").param("id", this.first)
+			.update();
+		propose(this.hung, Role.MENTOR, """
+				"milestones":[{"milestoneId":"%s","priceVnd":1000000,"remove":false,"objects":["FILE","CODE"]}]"""
+			.formatted(this.second)).andExpect(status().isCreated());
+		String request = text("SELECT id::text FROM job.change_request WHERE job_id = '" + this.job + "' AND status = 'OPEN'");
+		command(this.lan, Role.CUSTOMER, request, "approve", "{\"version\":" + version() + "}").andExpect(status().isOk());
+		assertThat(this.funding.tryFund(this.job, this.second, UUID.randomUUID(), 800000))
+			.as("the Customer pays the price in force, which the open request has not changed")
+			.isPresent();
+
+		command(this.hung, Role.MENTOR, request, "confirm", "{\"version\":" + version() + "}")
+			.andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.reason").value("MILESTONE_HELD"));
+
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'"))
+			.as("it does not wait for a top-up").isEqualTo("OPEN");
+		assertThat(count("SELECT count(*) FROM notification.todo WHERE todo_key = 'payment.fund_top_up' AND closed_at IS NULL"))
+			.isZero();
+		assertThat(count("SELECT price_vnd FROM job.milestone WHERE id = '" + this.second + "'")).isEqualTo(800_000);
+		assertThat(text("SELECT array_to_string(handover_objects, ',') FROM job.milestone WHERE id = '" + this.second + "'"))
+			.isEqualTo("CODE");
 	}
 
 	/**

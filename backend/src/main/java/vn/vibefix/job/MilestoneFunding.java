@@ -77,7 +77,8 @@ public interface MilestoneFunding {
 
 	/**
 	 * Applies the waiting Change Request after its top-up's verified payment, in the caller's transaction;
-	 * a refusal writes nothing and leaves it usable.
+	 * a refusal is answered, never thrown, and leaves the transaction usable. It writes nothing, except that a request
+	 * which can never take effect lapses (R94: it changes the objects of a Milestone funded since it was proposed).
 	 * @return the top-up applied, or empty when the request no longer waits or cannot apply now
 	 */
 	Optional<TopUp> tryTopUp(UUID jobId, UUID changeRequestId, UUID paymentOrderId);
