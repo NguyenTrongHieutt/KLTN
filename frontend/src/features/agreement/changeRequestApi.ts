@@ -47,6 +47,12 @@ export function useTopUpOrder(jobId: string) {
   })
 }
 
+/** Reads the Job's Change Requests again, after a command the server refused because they had changed. */
+export function useRefreshChangeRequests(jobId: string) {
+  const queryClient = useQueryClient()
+  return () => queryClient.invalidateQueries({ queryKey: ['change-requests', jobId] })
+}
+
 /** Every Change Request command; each answers the section and refreshes the versions and the Job. */
 export function useChangeRequestCommand(jobId: string) {
   const queryClient = useQueryClient()

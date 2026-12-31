@@ -490,11 +490,21 @@ describe('JOB-6 top-ups (FR-36, Story 14.2)', () => {
       ...overrides,
     })
 
+  /** The versions as the page re-reads them after a command: late, as over a network, once `late` says so. */
+  const versionsRead = (late: () => boolean) => async () => {
+    if (late()) {
+      await new Promise((done) => setTimeout(done, 50))
+    }
+    return json({ jobId: 'j1', versions: [] })
+  }
+
   it('lets the proposer withdraw the waiting request once they confirm, and says it was withdrawn', { timeout: 20_000 }, async () => {
     const user = userEvent.setup()
     let withdrawn = 0
     backend({
       'GET /api/v1/boards/j1/change-requests': () => json(view({ canPropose: false, open: awaiting() })),
+      // The withdrawn request leaves the section while the re-reads are still out.
+      'GET /api/v1/boards/j1/agreement-versions': versionsRead(() => withdrawn > 0),
       'POST /api/v1/change-requests/cr1/withdraw': () => {
         withdrawn += 1
         return json(view({ history: [awaiting({ status: 'WITHDRAWN', closedAt: '2026-10-21T05:00:00Z' })] }))
@@ -506,7 +516,9 @@ describe('JOB-6 top-ups (FR-36, Story 14.2)', () => {
     expect(await within(section).findByRole('button', { name: 'Thanh toán thêm' })).toBeInTheDocument()
     await user.click(within(section).getByRole('button', { name: 'Rút đề nghị' }))
     const dialog = await screen.findByRole('dialog', { name: 'Rút đề nghị này?' })
-    expect(within(dialog).getByText(/Cả hai bên đã đồng ý với thay đổi này\..*thỏa thuận giữ nguyên/)).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(/Đề nghị này đã được đồng ý và chỉ còn chờ thanh toán thêm\..*thỏa thuận giữ nguyên/),
+    ).toBeInTheDocument()
     expect(within(dialog).getByText(/sẽ được hoàn lại/)).toBeInTheDocument()
     expect(withdrawn).toBe(0)
     await user.click(within(dialog).getByRole('button', { name: 'Rút đề nghị' }))
@@ -516,6 +528,77 @@ describe('JOB-6 top-ups (FR-36, Story 14.2)', () => {
     expect(screen.queryByText('Đã gửi đề nghị.')).toBeNull()
     expect(await within(section).findByText('Đã rút')).toBeInTheDocument()
     expect(within(section).queryByRole('button', { name: 'Thanh toán thêm' })).toBeNull()
+    // The dialog and the button that opened it are gone: the keyboard goes on from what the section now offers.
+    await waitFor(() => expect(within(section).getByRole('button', { name: 'Đề nghị thay đổi' })).toHaveFocus())
+  })
+
+  it('goes back to the withdraw button when the dialog is closed without withdrawing', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    backend({ 'GET /api/v1/boards/j1/change-requests': () => json(view({ canPropose: false, open: awaiting() })) })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
+    await user.click(await within(section).findByRole('button', { name: 'Rút đề nghị' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Rút đề nghị này?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Quay lại' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(within(section).getByRole('button', { name: 'Rút đề nghị' })).toHaveFocus())
+  })
+
+  it('keeps the dialog while the withdrawal is out, since it cannot be taken back', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let answer: (response: Response) => void = () => {}
+    backend({
+      'GET /api/v1/boards/j1/change-requests': () => json(view({ canPropose: false, open: awaiting() })),
+      'POST /api/v1/change-requests/cr1/withdraw': () => new Promise<Response>((resolve) => (answer = resolve)),
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
+    await user.click(await within(section).findByRole('button', { name: 'Rút đề nghị' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Rút đề nghị này?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Rút đề nghị' }))
+
+    const back = within(dialog).getByRole('button', { name: 'Quay lại' })
+    await waitFor(() => expect(back).toHaveAttribute('aria-disabled', 'true'))
+    await user.click(back)
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog', { name: 'Rút đề nghị này?' })).toBeInTheDocument()
+
+    answer(json(view({ history: [awaiting({ status: 'WITHDRAWN', closedAt: '2026-10-21T05:00:00Z' })] })))
+    expect(await screen.findByText('Đã rút đề nghị.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('tells a refused withdrawal and reads the request again, which the payment may have applied', { timeout: 20_000 }, async () => {
+    const user = userEvent.setup()
+    let refused = false
+    backend({
+      'GET /api/v1/boards/j1/change-requests': () =>
+        json(
+          refused
+            ? view({ history: [awaiting({ status: 'APPLIED', agreementVersionNo: 2, closedAt: '2026-10-21T05:00:00Z' })] })
+            : view({ canPropose: false, open: awaiting() }),
+        ),
+      'POST /api/v1/change-requests/cr1/withdraw': () => {
+        refused = true
+        return json({ status: 409, code: 'CONFLICT', reason: 'CHANGE_REQUEST_NOT_AWAITING' }, 409)
+      },
+    })
+    renderAt('/cong-viec/j1/thoa-thuan')
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Đề nghị thay đổi' })).closest('section')!
+    await user.click(await within(section).findByRole('button', { name: 'Rút đề nghị' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Rút đề nghị này?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Rút đề nghị' }))
+
+    // An error toast is on the page twice: what is shown, and what is announced.
+    expect((await screen.findAllByText(/Đề nghị này đã qua bước đó\./)).length).toBeGreaterThan(0)
+    expect(await within(section).findByText('Đã có hiệu lực (phiên bản 2)')).toBeInTheDocument()
+    expect(within(section).queryByRole('button', { name: 'Rút đề nghị' })).toBeNull()
+    expect(within(section).queryByRole('button', { name: 'Thanh toán thêm' })).toBeNull()
+    expect(screen.queryByText('Đã rút đề nghị.')).toBeNull()
   })
 
   it('keeps the withdrawal from the side that did not propose', { timeout: 20_000 }, async () => {
@@ -623,6 +706,13 @@ describe('JOB-6 due-date Change Requests (FR-36, UX-DR57)', () => {
     let withdrawn = 0
     backend({
       'GET /api/v1/boards/j1/change-requests': () => json(view({ canPropose: false, open: open() })),
+      // The withdrawn request leaves the section while the re-reads are still out, as over a network.
+      'GET /api/v1/boards/j1/agreement-versions': async () => {
+        if (withdrawn > 0) {
+          await new Promise((done) => setTimeout(done, 50))
+        }
+        return json({ jobId: 'j1', versions: [] })
+      },
       'POST /api/v1/change-requests/cr1/withdraw': () => {
         withdrawn += 1
         return json(view({ history: [open({ status: 'WITHDRAWN', closedAt: '2026-10-21T05:00:00Z' })] }))
@@ -636,6 +726,8 @@ describe('JOB-6 due-date Change Requests (FR-36, UX-DR57)', () => {
     await waitFor(() => expect(withdrawn).toBe(1))
     expect(await screen.findByText('Đã rút đề nghị.')).toBeInTheDocument()
     expect(screen.queryByText('Đã gửi đề nghị.')).toBeNull()
+    // The button that was pressed is gone with the request: the keyboard goes on from what the section now offers.
+    await waitFor(() => expect(within(section).getByRole('button', { name: 'Đề nghị thay đổi' })).toHaveFocus())
   })
 })
 

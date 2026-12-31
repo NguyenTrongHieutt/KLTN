@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useLocation } from 'react-router'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { inputClass } from '@/components/formField-props'
@@ -20,6 +20,7 @@ import { codeRefusal, objectNames } from './handoverObjects'
 import { ObjectsChooser } from './ObjectsChooser'
 import {
   useChangeRequestCommand,
+  useRefreshChangeRequests,
   useTopUpOrder,
   useChangeRequests,
   useConfirmedVersions,
@@ -72,6 +73,16 @@ function due(date: string | null | undefined): string {
   return date ? formatCalendarDate(date) : t('screen.changeRequest.noDue')
 }
 
+/**
+ * After a request left the section, and the button that was pressed with it: the keyboard goes on from "Đề nghị thay
+ * đổi", which the section offers again. Only where the focus was lost; someone who moved on meanwhile is left alone.
+ */
+function resumeAt(button: RefObject<HTMLButtonElement | null>) {
+  if (document.activeElement === document.body) {
+    button.current?.focus()
+  }
+}
+
 function failure(error: unknown): string {
   return error instanceof ApiError && error.problem.code === 'STALE'
     ? t('screen.changeRequest.stale')
@@ -91,6 +102,7 @@ function Content({ jobId, data }: { jobId: string; data: ChangeRequests }) {
   // No request now or before, and none can be made: an ended Job, or a member before the first one.
   const nothing = !data.open && data.history.length === 0 && !data.canPropose
   const section = useRef<HTMLElement>(null)
+  const proposeButton = useRef<HTMLButtonElement>(null)
   const { hash } = useLocation()
   // A link to "#doi-han" lands before the section has loaded, so it scrolls here once it is there.
   useEffect(() => {
@@ -105,13 +117,13 @@ function Content({ jobId, data }: { jobId: string; data: ChangeRequests }) {
       </h2>
       {(!nothing || member) && <p className="text-body-sm text-muted-foreground">{t(lead)}</p>}
       {nothing && <p className="text-body-sm text-muted-foreground">{t('screen.changeRequest.none')}</p>}
-      {data.open && <OpenRequest jobId={jobId} data={data} request={data.open} />}
+      {data.open && <OpenRequest jobId={jobId} data={data} request={data.open} proposeButton={proposeButton} />}
       {data.canPropose && !member &&
         (proposing ? (
           <ProposalForm jobId={jobId} data={data} onDone={() => setProposing(false)} />
         ) : (
           <div>
-            <Button type="button" variant="secondary" onClick={() => setProposing(true)}>
+            <Button ref={proposeButton} type="button" variant="secondary" onClick={() => setProposing(true)}>
               {t('screen.changeRequest.propose')}
             </Button>
           </div>
@@ -256,7 +268,18 @@ function FullChanges({ request }: { request: ChangeRequest }) {
   )
 }
 
-function OpenRequest({ jobId, data, request }: { jobId: string; data: ChangeRequests; request: ChangeRequest }) {
+function OpenRequest({
+  jobId,
+  data,
+  request,
+  proposeButton,
+}: {
+  jobId: string
+  data: ChangeRequests
+  request: ChangeRequest
+  /** "Đề nghị thay đổi", which the section offers again once this request is gone. */
+  proposeButton: RefObject<HTMLButtonElement | null>
+}) {
   const ids = useId()
   const toasts = useToasts()
   const command = useChangeRequestCommand(jobId)
@@ -283,13 +306,25 @@ function OpenRequest({ jobId, data, request }: { jobId: string; data: ChangeRequ
       },
     })
   }
+  // The withdrawn request leaves the section, and this part with it. TanStack then skips the callbacks handed to
+  // `mutate`, so the outcome is told from the command's promise.
+  const withdraw = () => {
+    setError(undefined)
+    void command.mutateAsync({ action: 'withdraw', requestId: request.id }).then(
+      () => {
+        toasts.success(t('screen.changeRequest.withdrawn'))
+        resumeAt(proposeButton)
+      },
+      (failed: unknown) => setError(failure(failed)),
+    )
+  }
   const needsImpact = !alone && request.impact == null
   const approved = request.customerApprovedAt != null
   const dates = datesOnly(request)
   const approveLabel = t(dates ? 'screen.changeRequest.approve' : 'screen.changeRequest.full.approve')
   const confirmLabel = t(dates ? 'screen.changeRequest.confirm' : 'screen.changeRequest.full.confirm')
   if (request.status === 'AWAITING_TOP_UP') {
-    return <AwaitingTopUp jobId={jobId} data={data} request={request} />
+    return <AwaitingTopUp jobId={jobId} data={data} request={request} proposeButton={proposeButton} />
   }
   return (
     <div className="flex flex-col gap-2 rounded-md border border-border bg-background p-3 text-body-sm">
@@ -336,7 +371,7 @@ function OpenRequest({ jobId, data, request }: { jobId: string; data: ChangeRequ
             type="button"
             variant="ghost"
             disabled={command.isPending}
-            onClick={() => run({ action: 'withdraw', requestId: request.id }, 'screen.changeRequest.withdrawn')}
+            onClick={withdraw}
           >
             {t('screen.changeRequest.withdraw')}
           </Button>
@@ -611,13 +646,25 @@ function changesOf(data: ChangeRequests, scope: string, drafts: Record<string, M
 }
 
 /**
- * Both sides agreed to a raised Held price: it takes effect once the Customer pays the difference (Story 14.2). Until
- * then its proposer may still withdraw it, as while it was open; they confirm first, since the other side had agreed.
+ * A raised Held price that was agreed: it takes effect once the Customer pays the difference (Story 14.2). Until then
+ * its proposer may still withdraw it, as while it was open; they confirm first, since others had agreed to it.
  */
-function AwaitingTopUp({ jobId, data, request }: { jobId: string; data: ChangeRequests; request: ChangeRequest }) {
+function AwaitingTopUp({
+  jobId,
+  data,
+  request,
+  proposeButton,
+}: {
+  jobId: string
+  data: ChangeRequests
+  request: ChangeRequest
+  proposeButton: RefObject<HTMLButtonElement | null>
+}) {
   const toasts = useToasts()
   const topUp = useTopUpOrder(jobId)
   const command = useChangeRequestCommand(jobId)
+  const refresh = useRefreshChangeRequests(jobId)
+  const withdrawButton = useRef<HTMLButtonElement>(null)
   const [withdrawing, setWithdrawing] = useState(false)
   const [error, setError] = useState<string>()
   const amount = formatVnd(request.topUpVnd ?? 0)
@@ -625,6 +672,23 @@ function AwaitingTopUp({ jobId, data, request }: { jobId: string; data: ChangeRe
   // A member of a Self-mentored Job never proposes, so never withdraws.
   const mayWithdraw = request.mine && data.audience !== 'CREW'
   const busy = topUp.isPending || command.isPending
+  // As in OpenRequest: told from the promise, since the withdrawn request takes this part away. A refusal means the
+  // request changed meanwhile, as when its top-up was just paid: the section reads it again, which may take this part
+  // away too, so the refusal is told in a toast and not in the block.
+  const withdraw = () => {
+    setError(undefined)
+    void command.mutateAsync({ action: 'withdraw', requestId: request.id }).then(
+      () => {
+        toasts.success(t('screen.changeRequest.withdrawn'))
+        resumeAt(proposeButton)
+      },
+      (failed: unknown) => {
+        setWithdrawing(false)
+        toasts.error(failure(failed))
+        void refresh()
+      },
+    )
+  }
   return (
     <Alert tone="warning">
       <Changes request={request} />
@@ -654,7 +718,7 @@ function AwaitingTopUp({ jobId, data, request }: { jobId: string; data: ChangeRe
             </Button>
           )}
           {mayWithdraw && (
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => setWithdrawing(true)}>
+            <Button ref={withdrawButton} type="button" variant="ghost" disabled={busy} onClick={() => setWithdrawing(true)}>
               {t('screen.changeRequest.withdraw')}
             </Button>
           )}
@@ -668,22 +732,12 @@ function AwaitingTopUp({ jobId, data, request }: { jobId: string; data: ChangeRe
           confirmLabel={t('screen.changeRequest.withdraw')}
           destructive
           pending={command.isPending}
-          onConfirm={() => {
-            setError(undefined)
-            command.mutate(
-              { action: 'withdraw', requestId: request.id },
-              {
-                onSuccess: () => {
-                  setWithdrawing(false)
-                  toasts.success(t('screen.changeRequest.withdrawn'))
-                },
-                onError: (failed) => {
-                  setWithdrawing(false)
-                  setError(failure(failed))
-                },
-              },
-            )
-          }}
+          // A withdrawal that is out cannot be taken back, so the dialog stays until the server answers.
+          locked={command.isPending}
+          // Back to "Rút đề nghị" while it stands. Once the request is gone the dialog moves no focus (`resumeAt`
+          // does): left to its own rule it would hand it to whatever opened an earlier dialog on the page.
+          finalFocus={() => (withdrawButton.current?.isConnected ? withdrawButton.current : false)}
+          onConfirm={withdraw}
           onClose={() => setWithdrawing(false)}
         />
       )}

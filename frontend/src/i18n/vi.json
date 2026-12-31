@@ -3581,7 +3581,7 @@
         "topUpMentor": "Thay đổi có hiệu lực khi khách hàng thanh toán thêm {amount} THỬ NGHIỆM.",
         "payTopUp": "Thanh toán thêm",
         "withdrawTitle": "Rút đề nghị này?",
-        "withdrawBody": "Cả hai bên đã đồng ý với thay đổi này. Nếu bạn rút, thay đổi không có hiệu lực và thỏa thuận giữ nguyên. Nếu khoản thanh toán thêm vẫn được trả sau đó, tiền sẽ được hoàn lại.",
+        "withdrawBody": "Đề nghị này đã được đồng ý và chỉ còn chờ thanh toán thêm. Nếu bạn rút, thay đổi không có hiệu lực và thỏa thuận giữ nguyên. Nếu khoản thanh toán thêm vẫn được trả sau đó, tiền sẽ được hoàn lại.",
         "cut": "Giai đoạn {n} giảm còn {price} THỬ NGHIỆM. Phần chênh lệch {amount} THỬ NGHIỆM vẫn được giữ và sẽ tự động hoàn lại cho bạn khi giai đoạn kết thúc.",
         "rise": "Giai đoạn {n} tăng lên {price} THỬ NGHIỆM. Bạn cần thanh toán thêm {amount} THỬ NGHIỆM trước khi thay đổi có hiệu lực.",
         "openBy": {
@@ -5322,6 +5322,7 @@
       "IMPACT_MISSING": "Hãy chờ người hướng dẫn nêu ảnh hưởng về thời gian trước khi duyệt.",
       "MILESTONE_SUBMITTED": "Một giai đoạn trong đề nghị đang chờ bạn kiểm tra. Hãy quyết định bàn giao trước.",
       "CHANGE_REQUEST_NOT_AWAITING": "Đề nghị này đã qua bước đó.",
+      "MILESTONE_OBJECTS_FIXED": "Giai đoạn đã được thanh toán sau khi có đề nghị này, nên thứ bàn giao của giai đoạn không đổi được nữa và đề nghị không thể có hiệu lực. Người đề nghị có thể rút đề nghị rồi đề nghị lại.",
       "CANCELLATION_OPEN": "Đang có một đề nghị hủy chưa xong.",
       "NO_CANCELLATION_OPEN": "Không có đề nghị hủy nào đang mở.",
       "NOT_ASKED": "Đề nghị này không hỏi bạn.",
