@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/queryClient'
 import { routes } from '@/app/routes'
 import { fakeBackend, json, signedInUser, signedInWithGoogle } from '@/test/fakeBackend'
+import { pinToday } from '@/lib/dates'
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
@@ -420,6 +421,8 @@ describe('CUS-4, a Product (FR-7)', () => {
   })
 
   it('says when to try "Kiểm tra lại" again past the limit, and that GitHub did not answer (Story 23.5c)', { timeout: 15_000 }, async () => {
+    // The moment comes from the clock (now plus Retry-After), so its year is read against the clock too.
+    pinToday()
     const user = userEvent.setup()
     let answer = 0
     fakeBackend(signedInUser, {

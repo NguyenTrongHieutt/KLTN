@@ -8,6 +8,7 @@ import { Toaster } from '@/components/Toaster'
 import { redirectTo } from '@/lib/redirect'
 import { fakeBackend, gitHubLink, json, signedInUser, signedInWithGoogle, inEveryJob } from '@/test/fakeBackend'
 import { ClosingChoice } from './ClosingChoice'
+import { pinToday } from '@/lib/dates'
 
 vi.mock('@/lib/redirect', () => ({ redirectTo: vi.fn() }))
 
@@ -160,6 +161,8 @@ describe('The Closing choice cards (FR-37, FR-38, D10, UX-DR116, Stories 23.10a 
 
   /** Ten addresses in ten minutes: the eleventh press reads the download's own sentence, with the time to wait. */
   it('says from when the download can be asked for again once the limit is reached', async () => {
+    // The moment comes from the clock (now plus Retry-After), so its year is read against the clock too.
+    pinToday()
     const user = userEvent.setup()
     fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),

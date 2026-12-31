@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/queryClient'
 import { routes } from '@/app/routes'
 import { fakeBackend, json, signedInUser, signedInWithGoogle } from '@/test/fakeBackend'
+import { pinToday } from '@/lib/dates'
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
@@ -168,6 +169,8 @@ describe('ACC-2 student email row (FR-5, FR-80, AD-42, UX-DR93, UX-DR94)', () =>
   })
 
   it('says when to try again after the send limit', async () => {
+    // The moment comes from the clock (now plus Retry-After), so its year is read against the clock too.
+    pinToday()
     const user = userEvent.setup()
     fakeBackend(signedInWithGoogle, {
       'POST /api/v1/verification/school-email': () =>
