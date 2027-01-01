@@ -10,8 +10,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.event.ApplicationEvents;
@@ -48,6 +51,9 @@ class ExternalOperationsIT extends IntegrationTest {
 
 	@Autowired
 	private OperationStore store;
+
+	@Autowired
+	private OperationsProperties properties;
 
 	@Autowired
 	private JdbcClient jdbc;
@@ -342,6 +348,33 @@ class ExternalOperationsIT extends IntegrationTest {
 			.satisfies(run -> assertThat(run.attempt()).isEqualTo(2));
 		assertThat(this.scriptedOperations.runs()).hasSize(1);
 		assertThat(column(ticket.id(), "status")).isEqualTo("SUCCEEDED");
+	}
+
+	/**
+	 * One request to GitHub or VNPay may take 10 s to connect and 30 s to answer. An attempt still waiting for that
+	 * answer when the next poll comes keeps its lease: it is not claimed and run a second time beside itself.
+	 */
+	@Test
+	void anAttemptStillWaitingForItsAnswerAtTheNextPollIsNotClaimedAgain() {
+		OperationTicket ticket = request(UUID.randomUUID(), Map.of());
+		AtomicInteger ranMeanwhile = new AtomicInteger(-1);
+		this.scriptedOperations.whileRunning(() -> {
+			this.clock.advance(Duration.ofSeconds(41));
+			ranMeanwhile.set(this.worker.runDue(Lane.GITHUB_SHORT));
+		});
+
+		this.worker.runDue(Lane.GITHUB_SHORT);
+
+		assertThat(ranMeanwhile).hasValue(0);
+		assertThat(this.scriptedOperations.runs()).hasSize(1);
+		assertThat(column(ticket.id(), "status")).isEqualTo("SUCCEEDED");
+	}
+
+	/** The same for every lane, as configured: its lease outlasts one request's 10 s to connect and 30 s to answer. */
+	@ParameterizedTest
+	@EnumSource(Lane.class)
+	void everyLanesLeaseOutlastsOneRequest(Lane lane) {
+		assertThat(this.properties.lane(lane).timeout()).isGreaterThan(Duration.ofSeconds(40));
 	}
 
 	@Test

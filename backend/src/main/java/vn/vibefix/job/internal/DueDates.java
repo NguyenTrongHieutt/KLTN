@@ -131,8 +131,10 @@ class DueDates {
 	 * FR-68, AD-48: when the Milestone's due date in force really ends. It is the end of {@code dueOn} in Vietnam time,
 	 * or later when a freeze pushed the Milestone's overdue Deadline back by the time it was paused: the pending
 	 * Deadline's due time, or, once that Deadline has run, the due time it left in {@code overdueSince}, which a later
-	 * freeze pushes back too ({@code JobFreezing#unfreeze}). A Deadline of an earlier due date adds nothing: the flag is
-	 * cleared whenever the due date moves.
+	 * freeze pushes back too ({@code JobFreezing#unfreeze}). Only the Deadline of {@code dueOn} is read, by its
+	 * generation: the Deadline of a date that a Change Request or a rework replaced still waits to end {@code OBSOLETE},
+	 * and a later one would otherwise pass for a time a freeze gave back. The flag is cleared whenever the due date
+	 * moves.
 	 * <p>
 	 * One limit: {@code timers} keeps no original due time for a Deadline whose run failed, and makes it due again
 	 * seconds later. While the overdue check keeps failing, this reads that retry time, so a handover in those hours
@@ -140,7 +142,9 @@ class DueDates {
 	 */
 	Instant effectiveDueAt(UUID milestoneId, LocalDate dueOn, @Nullable Instant overdueSince) {
 		Instant plain = dueAt(dueOn);
-		Instant due = this.deadlines.dueAt(MilestoneOverdue.KEY, milestoneId).filter(pending -> pending.isAfter(plain)).orElse(plain);
+		Instant due = this.deadlines.dueAt(MilestoneOverdue.KEY, milestoneId, dueOn.toString())
+			.filter(pending -> pending.isAfter(plain))
+			.orElse(plain);
 		return overdueSince != null && overdueSince.isAfter(due) ? overdueSince : due;
 	}
 
@@ -269,7 +273,10 @@ class DueDates {
 	 * previous Milestone's due date stated the dates again, knowing the calendar, so only the days after it count. A
 	 * version that a Self-mentored Job's Customer wrote alone by moving due dates later (R19, Story 25.7) is passed
 	 * over, back to the last version the members worked under: nobody agreed to its other dates again, so it must not
-	 * take the late days from them.</li>
+	 * take the late days from them. For a version the members of a Self-mentored Job agreed to, the day counts on which
+	 * their agreement became complete ({@code change_request.agreed_at}: the last answer, or the leave of the member
+	 * who had not answered), not the day it took effect, which a busy Job or a Dispute's freeze may have put off: that
+	 * is when the dates were stated again, and nobody could pay during a freeze.</li>
 	 * <li>A Milestone that is first only because a Change Request removed the ones before it has no planned start,
 	 * and is not moved.</li>
 	 * </ul>
@@ -292,7 +299,9 @@ class DueDates {
 			return Optional.empty();
 		}
 		LocalDate confirmed = this.jdbc.sql("""
-				SELECT a.confirmed_at FROM job.confirmed_agreement a
+				SELECT coalesce((SELECT r.agreed_at FROM job.change_request r
+				                 WHERE r.job_id = a.job_id AND r.agreement_version_no = a.version_no), a.confirmed_at)
+				FROM job.confirmed_agreement a
 				WHERE a.job_id = :job AND a.version_no <= :version
 				    AND NOT EXISTS (SELECT 1 FROM job.change_request r WHERE r.job_id = a.job_id
 				        AND r.agreement_version_no = a.version_no AND r.dates_moved_alone)
@@ -371,7 +380,7 @@ class DueDates {
 		this.deadlines.schedule(new DeadlineRequest(MilestoneOverdue.KEY, milestoneId, generation, jobId, due));
 	}
 
-	/** A Change Request gave the Milestone a later due date: a held one loses its flag and gets a new pair. */
+	/** A Change Request gave the Milestone another due date, later or earlier: a held one loses its flag and gets a new pair. */
 	@Transactional
 	void rescheduled(UUID jobId, UUID milestoneId) {
 		int held = this.jdbc.sql("""

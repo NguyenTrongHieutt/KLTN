@@ -23,7 +23,9 @@ import { DescriptionList } from '@/components/ui/description-list'
 /**
  * CUS-9 (`/thanh-toan/{paymentOrderId}`, AD-14, UX-DR25): VNPay's return URL. It only displays the
  * order's status read from the server, polling every 2 s for 2 minutes and then every 15 s, until the
- * order is final; nothing here changes state.
+ * order is final; nothing here changes state. An order stays open past its 15 minutes while the
+ * platform asks VNPay whether it was paid, and the page then says so instead of naming a time that
+ * has passed.
  */
 export function PaymentResultPage() {
   const { paymentOrderId } = useParams()
@@ -63,8 +65,19 @@ const OUTCOME: Record<string, { title: MessageKey; body: MessageKey; tone: 'ok' 
   UNAPPLIED: { title: 'screen.payment.result.unapplied', body: 'screen.payment.result.unappliedBody', tone: 'warn' },
 }
 
+/** Whether the moment has come; the page draws again when it does. */
+function usePassed(moment: string): boolean {
+  const [passed, setPassed] = useState(() => Date.parse(moment) <= Date.now())
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPassed(true), Math.max(0, Date.parse(moment) - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [moment])
+  return passed
+}
+
 function Outcome({ order, slow }: { order: PaymentOrder; slow: boolean }) {
   const outcome = OUTCOME[order.status]
+  const pastItsTime = usePassed(order.expiresAt)
   // A Self-mentored Job has no Mentor to tell, so the paid line waits for the reader's role.
   const role = useJobRole(order.status === 'PAID' ? order.jobId : undefined)
   const body = role.data?.role === 'CUSTOMER_MENTOR' ? 'screen.payment.result.paidBodySelfMentored' : outcome?.body
@@ -86,9 +99,11 @@ function Outcome({ order, slow }: { order: PaymentOrder; slow: boolean }) {
         </p>
         <p className="text-body-sm text-muted-foreground">
           {body === undefined
-            ? slow
-              ? t('screen.payment.result.slow', { time: formatTime(order.expiresAt) })
-              : t('screen.payment.result.pendingBody')
+            ? pastItsTime
+              ? t('screen.payment.result.checking')
+              : slow
+                ? t('screen.payment.result.slow', { time: formatTime(order.expiresAt) })
+                : t('screen.payment.result.pendingBody')
             : role.isLoading
               ? null
               : t(body, { n: order.number })}

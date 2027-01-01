@@ -20,6 +20,10 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import vn.vibefix.audit.AuditActor;
+import vn.vibefix.audit.AuditEntry;
+import vn.vibefix.audit.AuditLog;
+import vn.vibefix.audit.AuditObject;
 import vn.vibefix.identity.MentorDirectory;
 import vn.vibefix.identity.MentorDirectory.MentorCard;
 import vn.vibefix.job.internal.Jobs.Job;
@@ -38,7 +42,8 @@ import vn.vibefix.timers.Deadlines;
  * Closure proposals as rows (FR-37, FR-67): the System's after the last acceptance, with its auto-confirm
  * Deadline, or a person's. Each tells whoever must answer ({@code job.closure_proposed}) and opens
  * {@code job.answer_closure} for them, at tier 1 for the System's (it decides itself if ignored) and
- * tier 2 for a person's. No transition runs here, so the steps that propose need no lifecycle.
+ * tier 2 for a person's. The System withdraws its own proposal once a Milestone is to be done again
+ * ({@link #withdrawOutdated}). No transition runs here, so the steps that propose need no lifecycle.
  */
 @Component
 class ClosureProposals {
@@ -48,6 +53,9 @@ class ClosureProposals {
 	static final String PROPOSED = "job.closure_proposed";
 
 	static final String ANSWER = "job.answer_closure";
+
+	/** The audit action of a proposal the System withdrew ({@link #withdrawOutdated}). */
+	static final String WITHDRAWN = "job.closure_withdrawn";
 
 	/**
 	 * Who {@value #PROPOSED} names for the automatic proposal, in the words of the closure screen ("Hệ thống đề nghị
@@ -101,11 +109,14 @@ class ClosureProposals {
 
 	private final ApplicationEventPublisher events;
 
+	private final AuditLog auditLog;
+
 	private final Clock clock;
 
 	ClosureProposals(JdbcClient jdbc, MentorDirectory mentors, Notifications notifications, Todos todos, Deadlines deadlines,
-			IdGenerator ids, ApplicationEventPublisher events, Clock clock) {
+			IdGenerator ids, ApplicationEventPublisher events, AuditLog auditLog, Clock clock) {
 		this.jdbc = jdbc;
+		this.auditLog = auditLog;
 		this.events = events;
 		this.mentors = mentors;
 		this.notifications = notifications;
@@ -191,6 +202,79 @@ class ClosureProposals {
 		Party proposer = job.customerId().equals(proposal.proposerId()) ? Party.CUSTOMER : Party.MENTOR;
 		this.notifications.send(new NotificationRequest(UNANSWERED, proposalId, List.of(recipient(job, proposer)),
 				Map.of("job", job.title()), "/cong-viec/" + job.id(), job.id(), null));
+		return true;
+	}
+
+	/**
+	 * FR-67: a Change Request removed a Milestone. Where that leaves an Active Job with accepted or settled work and
+	 * nothing still to be done, no acceptance will follow to propose closure, so the System proposes it now, as after a
+	 * last acceptance. Nothing when a proposal is open, when a Milestone remains, or when no work was accepted yet. A
+	 * request that removes nothing proposes nothing: a side may have declined the System's proposal on purpose. Nothing
+	 * either while a cancellation is being answered: whichever of the two ended the Job would leave the other open, with
+	 * to-dos nobody can clear. The closure held back so is proposed when that cancellation ends and leaves the Job
+	 * running ({@link #proposeHeldBack}). The caller holds the Job row lock.
+	 */
+	void proposeAfterRemoval(Job job, UUID causeId) {
+		boolean accepted = this.jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM job.milestone WHERE job_id = :job AND removed_at IS NULL
+				    AND state IN ('ACCEPTED', 'SETTLED'))
+				  AND NOT EXISTS (SELECT 1 FROM job.cancellation_proposal WHERE job_id = :job AND status = 'OPEN')
+				""").param("job", job.id()).query(Boolean.class).single();
+		if (job.state() == JobState.ACTIVE && accepted) {
+			proposeAutomatically(job, causeId);
+		}
+	}
+
+	/**
+	 * FR-67: a cancellation ended and left the Job running, because its proposer withdrew it or a member refused it. A
+	 * removal that left nothing to do while it was open proposed no closure ({@link #proposeAfterRemoval}), and nothing
+	 * else will, so the System proposes it now. Closure counts as held back where no closure proposal was made or
+	 * decided since a Milestone was removed: a side that proposed closure itself, or declined it, after the removal has
+	 * had its say, and the System's own proposal at a removal is such a proposal. Nothing while a Dispute freezes the
+	 * Job: with nothing left to do its decision ends the Job, and a proposal opened now would be left open on it. The
+	 * caller holds the Job row lock and has ended the cancellation.
+	 */
+	void proposeHeldBack(Job job, UUID causeId) {
+		if (job.frozenAt() != null) {
+			return;
+		}
+		boolean heldBack = this.jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM job.milestone m WHERE m.job_id = :job AND m.removed_at IS NOT NULL
+				    AND NOT EXISTS (SELECT 1 FROM job.closure_proposal p WHERE p.job_id = :job
+				        AND coalesce(p.decided_at, p.created_at) >= m.removed_at))
+				""").param("job", job.id()).query(Boolean.class).single();
+		if (heldBack) {
+			proposeAfterRemoval(job, causeId);
+		}
+	}
+
+	/**
+	 * FR-67: the System proposes closure because nothing is left to do, so its open proposal no longer holds once a
+	 * Milestone is to be done again, as when a Change Request that adds one takes effect. The System then withdraws it:
+	 * its to-dos close, its Deadline ends {@code OBSOLETE}, and {@code repo} ends the Final Merge authorization it opened.
+	 * Nobody is told: both sides just agreed to the work it would have cancelled. Closure is proposed again by the next
+	 * last acceptance, or by a request that removes what was added ({@link #proposeAfterRemoval}). The row reads {@code DECLINED} with nobody as the one who declined, which no screen shows for the
+	 * System's proposal and which opens no Dispute. A person's proposal stands: closing with Milestones still Planned is
+	 * theirs to ask (FR-37). The caller holds the Job row lock.
+	 * @return whether a proposal was withdrawn
+	 */
+	boolean withdrawOutdated(UUID jobId) {
+		Proposal proposal = open(jobId).filter(Proposal::automatic).orElse(null);
+		if (proposal == null || !remaining(jobId)) {
+			return false;
+		}
+		int withdrawn = this.jdbc
+			.sql("UPDATE job.closure_proposal SET status = 'DECLINED', decided_at = :now WHERE id = :id AND status = 'OPEN'")
+			.param("id", proposal.id())
+			.param("now", Timestamp.from(this.clock.instant()))
+			.update();
+		if (withdrawn == 0) {
+			return false;
+		}
+		this.todos.closeAll(ANSWER, proposal.id());
+		declined(proposal);
+		this.auditLog.record(AuditEntry.of(AuditActor.system(), WITHDRAWN, AuditObject.of("job.closure_proposal", proposal.id()))
+			.forJob(jobId));
 		return true;
 	}
 

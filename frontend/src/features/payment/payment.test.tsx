@@ -223,10 +223,12 @@ describe('JOB-7 on a phone, and in a Self-mentored Job', () => {
 describe('CUS-9: the payment result, read from the server only (AD-14)', () => {
   it('waits for VNPay and shows the paid order once the IPN recorded it', { timeout: 20_000 }, async () => {
     let calls = 0
+    // The order is still within its 15 minutes.
+    const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString()
     backend({
       'GET /api/v1/payment-orders/o1': () => {
         calls += 1
-        return json(order(calls === 1 ? 'OPEN' : 'PAID'))
+        return json({ ...order(calls === 1 ? 'OPEN' : 'PAID'), expiresAt })
       },
     })
     renderAt('/thanh-toan/o1')
@@ -269,6 +271,29 @@ describe('CUS-9: the payment result, read from the server only (AD-14)', () => {
     expect(screen.getByText(/Số tiền đã trả khác số tiền của giai đoạn/)).toBeInTheDocument()
     expect(screen.queryByText(/Hoàn tiền mô phỏng/)).not.toBeInTheDocument()
     expect(screen.queryByText(/chỉ được ghi trên nền tảng/)).not.toBeInTheDocument()
+  })
+
+  it('says the platform is asking VNPay while an order past its time is still open', { timeout: 15_000 }, async () => {
+    // AD-14: at its expiry the order stays open until VNPay has answered the platform's query.
+    backend({ 'GET /api/v1/payment-orders/o1': () => json(order('OPEN')) })
+    renderAt('/thanh-toan/o1')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Đang chờ VNPay xác nhận' })).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Lệnh đã hết thời gian thanh toán. Nền tảng đang hỏi VNPay xem lệnh này đã được trả chưa, nên bạn chưa cần thanh toán lại. Bạn có thể rời trang; nền tảng sẽ báo khi có kết quả.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/hết hạn lúc/)).not.toBeInTheDocument()
+  })
+
+  it('promises a refund of an expired order only for money that reaches the platform', { timeout: 15_000 }, async () => {
+    backend({ 'GET /api/v1/payment-orders/o1': () => json(order('EXPIRED')) })
+    renderAt('/thanh-toan/o1')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Lệnh thanh toán đã hết hạn' })).toBeInTheDocument()
+    expect(screen.getByText(/Nếu sau đó nền tảng nhận được tiền của lệnh này, tiền sẽ được hoàn lại\./)).toBeInTheDocument()
+    expect(screen.queryByText(/Nếu bạn đã trả tiền theo lệnh này/)).not.toBeInTheDocument()
   })
 
   it('says a failed payment moved no money', { timeout: 15_000 }, async () => {

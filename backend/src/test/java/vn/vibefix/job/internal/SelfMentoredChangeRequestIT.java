@@ -565,6 +565,183 @@ class SelfMentoredChangeRequestIT extends IntegrationTest {
 		assertThat(count("SELECT count(*) FROM job.change_request")).isZero();
 	}
 
+	/**
+	 * R72: a request the members were asked about before a Dispute froze the Job takes effect no sooner than one proposed
+	 * under the freeze would. The last agreement is recorded while the Job is frozen, and the request takes effect once
+	 * the Job thaws.
+	 */
+	@Test
+	void anAgreementCompletedUnderADisputesFreezeTakesEffectAfterTheThaw() throws Exception {
+		String request = proposed(scope());
+		answer(this.vy, request, true).andExpect(status().isOk());
+		freeze(true);
+
+		answer(this.minh, request, true).andExpect(status().isOk())
+			.andExpect(jsonPath("$.open.status").value("OPEN"))
+			.andExpect(jsonPath("$.open.agreed").value(2));
+		this.poller.runDue();
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).as("frozen").isEqualTo("OPEN");
+		assertThat(count("SELECT count(*) FROM job.confirmed_agreement WHERE job_id = '" + this.job + "'"))
+			.as("the Agreement of the freeze stands").isOne();
+
+		freeze(false);
+		this.clock.advance(Duration.ofMinutes(1));
+		this.poller.runDue();
+		awaitListeners();
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).isEqualTo("APPLIED");
+		assertThat(text("SELECT content ->> 'scope' FROM job.confirmed_agreement WHERE job_id = '" + this.job
+				+ "' AND version_no = 2")).isEqualTo("Đánh giá và sửa lỗi");
+	}
+
+	/**
+	 * FR-87: a request agreed under a freeze takes effect at the thaw, but the parties stated its dates when the last of
+	 * them agreed. A Milestone funded after the thaw is late from that day, so the frozen days, in which nobody could
+	 * pay, still move its due date; counted from the thaw it would be due before it was even funded.
+	 */
+	@Test
+	void aRequestAgreedUnderAFreezeCountsLateFundingFromTheLastAgreement() throws Exception {
+		UUID second = second("2026-11-30");
+		accepted();
+		this.clock.setInstant(Instant.parse("2026-11-21T03:00:00Z"));
+		String request = proposed(scope());
+		answer(this.vy, request, true).andExpect(status().isOk());
+		this.clock.setInstant(Instant.parse("2026-11-22T03:00:00Z"));
+		freeze(true);
+		this.clock.setInstant(Instant.parse("2026-11-23T03:00:00Z"));
+		answer(this.minh, request, true).andExpect(status().isOk()).andExpect(jsonPath("$.open.status").value("OPEN"));
+
+		this.clock.setInstant(Instant.parse("2026-12-08T03:00:00Z"));
+		freeze(false);
+		this.clock.advance(Duration.ofMinutes(1));
+		this.poller.runDue();
+		awaitListeners();
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).isEqualTo("APPLIED");
+
+		this.clock.setInstant(Instant.parse("2026-12-10T03:00:00Z"));
+		Boolean funded = this.transactions
+			.execute(status -> this.funding.tryFund(this.job, second, UUID.randomUUID(), 500000).isPresent());
+		assertThat(funded).isTrue();
+
+		// Agreed on 23/11 and funded on 10/12: 17 days late on top of 30/11. From the thaw, 08/12, it would be 02/12.
+		assertThat(text("SELECT due_on::text FROM job.milestone WHERE id = '" + second + "'")).isEqualTo("2026-12-17");
+	}
+
+	/**
+	 * FR-87: the agreement of a request is complete when the last member who counts has agreed, or when the one who had
+	 * not answered leaves. Late funding counts from that day, not from an earlier answer: the days the request still
+	 * waited for a member are not the Customer's late funding.
+	 */
+	@Test
+	void anAgreementCompletedByAMembersLeaveCountsLateFundingFromTheLeave() throws Exception {
+		UUID second = second("2026-12-05");
+		accepted();
+		this.clock.setInstant(Instant.parse("2026-11-21T03:00:00Z"));
+		String request = proposed(scope());
+		answer(this.vy, request, true).andExpect(status().isOk());
+
+		this.clock.setInstant(Instant.parse("2026-11-24T03:00:00Z"));
+		leave(this.minh);
+		awaitListeners();
+		this.poller.runDue();
+		awaitListeners();
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).isEqualTo("APPLIED");
+
+		this.clock.setInstant(Instant.parse("2026-11-25T03:00:00Z"));
+		Boolean funded = this.transactions
+			.execute(status -> this.funding.tryFund(this.job, second, UUID.randomUUID(), 500000).isPresent());
+		assertThat(funded).isTrue();
+
+		// Complete on 24/11 and funded on 25/11: one day late on top of 05/12. From Vy's answer, 21/11, it would be 09/12.
+		assertThat(text("SELECT due_on::text FROM job.milestone WHERE id = '" + second + "'")).isEqualTo("2026-12-06");
+	}
+
+	/**
+	 * FR-87: under a Dispute's freeze the member who had not answered leaves, which completes the agreement; the request
+	 * takes effect at the thaw, days later. Late funding counts from the leave, so the frozen days still move the due
+	 * date.
+	 */
+	@Test
+	void anAgreementCompletedByALeaveUnderAFreezeCountsLateFundingFromTheLeave() throws Exception {
+		UUID second = second("2026-11-30");
+		accepted();
+		this.clock.setInstant(Instant.parse("2026-11-21T03:00:00Z"));
+		String request = proposed(scope());
+		answer(this.vy, request, true).andExpect(status().isOk());
+		this.clock.setInstant(Instant.parse("2026-11-22T03:00:00Z"));
+		freeze(true);
+		this.clock.setInstant(Instant.parse("2026-11-23T03:00:00Z"));
+		leave(this.minh);
+		awaitListeners();
+		this.poller.runDue();
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).as("frozen").isEqualTo("OPEN");
+
+		this.clock.setInstant(Instant.parse("2026-12-08T03:00:00Z"));
+		freeze(false);
+		this.clock.advance(Duration.ofMinutes(1));
+		this.poller.runDue();
+		awaitListeners();
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).isEqualTo("APPLIED");
+
+		this.clock.setInstant(Instant.parse("2026-12-10T03:00:00Z"));
+		Boolean funded = this.transactions
+			.execute(status -> this.funding.tryFund(this.job, second, UUID.randomUUID(), 500000).isPresent());
+		assertThat(funded).isTrue();
+
+		// Complete on 23/11 by the leave and funded on 10/12: 17 days late on top of 30/11. From the thaw it would be 02/12.
+		assertThat(text("SELECT due_on::text FROM job.milestone WHERE id = '" + second + "'")).isEqualTo("2026-12-17");
+	}
+
+	/**
+	 * FR-67 in a Self-mentored Job: the members were being asked about a cancellation when a request removed the Held
+	 * Milestone, the last work left, so the System proposed no closure beside it. A member then refuses the cancellation,
+	 * which ends it and leaves the Job running with nothing to do: the System proposes closure now.
+	 */
+	@Test
+	void aClosureHeldBackByTheMembersCancellationIsProposedWhenAMemberRefusesIt() throws Exception {
+		UUID second = second("2026-12-05");
+		accepted();
+		funded(second);
+		this.mvc.perform(post("/api/v1/boards/" + this.job + "/cancellation").with(as(this.lan)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"scope\":\"REMAINING\",\"reason\":\"Không làm tiếp phần còn lại\",\"version\":" + version() + "}"))
+			.andExpect(status().is2xxSuccessful());
+		String cancellation = text("SELECT id::text FROM job.cancellation_proposal WHERE job_id = '" + this.job
+				+ "' AND status = 'OPEN'");
+		this.clock.advance(Duration.ofHours(1));
+		String request = proposed("\"items\":[],\"milestones\":[{\"milestoneId\":\"" + second + "\",\"remove\":true}]");
+		answer(this.vy, request, true).andExpect(status().isOk());
+		answer(this.minh, request, true).andExpect(status().isOk());
+		assertThat(text("SELECT status FROM job.change_request WHERE id = '" + request + "'")).isEqualTo("APPLIED");
+		assertThat(text("SELECT status FROM job.cancellation_proposal WHERE id = '" + cancellation + "'")).isEqualTo("OPEN");
+		assertThat(count("SELECT count(*) FROM job.closure_proposal WHERE job_id = '" + this.job + "'"))
+			.as("none beside the cancellation").isZero();
+
+		this.clock.advance(Duration.ofHours(1));
+		this.mvc.perform(post("/api/v1/boards/" + this.job + "/cancellation/answer").with(as(this.vy)).with(csrf())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"proposalId\":\"" + cancellation + "\",\"agree\":false}"))
+			.andExpect(status().is2xxSuccessful());
+
+		assertThat(text("SELECT status FROM job.cancellation_proposal WHERE id = '" + cancellation + "'")).isEqualTo("REFUSED");
+		assertThat(text("SELECT kind || ':' || status FROM job.closure_proposal WHERE job_id = '" + this.job + "'"))
+			.isEqualTo("AUTOMATIC:OPEN");
+	}
+
+	/** A Dispute's freeze of the Job and of its timers, or its thaw. */
+	private void freeze(boolean frozen) {
+		this.transactions.executeWithoutResult(status -> {
+			this.jdbc.sql("UPDATE job.job SET frozen_at = :at WHERE id = :job")
+				.param("at", frozen ? java.sql.Timestamp.from(this.clock.instant()) : null)
+				.param("job", this.job)
+				.update();
+			if (frozen) {
+				this.deadlines.freeze(this.job);
+			}
+			else {
+				this.deadlines.unfreeze(this.job);
+			}
+		});
+	}
+
 	@Test
 	void theCustomerWithdrawsARequestTheMembersAreAnswering() throws Exception {
 		String request = proposed(scope());

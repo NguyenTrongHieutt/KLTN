@@ -38,13 +38,22 @@ public interface MilestoneFunding {
 	Optional<FundingJob> byId(UUID jobId);
 
 	/**
+	 * Locks the Job row for the caller's transaction (AD-4: the Job row comes first in the lock order), so that what the
+	 * caller then reads of the Job stands until it commits. A Payment Order is made under it: a Change Request that
+	 * takes effect or ends at that moment then comes wholly before the order or wholly after it, never in between its
+	 * reads. An unknown Job locks nothing.
+	 */
+	void lockForOrder(UUID jobId);
+
+	/**
 	 * The Mentor's Jobs with a confirmed Agreement, newest first (MEN-7's held money). A Self-mentored Job is left out:
 	 * its Mentor is its Customer, whose own payment is not money held for them (AD-47 exception 10).
 	 */
 	List<FundingJob> ofMentor(UUID mentorId);
 
 	/**
-	 * Why the Milestone cannot be funded now, read without a lock: M1's guards and the freeze, and for
+	 * Why the Milestone cannot be funded now, read without taking a lock (an order is made under the caller's
+	 * {@link #lockForOrder}; a screen reads it with none): M1's guards and the freeze, and for
 	 * Milestone 1 before J6 the Agreement and Crew guards of J6 (FR-17, FR-75).
 	 * @return the refusal, or {@code null} when funding it now would apply
 	 */
@@ -70,7 +79,8 @@ public interface MilestoneFunding {
 	Optional<TopUp> topUpOf(UUID jobId);
 
 	/**
-	 * Why a top-up cannot be paid now, read without a lock: no request waits, the freeze (FR-52), or what would keep
+	 * Why a top-up cannot be paid now, read without taking a lock (an order is made under the caller's
+	 * {@link #lockForOrder}): no request waits, the freeze (FR-52), or what would keep
 	 * its payment from applying the request (AD-14), such as a busy Job or a Milestone handed over and not yet decided.
 	 * @return the refusal, or {@code null}
 	 */

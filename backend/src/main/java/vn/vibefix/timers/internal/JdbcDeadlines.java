@@ -126,6 +126,22 @@ class JdbcDeadlines implements Deadlines {
 			.map(Timestamp::toInstant);
 	}
 
+	@Override
+	@Transactional(readOnly = true)
+	public Optional<Instant> dueAt(String kind, UUID subjectId, String generation) {
+		return this.jdbc.sql("""
+				SELECT due_at FROM timers.deadline
+				WHERE kind = :kind AND subject_id = :subject AND generation = :generation AND status = 'PENDING'
+				ORDER BY due_at LIMIT 1
+				""")
+			.param("kind", kind)
+			.param("subject", subjectId)
+			.param("generation", generation)
+			.query(Timestamp.class)
+			.optional()
+			.map(Timestamp::toInstant);
+	}
+
 	/** Claims the earliest due Deadline in the current transaction, skipping rows another poller holds. */
 	Optional<DueDeadline> claimDue(Instant now) {
 		return this.jdbc.sql("""

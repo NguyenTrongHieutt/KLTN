@@ -228,6 +228,25 @@ class TeamIssueIT extends IntegrationTest {
 	}
 
 	/**
+	 * The run the scheduler starts at 03:10 has no transaction around it, and the failed queue takes a request only
+	 * inside one: the scheduled run must list an issue open too long as a direct call of the check does.
+	 */
+	@Test
+	void theScheduledRunOfTheDailyCheckListsAnIssueOpenTooLong() throws Exception {
+		UUID rating = this.world.rating(this.jdbc, this.world.vy(), this.clock.instant().minus(Duration.ofDays(2)));
+		raise(this.world.vy(), rating, "Điểm chưa đúng.").andExpect(status().isCreated());
+		this.clock.advance(Duration.ofDays(17).plusMinutes(1));
+
+		new TeamIssueCheck.Scheduler(this.check).run();
+
+		assertThat(count("SELECT count(*) FROM operations.external_operation WHERE type = 'dispute.team_issue_overdue'")).isOne();
+		// The tests run with scheduling off, so the bean is absent here: what makes it one in a running backend is read.
+		assertThat(TeamIssueCheck.Scheduler.class).hasAnnotation(org.springframework.stereotype.Component.class);
+		assertThat(TeamIssueCheck.Scheduler.class.getDeclaredMethod("run")
+			.isAnnotationPresent(org.springframework.scheduling.annotation.Scheduled.class)).isTrue();
+	}
+
+	/**
 	 * Story 22.4: an issue whose row went with the share issues leaves its Deadlines due; each ends {@code OBSOLETE} and
 	 * closes the to-do it would have closed, which nothing else closes.
 	 */

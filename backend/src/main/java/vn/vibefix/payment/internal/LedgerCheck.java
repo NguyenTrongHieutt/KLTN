@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -69,13 +70,9 @@ class LedgerCheck {
 		this.clock = clock;
 	}
 
-	@Scheduled(cron = "${vibefix.payment.ledger-check-cron:0 0 3 * * *}", zone = "Asia/Ho_Chi_Minh")
-	void daily() {
-		check();
-	}
-
 	/**
-	 * Runs the check now.
+	 * Runs the check now. The failed queue takes a request only inside a transaction, so the daily run calls this
+	 * through the bean ({@link Scheduler}), never on {@code this}.
 	 * @return the IDs found out of balance: Milestones, unapplied FUND entries, overdue pools, and final splits with their
 	 * pool unreversed
 	 */
@@ -166,6 +163,24 @@ class LedgerCheck {
 		this.operations.request(new OperationRequest(type,
 				UUID.nameUUIDFromBytes((subject + ":" + today).getBytes(StandardCharsets.UTF_8)),
 				Map.of("subjectId", subject.toString(), "day", today.toString()), null, null, 0));
+	}
+
+	/** The daily run, a bean of its own so that {@link #check} starts its transaction. */
+	@Component
+	@ConditionalOnBooleanProperty(name = "vibefix.scheduling.enabled", matchIfMissing = true)
+	static class Scheduler {
+
+		private final LedgerCheck check;
+
+		Scheduler(LedgerCheck check) {
+			this.check = check;
+		}
+
+		@Scheduled(cron = "${vibefix.payment.ledger-check-cron:0 0 3 * * *}", zone = "Asia/Ho_Chi_Minh")
+		void run() {
+			this.check.check();
+		}
+
 	}
 
 }

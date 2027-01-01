@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -42,13 +43,9 @@ class TeamIssueCheck {
 		this.clock = clock;
 	}
 
-	@Scheduled(cron = "${vibefix.dispute.team-issue-check-cron:0 10 3 * * *}", zone = "Asia/Ho_Chi_Minh")
-	void daily() {
-		check();
-	}
-
 	/**
-	 * Runs the check now.
+	 * Runs the check now. The failed queue takes a request only inside a transaction, so the daily run calls this
+	 * through the bean ({@link Scheduler}), never on {@code this}.
 	 * @return the overdue Team Issues
 	 */
 	@Transactional
@@ -69,6 +66,24 @@ class TeamIssueCheck {
 					Map.of("teamIssueId", id.toString(), "day", today.toString()), null, null, 0));
 		}
 		return overdue;
+	}
+
+	/** The daily run, a bean of its own so that {@link #check} starts its transaction. */
+	@Component
+	@ConditionalOnBooleanProperty(name = "vibefix.scheduling.enabled", matchIfMissing = true)
+	static class Scheduler {
+
+		private final TeamIssueCheck check;
+
+		Scheduler(TeamIssueCheck check) {
+			this.check = check;
+		}
+
+		@Scheduled(cron = "${vibefix.dispute.team-issue-check-cron:0 10 3 * * *}", zone = "Asia/Ho_Chi_Minh")
+		void run() {
+			this.check.check();
+		}
+
 	}
 
 }

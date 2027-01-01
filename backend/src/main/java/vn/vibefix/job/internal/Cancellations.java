@@ -59,7 +59,8 @@ import vn.vibefix.timers.Deadlines;
  * cascade's own notice. With a Held Milestone and members who count, the proposal waits for the agreement of every
  * member who was active when it was made ({@link ProposalAnswers}, R56): each answers once through {@link #answer};
  * the cancellation applies when all who still count have agreed, a refusal ends it {@code REFUSED}, and no answer by
- * the date tells the Customer. The confirm command does not exist there.
+ * the date tells the Customer. The confirm command does not exist there. A cancellation that is withdrawn or refused
+ * leaves the Job running: a closure the System held back while it was open is proposed then (FR-67).
  */
 @Component
 class Cancellations {
@@ -333,6 +334,7 @@ class Cancellations {
 			this.notifications.send(new NotificationRequest(REFUSED, proposalId,
 					List.of(new Recipient(job.customerId(), Audience.CUSTOMER)), Map.of("job", job.title()), "/cong-viec/" + jobId,
 					jobId, null));
+			this.closures.proposeHeldBack(job, proposalId);
 		}
 		else if (this.answers.tally(jobId, proposalId).agreedByAll()) {
 			applyAgreed(job, proposal, account);
@@ -357,12 +359,13 @@ class Cancellations {
 	}
 
 	/**
-	 * The proposer withdraws.
+	 * The proposer withdraws. A closure the System held back while this cancellation was open is proposed now (FR-67,
+	 * {@link ClosureProposals#proposeHeldBack}).
 	 * @throws ApiException {@code CONFLICT NO_CANCELLATION_OPEN}; {@code FORBIDDEN CANCELLATION_PROPOSER}
 	 */
 	@Transactional
 	Proposal withdraw(UUID jobId, UUID account, Party party) {
-		this.jobs.lock(jobId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+		Job job = this.jobs.lock(jobId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		Proposal proposal = open(jobId).orElseThrow(() -> new ApiException(ErrorCode.CONFLICT, JobReason.NO_CANCELLATION_OPEN));
 		if (proposal.proposer() != party) {
 			throw new ApiException(ErrorCode.FORBIDDEN, JobReason.CANCELLATION_PROPOSER);
@@ -373,6 +376,7 @@ class Cancellations {
 			.update();
 		this.todos.closeAll(ANSWER, proposal.id());
 		audit(account, "job.cancellation_withdrawn", proposal.id(), jobId);
+		this.closures.proposeHeldBack(job, proposal.id());
 		return find(proposal.id()).orElseThrow();
 	}
 

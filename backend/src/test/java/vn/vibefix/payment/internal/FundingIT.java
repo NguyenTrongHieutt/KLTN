@@ -1,6 +1,7 @@
 package vn.vibefix.payment.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -24,7 +25,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -297,6 +304,78 @@ class FundingIT extends IntegrationTest {
 	}
 
 	/**
+	 * AD-14: a payment VNPay confirms in its answer to a query, with no IPN, funds the Milestone as the IPN would have:
+	 * M1 with J6 for Milestone 1, a FUND in the Milestone's bucket under the transaction's own key, and the order paid.
+	 * The IPN that comes after all, or the same answer once more, books nothing twice.
+	 */
+	@Test
+	void aPaymentVnpayConfirmsOnAQueryFundsTheMilestoneAsItsIpnWould() throws Exception {
+		confirmedAgreement("BUG_FIX");
+		UUID order = created();
+
+		assertThat(this.orders.settle(order, "14000050", 800000)).isTrue();
+
+		assertThat(orderStatus(order)).isEqualTo("PAID");
+		assertThat(this.jdbc.sql("SELECT state FROM job.milestone WHERE id = :id").param("id", MILESTONE).query(String.class).single())
+			.isEqualTo("FUNDED");
+		assertThat(count("SELECT count(*) FROM payment.ledger_entry WHERE entry_type = 'FUND' AND bucket = 'MILESTONE'"
+				+ " AND amount_vnd = 800000 AND operation_key = 'FUND:14000050'")).isOne();
+		assertThat(notifications("payment.payment_received", this.lan)).isOne();
+		ipn(paid(txnRef(order), "14000050", 800000), null).andExpect(jsonPath("$.RspCode").value("02"));
+		assertThat(this.orders.settle(order, "14000050", 800000)).isFalse();
+		assertThat(count("SELECT count(*) FROM payment.ledger_entry WHERE entry_type = 'FUND'")).isOne();
+	}
+
+	/**
+	 * AD-4, AD-14: an order is made under the Job lock. A Change Request that changes the Milestone's price holds that
+	 * lock while it takes effect; "Thanh toán" pressed at that moment waits for it, and then answers that the screen is
+	 * out of date. No order is made for the price that just stopped standing, which nothing would void afterwards.
+	 */
+	@Test
+	void noOrderIsMadeForAPriceAChangeRequestIsChangingAtThatMoment() throws Exception {
+		confirmedAgreement("BUG_FIX");
+		long version = jobVersion();
+		CountDownLatch locked = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> request = executor.submit(() -> new TransactionTemplate(this.transactions).executeWithoutResult(status -> {
+				this.jdbc.sql("SELECT id FROM job.job WHERE id = :id FOR UPDATE").param("id", this.job).query(UUID.class).single();
+				this.jdbc.sql("UPDATE job.milestone SET price_vnd = 900000 WHERE id = :id").param("id", MILESTONE).update();
+				this.jdbc.sql("UPDATE job.job SET version = version + 1 WHERE id = :id").param("id", this.job).update();
+				locked.countDown();
+				try {
+					release.await(20, TimeUnit.SECONDS);
+				}
+				catch (InterruptedException ex) {
+					Thread.currentThread().interrupt();
+				}
+			}));
+			assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+			Future<Object> order = executor.submit(() -> {
+				try {
+					return this.orders.create(this.lan, this.job, MILESTONE, version, "127.0.0.1");
+				}
+				catch (vn.vibefix.shared.ApiException refused) {
+					return refused;
+				}
+			});
+			assertThatThrownBy(() -> order.get(700, TimeUnit.MILLISECONDS)).as("it waits for the Job lock")
+				.isInstanceOf(TimeoutException.class);
+			release.countDown();
+			request.get(10, TimeUnit.SECONDS);
+
+			assertThat(order.get(10, TimeUnit.SECONDS)).isInstanceOfSatisfying(vn.vibefix.shared.ApiException.class,
+					refused -> assertThat(refused.code()).isEqualTo(vn.vibefix.shared.ErrorCode.STALE));
+			assertThat(count("SELECT count(*) FROM payment.payment_order WHERE job_id = '" + this.job + "'")).isZero();
+		}
+		finally {
+			release.countDown();
+			executor.shutdownNow();
+		}
+	}
+
+	/**
 	 * AD-14, FR-36: M1 funds a Milestone only with its price as it stands when the money arrives. The order was made for
 	 * 800,000; the Milestone's price then moved, as a Change Request writes it when it takes effect, and the order was
 	 * not voided yet. The payment of the old price funds nothing: it is booked unapplied and refunded, the Milestone
@@ -390,6 +469,26 @@ class FundingIT extends IntegrationTest {
 		this.ledgerCheck.check();
 		assertThat(count("SELECT count(*) FROM operations.external_operation WHERE type = 'payment.ledger_mismatch'"))
 			.as("once a day").isOne();
+	}
+
+	/**
+	 * The run the scheduler starts at 03:00 has no transaction around it, and the failed queue takes a request only
+	 * inside one: the scheduled run must reach the queue as a direct call of the check does.
+	 */
+	@Test
+	void theScheduledRunOfTheDailyCheckReachesTheFailedQueue() throws Exception {
+		confirmedAgreement("BUG_FIX");
+		UUID orderId = created();
+		ipn(paid(txnRef(orderId), "14000031", 800000), null).andExpect(jsonPath("$.RspCode").value("00"));
+		this.jdbc.sql("UPDATE job.milestone SET state = 'CANCELLED' WHERE id = :id").param("id", MILESTONE).update();
+
+		new LedgerCheck.Scheduler(this.ledgerCheck).run();
+
+		assertThat(count("SELECT count(*) FROM operations.external_operation WHERE type = 'payment.ledger_mismatch'")).isOne();
+		// The tests run with scheduling off, so the bean is absent here: what makes it one in a running backend is read.
+		assertThat(LedgerCheck.Scheduler.class).hasAnnotation(org.springframework.stereotype.Component.class);
+		assertThat(LedgerCheck.Scheduler.class.getDeclaredMethod("run")
+			.isAnnotationPresent(org.springframework.scheduling.annotation.Scheduled.class)).isTrue();
 	}
 
 	@Test

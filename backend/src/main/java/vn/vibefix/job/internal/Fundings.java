@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import vn.vibefix.job.MilestoneFunding;
@@ -92,6 +93,12 @@ class Fundings implements MilestoneFunding {
 			return Optional.empty();
 		}
 		return waiting;
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void lockForOrder(UUID jobId) {
+		this.jdbc.sql("SELECT id FROM job.job WHERE id = :id FOR UPDATE").param("id", jobId).query(UUID.class).optional();
 	}
 
 	@Override

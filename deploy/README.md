@@ -193,8 +193,10 @@ author action): `docker compose -f deploy/compose.yaml -f deploy/compose.integra
    ```
 
    Pass both files to every later `up` too; `up` with `compose.yaml` alone drops the accounts again.
-2. **Relay each VNPay IPN by hand.** VNPay cannot reach localhost, and the IPN is the only request that
-   changes a Payment Order (AD-14). After paying, VNPay sends the browser to
+2. **Relay each VNPay IPN by hand.** VNPay cannot reach localhost, and the IPN is the only request from
+   outside that changes a Payment Order (AD-14). A payment whose IPN is not relayed is still found: at
+   the order's expiry the backend asks VNPay itself (see "An order at its expiry" under Spike S2), so
+   the order is applied about 16 minutes after it was made. After paying, VNPay sends the browser to
    `http://localhost:5173/thanh-toan/<order>?vnp_…`; the return carries the same signed fields as the IPN.
    Within 15 minutes of creating the order, open the same query on the backend, which answers
    `{"RspCode":"00",…}`:
@@ -678,6 +680,66 @@ returns: type `02` for the full paid amount and `03` for less.
 `vibefix.payment.refund-gateway=ledger` (`VIBEFIX_PAYMENT_REFUND_GATEWAY=ledger`) records refunds on
 vibefix only, labelled "Hoàn tiền mô phỏng". The tests use it, and it is the fallback when VNPay
 refunds are off.
+
+**An order at its expiry (AD-14).** With the `vnpay` gateway, an order still open after its 15
+minutes, or one a later order voided, is asked about with `querydr` before it expires
+(`payment.order_reconcile`, VNPay lane, behind the refunds, six attempts, the second two minutes
+after the first):
+
+- **VNPay says it is paid**, for the order's own amount: the payment is booked as its IPN would have
+  booked it. An open order is applied; a voided or expired one is refunded.
+- **VNPay says it failed or was reversed, or knows no such payment (`91`)**: an open order expires
+  and the Customer is told.
+- **VNPay says it is not completed yet (status `01`)**, or answers `91` without a signature: asked
+  again every five minutes until ten minutes after the order's expiry, without using up an attempt.
+  Then the order expires, so that the Customer does not wait on, and the query goes on through its
+  six attempts: a payment one of them finds is refunded, and if the last still hears the same the
+  query ends with nothing in the failed queue.
+- **No answer** (unreachable, unsigned, `94`, or the merchant setting missing on the backend) is
+  asked again; the order stays open meanwhile.
+- **The failed queue (ADM-7)** gets the query after the last attempt without an answer, or at once
+  for an answer that cannot be acted on.
+  - `VNPAY_UNREACHABLE`, `VNPAY_QUERY_DUPLICATE`, `VNPAY_NOT_CONFIGURED`: VNPay gave no answer.
+    The order has expired. A retry asks again, and a payment it then finds is refunded.
+  - `VNPAY_UNSIGNED_ANSWER`: an answer came whose signature the backend could not check, such as
+    the unsigned `94` of a repeated query or a gateway's error page. The order has expired. A wrong
+    hash secret or terminal code on the backend looks like this too, since VNPay's answer is then
+    signed with another secret or not at all: check the merchant setting first, then retry.
+  - `VNPAY_QUERY_AMOUNT` (paid, with another amount than the order's), `VNPAY_QUERY_MISMATCH`
+    (an answer about another payment) and `VNPAY_QUERY_UNREADABLE` (paid, with no transaction
+    number): the order has expired, nothing is booked, and a retry gets the same answer. Look the
+    transaction up on VNPay's merchant portal and refund it there; the platform has no record of
+    this money.
+  - `VNPAY_QUERY_<code>`: VNPay refused the query itself, with a signed answer. The order has
+    expired.
+  - `UNEXPECTED` or `LEASE_EXPIRED`, or, when the backend stopped during the last attempt, the
+    code of the attempt before it (`VNPAY_UNREACHABLE`, `VNPAY_QUERY_DUPLICATE`,
+    `VNPAY_NOT_CONFIGURED`, `VNPAY_UNSIGNED_ANSWER`, or `VNPAY_PAYMENT_PENDING` for a query that
+    was still hearing "not completed"): the last attempt did not decide. Read the order's status
+    first. The failed queue does not show it and the order's page opens only for its Customer, so
+    read it in the database ("Connecting to the database" above). The queue shows the failure's
+    code, its time and a link to the Job, whose address ends in the Job's id; this lists every
+    failed query with the same three, the time in Vietnam's zone as the queue shows it, and its
+    order's status:
+    `SELECT o.job_id, e.error_code, e.completed_at AT TIME ZONE 'Asia/Ho_Chi_Minh' AS failed_at, o.status FROM operations.external_operation e JOIN payment.payment_order o ON e.operation_key = 'payment.order_reconcile:' || o.id WHERE e.type = 'payment.order_reconcile' AND e.status = 'FAILED' ORDER BY e.completed_at;`
+    An order still `OPEN` can have its payment applied by a retry; left alone, it expires two
+    hours after the query was first asked for. An order an earlier attempt already expired has a
+    payment found by a retry refunded.
+
+With the `ledger` gateway VNPay's API is not in use, and an open order expires at once.
+
+Not probed on the sandbox yet, each with one `spike-s2 --step=query`:
+
+- What `querydr` answers for a payment page that was opened and left, and whether a `91` is
+  signed. The code handles `91` signed or not, and status `01`.
+- Whether `vnp_Amount` in the answer is in hundredths of a VND, as everywhere else. If it is not,
+  every paid order the query finds lands in the failed queue as `VNPAY_QUERY_AMOUNT`, and nothing
+  wrong is booked.
+- How long the window is in which a repeated query gets `94`. Until ten minutes after the order's
+  expiry the code waits five minutes between two queries of a payment that is not completed,
+  taking that to be past the window. After that, and after any attempt that got no answer, the
+  next query comes two minutes later, then four, and so on, also while VNPay still answers "not
+  completed".
 
 ## Spike S5: Verified on LinkedIn access and retention
 

@@ -160,6 +160,7 @@ describe('The Closing choice cards (FR-37, FR-38, D10, UX-DR116, Stories 23.10a 
 
   /** Ten addresses in ten minutes: the eleventh press reads the download's own sentence, with the time to wait. */
   it('says from when the download can be asked for again once the limit is reached', async () => {
+    // The moment comes from the clock (now plus Retry-After): it carries its year when that is not the pinned day's.
     const user = userEvent.setup()
     fakeBackend(signedInUser, {
       ...inEveryJob('CUSTOMER'),
@@ -175,7 +176,7 @@ describe('The Closing choice cards (FR-37, FR-38, D10, UX-DR116, Stories 23.10a 
     await user.click(await screen.findByRole('button', { name: 'Tải mã về máy' }))
 
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent(/Bạn đã bấm “Tải mã về máy” quá nhiều lần trong ít phút\. Bạn bấm lại được từ \d{2}:\d{2} \d{1,2}\/\d{1,2}\./)
+    expect(alert).toHaveTextContent(/Bạn đã bấm “Tải mã về máy” quá nhiều lần trong ít phút\. Bạn bấm lại được từ \d{2}:\d{2} \d{1,2}\/\d{1,2}(\/\d{4})?\./)
     expect(alert).not.toHaveTextContent('Hãy thử lại sau .')
     expect(redirectTo).not.toHaveBeenCalled()
   })
